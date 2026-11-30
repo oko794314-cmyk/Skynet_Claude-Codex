@@ -7,6 +7,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .providers import call_kwargs, expand, missing_key
+
 log = logging.getLogger(__name__)
 
 
@@ -57,8 +59,8 @@ class LiteLLMModel:
     """Calls the main model, then each fallback in order if it errors."""
 
     def __init__(self, model: str, fallbacks: list[str] | None = None, temperature: float = 0.2):
-        self.model = model
-        self.fallbacks = list(fallbacks or [])
+        self.model = expand(model)
+        self.fallbacks = [expand(m) for m in fallbacks or []]
         self.temperature = temperature
 
     async def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
@@ -68,8 +70,11 @@ class LiteLLMModel:
         litellm.suppress_debug_info = True
         errors: list[str] = []
         for model in [self.model, *self.fallbacks]:
+            if key := missing_key(model):
+                errors.append(f"{model}: немає ключа {key} у .env")
+                continue
             try:
-                kwargs: dict[str, Any] = {"model": model, "messages": messages, "temperature": self.temperature}
+                kwargs: dict[str, Any] = {**call_kwargs(model), "messages": messages, "temperature": self.temperature}
                 if tools:
                     kwargs["tools"] = tools
                 resp = await litellm.acompletion(**kwargs)
