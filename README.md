@@ -14,8 +14,8 @@
 
 **2. Код.** Завантаж репозиторій (Code → Download ZIP і розпакуй) або:
 ```powershell
-git clone https://github.com/oko794314-cmyk/skynet-core.git
-cd skynet-core
+git clone https://github.com/oko794314-cmyk/Skynet_Claude-Codex.git
+cd Skynet_Claude-Codex
 ```
 
 **3. Встановлення.** Двічі клацни `setup.bat`. Він створить віртуальне середовище `.venv`, поставить залежності і зробить файл `.env`.
