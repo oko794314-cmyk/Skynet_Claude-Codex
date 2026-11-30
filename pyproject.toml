@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skynet-core"
+version = "0.1.0"
+description = "Skynet core: autonomous text agent (plan -> act -> check -> retry) with file, terminal and MCP tools"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "litellm>=1.50",
+    "mcp>=2.3,<3",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "rich>=13",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
+
+[project.scripts]
+skynet = "skynet_core.cli:main"
+skynet-server = "skynet_core.server:main"
+skynet-mcp = "skynet_core.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["skynet_core*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

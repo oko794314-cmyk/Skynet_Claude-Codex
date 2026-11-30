@@ -1,0 +1,197 @@
+"""The agent loop: plan -> act (tool calls) -> check -> retry until the task is really done."""
+
+from __future__ import annotations
+
+import json
+import platform
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Callable
+
+from .config import Config
+from .llm import ChatModel
+from .tools.base import ToolBox
+
+EventFn = Callable[[str, Any], None]
+
+SYSTEM = """Ти Скайнет, автономний персональний асистент на комп'ютері користувача.
+Система: {os}. Робоча тека: {workspace}. Зараз: {now}.
+{language}
+
+Як ти працюєш:
+- Виконуєш задачу сам, через інструменти, а не пояснюєш користувачу, що робити.
+- Перед зміною чогось спершу дивишся, що є (list_dir, read_file, search_files).
+- Після дії перевіряєш результат (прочитай файл, запусти команду ще раз).
+- Якщо інструмент повернув помилку, виправляєшся і пробуєш інакше, а не зупиняєшся.
+- Якщо користувач відмовив у дозволі, не повторюєш ту саму дію.
+- Коли все зроблено, коротко кажеш, що саме зроблено і де результат."""
+
+PLANNER = """Ти планувальник Скайнета. Подивись на останнє повідомлення користувача і поверни ТІЛЬКИ JSON без пояснень:
+{{"needs_tools": true|false, "steps": ["крок 1", "крок 2"], "answer": "..."}}
+- needs_tools=false, якщо це розмова чи питання, на яке можна відповісти без файлів, терміналу чи інших інструментів. Тоді заповни "answer" готовою відповіддю, а "steps" залиш порожнім.
+- needs_tools=true, якщо треба щось зробити на ПК або дізнатись з нього. Тоді дай 1-7 коротких конкретних кроків, останній крок це перевірка результату.
+Доступні інструменти: {tools}"""
+
+CHECKER = """Ти перевіряльник Скайнета. Дано задачу, план, журнал дій інструментів і фінальну відповідь агента.
+Чи справді задача виконана повністю і правильно, згідно з журналом (а не лише зі слів агента)?
+Поверни ТІЛЬКИ JSON: {"done": true|false, "problem": "що не так і що зробити далі, якщо done=false"}
+Якщо користувач сам відмовив у дозволі, і агент чесно про це сказав, це done=true."""
+
+
+def extract_json(text: str) -> dict[str, Any] | None:
+    """Pulls the first JSON object out of a model reply (handles ```json fences and <think> blocks)."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL)
+    start = text.find("{")
+    while start != -1:
+        depth = 0
+        in_str = esc = False
+        for i in range(start, len(text)):
+            ch = text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        val = json.loads(text[start : i + 1])
+                        if isinstance(val, dict):
+                            return val
+                    except json.JSONDecodeError:
+                        break
+        start = text.find("{", start + 1)
+    return None
+
+
+def strip_think(text: str) -> str:
+    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
+
+
+@dataclass
+class RunResult:
+    answer: str
+    plan: list[str] = field(default_factory=list)
+    actions: list[dict[str, Any]] = field(default_factory=list)
+    attempts: int = 1
+    verified: bool = False
+
+
+class Agent:
+    def __init__(self, llm: ChatModel, tools: ToolBox, cfg: Config, on_event: EventFn | None = None):
+        self.llm = llm
+        self.tools = tools
+        self.cfg = cfg
+        self.on_event = on_event or (lambda kind, data: None)
+        self.history: list[dict[str, Any]] = []  # finished turns only: user + final assistant text
+
+    def reset(self) -> None:
+        self.history.clear()
+
+    def _system(self) -> dict[str, str]:
+        return {"role": "system", "content": SYSTEM.format(
+            os=f"{platform.system()} {platform.release()}",
+            workspace=self.cfg.workspace,
+            now=datetime.now().strftime("%Y-%m-%d %H:%M"),
+            language=self.cfg.language_hint,
+        )}
+
+    # ---------- plan ----------
+
+    async def plan(self, task: str) -> dict[str, Any]:
+        names = ", ".join(self.tools.tools) or "немає"
+        msgs = [{"role": "system", "content": PLANNER.format(tools=names)}, *self.history[-6:],
+                {"role": "user", "content": task}]
+        reply = await self.llm.chat(msgs)
+        data = extract_json(reply.content)
+        if not data:
+            # small local models sometimes ignore the format: fall back to acting directly
+            return {"needs_tools": True, "steps": [task]}
+        steps = [str(s) for s in data.get("steps") or [] if str(s).strip()]
+        needs = bool(data.get("needs_tools")) or (bool(steps) and not data.get("answer"))
+        return {"needs_tools": needs, "steps": steps or [task], "answer": str(data.get("answer") or "")}
+
+    # ---------- check ----------
+
+    async def check(self, task: str, steps: list[str], actions: list[dict[str, Any]], answer: str) -> dict[str, Any]:
+        log = "\n".join(
+            f"- {a['tool']}({json.dumps(a['args'], ensure_ascii=False)[:300]}) -> {a['result'][:600]}" for a in actions[-15:]
+        ) or "(жодної дії)"
+        report = (f"ЗАДАЧА: {task}\n\nПЛАН:\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+                  + f"\n\nЖУРНАЛ ДІЙ:\n{log}\n\nФІНАЛЬНА ВІДПОВІДЬ АГЕНТА:\n{answer}")
+        reply = await self.llm.chat([{"role": "system", "content": CHECKER}, {"role": "user", "content": report}])
+        data = extract_json(reply.content)
+        if not data:
+            return {"done": True, "problem": ""}  # unreadable verdict: do not loop forever
+        return {"done": bool(data.get("done")), "problem": str(data.get("problem") or "")}
+
+    # ---------- act ----------
+
+    async def _act(self, messages: list[dict[str, Any]], actions: list[dict[str, Any]]) -> str:
+        schemas = self.tools.schemas()
+        for _ in range(self.cfg.max_steps):
+            reply = await self.llm.chat(messages, tools=schemas or None)
+            messages.append(reply.as_message())
+            if not reply.tool_calls:
+                return strip_think(reply.content)
+            for call in reply.tool_calls:
+                self.on_event("tool_call", {"name": call.name, "args": call.arguments})
+                result = await self.tools.call(call.name, call.arguments)
+                self.on_event("tool_result", {"name": call.name, "result": result})
+                actions.append({"tool": call.name, "args": call.arguments, "result": result})
+                messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": result})
+        messages.append({"role": "user", "content": "Ліміт кроків вичерпано. Коротко підсумуй, що зроблено і що ні."})
+        reply = await self.llm.chat(messages)
+        return strip_think(reply.content)
+
+    # ---------- whole turn ----------
+
+    async def run(self, task: str) -> RunResult:
+        plan = await self.plan(task)
+        if not plan["needs_tools"] and plan.get("answer"):
+            answer = strip_think(plan["answer"])
+            self.on_event("answer", answer)
+            self._remember(task, answer)
+            return RunResult(answer=answer, verified=True)
+
+        steps = plan["steps"]
+        self.on_event("plan", steps)
+        plan_text = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+        messages: list[dict[str, Any]] = [
+            self._system(), *self.history,
+            {"role": "user", "content": f"{task}\n\n(Твій план:\n{plan_text})"},
+        ]
+        actions: list[dict[str, Any]] = []
+        answer = ""
+        verified = False
+        attempt = 0
+        for attempt in range(1, self.cfg.max_retries + 2):
+            answer = await self._act(messages, actions)
+            verdict = await self.check(task, steps, actions, answer)
+            self.on_event("check", verdict)
+            if verdict["done"]:
+                verified = True
+                break
+            if attempt <= self.cfg.max_retries:
+                self.on_event("retry", {"attempt": attempt + 1, "problem": verdict["problem"]})
+                messages.append({"role": "user", "content":
+                                 f"Перевірка показала, що задача ще не виконана: {verdict['problem']}\n"
+                                 "Виправ це і доведи задачу до кінця."})
+        if not verified:
+            answer += "\n\n(Увага: перевірка не підтвердила, що задача виконана повністю.)"
+        self.on_event("answer", answer)
+        self._remember(task, answer)
+        return RunResult(answer=answer, plan=steps, actions=actions, attempts=attempt, verified=verified)
+
+    def _remember(self, task: str, answer: str) -> None:
+        self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": answer}]
+        self.history = self.history[-20:]
