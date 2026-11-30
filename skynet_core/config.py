@@ -1,0 +1,56 @@
+"""Settings, read from environment variables and an optional core/.env file."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+CORE_DIR = Path(__file__).resolve().parent.parent
+
+AUTONOMY_LEVELS = ("readonly", "ask", "auto")
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass
+class Config:
+    # Main model in LiteLLM format, e.g. "gemini/gemini-2.5-flash" or "ollama_chat/qwen3:4b".
+    model: str = "gemini/gemini-2.5-flash"
+    # Tried in order when the main model fails (no key, rate limit, offline).
+    fallback_models: list[str] = field(default_factory=list)
+    # Folder where relative paths resolve and commands run by default.
+    workspace: Path = Path.home() / "SkynetWorkspace"
+    # readonly: only reading tools. ask: confirm every change/command. auto: confirm only dangerous ones.
+    autonomy: str = "ask"
+    max_steps: int = 20        # tool calls per attempt
+    max_retries: int = 2       # extra attempts after a failed check
+    command_timeout: int = 120  # seconds for one terminal command
+    mcp_config: Path = CORE_DIR / "mcp_servers.json"
+    language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
+
+    @classmethod
+    def load(cls, env_file: Path | None = None) -> "Config":
+        load_dotenv(env_file or CORE_DIR / ".env", override=False)
+        cfg = cls()
+        cfg.model = os.environ.get("SKYNET_MODEL", cfg.model)
+        fb = os.environ.get("SKYNET_FALLBACK_MODELS", "")
+        cfg.fallback_models = [m.strip() for m in fb.split(",") if m.strip()]
+        if ws := os.environ.get("SKYNET_WORKSPACE"):
+            cfg.workspace = Path(ws).expanduser()
+        autonomy = os.environ.get("SKYNET_AUTONOMY", cfg.autonomy).strip().lower()
+        cfg.autonomy = autonomy if autonomy in AUTONOMY_LEVELS else "ask"
+        cfg.max_steps = _int("SKYNET_MAX_STEPS", cfg.max_steps)
+        cfg.max_retries = _int("SKYNET_MAX_RETRIES", cfg.max_retries)
+        cfg.command_timeout = _int("SKYNET_COMMAND_TIMEOUT", cfg.command_timeout)
+        if mc := os.environ.get("SKYNET_MCP_CONFIG"):
+            cfg.mcp_config = Path(mc).expanduser()
+        cfg.workspace.mkdir(parents=True, exist_ok=True)
+        return cfg

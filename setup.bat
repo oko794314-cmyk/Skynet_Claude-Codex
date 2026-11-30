@@ -1,0 +1,27 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+echo === Встановлення ядра Скайнета ===
+
+set "PY="
+where py >nul 2>nul && set "PY=py -3"
+if not defined PY where python >nul 2>nul && set "PY=python"
+if not defined PY (
+  echo Python не знайдено. Встанови Python 3.12 з https://www.python.org/downloads/
+  echo і постав галочку "Add python.exe to PATH". Потім запусти setup.bat ще раз.
+  pause
+  exit /b 1
+)
+
+if not exist .venv (
+  %PY% -m venv .venv || (echo Не вдалося створити .venv & pause & exit /b 1)
+)
+call .venv\Scripts\activate.bat
+python -m pip install --upgrade pip >nul
+pip install -e .[dev] || (echo Помилка встановлення залежностей & pause & exit /b 1)
+
+if not exist .env copy .env.example .env >nul
+echo.
+echo Готово. Відкрий файл .env і впиши GEMINI_API_KEY (або налаштуй Ollama).
+echo Потім запускай skynet.bat
+pause
