@@ -7,11 +7,14 @@ import platform
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from .config import Config
 from .llm import ChatModel
 from .tools.base import ToolBox
+
+if TYPE_CHECKING:
+    from .memory import Store
 
 EventFn = Callable[[str, Any], None]
 
@@ -30,8 +33,9 @@ SYSTEM = """Ти Скайнет, автономний персональний �
 PLANNER = """Ти планувальник Скайнета. Подивись на останнє повідомлення користувача і поверни ТІЛЬКИ JSON без пояснень:
 {{"needs_tools": true|false, "steps": ["крок 1", "крок 2"], "answer": "..."}}
 - needs_tools=false, якщо це розмова чи питання, на яке можна відповісти без файлів, терміналу чи інших інструментів. Тоді заповни "answer" готовою відповіддю, а "steps" залиш порожнім.
-- needs_tools=true, якщо треба щось зробити на ПК або дізнатись з нього. Тоді дай 1-7 коротких конкретних кроків, останній крок це перевірка результату.
-Доступні інструменти: {tools}"""
+- needs_tools=true, якщо треба щось зробити на ПК або дізнатись з нього, а також якщо користувач просить щось запам'ятати, забути чи нагадати. Тоді дай 1-7 коротких конкретних кроків, останній крок це перевірка результату.
+Доступні інструменти: {tools}
+{facts}"""
 
 CHECKER = """Ти перевіряльник Скайнета. Дано задачу, план, журнал дій інструментів і фінальну відповідь агента.
 Чи справді задача виконана повністю і правильно, згідно з журналом (а не лише зі слів агента)?
@@ -87,15 +91,24 @@ class RunResult:
 
 
 class Agent:
-    def __init__(self, llm: ChatModel, tools: ToolBox, cfg: Config, on_event: EventFn | None = None):
+    def __init__(self, llm: ChatModel, tools: ToolBox, cfg: Config, on_event: EventFn | None = None,
+                 memory: "Store | None" = None, channel: str = "main"):
         self.llm = llm
         self.tools = tools
         self.cfg = cfg
         self.on_event = on_event or (lambda kind, data: None)
-        self.history: list[dict[str, Any]] = []  # finished turns only: user + final assistant text
+        self.memory = memory
+        self.channel = channel  # separate conversation per channel (terminal, telegram, ...)
+        # finished turns only: user + final assistant text; restored from memory between launches
+        self.history: list[dict[str, Any]] = memory.recent_messages(20, channel) if memory else []
 
     def reset(self) -> None:
         self.history.clear()
+        if self.memory:
+            self.memory.clear_messages(self.channel)
+
+    def _facts(self) -> str:
+        return self.memory.facts_prompt() if self.memory else ""
 
     def _system(self) -> dict[str, str]:
         return {"role": "system", "content": SYSTEM.format(
@@ -103,13 +116,13 @@ class Agent:
             workspace=self.cfg.workspace,
             now=datetime.now().strftime("%Y-%m-%d %H:%M"),
             language=self.cfg.language_hint,
-        )}
+        ) + ("\n\n" + facts if (facts := self._facts()) else "")}
 
     # ---------- plan ----------
 
     async def plan(self, task: str) -> dict[str, Any]:
         names = ", ".join(self.tools.tools) or "немає"
-        msgs = [{"role": "system", "content": PLANNER.format(tools=names)}, *self.history[-6:],
+        msgs = [{"role": "system", "content": PLANNER.format(tools=names, facts=self._facts())}, *self.history[-6:],
                 {"role": "user", "content": task}]
         reply = await self.llm.chat(msgs)
         data = extract_json(reply.content)
@@ -195,3 +208,6 @@ class Agent:
     def _remember(self, task: str, answer: str) -> None:
         self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": answer}]
         self.history = self.history[-20:]
+        if self.memory:
+            self.memory.add_message("user", task, self.channel)
+            self.memory.add_message("assistant", answer, self.channel)

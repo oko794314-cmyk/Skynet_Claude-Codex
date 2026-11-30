@@ -25,7 +25,8 @@ HELP = """Команди:
   /mode <режим>    readonly | ask | auto  (зараз: {mode})
   /providers       провайдери моделей і чи є ключ
   /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
-  /reset           забути розмову
+  /memory          що Скайнет пам'ятає про тебе
+  /reset           забути розмову (факти лишаються)
   /exit            вийти"""
 
 
@@ -111,6 +112,11 @@ async def chat() -> None:
                     agent.llm.model = expand(arg)  # type: ignore[attr-defined]
                     note = f" [red](немає ключа {k} у .env)[/]" if (k := missing_key(agent.llm.model)) else ""  # type: ignore[attr-defined]
                     console.print(f"Модель: {agent.llm.model}{note}")  # type: ignore[attr-defined]
+                elif cmd == "/memory":
+                    facts = agent.memory.facts(200) if agent.memory else []
+                    for f in facts:
+                        console.print(f"  [cyan][{f['id']}][/] {f['text']}")
+                    console.print(f"[dim]{len(facts)} фактів. Забути: попроси «забудь факт N».[/]")
                 elif cmd == "/reset":
                     agent.reset()
                     console.print("Розмову забуто.")
