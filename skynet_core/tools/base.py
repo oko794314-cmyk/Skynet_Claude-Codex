@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -19,6 +20,10 @@ DANGEROUS_PATTERNS = [
     r"Remove-ItemProperty", r"\bmkfs", r"\bdd\s+if=", r"Set-ExecutionPolicy", r"\bgit\s+push\b.*--force",
     r"\bcipher\s+/w", r"\bbcdedit\b", r"\btakeown\b", r"\bicacls\b",
 ]
+
+
+# Set while a scheduled task runs with nobody at the keyboard: actions that need a yes are refused.
+UNATTENDED: ContextVar[bool] = ContextVar("skynet_unattended", default=False)
 
 
 def is_dangerous_command(command: str) -> bool:
@@ -73,6 +78,9 @@ class ToolBox:
         if not self._allowed_at_all(tool):
             return f"ВІДМОВА: режим readonly, '{name}' змінює систему."
         if self._needs_confirm(tool, args):
+            if UNATTENDED.get():
+                return ("ВІДМОВА: це задача за розкладом, а дія потребує дозволу. "
+                        "Щоб такі задачі діяли самі, увімкни режим auto (SKYNET_AUTONOMY=auto).")
             ok = await self.confirm(describe_call(tool, args)) if self.confirm else False
             if not ok:
                 return "ВІДМОВА: користувач не дозволив цю дію. Запропонуй інший шлях або спитай."

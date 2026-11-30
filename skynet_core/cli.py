@@ -15,7 +15,9 @@ from rich.panel import Panel
 from . import __version__
 from .config import AUTONOMY_LEVELS, Config
 from .providers import PROVIDERS, expand, has_key, missing_key
-from .session import open_agent
+from .reminders import windows_toast
+from .session import make_scheduler, open_agent
+from .telegram import telegram_notifier
 
 console = Console()
 
@@ -26,6 +28,7 @@ HELP = """Команди:
   /providers       провайдери моделей і чи є ключ
   /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
   /memory          що Скайнет пам'ятає про тебе
+  /reminders       активні нагадування і задачі за розкладом
   /reset           забути розмову (факти лишаються)
   /exit            вийти"""
 
@@ -86,6 +89,16 @@ async def chat() -> None:
             console.print(f"[red]MCP сервер {name} не запустився: {err}[/]")
         if mcp.sessions:
             console.print(f"[dim]MCP сервери: {', '.join(mcp.sessions)}[/]")
+
+        async def to_console(message: str) -> None:
+            console.print(Panel(message, border_style="magenta"))
+
+        notifiers = [to_console, windows_toast]
+        if tg := telegram_notifier():
+            notifiers.append(tg)
+        scheduler = make_scheduler(agent, notifiers)
+        if scheduler:
+            scheduler.start()
         while True:
             try:
                 text = (await asyncio.to_thread(console.input, "\n[bold green]Ти:[/] ")).strip()
@@ -117,6 +130,8 @@ async def chat() -> None:
                     for f in facts:
                         console.print(f"  [cyan][{f['id']}][/] {f['text']}")
                     console.print(f"[dim]{len(facts)} фактів. Забути: попроси «забудь факт N».[/]")
+                elif cmd == "/reminders":
+                    console.print(await agent.tools.call("list_reminders", {}))
                 elif cmd == "/reset":
                     agent.reset()
                     console.print("Розмову забуто.")
@@ -130,6 +145,8 @@ async def chat() -> None:
                 console.print("[red]Перервано.[/]")
             except Exception as e:  # noqa: BLE001 - keep the chat alive
                 console.print(f"[red]Помилка: {e}[/]")
+        if scheduler:
+            await scheduler.stop()
     console.print("Бувай!")
 
 
