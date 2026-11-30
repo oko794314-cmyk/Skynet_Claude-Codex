@@ -14,6 +14,7 @@ from rich.panel import Panel
 
 from . import __version__
 from .config import AUTONOMY_LEVELS, Config
+from .providers import PROVIDERS, expand, has_key, missing_key
 from .session import open_agent
 
 console = Console()
@@ -22,7 +23,8 @@ HELP = """Команди:
   /help            ця довідка
   /tools           список інструментів
   /mode <режим>    readonly | ask | auto  (зараз: {mode})
-  /model <назва>   змінити модель (напр. ollama_chat/qwen3:4b)
+  /providers       провайдери моделей і чи є ключ
+  /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
   /reset           забути розмову
   /exit            вийти"""
 
@@ -52,6 +54,21 @@ def on_event(kind: str, data: Any) -> None:
         console.print(f"[magenta]↻ Спроба {data['attempt']}[/]")
 
 
+def show_providers(current: str) -> None:
+    from rich.table import Table
+
+    table = Table(title=f"Провайдери (зараз: {current})")
+    for col in ("", "id", "назва", "модель за замовчуванням", "ключ", "примітка"):
+        table.add_column(col)
+    for p in PROVIDERS:
+        ready = "[green]✓[/]" if has_key(p) else "[dim]·[/]"
+        key = p.key_env or "не треба"
+        note = ("безкоштовно; " if p.free else "") + p.note + (f"  {p.url}" if p.url else "")
+        table.add_row(ready, p.id, p.title, f"{p.prefix}/{p.default_model}", key, note)
+    console.print(table)
+    console.print("[dim]Ключ вписується в .env, потім перезапуск. Змінити модель: /model groq[/]")
+
+
 async def confirm(description: str) -> bool:
     console.print(Panel(description, title="Потрібен дозвіл", border_style="yellow"))
     answer = await asyncio.to_thread(console.input, "[yellow]Дозволити? [т/Н]: [/]")
@@ -61,7 +78,7 @@ async def confirm(description: str) -> bool:
 async def chat() -> None:
     cfg = Config.load()
     console.print(Panel.fit(
-        f"[bold]Скайнет[/] ядро {__version__}\nМодель: {cfg.model}\nРежим: {cfg.autonomy}\nРобоча тека: {cfg.workspace}\n"
+        f"[bold]Скайнет[/] ядро {__version__}\nМодель: {expand(cfg.model)}\nРежим: {cfg.autonomy}\nРобоча тека: {cfg.workspace}\n"
         "Пиши задачу. /help для команд.", border_style="cyan"))
     async with open_agent(cfg, confirm=confirm, on_event=on_event) as (agent, mcp):
         for name, err in mcp.errors.items():
@@ -88,9 +105,12 @@ async def chat() -> None:
                 elif cmd == "/mode" and arg in AUTONOMY_LEVELS:
                     agent.tools.autonomy = arg
                     console.print(f"Режим: {arg}")
+                elif cmd == "/providers":
+                    show_providers(agent.llm.model)  # type: ignore[attr-defined]
                 elif cmd == "/model" and arg:
-                    agent.llm.model = arg  # type: ignore[attr-defined]
-                    console.print(f"Модель: {arg}")
+                    agent.llm.model = expand(arg)  # type: ignore[attr-defined]
+                    note = f" [red](немає ключа {k} у .env)[/]" if (k := missing_key(agent.llm.model)) else ""  # type: ignore[attr-defined]
+                    console.print(f"Модель: {agent.llm.model}{note}")  # type: ignore[attr-defined]
                 elif cmd == "/reset":
                     agent.reset()
                     console.print("Розмову забуто.")

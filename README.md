@@ -48,9 +48,35 @@ cd Skynet_Claude-Codex
 | `/mode ask` | питати дозволу на кожен запис файлу і команду (за замовчуванням) |
 | `/mode auto` | діяти самому, питати лише про небезпечне (видалення, форматування, вимкнення ПК...) |
 | `/mode readonly` | тільки читати, нічого не змінювати |
-| `/model ollama_chat/qwen3:4b` | змінити модель на льоту |
+| `/providers` | провайдери і в кого є ключ |
+| `/model groq` | змінити модель на льоту (або повна назва) |
 | `/reset` | забути розмову |
 | `/exit` | вийти |
+
+## Провайдери моделей
+
+У чаті `/providers` показує всіх провайдерів і в кого вже є ключ, а `/model groq` перемикає модель на льоту. Ключі вписуються в `.env`.
+
+| id | Що це | Безкоштовно |
+|---|---|---|
+| `gemini` | Google Gemini | так |
+| `openrouter` | OpenRouter, сотні моделей одним ключем | моделі з `:free` |
+| `cerebras` | Cerebras, дуже швидкий | так |
+| `groq` | Groq, дуже швидкий | так |
+| `mistral` | Mistral | так (Experiment) |
+| `github` | GitHub Models, звичайний GitHub-токен | так |
+| `nvidia` | NVIDIA NIM | так |
+| `cohere` | Cohere | пробний ключ |
+| `deepseek` | DeepSeek | дешево |
+| `anthropic` | Claude | ні |
+| `openai` | GPT | ні |
+| `xai` | Grok | ні |
+| `together` | Together AI | ні |
+| `ollama` | локально через Ollama | так |
+| `lmstudio` | локально через LM Studio | так |
+| `custom` | будь-який OpenAI-сумісний сервер (`SKYNET_CUSTOM_BASE_URL`) | залежить |
+
+Можна і повну назву: `/model openrouter/deepseek/deepseek-chat-v3.1:free`. Запасні моделі (`SKYNET_FALLBACK_MODELS=groq,openrouter,ollama`) пробуються по черзі, а ті, для яких нема ключа, пропускаються одразу. Назви моделей за замовчуванням з часом застарівають: якщо одна перестала працювати, візьми актуальну на сайті провайдера.
 
 ## Безпека
 
@@ -88,6 +114,7 @@ cd Skynet_Claude-Codex
 skynet_core/
   agent.py        цикл план → дія → перевірка → повтор
   llm.py          будь-яка модель через LiteLLM, із запасними
+  providers.py    каталог провайдерів і моделей за замовчуванням
   config.py       налаштування з .env
   session.py      збирає агента: модель + інструменти + MCP
   cli.py          текстовий чат у терміналі
