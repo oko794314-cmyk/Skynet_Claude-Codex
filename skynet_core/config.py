@@ -34,6 +34,8 @@ class Config:
     max_retries: int = 2       # extra attempts after a failed check
     command_timeout: int = 120  # seconds for one terminal command
     mcp_config: Path = CORE_DIR / "mcp_servers.json"
+    # Memory, reminders and other state live here. None turns memory off (used in tests).
+    data_dir: Path | None = Path.home() / ".skynet"
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
 
     @classmethod
@@ -52,5 +54,7 @@ class Config:
         cfg.command_timeout = _int("SKYNET_COMMAND_TIMEOUT", cfg.command_timeout)
         if mc := os.environ.get("SKYNET_MCP_CONFIG"):
             cfg.mcp_config = Path(mc).expanduser()
+        if dd := os.environ.get("SKYNET_DATA_DIR"):
+            cfg.data_dir = Path(dd).expanduser()
         cfg.workspace.mkdir(parents=True, exist_ok=True)
         return cfg

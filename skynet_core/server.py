@@ -47,7 +47,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with open_agent(cfg, confirm=confirm, llm=llm) as (agent, _mcp):
+        async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, _mcp):
             app.state.agent = agent
             yield
 
