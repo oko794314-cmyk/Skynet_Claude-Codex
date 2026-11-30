@@ -9,6 +9,8 @@ from .agent import Agent, EventFn
 from .config import Config
 from .llm import ChatModel, LiteLLMModel
 from .memory import Store, memory_tools
+from .reminders import Notifier, Reminders, Scheduler, reminder_tools
+from .tools.base import UNATTENDED
 from .tools.base import ConfirmFn, ToolBox
 from .tools.builtin import BuiltinTools
 from .tools.mcp_client import MCPConnections
@@ -27,6 +29,8 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
     if store is not None:
         for tool in memory_tools(store):
             toolbox.add(tool)
+        for tool in reminder_tools(Reminders(store)):
+            toolbox.add(tool)
     async with MCPConnections() as mcp:
         await mcp.load_config(cfg.mcp_config)
         for tool in await mcp.tools():
@@ -37,3 +41,18 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         finally:
             if own_store and store is not None:
                 store.close()
+
+
+def make_scheduler(agent: Agent, notifiers: list[Notifier], interval: float = 15) -> Scheduler | None:
+    """Scheduler that fires reminders through `notifiers` and runs scheduled tasks on `agent`."""
+    if agent.memory is None:
+        return None
+
+    async def run_task(text: str) -> str:
+        token = UNATTENDED.set(True)
+        try:
+            return (await agent.run(text)).answer
+        finally:
+            UNATTENDED.reset(token)
+
+    return Scheduler(Reminders(agent.memory), notifiers, run_task, interval)

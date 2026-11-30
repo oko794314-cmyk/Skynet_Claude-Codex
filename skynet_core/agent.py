@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import platform
 import re
@@ -101,6 +102,7 @@ class Agent:
         self.channel = channel  # separate conversation per channel (terminal, telegram, ...)
         # finished turns only: user + final assistant text; restored from memory between launches
         self.history: list[dict[str, Any]] = memory.recent_messages(20, channel) if memory else []
+        self._lock = asyncio.Lock()
 
     def reset(self) -> None:
         self.history.clear()
@@ -169,6 +171,10 @@ class Agent:
     # ---------- whole turn ----------
 
     async def run(self, task: str) -> RunResult:
+        async with self._lock:  # one task at a time (chat, reminders and Telegram share the agent)
+            return await self._run(task)
+
+    async def _run(self, task: str) -> RunResult:
         plan = await self.plan(task)
         if not plan["needs_tools"] and plan.get("answer"):
             answer = strip_think(plan["answer"])
