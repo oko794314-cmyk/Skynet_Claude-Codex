@@ -20,12 +20,16 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
+voice = ["faster-whisper>=1.1", "edge-tts>=7.0", "sounddevice>=0.5", "soundfile>=0.13", "numpy>=1.26"]
+piper = ["piper-tts>=1.2"]
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 
 [project.scripts]
 skynet = "skynet_core.cli:main"
 skynet-server = "skynet_core.server:main"
 skynet-mcp = "skynet_core.mcp_server:main"
 skynet-telegram = "skynet_core.telegram:main"
+skynet-voice = "skynet_core.voice:main"
 
 [tool.setuptools.packages.find]
 include = ["skynet_core*"]

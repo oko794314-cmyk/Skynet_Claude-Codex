@@ -18,7 +18,7 @@ if not exist .venv (
 )
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip >nul
-pip install -e .[dev] || (echo Помилка встановлення залежностей & pause & exit /b 1)
+pip install -e .[dev,voice] || (echo Помилка встановлення залежностей & pause & exit /b 1)
 
 if not exist .env copy .env.example .env >nul
 echo.
