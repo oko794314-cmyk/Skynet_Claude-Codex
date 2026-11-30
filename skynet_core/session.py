@@ -36,6 +36,12 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         for tool in await mcp.tools():
             toolbox.add(tool)
         model = llm or LiteLLMModel(cfg.model, cfg.fallback_models)
+        if cfg.desktop:
+            from .desktop import desktop_tools
+
+            vision = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
+            for tool in desktop_tools(cfg.workspace / "screens", vision):
+                toolbox.add(tool)
         try:
             yield Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel), mcp
         finally:
