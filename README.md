@@ -10,7 +10,7 @@
 
 ## Запуск на Windows 11
 
-**1. Python.** Потрібен Python 3.10 або новіший (рекомендую 3.12): https://www.python.org/downloads/ . При встановленні постав галочку **Add python.exe to PATH**.
+**1. Python.** Потрібен Python від 3.10 до 3.13 (рекомендую 3.12; 3.14 поки не підходить, бо його не підтримує litellm): https://www.python.org/downloads/ . При встановленні постав галочку **Add python.exe to PATH**.
 
 **2. Код.** Завантаж репозиторій (Code → Download ZIP і розпакуй) або:
 ```powershell

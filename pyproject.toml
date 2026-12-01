@@ -7,7 +7,7 @@ name = "skynet-core"
 version = "0.1.0"
 description = "Skynet core: autonomous text agent (plan -> act -> check -> retry) with file, terminal and MCP tools"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "litellm>=1.50",
     "mcp>=2.3,<3",
