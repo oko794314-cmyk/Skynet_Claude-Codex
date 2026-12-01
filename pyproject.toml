@@ -7,7 +7,7 @@ name = "skynet-core"
 version = "0.1.0"
 description = "Skynet core: autonomous text agent (plan -> act -> check -> retry) with file, terminal and MCP tools"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "litellm>=1.50",
     "mcp>=2.3,<3",
@@ -22,6 +22,7 @@ dependencies = [
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
 voice = ["faster-whisper>=1.1", "edge-tts>=7.0", "sounddevice>=0.5", "soundfile>=0.13", "numpy>=1.26"]
 piper = ["piper-tts>=1.2"]
+desktop = ["mss>=9", "pillow>=10", "pyautogui>=0.9.54", "pywinauto>=0.6.8; sys_platform == 'win32'"]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 
 [project.scripts]

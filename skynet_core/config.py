@@ -36,6 +36,10 @@ class Config:
     mcp_config: Path = CORE_DIR / "mcp_servers.json"
     # Memory, reminders and other state live here. None turns memory off (used in tests).
     data_dir: Path | None = Path.home() / ".skynet"
+    # Screen, mouse and keyboard tools (Windows). Off in tests.
+    desktop: bool = False
+    # Model that can see images; "" means the main model.
+    vision_model: str = ""
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
 
     @classmethod
@@ -54,6 +58,8 @@ class Config:
         cfg.command_timeout = _int("SKYNET_COMMAND_TIMEOUT", cfg.command_timeout)
         if mc := os.environ.get("SKYNET_MCP_CONFIG"):
             cfg.mcp_config = Path(mc).expanduser()
+        cfg.desktop = os.environ.get("SKYNET_DESKTOP", "1") != "0"
+        cfg.vision_model = os.environ.get("SKYNET_VISION_MODEL", "")
         if dd := os.environ.get("SKYNET_DATA_DIR"):
             cfg.data_dir = Path(dd).expanduser()
         cfg.workspace.mkdir(parents=True, exist_ok=True)

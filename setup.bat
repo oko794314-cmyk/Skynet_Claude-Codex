@@ -4,10 +4,14 @@ cd /d "%~dp0"
 echo === Встановлення ядра Скайнета ===
 
 set "PY="
-where py >nul 2>nul && set "PY=py -3"
+rem litellm ще не підтримує Python 3.14+, тому шукаємо 3.13 / 3.12 / 3.11 / 3.10
+for %%V in (3.13 3.12 3.11 3.10) do (
+  if not defined PY py -%%V -c "" >nul 2>nul && set "PY=py -%%V"
+)
+if not defined PY where py >nul 2>nul && set "PY=py -3"
 if not defined PY where python >nul 2>nul && set "PY=python"
 if not defined PY (
-  echo Python не знайдено. Встанови Python 3.12 з https://www.python.org/downloads/
+  echo Python не знайдено. Встанови Python 3.12 або 3.13 ^(не 3.14^) з https://www.python.org/downloads/
   echo і постав галочку "Add python.exe to PATH". Потім запусти setup.bat ще раз.
   pause
   exit /b 1
@@ -18,7 +22,7 @@ if not exist .venv (
 )
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip >nul
-pip install -e .[dev,voice] || (echo Помилка встановлення залежностей & pause & exit /b 1)
+pip install -e .[dev,voice,desktop] || (echo Помилка встановлення залежностей & pause & exit /b 1)
 
 if not exist .env copy .env.example .env >nul
 echo.
