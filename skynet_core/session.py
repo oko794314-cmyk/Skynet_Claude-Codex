@@ -42,9 +42,36 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             vision = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
             for tool in desktop_tools(cfg.workspace / "screens", vision):
                 toolbox.add(tool)
+        if cfg.notes_dir is not None:
+            from .notes import Notes
+
+            for tool in Notes(cfg.notes_dir).tools():
+                toolbox.add(tool)
+        if cfg.web:
+            from .web import web_tools
+
+            for tool in web_tools():
+                toolbox.add(tool)
+        browser = None
+        if cfg.browser:
+            from .browser import browser_tools
+
+            browser, tools = browser_tools(cfg.data_dir, cfg.workspace, confirm, cfg.browser_headless, cfg.browser_channel)
+            for tool in tools:
+                toolbox.add(tool)
+        agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
+        if cfg.orchestrator:
+            from .subagents import SubAgents, orchestrator_box
+
+            # on_event is looked up on the agent each time, so clients can swap it after start
+            subs = SubAgents(model, toolbox, cfg, on_event=lambda k, d: agent.on_event(k, d))
+            agent.tools = orchestrator_box(toolbox, subs)
+            agent.subagents = subs
         try:
-            yield Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel), mcp
+            yield agent, mcp
         finally:
+            if browser is not None:
+                await browser.close()
             if own_store and store is not None:
                 store.close()
 

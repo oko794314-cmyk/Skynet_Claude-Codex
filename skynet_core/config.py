@@ -40,6 +40,16 @@ class Config:
     desktop: bool = False
     # Model that can see images; "" means the main model.
     vision_model: str = ""
+    # Main agent hands big steps to subagents (researcher, files, desktop, browser, secretary).
+    orchestrator: bool = False
+    # Markdown notes folder (can be an Obsidian vault). None turns notes off (used in tests).
+    notes_dir: Path | None = None
+    # Internet search and page reading.
+    web: bool = False
+    # Browser for bookings, tickets and forms (Playwright). channel: msedge/chrome/"" (bundled Chromium).
+    browser: bool = False
+    browser_channel: str | None = None
+    browser_headless: bool = False
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
 
     @classmethod
@@ -62,5 +72,12 @@ class Config:
         cfg.vision_model = os.environ.get("SKYNET_VISION_MODEL", "")
         if dd := os.environ.get("SKYNET_DATA_DIR"):
             cfg.data_dir = Path(dd).expanduser()
+        cfg.orchestrator = os.environ.get("SKYNET_ORCHESTRATOR", "1") != "0"
+        cfg.notes_dir = Path(os.environ.get("SKYNET_NOTES_DIR") or Path.home() / "SkynetNotes").expanduser()
+        cfg.web = os.environ.get("SKYNET_WEB", "1") != "0"
+        cfg.browser = os.environ.get("SKYNET_BROWSER", "1") != "0"
+        if "SKYNET_BROWSER_CHANNEL" in os.environ:
+            cfg.browser_channel = os.environ["SKYNET_BROWSER_CHANNEL"].strip()
+        cfg.browser_headless = os.environ.get("SKYNET_BROWSER_HEADLESS", "0") == "1"
         cfg.workspace.mkdir(parents=True, exist_ok=True)
         return cfg

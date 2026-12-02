@@ -22,7 +22,9 @@ if not exist .venv (
 )
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip >nul
-pip install -e .[dev,voice,desktop] || (echo Помилка встановлення залежностей & pause & exit /b 1)
+pip install -e .[dev,voice,desktop,browser] || (echo Помилка встановлення залежностей & pause & exit /b 1)
+rem Браузер Скайнета працює через встановлений Microsoft Edge; Chromium качаємо лише якщо Edge немає
+if not exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" if not exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" python -m playwright install chromium
 
 if not exist .env copy .env.example .env >nul
 echo.

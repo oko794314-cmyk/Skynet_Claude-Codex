@@ -16,6 +16,7 @@ from . import __version__
 from .config import Config
 from .llm import ChatModel
 from .session import open_agent
+from .tools.base import SENSITIVE_PREFIX
 
 PORT = 8770
 
@@ -24,6 +25,8 @@ class ChatIn(BaseModel):
     message: str
     # In "ask" mode, actions that need a yes run only when the client sends allow_actions=true.
     allow_actions: bool = False
+    # Payments, bookings and messages to other people need this separate yes as well.
+    allow_sensitive: bool = False
 
 
 class ChatOut(BaseModel):
@@ -37,13 +40,14 @@ class ChatOut(BaseModel):
 
 def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastAPI:
     cfg = cfg or Config.load()
-    state: dict[str, Any] = {"allow": False, "denied": []}
+    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": []}
     lock = asyncio.Lock()
 
     async def confirm(description: str) -> bool:
-        if not state["allow"]:
+        ok = state["sensitive"] if description.startswith(SENSITIVE_PREFIX) else state["allow"]
+        if not ok:
             state["denied"].append(description)
-        return state["allow"]
+        return ok
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -62,7 +66,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
     @app.post("/chat", response_model=ChatOut)
     async def chat(body: ChatIn) -> ChatOut:
         async with lock:  # one task at a time: the agent owns the PC
-            state["allow"], state["denied"] = body.allow_actions, []
+            state["allow"], state["sensitive"], state["denied"] = body.allow_actions, body.allow_sensitive, []
             r = await app.state.agent.run(body.message)
             return ChatOut(answer=r.answer, plan=r.plan, actions=r.actions, attempts=r.attempts,
                            verified=r.verified, denied=list(state["denied"]))
