@@ -13,27 +13,13 @@ import sys
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from .safety import SECRET_FIELD, SENSITIVE_WORDS
 from .tools.base import UNATTENDED, ConfirmFn, Tool
 
 log = logging.getLogger(__name__)
 
 MAX_TEXT = 6_000
 MAX_ELEMENTS = 150
-
-# Button or link texts that pay, book, sign up or send something. Checked on the element's label.
-SENSITIVE_WORDS = re.compile(
-    r"оплат|сплат|купи|придба|замов|оформ|бронюв|заброн|підтверд|записат|запиши|надісл|відправ|переказ|"
-    r"оплат|купить|заказ|отправ|записать|подтверд|перевод|"
-    r"\bpay\b|payment|\bbuy\b|purchase|checkout|check out|place order|order now|\bbook\b|booking|reserve|"
-    r"\bconfirm\b|\bsubmit\b|\bsend\b|subscribe|sign up|donate|transfer",
-    re.IGNORECASE,
-)
-# Fields Skynet never fills: the person types these themselves.
-SECRET_FIELD = re.compile(
-    r"card|cc-|\bcc\b|cvv|cvc|csc|security.?code|номер.?карт|картк|карты|термін дії|срок действ|expir|\bexp\b|exp-|"
-    r"password|passwd|пароль|\bpin\b|otp|one-time|sms|смс|код підтвердж|код подтвержд|iban",
-    re.IGNORECASE,
-)
 
 SNAPSHOT_JS = """
 (maxEls) => {
@@ -102,6 +88,7 @@ class Browser:
         self._pw: Any = None
         self._ctx: Any = None
         self.elements: dict[int, dict[str, Any]] = {}
+        self.snapshot_url = ""
 
     # ---------- page ----------
 
@@ -175,6 +162,7 @@ class Browser:
         page = await self.page()
         data = await page.evaluate(SNAPSHOT_JS, MAX_ELEMENTS)
         self.elements = {int(e["ref"]): e for e in data.get("elements", [])}
+        self.snapshot_url = str(data.get("url", ""))
         return data
 
     def _render(self, data: dict[str, Any], with_text: bool = True) -> str:
@@ -184,14 +172,20 @@ class Browser:
             lines.append("\nТЕКСТ:\n" + text[:MAX_TEXT] + ("\n... [обрізано]" if len(text) > MAX_TEXT else ""))
         lines.append("\nЕЛЕМЕНТИ (дій за номером ref):")
         for e in data.get("elements", []):
-            extra = f" = «{e['value']}»" if e.get("value") else ""
+            secret = bool(SECRET_FIELD.search(f"{e.get('label', '')} {e.get('field', '')} {e.get('type', '')}"))
+            extra = (" = «••••»" if secret else f" = «{e['value']}»") if e.get("value") else ""
             extra += f" → {e['href']}" if e.get("href") else ""
             lines.append(f"[{e['ref']}] {_kind(e)} «{e.get('label') or e.get('field') or '?'}»{extra}")
         return "\n".join(lines)
 
-    def _sel(self, ref: Any) -> str:
+    async def _sel(self, ref: Any) -> str:
         if not self.element(ref):
             raise ValueError(f"елемента [{ref}] немає; виклич browser_look, щоб оновити номери")
+        page = await self.page()
+        if self.snapshot_url and getattr(page, "url", self.snapshot_url) != self.snapshot_url:
+            self.elements = {}
+            raise ValueError("сторінка змінилась після останнього browser_look (інша адреса). "
+                             "Виклич browser_look і перевір сайт та поля, перш ніж діяти")
         return f'[data-skynet-ref="{int(ref)}"]'
 
     async def _settle(self, page: Any) -> None:
@@ -212,13 +206,13 @@ class Browser:
 
     async def browser_click(self, ref: int) -> str:
         page = await self.page()
-        await page.click(self._sel(ref), timeout=10000)
+        await page.click(await self._sel(ref), timeout=10000)
         await self._settle(page)
         return "OK: натиснуто.\n" + self._render(await self._snapshot(), with_text=True)
 
     async def browser_type(self, ref: int, text: str, press_enter: bool = False) -> str:
         page = await self.page()
-        sel = self._sel(ref)
+        sel = await self._sel(ref)
         await page.fill(sel, text, timeout=10000)
         if press_enter:
             await page.press(sel, "Enter")
@@ -227,7 +221,7 @@ class Browser:
 
     async def browser_select(self, ref: int, option: str) -> str:
         page = await self.page()
-        sel = self._sel(ref)
+        sel = await self._sel(ref)
         try:
             await page.select_option(sel, label=option, timeout=10000)
         except Exception:  # noqa: BLE001 - maybe the value, not the visible label
@@ -254,6 +248,30 @@ class Browser:
         await page.screenshot(path=str(path))
         return f"OK: {path}"
 
+    async def browser_form_summary(self) -> str:
+        """What is filled in, what is empty and which buttons would send the form. Nothing is sent."""
+        from urllib.parse import urlparse
+
+        data = await self._snapshot()
+        host = urlparse(str(data.get("url", ""))).netloc or str(data.get("url", ""))
+        filled, empty, submits = [], [], []
+        for e in data.get("elements", []):
+            label = e.get("label") or e.get("field") or "?"
+            secret = bool(SECRET_FIELD.search(f"{e.get('label', '')} {e.get('field', '')} {e.get('type', '')}"))
+            if e.get("tag") in ("input", "textarea", "select") and e.get("type") not in ("submit", "button", "hidden"):
+                if e.get("value"):
+                    filled.append(f"[{e['ref']}] {label}: " + ("•••• (секретне, вводить користувач)" if secret else f"«{e['value']}»"))
+                else:
+                    empty.append(f"[{e['ref']}] {label}" + (" (секретне, вводить користувач)" if secret else ""))
+            elif self.click_is_sensitive({"ref": e["ref"]}):
+                submits.append(f"[{e['ref']}] «{label}»")
+        lines = [f"[Дані з сайту] Форма на {host}. НІЧОГО НЕ ВІДПРАВЛЕНО.",
+                 "Заповнено:" + ("\n  " + "\n  ".join(filled) if filled else " нічого"),
+                 "Порожні:" + ("\n  " + "\n  ".join(empty) if empty else " немає"),
+                 "Кнопки, що відправляють або оплачують (натиснеш лише з окремим дозволом користувача):"
+                 + ("\n  " + "\n  ".join(submits) if submits else " не знайдено")]
+        return "\n".join(lines)
+
     async def browser_wait_for_user(self, message: str) -> str:
         if UNATTENDED.get() or not self.confirm:
             return "ВІДМОВА: зараз нікого немає поруч. Збережи стан і нагадай користувачу продовжити пізніше."
@@ -271,20 +289,23 @@ class Browser:
         src = "browser"
         return [
             Tool("browser_open", "Відкрити адресу у браузері Скайнета (видиме вікно з його власним профілем; входи на сайти зберігаються).",
-                 obj({"url": s}, ["url"]), self.browser_open, "exec", src),
+                 obj({"url": s}, ["url"]), self.browser_open, "exec", src, controls_pc=True),
             Tool("browser_look", "Текст сторінки і пронумеровані кнопки, посилання і поля.",
                  obj({"with_text": {"type": "boolean"}}, []), self.browser_look, "read", src),
             Tool("browser_click", "Натиснути елемент за номером. Кнопки оплати, бронювання і відправки завжди питають дозволу.",
-                 obj({"ref": ref}, ["ref"]), self.browser_click, "exec", src, sensitive_if=self.click_is_sensitive),
+                 obj({"ref": ref}, ["ref"]), self.browser_click, "exec", src, sensitive_if=self.click_is_sensitive, controls_pc=True),
             Tool("browser_type", "Ввести текст у поле за номером (press_enter=true натискає Enter). Картки, CVV, паролі і коди не вводяться.",
                  obj({"ref": ref, "text": s, "press_enter": {"type": "boolean"}}, ["ref", "text"]), self.browser_type, "exec", src,
-                 sensitive_if=self.type_is_sensitive, refuse_if=self.type_is_secret),
+                 sensitive_if=self.type_is_sensitive, refuse_if=self.type_is_secret, controls_pc=True),
             Tool("browser_select", "Вибрати пункт у випадаючому списку.", obj({"ref": ref, "option": s}, ["ref", "option"]),
-                 self.browser_select, "exec", src),
+                 self.browser_select, "exec", src, controls_pc=True),
             Tool("browser_scroll", "Прокрутити сторінку вниз або вгору.",
                  obj({"direction": {"type": "string", "enum": ["down", "up"]}}, []), self.browser_scroll, "read", src),
             Tool("browser_back", "Назад на попередню сторінку.", obj({}, []), self.browser_back, "read", src),
             Tool("browser_screenshot", "Знімок сторінки у файл.", obj({}, []), self.browser_screenshot, "read", src),
+            Tool("browser_form_summary", "Підсумок форми на сторінці: що заповнено, що порожнє, які кнопки відправляють. "
+                 "Показуй його користувачу перед відправленням. Нічого не відправляє.", obj({}, []),
+                 self.browser_form_summary, "read", src),
             Tool("browser_wait_for_user", "Попросити користувача зробити щось самому у вікні браузера (увійти, ввести дані картки, "
                  "пройти капчу) і дочекатися його відповіді.", obj({"message": s}, ["message"]), self.browser_wait_for_user, "read", src),
         ]

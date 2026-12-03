@@ -6,11 +6,14 @@ import asyncio
 import json
 import platform
 import re
+import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable
 
 from .config import Config
+from .control import CONTROL, STOPPED_TEXT
 from .llm import ChatModel
 from .tools.base import ToolBox
 
@@ -18,6 +21,10 @@ if TYPE_CHECKING:
     from .memory import Store
 
 EventFn = Callable[[str, Any], None]
+
+# Monotonic deadline of the task that is running now (set in Agent.run, also seen by subagents).
+DEADLINE: ContextVar[float | None] = ContextVar("skynet_deadline", default=None)
+TIME_UP = "Ліміт часу на задачу вичерпано. Коротко підсумуй, що зроблено, що ні і чого не вдалося перевірити."
 
 SYSTEM = """Ти Скайнет, автономний персональний асистент на комп'ютері користувача.
 Система: {os}. Робоча тека: {workspace}. Зараз: {now}.
@@ -28,6 +35,11 @@ SYSTEM = """Ти Скайнет, автономний персональний �
 - Перед зміною чогось спершу дивишся, що є (list_dir, read_file, search_files).
 - Після дії перевіряєш результат (прочитай файл, запусти команду ще раз).
 - Якщо інструмент повернув помилку, виправляєшся і пробуєш інакше, а не зупиняєшся.
+- Якщо результат дії невідомий (немає підтвердження, що стан змінився), не повторюй дію навмання: спершу
+  перевір стан (list_windows, ui_elements, read_file), а якщо перевірити не можеш, чесно скажи про це.
+- Перед набором тексту чи клавіш переконайся, що активне вікно те, яке треба. Якщо інструмент відповів
+  ПАУЗА, не продовжуй сам: скажи користувачу, що сталося, і чекай.
+- Якщо прийшло ЗУПИНЕНО, нічого більше не роби.
 - Якщо користувач відмовив у дозволі, не повторюєш ту саму дію.
 - Для керування програмами: спершу list_windows / focus_window / ui_elements і ui_click за назвою;
   look_at_screen і mouse_click за координатами лише коли елементів з назвами немає.
@@ -106,16 +118,25 @@ async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]
     """Model calls tools until it answers in plain text (or the step limit runs out). Shared with subagents."""
     schemas = tools.schemas()
     for _ in range(max_steps):
+        if CONTROL.stopped:
+            return STOPPED_TEXT
+        if (deadline := DEADLINE.get()) is not None and time.monotonic() > deadline:
+            messages.append({"role": "user", "content": TIME_UP})
+            reply = await llm.chat(messages)
+            return strip_think(reply.content)
         reply = await llm.chat(messages, tools=schemas or None)
         messages.append(reply.as_message())
         if not reply.tool_calls:
             return strip_think(reply.content)
         for call in reply.tool_calls:
-            on_event("tool_call", {"name": prefix + call.name, "args": call.arguments})
+            shown = tools.redact(call.name, call.arguments)  # card numbers and passwords never reach events or logs
+            on_event("tool_call", {"name": prefix + call.name, "args": shown})
             result = await tools.call(call.name, call.arguments)
             on_event("tool_result", {"name": prefix + call.name, "result": result})
-            actions.append({"tool": prefix + call.name, "args": call.arguments, "result": result})
+            actions.append({"tool": prefix + call.name, "args": shown, "result": result})
             messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": result})
+        if CONTROL.stopped:
+            return STOPPED_TEXT
     messages.append({"role": "user", "content": "Ліміт кроків вичерпано. Коротко підсумуй, що зроблено і що ні."})
     reply = await llm.chat(messages)
     return strip_think(reply.content)
@@ -189,7 +210,13 @@ class Agent:
 
     async def run(self, task: str) -> RunResult:
         async with self._lock:  # one task at a time (chat, reminders and Telegram share the agent)
-            return await self._run(task)
+            CONTROL.begin_task()  # a new request clears an old Stop
+            token = DEADLINE.set(time.monotonic() + self.cfg.max_task_seconds)
+            try:
+                return await self._run(task)
+            finally:
+                DEADLINE.reset(token)
+                CONTROL.end_task()
 
     async def _run(self, task: str) -> RunResult:
         plan = await self.plan(task)

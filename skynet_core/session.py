@@ -36,12 +36,30 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         for tool in await mcp.tools():
             toolbox.add(tool)
         model = llm or LiteLLMModel(cfg.model, cfg.fallback_models)
+        from .files import Files, default_roots
+
+        for tool in Files(cfg.search_roots or default_roots()).tools():
+            toolbox.add(tool)
         if cfg.desktop:
-            from .desktop import desktop_tools
+            from .apps import Apps, RealSystem
+            from .desktop import Desktop, make_backend
 
             vision = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
-            for tool in desktop_tools(cfg.workspace / "screens", vision):
-                toolbox.add(tool)
+            backend = make_backend()
+            if backend is not None:
+                desktop = Desktop(backend, cfg.workspace / "screens", vision)
+                for tool in desktop.tools():
+                    toolbox.add(tool)
+
+                def after_open(title: str) -> None:
+                    desktop.set_target(title)
+
+                apps = Apps(RealSystem(lambda: [w["title"] for w in backend.windows()], backend.focus), cfg.app_paths,
+                            on_window=after_open)
+                for tool in apps.tools():
+                    toolbox.add(tool)
+        if llm is None and (cfg.desktop or cfg.browser):
+            start_stop_controls(cfg)
         if cfg.notes_dir is not None:
             from .notes import Notes
 
@@ -74,6 +92,25 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                 await browser.close()
             if own_store and store is not None:
                 store.close()
+
+
+_controls_started = False
+
+
+def start_stop_controls(cfg: Config) -> None:
+    """Global Stop hotkey and the "agent is controlling the PC" bar, once per process."""
+    global _controls_started
+    if _controls_started:
+        return
+    _controls_started = True
+    from .control import start_stop_hotkey
+
+    if cfg.stop_hotkey:
+        start_stop_hotkey(cfg.stop_hotkey)
+    if cfg.indicator:
+        from .indicator import start_indicator
+
+        start_indicator(cfg.stop_hotkey)
 
 
 def make_scheduler(agent: Agent, notifiers: list[Notifier], interval: float = 15) -> Scheduler | None:

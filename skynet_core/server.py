@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Config
+from .control import CONTROL
 from .llm import ChatModel
 from .session import open_agent
 from .tools.base import SENSITIVE_PREFIX
@@ -70,6 +71,17 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
             r = await app.state.agent.run(body.message)
             return ChatOut(answer=r.answer, plan=r.plan, actions=r.actions, attempts=r.attempts,
                            verified=r.verified, denied=list(state["denied"]))
+
+    @app.post("/stop")
+    async def stop_agent() -> dict[str, Any]:
+        """Stop button: no new actions until the next request. Works while /chat is still running."""
+        CONTROL.stop()
+        return CONTROL.state()
+
+    @app.get("/state")
+    async def control_state() -> dict[str, Any]:
+        """For the UI bar "Агент керує ПК": {"controlling": bool, "stopped": bool}."""
+        return CONTROL.state()
 
     @app.post("/reset")
     async def reset() -> dict[str, bool]:

@@ -1,0 +1,159 @@
+"""Who is driving the PC right now, and the Stop switch.
+
+Stop does not depend on the model: it is a flag that the tool layer checks before every action that changes
+anything, and the agent loop checks between steps. It can be flipped by a global hotkey (Windows),
+the indicator window's button, or the HTTP API (POST /stop). A new task from the person clears it.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+from contextlib import contextmanager
+from typing import Callable, Iterator
+
+log = logging.getLogger(__name__)
+
+STOPPED_TEXT = ("ЗУПИНЕНО: користувач натиснув «Стоп». Жодних нових дій; коротко скажи, що встигло виконатись, "
+                "і чекай нової команди.")
+
+Listener = Callable[[dict], None]
+
+
+class Control:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._stopped = False
+        self._depth = 0          # how many PC-controlling actions run right now
+        self._task_active = False
+        self.task_serial = 0     # grows with every new request; pauses last until the next one
+        self._listeners: list[Listener] = []
+
+    # ---- state ----
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped
+
+    @property
+    def controlling(self) -> bool:
+        """True from the start of a task until it ends, unless Stop was pressed."""
+        return (self._task_active or self._depth > 0) and not self._stopped
+
+    def state(self) -> dict:
+        return {"controlling": self.controlling, "stopped": self._stopped}
+
+    def reset(self) -> None:
+        """Back to the idle state (used by tests)."""
+        with self._lock:
+            self._stopped = False
+            self._depth = 0
+            self._task_active = False
+            self._listeners.clear()
+
+    def subscribe(self, fn: Listener) -> None:
+        self._listeners.append(fn)
+
+    def _emit(self) -> None:
+        st = self.state()
+        for fn in list(self._listeners):
+            try:
+                fn(st)
+            except Exception:  # noqa: BLE001 - a broken indicator must not break the agent
+                log.exception("control listener failed")
+
+    # ---- changes ----
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+        self._emit()
+
+    def begin_task(self) -> None:
+        """A new request from the person: clears an old Stop and shows the 'agent is working' state."""
+        with self._lock:
+            self._stopped = False
+            self._task_active = True
+            self.task_serial += 1
+        self._emit()
+
+    def end_task(self) -> None:
+        with self._lock:
+            self._task_active = False
+        self._emit()
+
+    @contextmanager
+    def acting(self) -> Iterator[None]:
+        with self._lock:
+            self._depth += 1
+        self._emit()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._depth -= 1
+            self._emit()
+
+
+CONTROL = Control()
+
+
+# ---------------- global hotkey (Windows) ----------------
+
+MODS = {"alt": 0x1, "ctrl": 0x2, "shift": 0x4, "win": 0x8}
+MOD_NOREPEAT = 0x4000
+
+
+def parse_hotkey(spec: str) -> tuple[int, int]:
+    """'ctrl+alt+s' -> (modifiers, virtual-key code). Letters, digits and F1-F24 are supported."""
+    parts = [p.strip().lower() for p in spec.split("+") if p.strip()]
+    if len(parts) < 2:
+        raise ValueError("гаряча клавіша має містити модифікатор і клавішу, напр. ctrl+alt+s")
+    *mods, key = parts
+    mask = 0
+    for m in mods:
+        if m not in MODS:
+            raise ValueError(f"невідомий модифікатор «{m}»")
+        mask |= MODS[m]
+    if len(key) == 1 and key.isalnum():
+        vk = ord(key.upper())
+    elif key.startswith("f") and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
+        vk = 0x70 + int(key[1:]) - 1
+    else:
+        raise ValueError(f"невідома клавіша «{key}»")
+    return mask | MOD_NOREPEAT, vk
+
+
+def start_stop_hotkey(spec: str, control: Control = CONTROL) -> bool:
+    """Registers a system-wide hotkey that presses Stop. Windows only; returns False if it could not be set."""
+    if sys.platform != "win32":
+        return False
+    try:
+        mods, vk = parse_hotkey(spec)
+    except ValueError as e:
+        log.warning("hotkey off: %s", e)
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    ok = threading.Event()
+    registered: list[bool] = []
+
+    def loop() -> None:
+        u = ctypes.windll.user32  # type: ignore[attr-defined]
+        registered.append(bool(u.RegisterHotKey(None, 1, mods, vk)))
+        ok.set()
+        if not registered[0]:
+            return
+        msg = wintypes.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0312:  # WM_HOTKEY
+                control.stop()
+
+    threading.Thread(target=loop, name="skynet-stop-hotkey", daemon=True).start()
+    ok.wait(2)
+    if not registered or not registered[0]:
+        log.warning("hotkey %s is taken by another program", spec)
+        return False
+    return True

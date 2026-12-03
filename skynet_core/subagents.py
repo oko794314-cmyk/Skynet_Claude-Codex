@@ -24,11 +24,11 @@ WEB_TOOLS = ["web_search", "fetch_page"]
 NOTE_TOOLS = ["note_write", "note_append", "note_read", "notes_list"]
 MEMORY_TOOLS = ["remember", "recall", "forget"]
 REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder"]
-DESKTOP_SOURCES = ["desktop"]
+DESKTOP_SOURCES = ["desktop", "apps", "files"]
 BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
-ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, "read_file", "list_dir"]
+ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, "read_file", "list_dir", "find_files"]
 
 COMMON = """Ти субагент Скайнета «{title}». Оркестратор дав тобі один крок. Виконай його сам своїми інструментами.
 Система: {os}. Робоча тека: {workspace}. Зараз: {now}.
@@ -65,15 +65,16 @@ SPECS: list[SubAgentSpec] = [
         "працює з файлами і терміналом: створює, шукає, впорядковує файли, пише і запускає код",
         "Перед зміною подивись, що є. Команди виконуй у PowerShell на Windows. Перевіряй результат читанням файлу "
         "чи повторним запуском.",
-        [*FILE_TOOLS, *WEB_TOOLS],
+        [*FILE_TOOLS, *WEB_TOOLS, "find_files", "open_file"],
     ),
     SubAgentSpec(
         "desktop", "Керування ПК",
         "керує програмами на екрані: вікна, кнопки, миша, клавіатура, зір по скріншоту",
-        "Спершу list_windows / focus_window / ui_elements і ui_click за назвою; look_at_screen і mouse_click за "
-        "координатами лише коли елементів з назвами немає. Програми відкривай через run_command (Start-Process) "
-        "і чекай секунду-дві. Після дії перевір екран.",
-        ["run_command", "read_file", "list_dir"], DESKTOP_SOURCES,
+        "Програму запускай через find_app / open_app (не вгадуй шляхів), документ шукай find_files і відкривай open_file. "
+        "Далі: ui_elements і ui_click за назвою; look_at_screen і mouse_click за координатами лише коли елементів "
+        "з назвами немає. Перед набором активне вікно має бути цільовим: якщо прийшла ПАУЗА, не повертай фокус сам, "
+        "а скажи користувачу. Форми заповнюй, а відправляє лише користувач. Після дії перевір стан, не повторюй навмання.",
+        ["read_file", "list_dir"], DESKTOP_SOURCES,
     ),
     SubAgentSpec(
         "browser", "Браузер",

@@ -7,6 +7,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable
 
+from ..control import CONTROL, STOPPED_TEXT
+
 # read: no side effects. write: changes files. exec: runs programs or external tools.
 # sensitive: spends money or sends something to other people; always asks, even in "auto".
 RISKS = ("read", "write", "exec", "sensitive")
@@ -48,6 +50,8 @@ class Tool:
     sensitive_if: GuardFn | None = None
     # This particular call must never run (e.g. typing a card number): the person does it.
     refuse_if: GuardFn | None = None
+    # Drives the PC or a browser: shown as "agent is controlling the PC" and blocked by Stop.
+    controls_pc: bool = False
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -95,6 +99,19 @@ class ToolBox:
                 box.add(self.tools[n])
         return box
 
+    def redact(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """Arguments safe for logs and events: text that a secret guard refused (card, password) is hidden."""
+        tool = self.tools.get(name)
+        if tool and tool.refuse_if and "_raw" not in args:
+            try:
+                refused = tool.refuse_if(args)
+            except Exception:  # noqa: BLE001
+                refused = None
+            if refused:
+                return {k: ("[приховано]" if isinstance(v, str) and k in ("text", "value", "content") else v)
+                        for k, v in args.items()}
+        return args
+
     def sensitive_reason(self, tool: Tool, args: dict[str, Any]) -> str | None:
         if tool.risk == "sensitive":
             return "ця дія витрачає гроші або щось відправляє"
@@ -122,6 +139,8 @@ class ToolBox:
             return f"ПОМИЛКА: інструмента '{name}' немає. Доступні: {', '.join(self.tools)}"
         if not self._allowed_at_all(tool):
             return f"ВІДМОВА: режим readonly, '{name}' змінює систему."
+        if CONTROL.stopped and (tool.controls_pc or tool.risk != "read"):
+            return STOPPED_TEXT
         if "_raw" not in args and tool.refuse_if and (why := tool.refuse_if(args)):
             return f"ВІДМОВА: {why}"
         if self._needs_confirm(tool, args):
@@ -138,9 +157,14 @@ class ToolBox:
             ok = await self.confirm(text) if self.confirm else False
             if not ok:
                 return "ВІДМОВА: користувач не дозволив цю дію. Запропонуй інший шлях або спитай."
+            if CONTROL.stopped:  # Stop pressed while the question was open
+                return STOPPED_TEXT
         if "_raw" in args:
             return f"ПОМИЛКА: аргументи не є валідним JSON: {args['_raw'][:300]}"
         try:
+            if tool.controls_pc:
+                with CONTROL.acting():
+                    return await tool.fn(**args)
             return await tool.fn(**args)
         except TypeError as e:
             return f"ПОМИЛКА в аргументах {name}: {e}"
