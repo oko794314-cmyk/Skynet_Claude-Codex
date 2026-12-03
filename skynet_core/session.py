@@ -98,6 +98,17 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                 toolbox.add(tool)
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
         agent.plans = plans
+        from .settings import SettingsService, settings_tools
+
+        agent.settings = SettingsService(cfg)
+        for tool in settings_tools(agent.settings, lambda k, d: agent.on_event(k, d)):
+            toolbox.add(tool)
+        if store is not None:
+            from .memory import memory_manage_tools
+
+            for tool in memory_manage_tools(store, agent.reset, channel):
+                toolbox.add(tool)
+            toolbox.audit = lambda tool, args, result: store.log_action(channel, tool, args, result)
         if cfg.orchestrator:
             from .subagents import SubAgents, orchestrator_box
 

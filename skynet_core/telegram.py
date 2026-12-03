@@ -141,11 +141,11 @@ async def run_bot() -> None:
                 while True:
                     chat, text = await bot.inbox.get()
                     if text in ("/start", "/help"):
-                        await bot.say(chat, "Я Скайнет. Пиши задачу, я виконаю її на твоєму ПК.\n/reset забути розмову\n/memory що я пам'ятаю")
+                        await bot.say(chat, "Я Скайнет. Пиши задачу, я виконаю її на твоєму ПК.\n/reset очистити контекст\n/memory що я пам'ятаю")
                         continue
                     if text == "/reset":
                         agent.reset()
-                        await bot.say(chat, "Розмову забуто.")
+                        await bot.say(chat, "Контекст очищено. Факти й нагадування лишились.")
                         continue
                     if text == "/memory":
                         facts = agent.memory.facts(100) if agent.memory else []

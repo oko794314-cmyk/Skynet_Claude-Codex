@@ -114,6 +114,19 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
             return {"ok": False, "answer": region}
         return {"ok": True, "answer": await service.ask(region, body.question)}
 
+    @app.get("/settings")
+    async def settings_get() -> dict[str, Any]:
+        from .settings import SPECS
+
+        svc = app.state.agent.settings
+        return {"settings": [{"key": x.key, "label": x.label, "value": svc.current(x.key), "writable": x.writable,
+                              "where": x.where, "section": x.ui_section} for x in SPECS]}
+
+    @app.put("/settings/{key}")
+    async def settings_put(key: str, body: dict[str, Any]) -> dict[str, Any]:
+        ok, text = app.state.agent.settings.set(key, str(body.get("value", "")), actor="ui")  # protected keys are refused
+        return {"ok": ok, "message": text}
+
     @app.post("/reset")
     async def reset() -> dict[str, bool]:
         app.state.agent.reset()

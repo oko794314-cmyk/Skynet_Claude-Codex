@@ -150,6 +150,7 @@ class Agent:
         self.cfg = cfg
         self.on_event = on_event or (lambda kind, data: None)
         self.memory = memory
+        self.settings: Any = None  # settings.SettingsService
         self.plans: Any = None  # plans.Plans (events, queued Claude Code jobs), set by session.open_agent
         self.zone: Any = None  # ZoneService, set by session.open_agent when desktop control is on
         self.subagents: Any = None  # set by session.open_agent when the orchestrator mode is on
@@ -161,7 +162,7 @@ class Agent:
     def reset(self) -> None:
         self.history.clear()
         if self.memory:
-            self.memory.clear_messages(self.channel)
+            self.memory.clear_context(self.channel)  # a clean chat; stored history is deleted only by delete_history
 
     def _facts(self) -> str:
         return self.memory.facts_prompt() if self.memory else ""

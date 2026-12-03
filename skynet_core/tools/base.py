@@ -68,6 +68,7 @@ class ToolBox:
         self._autonomy = autonomy
         self._confirm = confirm
         self.parent = parent  # a subagent's box follows the main box's mode and confirm
+        self._audit: Callable[[str, dict[str, Any], str], None] | None = None
 
     @property
     def autonomy(self) -> str:
@@ -87,6 +88,15 @@ class ToolBox:
     @confirm.setter
     def confirm(self, value: ConfirmFn | None) -> None:
         self._confirm = value
+
+    @property
+    def audit(self) -> "Callable[[str, dict[str, Any], str], None] | None":
+        """Called after every tool call with (tool, redacted args, result): feeds the action log."""
+        return self.parent.audit if self.parent else self._audit
+
+    @audit.setter
+    def audit(self, fn: "Callable[[str, dict[str, Any], str], None] | None") -> None:
+        self._audit = fn
 
     def add(self, tool: Tool) -> None:
         self.tools[tool.name] = tool
@@ -134,6 +144,15 @@ class ToolBox:
         return bool(command) and is_dangerous_command(command)
 
     async def call(self, name: str, args: dict[str, Any]) -> str:
+        result = await self._call(name, args)
+        if self.audit is not None:
+            try:
+                self.audit(name, self.redact(name, args), result)
+            except Exception:  # noqa: BLE001 - a logging failure must never break an action
+                pass
+        return result
+
+    async def _call(self, name: str, args: dict[str, Any]) -> str:
         tool = self.tools.get(name)
         if tool is None:
             return f"ПОМИЛКА: інструмента '{name}' немає. Доступні: {', '.join(self.tools)}"

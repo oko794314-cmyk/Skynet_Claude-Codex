@@ -29,7 +29,7 @@ HELP = """Команди:
   /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
   /memory          що Скайнет пам'ятає про тебе
   /reminders       активні нагадування і задачі за розкладом
-  /reset           забути розмову (факти лишаються)
+  /reset           очистити контекст (факти, історія, графік лишаються)
   /exit            вийти"""
 
 
@@ -140,7 +140,7 @@ async def chat() -> None:
                     console.print(await agent.tools.call("list_reminders", {}))
                 elif cmd == "/reset":
                     agent.reset()
-                    console.print("Розмову забуто.")
+                    console.print("Контекст очищено: новий чат. Факти, історія й нагадування лишились.")
                 else:
                     console.print("Не знаю такої команди. /help")
                 continue
