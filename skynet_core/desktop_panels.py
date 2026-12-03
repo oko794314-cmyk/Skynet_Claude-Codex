@@ -221,8 +221,11 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         box = full_box()
         out = []
         for t in box.tools.values():
+            # what really happens now: the person's own rule, otherwise what the current mode does
+            effective = box.rules.get(t.name) or (
+                "allow" if t.risk == "read" else "ask_user" if t.risk == "sensitive" or box.autonomy == "ask" else "allow")
             out.append({"name": t.name, "description": t.description, "risk": RISK_TO_UI.get(t.risk, "high"),
-                        "source": t.source, "label": t.name, "icon": "tool", "rule": box.rules.get(t.name),
+                        "source": t.source, "label": t.name, "icon": "tool", "rule": effective,
                         "category": t.source, "always_confirm": t.risk == "sensitive" or t.sensitive_if is not None})
         return {"tools": out, "problems": []}
 
