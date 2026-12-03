@@ -18,9 +18,15 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-# The window's local voices map to Microsoft neural voices.
-VOICES = {"male": "uk-UA-OstapNeural", "female": "uk-UA-PolinaNeural", "female2": "uk-UA-PolinaNeural"}
-RATES = {"female2": "+12%"}
+# The window's voice ids -> Microsoft neural voice, speed, pitch. The window's "local" voices (Piper in Skynet5)
+# also go through Microsoft here, so they need internet too.
+VOICES: dict[str, tuple[str, str, str]] = {
+    "male": ("uk-UA-OstapNeural", "+5%", "+0Hz"), "female": ("uk-UA-PolinaNeural", "+5%", "+0Hz"),
+    "female2": ("uk-UA-PolinaNeural", "+12%", "+6Hz"),
+    "online_male": ("uk-UA-OstapNeural", "+5%", "+0Hz"), "online_female": ("uk-UA-PolinaNeural", "+5%", "+0Hz"),
+    "jarvis": ("uk-UA-OstapNeural", "-8%", "-10Hz"), "friday": ("uk-UA-PolinaNeural", "+10%", "+4Hz"),
+    "alfred": ("uk-UA-OstapNeural", "-12%", "-6Hz"), "eva": ("uk-UA-PolinaNeural", "+4%", "+8Hz"),
+}
 STT_MODELS = {
     "small": "Whisper Small — швидко, добре для коротких команд",
     "medium": "Whisper Medium — точніше, повільніше на процесорі",
@@ -44,9 +50,9 @@ async def synthesize(text: str, voice: str = "male") -> bytes:
     text = clean_for_speech(text, 1500)
     if not text:
         raise ValueError("нема що озвучувати")
-    name = VOICES.get(voice) or (voice if "Neural" in voice else VOICES["male"])
+    name, rate, pitch = VOICES.get(voice) or ((voice, "+5%", "+0Hz") if "Neural" in voice else VOICES["male"])
     buf = io.BytesIO()
-    async for chunk in edge_tts.Communicate(text, name, rate=RATES.get(voice, "+5%")).stream():
+    async for chunk in edge_tts.Communicate(text, name, rate=rate, pitch=pitch).stream():
         if chunk["type"] == "audio":
             buf.write(chunk["data"])
     if not buf.getvalue():
