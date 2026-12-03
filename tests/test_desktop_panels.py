@@ -100,3 +100,42 @@ def test_custom_tools_from_the_workshop(cfg, tmp_path):
         assert "return a + b" in detail["code"] and detail["spec"]["description"] == "Додає два числа"
         assert c.delete("/agent/custom-tools/add").status_code == 204
         assert c.get("/agent/custom-tools").json() == [] and not (ws.root / "add").exists()
+
+
+def test_telegram_connect_with_claim_code(cfg, tmp_path, monkeypatch):
+    from skynet_core import desktop_messengers as dm
+
+    monkeypatch.setenv("SKYNET_ENV_FILE", str(tmp_path / ".env"))
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_ALLOWED_USERS", raising=False)
+
+    async def fake_name(token):
+        if token.startswith("bad"):
+            raise ValueError("Telegram не прийняв токен")
+        return "skynet_test_bot"
+
+    started = []
+    monkeypatch.setattr(dm, "bot_name", fake_name)
+    monkeypatch.setattr(dm.TelegramProcess, "start", lambda self: started.append(1))
+    monkeypatch.setattr(dm.TelegramProcess, "running", lambda self: bool(started))
+    with make(cfg, tmp_path) as c:
+        assert c.get("/integrations/telegram").json()["connected"] is False
+        assert c.put("/integrations/telegram", json={"token": "bad-token-123"}).status_code == 400
+        st = c.put("/integrations/telegram", json={"token": "123456:ABCDEF-good"}).json()
+        assert st["connected"] and st["bot"].startswith("skynet_test_bot — напиши боту: /start ")
+        env = (tmp_path / ".env").read_text(encoding="utf-8")
+        assert "TELEGRAM_BOT_TOKEN=123456:ABCDEF-good" in env and "SKYNET_TELEGRAM_CLAIM_CODE=" in env
+        assert c.delete("/integrations/telegram").json() == {"connected": False}
+        assert "TELEGRAM_BOT_TOKEN" not in (tmp_path / ".env").read_text(encoding="utf-8")
+
+
+def test_telegram_claim_code(monkeypatch, tmp_path):
+    from skynet_core.telegram import Bot
+
+    monkeypatch.setenv("SKYNET_ENV_FILE", str(tmp_path / ".env"))
+    monkeypatch.setenv("SKYNET_TELEGRAM_CLAIM_CODE", "4821")
+    bot = Bot("t", set(), None)
+    assert not bot.claim(77, "/start 1111") and not bot.claim(77, "/start")
+    assert bot.claim(77, "/start 4821") and bot.users == {77}
+    assert not bot.claim(88, "/start 4821")  # the code works once
+    assert "TELEGRAM_ALLOWED_USERS=77" in (tmp_path / ".env").read_text(encoding="utf-8")

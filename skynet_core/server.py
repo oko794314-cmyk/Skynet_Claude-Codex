@@ -97,6 +97,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 yield
             finally:
                 clock.cancel()
+                app.state.telegram.stop()  # the bot lives and dies with the core started by the window
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
 
@@ -128,6 +129,11 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .desktop_voice import voice_router
 
     app.include_router(voice_router(lambda: app.state.agent, save_env))
+    from .desktop_messengers import messenger_router
+
+    messengers, telegram = messenger_router(save_env)
+    app.include_router(messengers)
+    app.state.telegram = telegram
     from .scenarios.runner import ScenarioRunner, scenario_router
 
     scenarios = ScenarioRunner(lambda: app.state.agent, state, lock, cfg.data_dir)

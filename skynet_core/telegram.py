@@ -87,6 +87,9 @@ class Bot:
                 chat = (msg.get("chat") or {}).get("id")
                 if not text or user is None:
                     continue
+                if user not in self.users and self.claim(user, text):
+                    await self.say(chat, "Готово: тепер я твій Скайнет. Пиши задачу, я виконаю її на твоєму ПК.")
+                    continue
                 if user not in self.users:
                     await self.say(chat, f"Я приватний асистент. Твій Telegram id: {user}\n"
                                          "Якщо це твій Скайнет, впиши його в .env як TELEGRAM_ALLOWED_USERS і перезапусти.")
@@ -96,6 +99,22 @@ class Bot:
                     fut.set_result(text)
                 else:
                     await self.inbox.put((chat, text))
+
+    def claim(self, user: int, text: str) -> bool:
+        """The window shows a one-time code; "/start <code>" from the person makes them the owner (saved to .env)."""
+        code = os.environ.get("SKYNET_TELEGRAM_CLAIM_CODE", "").strip()
+        if not code or text.strip() != f"/start {code}":
+            return False
+        self.users.add(user)
+        os.environ["SKYNET_TELEGRAM_CLAIM_CODE"] = ""
+        try:
+            from .desktop_api import save_env
+
+            save_env("TELEGRAM_ALLOWED_USERS", ",".join(str(u) for u in sorted(self.users)))
+            save_env("SKYNET_TELEGRAM_CLAIM_CODE", None)
+        except Exception:  # noqa: BLE001 - still works for this run
+            log.exception("could not save the Telegram owner")
+        return True
 
     async def confirm(self, description: str) -> bool:
         chat = self.current_chat
