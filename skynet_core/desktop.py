@@ -477,7 +477,7 @@ class Desktop:
 # ---------------- plain win32: fast and never hangs (UI Automation can stall on a busy window) ----------------
 
 SKIP_CLASSES = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow"}
-SKIP_TITLES = {"program manager", "панель завдань", "taskbar"}
+SKIP_TITLES = {"program manager", "панель завдань", "taskbar", "skynet island", "skynet overlay", "skynet toast"}
 
 
 def win32_windows() -> list[dict[str, Any]]:
