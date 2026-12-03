@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -55,6 +57,27 @@ def _parse_args(raw: Any) -> dict[str, Any]:
         return {"_raw": str(raw)}
 
 
+MAX_RATE_WAIT = 65.0  # seconds; a longer wait means the daily quota is gone, so move on to the next model
+
+
+def retry_after(text: str) -> float | None:
+    """Seconds the provider asked to wait ("retry in 22.9s", "retryDelay": "22s"), if it said."""
+    m = re.search(r"retry in ([\d.]+)\s*s", text, re.IGNORECASE) or re.search(r'retryDelay"?\s*:\s*"?([\d.]+)s', text)
+    return float(m.group(1)) + 1 if m else None
+
+
+def short_error(e: Exception) -> str:
+    """One readable line: the provider's own "message" when the error carries JSON, else the first line."""
+    text = str(e)
+    m = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+    if m:
+        msg = m.group(1).replace("\\n", " ").replace('\\"', '"')
+        if "quota" in msg.lower() or "rate" in msg.lower():
+            msg = "ліміт запитів провайдера вичерпано (безкоштовний тариф). " + msg
+        return f"{type(e).__name__}: {msg}"[:400]
+    return (text.strip().splitlines() or [type(e).__name__])[0][:300]
+
+
 class LiteLLMModel:
     """Calls the main model, then each fallback in order if it errors."""
 
@@ -77,7 +100,16 @@ class LiteLLMModel:
                 kwargs: dict[str, Any] = {**call_kwargs(model), "messages": messages, "temperature": self.temperature}
                 if tools:
                     kwargs["tools"] = tools
-                resp = await litellm.acompletion(**kwargs)
+                try:
+                    resp = await litellm.acompletion(**kwargs)
+                except litellm.RateLimitError as e:
+                    # free tiers allow only a few requests a minute; wait as long as the provider asks, once
+                    wait = retry_after(str(e))
+                    if wait is None or wait > MAX_RATE_WAIT:
+                        raise
+                    log.info("model %s rate-limited, waiting %.0f s", model, wait)
+                    await asyncio.sleep(wait)
+                    resp = await litellm.acompletion(**kwargs)
                 msg = resp.choices[0].message
                 calls = [
                     ToolCall(id=tc.id or f"call_{i}", name=tc.function.name, arguments=_parse_args(tc.function.arguments))
@@ -85,7 +117,7 @@ class LiteLLMModel:
                 ]
                 return Reply(content=msg.content or "", tool_calls=calls)
             except Exception as e:  # noqa: BLE001 - any provider error moves on to the next model
-                first_line = (str(e).strip().splitlines() or [type(e).__name__])[0][:300]
+                first_line = short_error(e)
                 log.warning("model %s failed: %s", model, first_line)
                 errors.append(f"{model}: {first_line}")
         raise RuntimeError("Жодна модель не відповіла:\n" + "\n".join(errors))
