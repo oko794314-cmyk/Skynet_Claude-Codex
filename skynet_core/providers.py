@@ -24,9 +24,9 @@ class Provider:
 
 
 PROVIDERS: list[Provider] = [
-    Provider("gemini", "Google Gemini", "gemini", "gemini-2.5-flash", "GEMINI_API_KEY", True,
+    Provider("gemini", "Google Gemini", "gemini", "gemini-3.5-flash", "GEMINI_API_KEY", True,
              "https://aistudio.google.com/apikey", "щедрий безкоштовний ліміт"),
-    Provider("openrouter", "OpenRouter (сотні моделей)", "openrouter", "google/gemini-2.5-flash", "OPENROUTER_API_KEY", True,
+    Provider("openrouter", "OpenRouter (сотні моделей)", "openrouter", "google/gemini-3.5-flash", "OPENROUTER_API_KEY", True,
              "https://openrouter.ai/keys", "моделі з :free у назві безкоштовні"),
     Provider("cerebras", "Cerebras (дуже швидко)", "cerebras", "gpt-oss-120b", "CEREBRAS_API_KEY", True,
              "https://cloud.cerebras.ai"),

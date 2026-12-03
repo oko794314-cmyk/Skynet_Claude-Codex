@@ -50,7 +50,7 @@ def test_region_normalizing_two_monitors_any_drag_direction():
 
 def test_local_models():
     assert is_local_model("ollama_chat/qwen2.5vl:3b") and is_local_model("lm_studio/x")
-    assert not is_local_model("gemini/gemini-2.5-flash") and not is_local_model("openrouter/x")
+    assert not is_local_model("gemini/gemini-3.5-flash") and not is_local_model("openrouter/x")
 
 
 async def test_only_the_selected_area_reaches_the_model_and_nothing_is_saved(tmp_path, monkeypatch):
@@ -64,7 +64,7 @@ async def test_only_the_selected_area_reaches_the_model_and_nothing_is_saved(tmp
     monkeypatch.setattr(Path, "write_text", no_write)
     g = FakeGrabber()
     llm = ScriptedLLM([Reply(content="Написано: «Привіт»")])
-    z = ZoneService(g, llm, "gemini/gemini-2.5-flash")
+    z = ZoneService(g, llm, "gemini/gemini-3.5-flash")
     hid: list[str] = []
     out = await z.ask(Region(600, 120, 100, 60), "Що тут написано?", before_grab=lambda: (hid.append("hide"), g.order.append("hide")))
     assert out == "Написано: «Привіт»" and g.order == ["hide", "grab"]  # overlay hidden before the frame is taken
@@ -91,7 +91,7 @@ async def test_clipboard_and_memory_are_not_used(monkeypatch):
 async def test_local_only_never_sends_to_a_cloud_model():
     g = FakeGrabber()
     llm = ScriptedLLM([])
-    z = ZoneService(g, llm, "gemini/gemini-2.5-flash", local_only=True)
+    z = ZoneService(g, llm, "gemini/gemini-3.5-flash", local_only=True)
     out = await z.ask(Region(0, 0, 100, 100), "що це?")
     assert out.startswith("Не надіслано") and not g.grabbed and not llm.calls
     assert z.destination().startswith("ЗАБЛОКОВАНО")

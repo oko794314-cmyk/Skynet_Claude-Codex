@@ -22,8 +22,8 @@ def _int(name: str, default: int) -> int:
 
 @dataclass
 class Config:
-    # Main model in LiteLLM format, e.g. "gemini/gemini-2.5-flash" or "ollama_chat/qwen3:4b".
-    model: str = "gemini/gemini-2.5-flash"
+    # Main model in LiteLLM format, e.g. "gemini/gemini-3.5-flash" or "ollama_chat/qwen3:4b".
+    model: str = "gemini/gemini-3.5-flash"
     # Tried in order when the main model fails (no key, rate limit, offline).
     fallback_models: list[str] = field(default_factory=list)
     # Folder where relative paths resolve and commands run by default.
