@@ -103,6 +103,12 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         agent.settings = SettingsService(cfg)
         for tool in settings_tools(agent.settings, lambda k, d: agent.on_event(k, d)):
             toolbox.add(tool)
+        if cfg.data_dir:
+            from .workshop import Workshop, workshop_tools
+
+            agent.workshop = Workshop(cfg.data_dir / "workshop")
+            for tool in [*workshop_tools(agent.workshop), *agent.workshop.active_tools()]:
+                toolbox.add(tool)
         if store is not None:
             from .memory import memory_manage_tools
 

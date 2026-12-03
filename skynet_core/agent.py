@@ -151,6 +151,7 @@ class Agent:
         self.on_event = on_event or (lambda kind, data: None)
         self.memory = memory
         self.settings: Any = None  # settings.SettingsService
+        self.workshop: Any = None  # workshop.Workshop
         self.plans: Any = None  # plans.Plans (events, queued Claude Code jobs), set by session.open_agent
         self.zone: Any = None  # ZoneService, set by session.open_agent when desktop control is on
         self.subagents: Any = None  # set by session.open_agent when the orchestrator mode is on
