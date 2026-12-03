@@ -110,6 +110,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .desktop_panels import panels_router
 
     app.include_router(panels_router(lambda: app.state.agent, save_env))
+    from .desktop_voice import voice_router
+
+    app.include_router(voice_router(lambda: app.state.agent, save_env))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 

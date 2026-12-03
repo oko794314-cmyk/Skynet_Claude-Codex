@@ -157,7 +157,8 @@ def _add_nvidia_dll_dirs() -> None:
 
 
 class Transcriber:
-    def __init__(self, model: str | None = None, device: str | None = None, language: str | None = None):
+    def __init__(self, model: str | None = None, device: str | None = None, language: str | None = None,
+                 cpu_model: str | None = None):
         from faster_whisper import WhisperModel
 
         _add_nvidia_dll_dirs()
@@ -168,17 +169,20 @@ class Transcriber:
         last: Exception | None = None
         for dev, compute in attempts:
             try:
-                self.model = WhisperModel(model, device=dev, compute_type=compute)
+                # SKYNET_MODELS_DIR: where Whisper models are downloaded (e.g. a roomier disk than C:)
+                self.model = WhisperModel(model, device=dev, compute_type=compute,
+                                          download_root=os.environ.get("SKYNET_MODELS_DIR") or None)
                 if dev == "cuda":  # CUDA may load but fail on first use if cuDNN is missing
                     list(self.model.transcribe(np.zeros(RATE, dtype=np.float32), language=self.language)[0])
                 self.device = dev
+                self.model_name = model
                 return
             except Exception as e:  # noqa: BLE001
                 log.warning("whisper on %s failed: %s", dev, e)
                 last = e
                 if dev == "cpu" or device != "auto":
                     break
-                model = os.environ.get("SKYNET_STT_CPU_MODEL", "small")  # CPU: smaller model keeps it quick
+                model = cpu_model or os.environ.get("SKYNET_STT_CPU_MODEL", "small")  # CPU: smaller model keeps it quick
         raise RuntimeError(f"Не вдалося запустити розпізнавання мови: {last}")
 
     def transcribe(self, audio: np.ndarray | str) -> str:
