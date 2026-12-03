@@ -53,3 +53,39 @@ async def test_close_program_never_touches_windows_itself(monkeypatch):
     monkeypatch.setattr(st, "IS_WINDOWS", True)
     assert (await st.close_program("explorer")).startswith("ВІДМОВА")
     assert (await st.close_program("svchost.exe", force=True)).startswith("ВІДМОВА")
+
+
+class _Sys:
+    def __init__(self):
+        self.w, self.launched = ["Інше вікно"], 0
+
+    def start_menu_dirs(self):
+        return []
+
+    def registered_apps(self):
+        return []
+
+    def store_apps(self):
+        return [("Блокнот", "Microsoft.WindowsNotepad!App")]
+
+    def launch(self, entry):
+        self.launched += 1
+        self.w.append("Без імені: Блокнот")
+
+    def window_titles(self):
+        return list(self.w)
+
+    def focus(self, title):
+        return title
+
+
+async def test_open_app_reuses_its_window_and_accepts_raw_ids():
+    from skynet_core.apps import Apps
+
+    sy = _Sys()
+    apps = Apps(sy)
+    assert (await apps.open_app("Блокнот")).startswith("OK")
+    sy.w[-1] = "*Без імені: Блокнот"  # unsaved changes: the title changed, the window is the same
+    assert "уже відкрита" in await apps.open_app("Блокнот") and sy.launched == 1
+    # models pass the Store AppID or the shortcut path instead of a1
+    assert "уже відкрита" in await Apps(sy).open_app(id="Microsoft.WindowsNotepad!App")

@@ -145,6 +145,7 @@ class Apps:
         self.on_window = on_window or (lambda title: None)  # told which window the program opened or got activated
         self.allowed_paths = list(allowed_paths or [])
         self._last: dict[str, AppEntry] = {}
+        self._opened: dict[str, str] = {}  # program -> title of the window it opened (localized titles differ from names)
 
     # ---------- discovery ----------
 
@@ -210,6 +211,9 @@ class Apps:
 
     async def open_app(self, query: str = "", id: str = "", new_window: bool = False) -> str:
         entry: AppEntry | None = self._last.get(id) if id else None
+        if id and entry is None:  # models often pass the shortcut path or Store AppID instead of a1, a2...
+            entry = next((e for e in [*self._last.values(), *await asyncio.to_thread(self.catalog)]
+                          if id.strip().casefold() in (e.target.casefold(), e.name.casefold())), None)
         if id and entry is None:
             return f"ПОМИЛКА: id «{id}» немає. Спершу виклич find_app."
         if entry is None:
@@ -227,7 +231,14 @@ class Apps:
             entry = same[0][1]
             self._last = {"a1": entry}
         if not new_window:
-            if (title := await asyncio.to_thread(self._open_window_for, entry.name)) is not None:
+            title = self._opened.get(entry.name)
+            if title is not None:  # the same window, even if its title got a "*" for unsaved changes
+                key = title.lstrip("*").strip()
+                title = next((t for t in await asyncio.to_thread(self.system.window_titles)
+                              if t.lstrip("*").strip() == key), None)
+            if title is None:
+                title = await asyncio.to_thread(self._open_window_for, entry.name)
+            if title is not None:
                 got = await asyncio.to_thread(self.system.focus, title)
                 if got:
                     self.on_window(got)
@@ -242,6 +253,7 @@ class Apps:
             await asyncio.sleep(0.5)
             new = [t for t in await asyncio.to_thread(self.system.window_titles) if t not in before]
             if new:
+                self._opened[entry.name] = new[0]
                 self.on_window(new[0])
                 return f"OK: «{entry.name}» запущено, з'явилось вікно «{new[0]}»."
         return (f"НЕВІДОМО: «{entry.name}» запущено, але нового вікна за {int(LAUNCH_WAIT)} с не видно. "

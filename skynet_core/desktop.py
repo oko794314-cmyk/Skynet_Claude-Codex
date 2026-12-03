@@ -532,11 +532,26 @@ def win32_focus(title: str) -> str | None:
     hwnd = w["hwnd"]
     if w["minimized"]:
         u.ShowWindow(hwnd, 9)  # SW_RESTORE
-    # Windows lets only the foreground process change focus; a tap of Alt lifts that lock for us.
-    u.keybd_event(0x12, 0, 0, 0)
-    u.keybd_event(0x12, 0, 2, 0)
-    u.SetForegroundWindow(hwnd)
-    u.BringWindowToTop(hwnd)
+    # Windows lets only the foreground thread hand over focus: borrow its input queue for the switch.
+    # (Not the usual Alt-tap trick: Alt opens the menu bar, and the first typed letter would go there.)
+    k = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    fg = u.GetForegroundWindow()
+    me = k.GetCurrentThreadId()
+    other = u.GetWindowThreadProcessId(fg, None) if fg else 0
+    attached = bool(other and other != me and u.AttachThreadInput(me, other, True))
+    try:
+        u.BringWindowToTop(hwnd)
+        u.SetForegroundWindow(hwnd)
+        u.SetFocus(hwnd)
+    finally:
+        if attached:
+            u.AttachThreadInput(me, other, False)
+    if u.GetForegroundWindow() != hwnd:  # still refused: fall back to the Alt tap, then close the menu it opens
+        u.keybd_event(0x12, 0, 0, 0)
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(hwnd)
+        u.keybd_event(0x12, 0, 0, 0)
+        u.keybd_event(0x12, 0, 2, 0)
     return w["title"]
 
 
