@@ -94,6 +94,11 @@ def tool_category(tool: "Tool") -> str | None:
     return None
 
 
+# Set while a scenario that the person built runs its steps (scenarios/runner.py).
+PREAPPROVED: ContextVar[bool] = ContextVar("skynet_preapproved", default=False)
+ALWAYS_ASK = {"run_command", "close_program", "clipboard_read", "queue_claude_task", "shutdown_routine"}
+
+
 class ToolBox:
     """Holds every tool the agent can use and decides whether a call may run."""
 
@@ -224,6 +229,8 @@ class ToolBox:
             return True
         if self.trust_covers(tool, args):
             return False
+        if PREAPPROVED.get() and tool.name not in ALWAYS_ASK and not tool.name.startswith(("delete_", "workshop_")):
+            return False  # a step of a scenario the person built and started: ordinary actions need no second yes
         if rule == "allow" or tool.risk == "read":
             return False
         if self.autonomy == "ask":

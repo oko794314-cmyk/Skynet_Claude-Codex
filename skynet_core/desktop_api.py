@@ -179,6 +179,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     """run_state["run"] is the run that is in progress; the server's confirm() asks it for approvals."""
     router = APIRouter()
     runs: dict[str, Run] = {}
+    run_state["runs"] = runs  # scenario runs (scenarios/routes.py) live in the same list, so the window streams them alike
     models_cache: dict[str, list[str]] = {}
     ids = itertools.count(1)
 
@@ -287,6 +288,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                 run.emit("agent.status", {"label": "Думаю", "icon": "spark"})
                 result = await agent.run(task)
                 run.emit("message.delta", {"text": result.answer})
+                run.emit("message.completed", {"text": result.answer, "finish_reason": "stop"})
                 run.status = "completed"
             except asyncio.CancelledError:
                 run.status = "cancelled"
@@ -309,6 +311,9 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         user = next((m for m in reversed(body.messages) if m.role == "user" and m.content.strip()), None)
         if user is None:
             raise HTTPException(400, {"message": "Немає повідомлення користувача"})
+        hit = run_state.get("scenario_hook") and run_state["scenario_hook"](user.content)
+        if hit is not None and hit:
+            return (await hit).out()  # a scenario's chat phrase: it runs without the model
         run = Run(id=f"run{next(ids)}", model=body.model)
         runs[run.id] = run
         persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())

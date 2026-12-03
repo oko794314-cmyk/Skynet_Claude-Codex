@@ -81,7 +81,22 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from .desktop_panels import load_rules
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
-            yield
+
+            async def scenario_clock() -> None:  # scenarios with a schedule start on their minute
+                while True:
+                    await asyncio.sleep(15)
+                    try:
+                        await scenarios.tick()
+                    except Exception:  # noqa: BLE001 - a broken scenario must not stop the clock
+                        import logging
+
+                        logging.getLogger(__name__).exception("scenario tick failed")
+
+            clock = asyncio.create_task(scenario_clock())
+            try:
+                yield
+            finally:
+                clock.cancel()
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
 
@@ -113,6 +128,11 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .desktop_voice import voice_router
 
     app.include_router(voice_router(lambda: app.state.agent, save_env))
+    from .scenarios.runner import ScenarioRunner, scenario_router
+
+    scenarios = ScenarioRunner(lambda: app.state.agent, state, lock, cfg.data_dir)
+    state["scenario_hook"] = scenarios.chat_hook
+    app.include_router(scenario_router(scenarios))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 
