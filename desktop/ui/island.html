@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet island</title>
+<style>
+html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;user-select:none;-webkit-user-select:none;font:13px/1.35 "Segoe UI",system-ui,sans-serif;color:#f3ece4}
+/* той самий острівець, що й у вікні Skynet: окремий iframe фіксованої ширини по центру; вікно Windows обрізає все зайве */
+#f{position:fixed;left:50%;top:0;width:700px;height:100%;transform:translateX(-50%);border:0;background:transparent}
+#pdot{position:fixed;width:16px;height:16px;border-radius:50%;background:hsl(var(--h,26) 72% 72%);color:#1a1410;font:800 10px/16px "Segoe UI",system-ui,sans-serif;text-align:center;pointer-events:none;z-index:5;box-shadow:0 0 0 0 hsl(var(--h,26) 72% 72%/.55);animation:pd 1.6s ease-out infinite}#pdot[hidden]{display:none}
+@keyframes pd{70%{box-shadow:0 0 0 9px hsl(var(--h,26) 72% 72%/0)}100%{box-shadow:0 0 0 0 transparent}}
+#wx{position:absolute;left:-9999px}
+</style>
+<script>
+/* Мінімальний «SkBackend» для острівця: той самий інтерфейс, що в головному вікні (api, blob, ready, state) —
+   сам острівець (skynet-island-claude-refined.html) звертається до parent.SkBackend. Має бути до iframe. */
+(() => {
+  "use strict";
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  if (hash.get("skapi") && hash.get("sktoken")) sessionStorage.setItem("skynet.served", JSON.stringify({ url: hash.get("skapi"), token: hash.get("sktoken") }));
+  let conf = null; try { conf = JSON.parse(sessionStorage.getItem("skynet.served") || "null"); } catch (_) {}
+  const S = { url: conf ? conf.url : "", token: conf ? conf.token : "" };
+  const raw = (p, o = {}) => fetch(S.url + p, { ...o, headers: { Authorization: "Bearer " + S.token, ...(o.body ? { "Content-Type": "application/json" } : {}), ...(o.headers || {}) } });
+  const ready = (async () => {
+    if (!S.url) throw new Error("Немає адреси backend");
+    for (let i = 0; i < 60; i++) { try { const r = await raw("/health"); if (r.ok) return; } catch (_) {} await new Promise((r) => setTimeout(r, 500)); }
+    throw new Error("Backend не відповідає");
+  })();
+  ready.catch(() => {});
+  async function api(path, opts = {}) {
+    await ready;
+    let r; try { r = await raw(path, opts); } catch (_) { throw new Error("Немає зв'язку з backend"); }
+    const body = await r.json().catch(() => null);
+    if (!r.ok) { const e = new Error((body && body.error && body.error.message) || "Помилка backend " + r.status); e.code = body && body.error && body.error.code; throw e; }
+    return body;
+  }
+  async function blob(path) { await ready; const r = await raw(path); if (!r.ok) throw new Error("Помилка backend " + r.status); return r.blob(); }
+  window.SkBackend = { api, blob, ready, state: S, raw };
+})();
+</script>
+</head>
+<body>
+<span id="wx"><i id="wxT">—</i><i id="wxD"></i></span>
+<iframe id="f" src="skynet-island-claude-refined.html?embedded=1" title="Skynet Island"></iframe>
+<div id="pdot" hidden></div>
+<script>
+/* Острівець Skynet на робочому столі Windows: окреме вікно Tauri («island») поверх усіх програм.
+   Це той самий острівець, що й у вікні Skynet. Стан (дія агента, задачі, погода, тема, запити дозволу) надсилає головне вікно
+   через BroadcastChannel; музику острівець бере з backend сам. Вікно Windows має ФІКСОВАНИЙ розмір (анімації — лише CSS, без смикання),
+   а прозора частина наскрізна для миші: оболонка бачить, де острівець, з рівня `island_hit`. */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id), f = $("f"), B = window.SkBackend;
+  const IPC = window.__TAURI__ && window.__TAURI__.core;
+  const desk = (action, o) => (IPC ? IPC.invoke("desk_window", { action, ...(o || {}) }).catch(() => {}) : Promise.resolve());
+  const bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-island") : null;
+    if (localStorage.getItem("skynet.islandDesk") === "0") desk("island_hide");
+
+  /* ---------- повідомлення в острівець ---------- */
+  let loaded = false; const queue = [];
+  const toIsland = (msg) => { if (!loaded) { queue.push(msg); return; } try { f.contentWindow.postMessage(msg, location.origin); } catch (_) {} };
+  f.addEventListener("load", () => { loaded = true; queue.splice(0).forEach(toIsland); applyTheme(); if (bc) bc.postMessage({ type: "hello" }); });
+
+  let themeVars = {};
+  function applyTheme() { try { const r = f.contentDocument.documentElement; Object.entries(themeVars).forEach(([k, v]) => (v ? r.style.setProperty(k, v) : r.style.removeProperty(k))); } catch (_) {} const a = themeVars["--sk-acc"]; if (a) document.documentElement.style.setProperty("--h", (/hsl\((\d+)/.exec(a) || [])[1] || 26); }
+
+  /* ---------- музика (Windows media session) ---------- */
+  const M = { now: null, cover: "", key: "", since: 0, next: 0, miss: 0 };
+  async function pollMedia() {
+    try {
+      const r = await B.raw("/system/media"), n = r.ok ? await r.json().catch(() => null) : null;
+      if (n && n.title) {
+        const key = [n.title, n.artist, n.app].join("|");
+        if (M.key !== key) { M.key = key; M.since = Date.now(); M.next = 0; if (M.cover) URL.revokeObjectURL(M.cover); M.cover = ""; }
+        const now = Date.now();
+        if (!M.cover && now >= M.next && (n.has_cover || now - M.since < 8000) && now - M.since < 120000) { // браузер віддає обкладинку із запізненням — пробуємо кілька разів
+          M.next = now + 2500; try { M.cover = URL.createObjectURL(await B.blob("/system/media-cover")); } catch (_) {}
+        }
+        M.now = { title: n.title, artist: n.artist, app: n.app, playing: !!n.playing, position: n.position_s, duration: n.duration_s, cover: M.cover, at: Date.now(), src: "system" }; M.miss = 0;
+      } else if (++M.miss >= 3) M.now = null; // поодинокий порожній відгук не гасить віджет
+    } catch (_) { if (++M.miss >= 3) M.now = null; }
+    toIsland({ type: "skynet-media", now: M.now, ok: true });
+  }
+  setInterval(pollMedia, 1000); pollMedia();
+  const mediaCtl = (a) => { if (!["toggle", "play", "pause", "next", "prev"].includes(a)) return; if (a === "toggle" && M.now) { M.now.playing = !M.now.playing; M.now.at = Date.now(); toIsland({ type: "skynet-media", now: M.now, ok: true }); } B.api("/system/media/" + a, { method: "POST" }).then(() => setTimeout(pollMedia, 250)).catch(() => {}); };
+
+  /* ---------- від острівця до нас ---------- */
+  addEventListener("message", (e) => {
+    if (e.source !== f.contentWindow || e.origin !== location.origin || !e.data) return;
+    const m = e.data;
+    if (m.type === "skynet-media-control") mediaCtl(m.action);
+    else if (m.type === "skynet-task-action" && bc) bc.postMessage({ type: "island-to-main", msg: m }); // задачі живуть у головному вікні
+    else if ((m.type === "skynet-tasks-hello" || m.type === "skynet-activity-hello") && bc) bc.postMessage({ type: "hello" });
+    else if (m.type === "skynet-island-act") { // швидкі дії з «Головної»: виконує головне вікно
+      if (m.action === "focus") desk("focus_main");
+      else if (bc) { bc.postMessage({ type: "act", action: m.action }); if (m.action !== "stop") desk("focus_main"); }
+    }
+  });
+  // оболонка повідомляє, що курсор зайшов на острівець або вийшов (поза ним вікно наскрізне і браузер подій миші не бачить)
+  window.__skIn = () => { try { f.contentWindow.__skIn && f.contentWindow.__skIn(); } catch (_) {} };
+  window.__skOut = () => { try { f.contentWindow.__skOut && f.contentWindow.__skOut(); } catch (_) {} };
+
+  /* ---------- від головного вікна ---------- */
+  const pending = [];
+  if (bc) bc.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.type === "island-msg") toIsland(m.msg);
+    else if (m.type === "wx") { $("wxT").textContent = m.t || "—"; $("wxD").textContent = m.d || ""; }
+    else if (m.type === "theme") { themeVars = m.vars || {}; applyTheme(); }
+    else if (m.type === "approval" && m.id) { if (!pending.some((p) => p.id === m.id)) pending.push(m); }
+    else if (m.type === "approval-done") { const i = pending.findIndex((p) => p.id === m.id); if (i >= 0) pending.splice(i, 1); }
+  };
+
+  /* Запити дозволу показує окреме вікно в правому нижньому куті (toast.html): острівець їх не перекриває й не розкривається випадково замість дозволу.
+     Тут лише крапка-лічильник на самому острівці. */
+  /* ---------- де острівець: оболонка пропускає клік крізь решту вікна ---------- */
+  let lastHit = "", dotKey = "";
+  function tick() {
+    let box = null;
+    try {
+      const fr = f.getBoundingClientRect(), r = f.contentDocument.querySelector(".island").getBoundingClientRect();
+      box = [fr.left + r.left, fr.top + r.top, fr.left + r.right, fr.top + r.bottom];
+    } catch (_) {}
+    const dot = $("pdot");
+    if (pending.length && box) { dot.hidden = false; dot.textContent = pending.length > 9 ? "9+" : pending.length; const k = Math.round(box[2] - 20) + "," + Math.round(box[1] + 6); if (k !== dotKey) { dotKey = k; dot.style.left = Math.round(box[2] - 20) + "px"; dot.style.top = Math.round(box[1] + 6) + "px"; } }
+    else if (!dot.hidden) dot.hidden = true;
+    // зона активації — рівно видимий острівець (без запасу): курсор поруч його не відкриває
+    const k = devicePixelRatio, hit = box ? { x: Math.round(box[0] * k), y: Math.round(box[1] * k), w: Math.round((box[2] - box[0]) * k), h: Math.round((box[3] - box[1]) * k) } : null;
+    const key = hit ? [hit.x, hit.y, hit.w, hit.h].join() : "";
+    if (key !== lastHit) { lastHit = key; if (hit) desk("island_hit", hit); }
+  }
+  setInterval(tick, 50);
+  setInterval(() => desk("island_top"), 4000); // Windows іноді опускає «поверх усіх» вікно після повноекранних програм
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Скайнет — острів</title>
+<style>
+:root{
+  --glass:#1c1915;--glass-2:#26201b;--glass-3:#332b25;--glass-4:#3f342c;
+  --cream:#f3e9d6;--cream-2:#d9cfbd;--cream-3:#9d9283;
+  --peach:#e8a77c;--peach-2:#f2c09b;--peach-soft:rgba(232,167,124,.16);
+  --ok:#9fd6a6;--danger:#e58a7a;--line:rgba(243,233,214,.09);
+  --spring:cubic-bezier(.22,.9,.24,1);--ease:cubic-bezier(.22,.8,.24,1);
+  --font:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--font);color:var(--cream);overflow:hidden;
+  background:radial-gradient(60% 50% at 30% 25%,rgba(232,167,124,.28),transparent 70%),radial-gradient(50% 45% at 80% 80%,rgba(120,90,70,.35),transparent 70%),linear-gradient(180deg,#efe4cf 0%,#d9c7ad 100%)}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+input,textarea{background:var(--glass-3);border:1px solid var(--line);border-radius:12px;padding:9px 12px;outline:0;transition:border-color .2s,background .2s;color:var(--cream);width:100%}
+input:focus,textarea:focus{border-color:var(--peach);background:var(--glass-4)}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ===== Острів: звисає з верхнього краю ===== */
+.island{position:fixed;top:0;left:50%;transform:translateX(-50%);width:var(--iw,260px);height:44px;z-index:50;
+  background:linear-gradient(180deg,var(--island-top,#221d18),var(--island-bot,#171411));color:var(--cream);
+  border-radius:0 0 24px 24px;box-shadow:0 14px 34px -12px rgba(40,24,12,.55);overflow:hidden;
+  transition:width .5s var(--spring),height .5s var(--spring),border-radius .4s var(--spring),box-shadow .4s ease}
+.island.is-open{--iw:min(624px,calc(100vw - 20px));border-radius:0 0 28px 28px;box-shadow:0 26px 60px -20px rgba(40,24,12,.68)}
+.island.is-drop{box-shadow:0 0 0 2px var(--peach),0 30px 60px -20px rgba(40,24,12,.7)}
+.island::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0) * 100%);background:var(--peach);opacity:var(--pop,0);transition:width .9s linear,opacity .3s ease;pointer-events:none}
+.island.splash{animation:splash .55s var(--spring)}
+@keyframes splash{0%{transform:translateX(-50%) scale(1,1)}25%{transform:translateX(-50%) scale(1.09,.88)}55%{transform:translateX(-50%) scale(.96,1.07)}80%{transform:translateX(-50%) scale(1.02,.98)}100%{transform:translateX(-50%) scale(1,1)}}
+.voice-edge{position:fixed;top:0;left:50%;transform:translateX(-50%);width:350px;height:86px;z-index:49;pointer-events:none;opacity:0;transition:opacity .35s ease;filter:drop-shadow(0 0 9px rgba(232,167,124,.48))}
+.voice-edge.on{opacity:1}
+.listen-core{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transform:scale(.7);transition:opacity .25s,transform .42s var(--spring);pointer-events:none;color:var(--peach)}
+.listen-core svg{width:18px;height:18px;filter:drop-shadow(0 0 8px rgba(232,167,124,.65))}
+.island.listening .listen-core{opacity:1;transform:none}.island.listening .bar>.ev,.island.listening .bar>.meta-r{opacity:0;transform:translateY(-4px)}
+
+.bar{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 14px;gap:10px;white-space:nowrap;transition:opacity .16s ease;position:relative;z-index:3;cursor:pointer}
+.island.is-open .bar{opacity:0;pointer-events:none;position:absolute;left:0;right:0}
+.ev{display:flex;align-items:center;gap:9px;min-width:0;font-size:13px;font-weight:600;max-width:300px;transition:opacity .2s,transform .3s var(--spring)}
+.ev span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev.swap{opacity:0;transform:translateY(-6px)}
+.evi{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--c,var(--peach));color:#2a1d14}
+.evi svg{width:19px;height:19px;stroke-width:2.2}
+.meta-r{display:flex;align-items:center;gap:8px;flex:none;color:var(--cream-3);font-size:11px;font-weight:700}
+.weather-mini{display:inline-flex;align-items:center;gap:4px;color:var(--cream-2);font-size:11px;font-weight:700;white-space:nowrap}.weather-mini i{font-style:normal;color:var(--peach)}
+.meta-r time{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--cream);background:var(--glass-3);padding:6px 11px;border-radius:999px}
+
+
+/* Злипання: силует острова і краплі живуть у шарі з фільтром goo */
+.goo{position:fixed;inset:0;z-index:49;pointer-events:none;filter:url(#goo)}
+.gsil{position:fixed;top:0;left:50%;transform:translateX(-50%);transform-origin:50% 0;width:var(--iw,260px);height:44px;background:var(--island-top,#221d18);border-radius:0 0 24px 24px;transition:width .5s var(--spring),height .5s var(--spring),border-radius .4s var(--spring)}
+.gsil.is-open{--iw:min(624px,calc(100vw - 20px));border-radius:0 0 28px 28px}
+.gsil:not(.is-open){animation:wob 4.8s ease-in-out infinite}
+@keyframes wob{0%,100%{border-radius:0 0 24px 24px}50%{border-radius:0 0 30px 19px}}
+.blob{position:fixed;left:0;top:0;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#2a1d14;will-change:transform,clip-path;pointer-events:none;box-shadow:0 6px 16px -6px rgba(0,0,0,.45)}
+.blob svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Летюча подія */
+.flyer .evi{width:40px;height:40px}
+.flyer{position:fixed;z-index:60;pointer-events:none;display:flex;align-items:center;gap:10px;padding:10px 14px 10px 10px;border-radius:18px;background:var(--island-top,#221d18);color:var(--cream);box-shadow:0 18px 40px -14px rgba(40,24,12,.6);max-width:300px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden}
+.flyer small{display:block;font-size:11px;color:var(--cream-3);font-weight:500}
+
+/* Розгорнута панель */
+.panel{opacity:0;transform:translateY(-8px) scale(.98);transform-origin:top center;transition:opacity .18s ease,transform .3s var(--spring);pointer-events:none;padding:6px 10px 9px;display:flex;flex-direction:column;gap:5px;max-height:calc(100vh - 8px);overflow:hidden}
+.island:not(.is-open) .panel *{pointer-events:none!important}
+.island.is-open .panel{opacity:1;transform:none;pointer-events:auto;transition:opacity .3s ease .12s,transform .5s var(--spring) .06s}
+
+/* Пошук */
+.search{display:none!important}
+.search svg{width:14px;height:14px;color:var(--cream-3)}
+.search input{background:none;border:0;padding:0;height:100%;font-size:11.5px;color:var(--cream)}
+.search input:focus{background:none;border:0}
+.search input::placeholder{color:var(--cream-3)}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--cream-3) center/10px no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1d14' stroke-width='3' stroke-linecap='round'><path d='M6 6l12 12M18 6L6 18'/></svg>")}
+.search input{-webkit-appearance:none;appearance:none}
+/* Вкладки з ковзним індикатором */
+.seg{position:relative;display:flex;padding:2px;border-radius:11px;background:rgba(0,0,0,.22);border:1px solid rgba(243,233,214,.075)}
+.seg .ind{position:absolute;top:2px;bottom:2px;left:0;width:0;border-radius:8px;background:var(--peach);box-shadow:0 6px 13px -8px rgba(232,167,124,.65)}
+.seg button{position:relative;z-index:1;flex:1;min-width:0;display:flex;flex-direction:row;justify-content:center;align-items:center;gap:4px;height:27px;padding:0 4px;border-radius:8px;color:var(--cream-3);font-size:8.5px;font-weight:650;transition:color .3s ease;white-space:nowrap}
+.seg button svg{width:13px;height:13px}
+.seg button[aria-selected=true]{color:#2a1d14}
+.seg button:hover:not([aria-selected=true]){color:var(--cream-2)}
+.seg.small button{flex:1 1 0;min-width:0;flex-direction:row;justify-content:center;gap:4px;height:27px;padding:0 5px;font-size:9.5px;white-space:nowrap}
+.seg.small button svg{width:13px;height:13px}
+
+.view{display:none;min-height:0;max-height:calc(100vh - 102px);overflow:auto;scrollbar-width:none}
+.view::-webkit-scrollbar,.events::-webkit-scrollbar,.laps::-webkit-scrollbar,#taskList::-webkit-scrollbar{display:none}
+.view.on{display:flex;flex-direction:column;gap:12px;animation:vin .5s var(--spring) both}
+@keyframes vin{from{opacity:0;transform:translateX(var(--dx,0)) translateY(6px)}to{opacity:1;transform:none}}
+.in{animation:cardIn .42s var(--spring) both}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+
+.card{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018));border:1px solid var(--line);border-radius:15px;padding:10px}
+.muted{color:var(--cream-3);font-size:12px}
+.empty{text-align:center;color:var(--cream-3);font-size:11.5px;padding:16px 8px}
+.btn{height:36px;padding:0 16px;border-radius:999px;background:var(--cream);color:#2a1d14;font-weight:800;font-size:13px;transition:transform .2s var(--spring),background .2s}
+.btn:hover{background:#fff}.btn:active{transform:scale(.94)}
+.btn.ghost{background:var(--glass-3);color:var(--cream)}.btn.ghost:hover{background:var(--glass-4)}
+.btn.peach{background:var(--peach);color:#2a1d14}
+.iconbtn{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--cream-2);background:var(--glass-3);transition:background .2s,transform .2s var(--spring),color .2s}
+.iconbtn:hover{background:var(--glass-4);color:var(--cream)}.iconbtn:active{transform:scale(.92)}
+.iconbtn.danger:hover{color:var(--danger)}
+
+/* Події */
+.events{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.event{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018));border:1px solid var(--line)}
+.event .evi{width:30px;height:30px}
+.event .body{flex:1;min-width:0}
+.event .body b{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event .body span{font-size:10.5px;color:var(--cream-3)}
+
+/* Час */
+.clockbig{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:4px}
+.clockbig b{display:block;font-size:56px;font-weight:800;letter-spacing:-.05em;line-height:.92;font-variant-numeric:tabular-nums}
+.clockbig span{display:block;margin-top:6px;font-size:11px;font-weight:600;color:var(--cream-3)}
+.ring{width:82px;height:82px;position:relative;flex:none}
+.ring svg{width:82px;height:82px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:6}
+.ring .bg{stroke:rgba(243,233,214,.1)}
+.ring .fg{stroke:var(--peach);stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease)}
+.ring em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.bigtime{font-size:40px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:center;padding:4px 0}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.presets{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.presets button{height:30px;padding:0 12px;border-radius:999px;background:var(--glass-3);font-size:12px;font-weight:700;color:var(--cream-2);transition:background .2s,transform .2s var(--spring)}
+.presets button:hover{background:var(--glass-4);color:var(--cream)}.presets button:active{transform:scale(.94)}
+.laps{max-height:110px;overflow:auto;font-size:12.5px;color:var(--cream-2);display:flex;flex-direction:column;gap:4px}
+.laps div{display:flex;justify-content:space-between;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.04)}
+
+/* Задачі */
+.addrow{display:flex;gap:6px;align-items:center}
+.addrow input[type=text]{flex:1}
+.addrow input[type=time]{width:98px;flex:none}
+.task{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:13px;background:rgba(255,255,255,.05);border:1px solid var(--line);transition:background .2s,opacity .3s}
+.task:hover{background:rgba(255,255,255,.08)}
+.check{width:21px;height:21px;border-radius:50%;border:1.5px solid rgba(243,233,214,.3);display:grid;place-items:center;flex:none;transition:all .3s var(--spring)}
+.check svg{width:13px;height:13px;stroke-width:2.8;opacity:0;transform:scale(.4);transition:all .3s var(--spring)}
+.task.done .check{background:var(--ok);border-color:var(--ok);color:#1e2a21}
+.task.done .check svg{opacity:1;transform:none}
+.task .t{flex:1;min-width:0}
+.task .t b{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .25s}
+.task .t span{font-size:10px;color:var(--cream-3)}
+.task.done .t b{text-decoration:line-through;color:var(--cream-3)}
+.task.gone{opacity:0;transform:translateX(12px);transition:opacity .25s,transform .25s}
+.tab-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{font-size:10px;font-weight:700;color:var(--cream-3);text-align:center;padding:4px 0}
+.day{position:relative;aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px;font-weight:700;color:var(--cream-2);transition:background .2s,transform .2s var(--spring),color .2s}
+.day:hover{background:rgba(255,255,255,.07);transform:scale(1.04)}
+.day.out{opacity:.3}
+.day.today{color:var(--peach)}
+.day.sel{background:var(--peach);color:#2a1d14}
+.day .dots{display:flex;gap:2px;height:4px}
+.day .dots i{width:4px;height:4px;border-radius:50%;background:var(--peach)}
+.day.sel .dots i{background:#2a1d14}
+.calhead{display:flex;align-items:center;justify-content:space-between}
+.calhead b{font-size:14px;font-weight:800}
+.tip{position:fixed;z-index:70;pointer-events:none;min-width:180px;max-width:240px;padding:10px 12px;border-radius:14px;background:#2a231d;border:1px solid var(--line);box-shadow:0 16px 36px -14px rgba(0,0,0,.6);font-size:12px;opacity:0;transform:translateY(4px) scale(.97);transition:opacity .18s ease,transform .25s var(--spring)}
+.tip.on{opacity:1;transform:none}
+.tip b{display:block;font-size:12px;margin-bottom:4px}
+.tip div{display:flex;justify-content:space-between;gap:10px;color:var(--cream-2);padding:2px 0}
+.tip div span:last-child{color:var(--peach);font-variant-numeric:tabular-nums}
+.dayeditor{display:flex;flex-direction:column;gap:8px}
+.dayeditor .addrow input[type=date]{width:auto}
+input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-radius:12px;padding:8px 10px;color:var(--cream);outline:0}
+
+/* Столи */
+.desksgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.deskcard{position:relative;border-radius:15px;overflow:hidden;aspect-ratio:16/9;cursor:pointer;border:2px solid transparent;transition:border-color .3s,transform .3s var(--spring),box-shadow .3s;background:var(--c)}
+.deskcard:hover{transform:translateY(-2px);box-shadow:0 14px 26px -14px rgba(0,0,0,.6)}
+.deskcard.on{border-color:var(--peach)}
+.deskcard .cov{position:absolute;inset:0;background:var(--cov,none) center/cover}
+.deskcard .shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(10,8,6,.75))}
+.deskcard .nm{position:absolute;left:10px;right:40px;bottom:8px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deskcard .pen{position:absolute;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);color:var(--cream);transition:background .2s,transform .2s var(--spring)}
+.deskcard .pen:hover{background:rgba(0,0,0,.65);transform:scale(1.08)}
+.deskcard .pen svg{width:14px;height:14px}
+.deskcard .rn{position:absolute;inset:auto 10px 10px 10px}
+.deskcard .rn input{padding:6px 10px;font-size:13px}
+.deskcard .chip{position:absolute;left:10px;top:10px;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.4);font-size:10.5px;font-weight:700}
+.deskcard.add{display:grid;place-items:center;background:rgba(255,255,255,.04);border:1.5px dashed rgba(243,233,214,.25);color:var(--cream-2)}
+.deskcard.add:hover{background:rgba(255,255,255,.08)}
+.switcher{display:flex;gap:6px;overflow-x:auto;padding:2px}
+.switcher button{flex:none;padding:8px 14px;border-radius:999px;background:var(--glass-3);font-size:12.5px;font-weight:700;color:var(--cream-2);transition:background .3s,color .3s,transform .2s var(--spring)}
+.switcher button.on{background:var(--peach);color:#2a1d14}
+.switcher button:active{transform:scale(.95)}
+
+/* Полиця */
+.shelf{min-height:82px;border:1.5px dashed rgba(232,167,124,.45);border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--cream-2);font-size:11.5px;font-weight:600;background:rgba(232,167,124,.05);transition:all .3s var(--spring)}
+.shelf.hot{border-color:var(--peach);background:var(--peach-soft);color:var(--cream);transform:scale(1.015)}
+.shelf small{color:var(--cream-3);font-size:11px;font-weight:500}
+.files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.file{position:relative;padding:8px;border-radius:13px;background:rgba(255,255,255,.05);border:1px solid var(--line);display:flex;flex-direction:column;gap:5px;animation:cardIn .4s var(--spring) both}
+.file .prev{height:54px;border-radius:12px;background:#1a1612 center/cover no-repeat;border:1px solid var(--line)}
+.file .ico{height:54px;border-radius:12px;background:linear-gradient(135deg,var(--peach),#8a5a40);display:grid;place-items:center;color:#2a1d14;font-size:11px;font-weight:800}
+.file b{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file span{font-size:10.5px;color:var(--cream-3)}
+.file .x{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transition:opacity .2s}
+.file:hover .x{opacity:1}
+.file .x svg{width:12px;height:12px}
+
+/* Демо-панель поза островом */
+.stage{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
+.demo{pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:560px;position:absolute;bottom:40px;left:50%;transform:translateX(-50%)}
+.demo button{height:36px;padding:0 15px;border-radius:999px;border:1px solid rgba(42,29,20,.18);background:rgba(255,250,240,.7);color:#2a1d14;font-weight:700;font-size:12.5px;transition:background .2s,transform .2s var(--spring)}
+.demo button:hover{background:#fff;transform:translateY(-1px)}
+.demo button.on{background:#221d18;color:var(--cream);border-color:#221d18;box-shadow:0 0 0 2px rgba(232,167,124,.45)}
+.demo .lab{width:100%;text-align:center;color:#5a4636;font-size:12.5px;margin-bottom:2px}
+
+/* Супутники острова: столи й розклад не роздувають основну панель */
+.sat{position:fixed;top:8px;z-index:46;height:34px;border:1px solid var(--line);background:#221d18;color:var(--cream-3);box-shadow:0 12px 28px -14px rgba(0,0,0,.7);display:flex;align-items:center;gap:7px;padding:0 10px;border-radius:999px;cursor:pointer;overflow:hidden;transition:width .42s var(--spring),background .25s,transform .3s var(--spring),opacity .25s}
+.sat:hover,.sat:focus-visible{background:#2a231d;transform:translateY(2px);color:var(--cream)}
+.sat b{font-size:10px;white-space:nowrap;opacity:0;max-width:0;transition:opacity .2s,max-width .42s var(--spring)}
+.sat:hover b,.sat:focus-visible b{opacity:1;max-width:110px}
+.sat-desks{right:calc(50% + 322px);width:48px;justify-content:flex-end}.sat-desks:hover,.sat-desks:focus-visible{width:150px}
+.sat-agenda{left:calc(50% + 322px);width:48px}.sat-agenda:hover,.sat-agenda:focus-visible{width:170px}
+.desk-dots{display:flex;gap:3px;flex:none}.desk-dots i{width:6px;height:6px;border-radius:50%;background:var(--cream-3)}.desk-dots i.on{width:15px;border-radius:8px;background:var(--peach)}
+.sat-day{width:23px;height:23px;border-radius:8px;background:var(--peach);color:#2a1d14;display:grid;place-items:center;font-size:9px;font-weight:900;flex:none}
+.sat-preview{position:fixed;top:48px;z-index:45;width:210px;padding:9px;border:1px solid var(--line);border-radius:15px;background:#221d18;box-shadow:0 18px 38px -18px rgba(0,0,0,.75);opacity:0;pointer-events:none;transform:translateY(-7px) scale(.97);transition:.28s var(--spring)}
+.sat-desks:hover~.desk-preview,.sat-desks:focus-visible~.desk-preview{opacity:1;transform:none}.desk-preview{right:calc(50% + 322px)}
+.desk-preview .thumb{height:92px;border-radius:11px;background:linear-gradient(135deg,#d8b893,#49342a);position:relative;overflow:hidden}.desk-preview .thumb:after{content:"Головний стіл";position:absolute;left:8px;bottom:7px;font-size:10px;font-weight:800}.desk-preview small{display:block;margin-top:7px;color:var(--cream-3);font-size:9.5px}
+.agenda-peek{left:calc(50% + 322px);width:230px}.sat-agenda:hover~.agenda-peek,.sat-agenda:focus-visible~.agenda-peek{opacity:1;transform:none}.agenda-peek strong{font-size:11px}.agenda-peek div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:10px}.agenda-peek div:last-child{border:0}.agenda-peek time{color:var(--peach)}
+.sat-modal{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(13,10,8,.72);backdrop-filter:blur(14px);padding:24px}.sat-modal.on{display:grid;animation:vin .4s var(--spring)}
+.sat-sheet{width:min(760px,94vw);max-height:88vh;overflow:auto;scrollbar-width:none;border:1px solid var(--line);border-radius:25px;background:#221d18;box-shadow:0 35px 80px -24px rgba(0,0,0,.8);padding:16px}.sat-sheet::-webkit-scrollbar{display:none}.sat-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.sat-head h2{font-size:16px}.sat-close{width:32px;height:32px;border-radius:11px;background:var(--glass-3);color:var(--cream)}
+.desk-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.desk-carousel::-webkit-scrollbar{display:none}.desk-slide{flex:0 0 min(560px,82vw);aspect-ratio:16/9;border-radius:20px;scroll-snap-align:center;background:var(--cover);position:relative;border:2px solid transparent}.desk-slide.on{border-color:var(--peach)}.desk-slide footer{position:absolute;inset:auto 0 0;padding:30px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.82));font-size:13px;font-weight:800;border-radius:0 0 18px 18px}
+.weekstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.weekstrip button{height:54px;border-radius:13px;background:var(--glass-3);color:var(--cream-3);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;font-size:9px}.weekstrip button b{font-size:14px;color:var(--cream)}.weekstrip button.has:after{content:"";width:4px;height:4px;border-radius:50%;background:var(--peach)}.weekstrip button.on{background:var(--peach);color:#2a1d14}.weekstrip button.on b{color:#2a1d14}.agenda-editor{margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.025)}.agenda-editor .item{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11px}.agenda-editor .item:last-of-type{border-bottom:0}.agenda-editor .item span{flex:1}.agenda-editor .item time{color:var(--peach)}
+@media(max-width:760px){.sat{top:50px}.sat-desks{right:calc(50% + 8px)}.sat-agenda{left:calc(50% + 8px)}.desk-preview,.agenda-peek{display:none}}
+
+/* Телефон: острів не виходить за екран, вкладки вміщуються */
+@media (max-width:620px){
+  .island.is-open{--iw:94vw}
+  .gsil.is-open{--iw:94vw}
+  .panel{padding-left:12px;padding-right:12px}
+  .seg button{font-size:9.5px;gap:3px;padding:7px 0 6px}
+  .seg button svg{width:18px;height:18px}
+  .desksgrid{grid-template-columns:1fr}
+  .files{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .clockbig b{font-size:52px}
+  .demo{width:94vw;bottom:24px}
+  .demo button{height:32px;padding:0 11px;font-size:11.5px}
+}
+</style></head>
+<body>
+<style>html.embedded,html.embedded body{background:transparent!important;overflow:hidden!important}html.embedded .stage,html.embedded .sat,html.embedded .sat-preview,html.embedded .sat-modal,html.embedded .tip{display:none!important}html.embedded .island{z-index:10}html.embedded .voice-edge,html.embedded .goo{z-index:9}</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="9" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -12" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></defs></svg>
+<div class="goo" id="goo"><div class="gsil" id="gsil"></div></div>
+<canvas class="voice-edge" id="voiceEdge" width="700" height="172" aria-hidden="true"></canvas>
+<div class="island" id="island">
+  <div class="bar" id="bar">
+    <span class="ev" id="ev"><span class="evi" id="evi"></span><span id="evt">Все тихо</span></span>
+    <div class="meta-r"><span class="nbadge" id="nbadge" hidden></span><span class="np-eq" id="npEq" hidden><i></i><i></i><i></i></span><span class="weather-mini"><i id="weatherIcon">◐</i><span id="weatherTemp">2°</span></span><span id="batt"></span><time id="clockTime">--:--</time></div>
+    <span class="listen-core"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="seg" id="mainSeg" role="tablist">
+      <span class="ind" id="mainInd"></span>
+      <button role="tab" data-v="home" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 10v9h12v-9"/></svg>Головна</button>
+      <button role="tab" data-v="events" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>Події</button>
+      <button role="tab" data-v="weather" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3.2"/><path d="M9 19h8.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.4 1.3A3 3 0 0 0 9 19z"/></svg>Погода</button>
+      <button role="tab" data-v="time" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Час</button>
+      <button role="tab" data-v="tasks" aria-selected="false"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Задачі</button>
+      <button role="tab" data-v="shelf" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>Полиця</button>
+    </div>
+
+    <!-- Події -->
+    <div class="view on" data-view="home"></div>
+    <div class="view" data-view="events">
+      <div class="events" id="events"></div>
+    </div>
+
+    <!-- Погода -->
+    <div class="view" data-view="weather"><div id="skWx"></div></div>
+
+    <!-- Музика: те, що справді грає в системі -->
+    <div class="view" data-view="music"><div id="skNp"></div></div>
+
+    <!-- Час: годинник, секундомір, таймер -->
+    <div class="view" data-view="time">
+      <div class="seg small" id="timeSeg" role="tablist">
+        <span class="ind" id="timeInd"></span>
+        <button role="tab" data-t="clock" aria-selected="true">Годинник</button>
+        <button role="tab" data-t="stop" aria-selected="false">Секундомір</button>
+        <button role="tab" data-t="timer" aria-selected="false">Таймер</button>
+      </div>
+      <div class="sub" data-sub="clock">
+        <div class="clockbig"><div><b id="bigClock">--:--</b><span id="bigDate"></span></div></div>
+      </div>
+      <div class="sub" data-sub="stop" style="display:none">
+        <div class="bigtime" id="swTime">00:00.00</div>
+        <div class="row"><button class="btn" id="swGo">Старт</button><button class="btn ghost" id="swLap">Коло</button><button class="btn ghost" id="swReset">Скинути</button></div>
+        <div class="laps" id="laps"></div>
+      </div>
+      <div class="sub" data-sub="timer" style="display:none">
+        <div class="ring" style="margin:0 auto"><svg viewBox="0 0 96 96"><circle class="bg" cx="48" cy="48" r="41"/><circle class="fg" id="tRing" cx="48" cy="48" r="41" stroke-dasharray="257.6" stroke-dashoffset="0"/></svg><em id="tTime">25:00</em></div>
+        <div class="presets" style="margin-top:10px"><button data-p="1">1 хв</button><button data-p="5">5 хв</button><button data-p="10">10 хв</button><button data-p="25">25 хв</button></div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="tGo">Старт</button><button class="btn ghost" id="tReset">Скинути</button></div>
+      </div>
+    </div>
+
+    <!-- Задачі: список і розклад -->
+    <div class="view" data-view="tasks">
+      <div class="seg small" id="taskSeg" role="tablist">
+        <span class="ind" id="taskInd"></span>
+        <button role="tab" data-k="list" aria-selected="true">Задачі</button>
+        <button role="tab" data-k="cal" aria-selected="false">Розклад</button>
+      </div>
+      <div class="sub" data-tsub="list">
+        <form class="addrow" id="taskForm">
+          <input type="text" id="taskTitle" placeholder="Нова задача на день" maxlength="80">
+          <input type="time" id="taskTime" aria-label="Час">
+          <button class="btn peach" type="submit">+</button>
+        </form>
+        <div id="taskList" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:260px;overflow:auto"></div>
+      </div>
+      <div class="sub" data-tsub="cal" style="display:none">
+        <div class="card">
+          <div class="calhead"><button class="iconbtn" id="calPrev" aria-label="Попередній місяць"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b id="calTitle"></b><button class="iconbtn" id="calNext" aria-label="Наступний місяць"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+          <div class="tab-cal" id="cal" style="margin-top:8px"></div>
+        </div>
+        <div class="card dayeditor" id="dayBox" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <!-- Столи -->
+    <div class="view" data-view="desks">
+      <div class="desksgrid" id="desksGrid"></div>
+      <div class="switcher" id="switcher"></div>
+    </div>
+
+    <!-- Полиця -->
+    <div class="view" data-view="shelf">
+      <label class="shelf" id="shelf" for="shelfInput">
+        <span>Перетягни файли сюди або натисни</span>
+        <small>Агент працює з полицею, а не з усім ПК</small>
+        <input id="shelfInput" type="file" multiple style="display:none">
+      </label>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost" id="shotBtn" type="button">Скріншот або фото</button></div>
+      <div class="files" id="files"></div>
+    </div>
+  </div>
+</div>
+
+<button class="sat sat-desks" id="deskSat" type="button" aria-label="Перемкнути стіл"><b>Робочі столи</b><span class="desk-dots"><i class="on"></i><i></i><i></i></span></button>
+<div class="sat-preview desk-preview"><div class="thumb"></div><small>Натисни, щоб відкрити карусель</small></div>
+<button class="sat sat-agenda" id="agendaSat" type="button" aria-label="Відкрити розклад"><span class="sat-day" id="satDay">8</span><b>Розклад на день</b></button>
+<div class="sat-preview agenda-peek"><strong>Сьогодні</strong><div><span>Доробити макет</span><time>12:30</time></div><div><span>Дзвінок команді</span><time>16:00</time></div></div>
+
+<div class="sat-modal" id="deskModal"><section class="sat-sheet"><header class="sat-head"><div><h2>Робочі столи</h2><span class="muted">Гортай і вибирай простір</span></div><button class="sat-close" data-close="deskModal">×</button></header><div class="desk-carousel" id="deskCarousel"><button class="desk-slide on" style="--cover:linear-gradient(135deg,#d8b893,#49342a)"><footer>Головний</footer></button><button class="desk-slide" style="--cover:linear-gradient(135deg,#9bb9b1,#304c49)"><footer>Робота</footer></button><button class="desk-slide" style="--cover:linear-gradient(135deg,#c5a6ce,#4d3b56)"><footer>Творчість</footer></button></div></section></div>
+<div class="sat-modal" id="agendaModal"><section class="sat-sheet" style="width:min(520px,94vw)"><header class="sat-head"><div><h2>Розклад</h2><span class="muted">Обери день, щоб змінити задачі</span></div><button class="sat-close" data-close="agendaModal">×</button></header><div class="weekstrip" id="weekstrip"></div><div class="agenda-editor" id="agendaEditor"><div class="item"><button class="check"></button><span>Доробити макет острова</span><time>12:30</time><button class="iconbtn danger">×</button></div><div class="item"><button class="check"></button><span>Дзвінок команді</span><time>16:00</time><button class="iconbtn danger">×</button></div><form class="addrow" style="margin-top:9px"><input type="text" placeholder="Нова задача"><input type="time"><button class="btn peach" type="button">+</button></form></div></section></div>
+
+<div class="stage">
+  <div class="demo">
+    <div class="lab">Тест подій: кожна з'являється як повідомлення, летить в острів і дає сплеск</div>
+    <button data-ev="reminder">Нагадування</button>
+    <button data-ev="message">Повідомлення</button>
+    <button data-ev="download">Завантажено</button>
+    <button data-ev="timer">Таймер завершено</button>
+    <button id="listenDemo" type="button">Слухає</button>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+(()=>{
+ if(new URLSearchParams(location.search).has('embedded'))document.documentElement.classList.add('embedded');
+ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const pad=n=>String(n).padStart(2,'0');
+ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+ const MONTHS=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
+ const DAYS=['Неділя','Понеділок','Вівторок','Середа','Четвер','Пʼятниця','Субота'];
+
+ // ---- Стан ----
+ const KEY='skynet-island-v3';
+ const DEF={tasks:[],desks:[
+   {id:'d1',name:'Робота',c:'#3a2a20',cov:'linear-gradient(135deg,#e8a77c,#6b3f2a)'},
+   {id:'d2',name:'Навчання',c:'#2a2a33',cov:'linear-gradient(135deg,#9fb3c8,#2e3a4f)'},
+   {id:'d3',name:'Особисте',c:'#2e3324',cov:'linear-gradient(135deg,#d9c39a,#5c6b3f)'}],
+   deskOn:'d1',shelf:[]};
+ let S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'));
+ const save=()=>{ try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){} };
+ const uid=()=>Math.random().toString(36).slice(2,9);
+
+ // ---- Острів: відкриття, закриття, вкладки ----
+ const isl=$('#island'), panel=$('#panel');
+ const syncWeather=()=>{try{const host=parent&&parent!==window?parent.document:document;const t=host.querySelector('#wxT')?.textContent?.trim(),d=host.querySelector('#wxD')?.textContent?.trim();if(t&&t!=='—')$('#weatherTemp').textContent=t;$('#weatherIcon').textContent=d&&/дощ|гроз/i.test(d)?'●':d&&/сніг/i.test(d)?'✦':d&&/ясно/i.test(d)?'☀':'◐'}catch(_){}};syncWeather();setInterval(syncWeather,5000);
+ let manual=false, dragging=0, closeT=null;
+ const voiceCanvas=$('#voiceEdge'),voiceCtx=voiceCanvas.getContext('2d'); let listening=false,voiceLevel=.08;
+ function drawVoiceEdge(ms){
+   voiceCtx.clearRect(0,0,voiceCanvas.width,voiceCanvas.height);
+   if(listening){
+     const pulse=(Math.sin(ms*.0017)+1)/2,flutter=(Math.sin(ms*.0061)+1)/2,target=.08+.92*Math.pow(pulse*.72+flutter*.28,1.7);
+     voiceLevel+=(target-voiceLevel)*.055;
+     const l=90,r=610,b=88,a=4+voiceLevel*25;
+     voiceCtx.beginPath(); voiceCtx.moveTo(l,0); voiceCtx.lineTo(r,0);
+     for(let y=0;y<=b;y+=4) voiceCtx.lineTo(r+a*(.25+.75*y/b)*Math.max(0,Math.sin(y*.21+ms*.009)),y);
+     for(let x=r;x>=l;x-=4){const edge=Math.sin((x-l)/(r-l)*Math.PI);const wave=Math.sin(x*.075+ms*.012)*.62+Math.sin(x*.031-ms*.008)*.38;voiceCtx.lineTo(x,b+Math.abs(wave)*a*edge);}
+     for(let y=b;y>=0;y-=4) voiceCtx.lineTo(l-a*(.25+.75*y/b)*Math.max(0,Math.sin(y*.19-ms*.01)),y);
+     voiceCtx.closePath();
+     const g=voiceCtx.createLinearGradient(0,0,0,150);g.addColorStop(0,'rgba(232,167,124,.18)');g.addColorStop(1,'rgba(232,167,124,.72)');voiceCtx.fillStyle=g;voiceCtx.fill();voiceCtx.strokeStyle='rgba(255,210,172,.9)';voiceCtx.lineWidth=2.5;voiceCtx.stroke();
+   }
+   requestAnimationFrame(drawVoiceEdge);
+ }
+ requestAnimationFrame(drawVoiceEdge);
+ function setListening(on){ listening=on; voiceCanvas.classList.toggle('on',on); isl.classList.toggle('listening',on); const b=$('#listenDemo'); if(b){b.classList.toggle('on',on);b.textContent=on?'Зупинити слухання':'Слухає';} if(on){manual=false;isl.classList.remove('is-open');fit();} }
+ [['#mainSeg','#mainInd'],['#timeSeg','#timeInd'],['#taskSeg','#taskInd']].forEach(([sg,ind])=>{
+   const el=document.querySelector(sg);
+   new ResizeObserver(()=>{ const b=el.querySelector('button[aria-selected=true]'); if(b) slide(el,document.querySelector(ind),b,false); }).observe(el);
+ });
+ function relayoutSegs(){ requestAnimationFrame(()=>{ const a=$('#mainSeg button[aria-selected=true]'), b=$('#timeSeg button[aria-selected=true]'), c=$('#taskSeg button[aria-selected=true]'); if(a) slide($('#mainSeg'),$('#mainInd'),a,false); if(b) slide($('#timeSeg'),$('#timeInd'),b,false); if(c) slide($('#taskSeg'),$('#taskInd'),c,false); }); }
+ window.__fit=fit; function fit(){ const openH=Math.min(Math.max(44,panel.scrollHeight),Math.max(320,innerHeight-10)); const h=(isl.classList.contains('is-open')?openH:44)+'px'; if(isl.style.height!==h){ isl.style.height=h; gsil.style.height=h; } gsil.classList.toggle('is-open',isl.classList.contains('is-open')); }
+ let hoverT=0, popT=0, hovering=false, popping=false, unseen=0;
+ const open=()=>{ clearTimeout(closeT); isl.classList.add('is-open'); fit(); relayoutSegs(); };
+ const close=(delay=380)=>{ clearTimeout(closeT); closeT=setTimeout(()=>{ if(manual||dragging>0||hovering||popping) return; isl.classList.remove('is-open'); fit(); },delay); };
+ const hoverIn=()=>{ hovering=true; popping=false; clearTimeout(popT); clearTimeout(hoverT); hoverT=setTimeout(()=>{ if(hovering) open(); }, isl.classList.contains('is-open')?0:200); }; // пауза ~200 мс: випадковий проліт курсора не відкриває острів
+ const hoverOut=()=>{ hovering=false; clearTimeout(hoverT); close(); };
+ isl.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hoverIn(); });
+ isl.addEventListener('pointerleave',e=>{ if(e.pointerType==='mouse') hoverOut(); });
+ window.__skIn=hoverIn; window.__skOut=()=>{ hovering=false; clearTimeout(hoverT); if(!popping) close(260); }; // оболонка Windows повідомляє, що курсор зайшов/вийшов (вікно наскрізне поза островом)
+ isl.querySelector('#bar').addEventListener('click',()=>{ const willOpen=!isl.classList.contains('is-open'); manual=willOpen; if(willOpen) open(); else { isl.classList.remove('is-open'); fit(); } });
+ { let rf=0; new ResizeObserver(()=>{ if(rf) return; rf=requestAnimationFrame(()=>{ rf=0; if(isl.classList.contains('is-open')) fit(); }); }).observe(panel); }
+ /* нове сповіщення: значок, а якщо острів закритий — сам розкривається на ~4 с і показує «Події» */
+ const nbadge=$('#nbadge');
+ const paintBadge=()=>{ if(!nbadge) return; nbadge.hidden=!unseen; nbadge.textContent=unseen>9?'9+':String(unseen); };
+ window.__skNotified=()=>{ unseen++; paintBadge();
+   clearTimeout(popT); popT=setTimeout(()=>{ // після польоту краплі
+     if(listening||isl.classList.contains('is-open')||manual) return;
+     const tabBtn=$('#mainSeg [data-v="events"]'); if(tabBtn) tabBtn.click();
+     popping=true; open(); popT=setTimeout(()=>{ popping=false; if(!hovering&&!manual) close(0); },4200); },1150); };
+ $('#mainSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b&&b.dataset.v==='events'){ unseen=0; paintBadge(); } });
+ document.addEventListener('pointerdown',e=>{ if(manual && !isl.contains(e.target)){ manual=false; close(0); } });
+ $('#listenDemo').addEventListener('click',()=>setListening(!listening));
+
+ function slide(seg,ind,btn,anim=true){
+   const sr=seg.getBoundingClientRect(), r=btn.getBoundingClientRect();
+   const to=r.left-sr.left-2, tw=r.width;
+   const fromL=parseFloat(ind.dataset.l??to), fromW=parseFloat(ind.dataset.w??tw);
+   ind.dataset.l=to; ind.dataset.w=tw;
+   if(!anim||(fromL===to&&fromW===tw)){ ind.style.left=to+'px'; ind.style.width=tw+'px'; return; }
+   // Розтягування: індикатор спершу тягнеться до нової кнопки, потім стискається на ній
+   const lo=Math.min(fromL,to), hi=Math.max(fromL+fromW,to+tw);
+   ind.animate([
+     {left:fromL+'px',width:fromW+'px'},
+     {left:lo+'px',width:(hi-lo)+'px',offset:.42},
+     {left:to+'px',width:tw+'px'}
+   ],{duration:520,easing:'cubic-bezier(.22,.9,.24,1)'});
+   ind.style.left=to+'px'; ind.style.width=tw+'px';
+ }
+ function selectSeg(seg,ind,btn,onPick){
+   $$('button',seg).forEach(b=>b.setAttribute('aria-selected',b===btn));
+   slide(seg,ind,btn); onPick&&onPick(btn);
+ }
+ const mainSeg=$('#mainSeg'), mainInd=$('#mainInd');
+ mainSeg.addEventListener('click',e=>{
+   const b=e.target.closest('button'); if(!b) return;
+   const prev=$('.view.on'); const order=$$('#mainSeg [data-v]').map(x=>x.dataset.v); const dir=order.indexOf(b.dataset.v)>order.indexOf(prev?prev.dataset.view:b.dataset.v)?1:-1;
+     selectSeg(mainSeg,mainInd,b,()=>{ $$('.view').forEach(v=>{ if(v.dataset.view===b.dataset.v){ v.style.setProperty('--dx',(dir*28)+'px'); v.classList.add('on'); } else v.classList.remove('on'); }); fit(); relayoutSegs(); });
+ });
+ // Підсвітка вкладок на старті і при зміні розміру
+ const initSegs=()=>{ const b=$('button[aria-selected=true]',mainSeg); if(b) slide(mainSeg,mainInd,b,false); };
+ const timeSeg=$('#timeSeg'), timeInd=$('#timeInd');
+ timeSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selectSeg(timeSeg,timeInd,b,()=>{ $$('[data-sub]').forEach(x=>x.style.display=x.dataset.sub===b.dataset.t?'':'none'); fit(); }); });
+ const taskSeg=$('#taskSeg'), taskInd=$('#taskInd');
+ taskSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selectSeg(taskSeg,taskInd,b,()=>{ $$('[data-tsub]').forEach(x=>x.style.display=x.dataset.tsub===b.dataset.k?'':'none'); renderCal(); fit(); }); });
+ window.addEventListener('resize',()=>{ initSegs(); selectSeg(timeSeg,timeInd,$('button[aria-selected=true]',timeSeg)); selectSeg(taskSeg,taskInd,$('button[aria-selected=true]',taskSeg)); });
+
+ // ---- Події: летять як повідомлення і дають сплеск ----
+ const ICON={
+   bell:'<svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>',
+   chat:'<svg viewBox="0 0 24 24"><path d="M4 6h16v10H9l-5 4z"/></svg>',
+   down:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+   timer:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2 2M9 3h6"/></svg>',
+   check:'<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+   alert:'<svg viewBox="0 0 24 24"><path d="M12 4 3 19h18z"/><path d="M12 10v4M12 17h.01"/></svg>'
+ };
+ const KIND={
+   reminder:{p:5,c:'#f2c09b',icon:'bell',title:'Нагадування'},
+   timer:{p:4,c:'#e8a77c',icon:'timer',title:'Таймер завершено'},
+   message:{p:3,c:'#c9b6e8',icon:'chat',title:'Нове повідомлення'},
+   download:{p:2,c:'#9fd6a6',icon:'down',title:'Завантаження готове'},
+   done:{p:3,c:'#9fd6a6',icon:'check',title:'Завдання виконано'},
+   info:{p:2,c:'#e8a77c',icon:'bell',title:'Повідомлення'},
+   alert:{p:6,c:'#e58a7a',icon:'alert',title:'Увага'}
+ };
+ let events=[], rot=0;
+ const gsil=$('#gsil');
+ const evEl=$('#ev'), evi=$('#evi'), evt=$('#evt'), eventsEl=$('#events');
+ const activeEvents=()=>events.filter(e=>!e.done).sort((a,b)=>KIND[b.k].p-KIND[a.k].p||b.t-a.t);
+ function showCollapsed(ev){
+   evEl.classList.add('swap');
+   setTimeout(()=>{
+     if(!ev){ evi.style.background='#8a7f74'; evi.innerHTML=ICON.bell; evt.textContent='Все тихо'; }
+     else { const k=KIND[ev.k]; evi.style.background=k.c; evi.innerHTML=ICON[k.icon]; evt.textContent=ev.title; }
+     evEl.classList.remove('swap');
+   },170);
+ }
+ let query='';
+ function match(t){ return !query || String(t||'').toLowerCase().includes(query); }
+ const hhmm=t=>new Date(t).toTimeString().slice(0,5);
+ function renderEvents(){
+   const act=events.filter(e=>!e.done&&match(e.title+' '+e.text)).sort((a,b)=>b.t-a.t); // найновіші зверху
+   if(!act.length){ if(!eventsEl.querySelector('.empty')) eventsEl.innerHTML='<div class="empty" aria-label="Нових подій немає">✓</div>'; return; }
+   const ids=new Set(act.map(e=>e.id));
+   [...eventsEl.children].forEach(c=>{ if(!c.dataset.id||!ids.has(c.dataset.id)){ if(c.dataset.id&&!c.classList.contains('out')){ c.classList.add('out'); setTimeout(()=>c.remove(),260); } else if(!c.dataset.id) c.remove(); } });
+   act.forEach((e,i)=>{
+     let el=eventsEl.querySelector('[data-id="'+e.id+'"]');
+     if(!el){ const k=KIND[e.k]||KIND.info; el=document.createElement('div'); el.className='event in'; el.dataset.id=e.id;
+       el.innerHTML=`<span class="evi" style="background:${k.c}">${ICON[k.icon]}</span><div class="body"><b>${esc(e.title)}</b><span>${esc(e.text)}</span></div><time>${hhmm(e.t)}</time><button class="evx" data-done="${e.id}" aria-label="Прибрати"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`; }
+     const live=[...eventsEl.children].filter(c=>c.dataset.id&&!c.classList.contains('out'));
+     if(live[i]!==el) eventsEl.insertBefore(el,live[i]||null);
+   });
+ }
+ eventsEl.addEventListener('click',e=>{ const b=e.target.closest('[data-done]'); if(!b) return; const ev=events.find(x=>x.id===b.dataset.done); if(ev) ev.done=true; renderEvents(); showCollapsed(activeEvents()[0]); });
+
+ function fly(ev){
+   const k=KIND[ev.k];
+   const card=document.createElement('div'); card.className='flyer';
+   card.innerHTML=`<span class="evi" style="background:${k.c}">${ICON[k.icon]}</span><div><b>${esc(ev.title)}</b><small>${esc(ev.text)}</small></div>`;
+   document.body.append(card);
+   const cx=innerWidth-card.offsetWidth-24, cy=70;
+   card.style.left=cx+'px'; card.style.top=cy+'px';
+   const cardA=card.animate([{opacity:0,transform:'translateY(-10px) scale(.96)'},{opacity:1,transform:'none',offset:.25},{opacity:1,transform:'none',offset:.45},{opacity:0,transform:'scale(.7)'}],{duration:480,easing:'ease-out',fill:'forwards'});
+   cardA.onfinish=()=>card.remove();
+
+   // Крапля: летить по дузі до центру острова, на межі острова відсікається
+   const blob=document.createElement('div'); blob.className='blob';
+   blob.style.background=k.c; blob.innerHTML=ICON[k.icon];
+   blob.style.zIndex='49';
+   document.body.append(blob);
+   const D=36, START=340;
+   const sx=cx+card.offsetWidth/2-D/2, sy=cy+card.offsetHeight/2-D/2;
+   const t0=performance.now(), DUR=1000;
+   const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+   function frame(now){
+     const p=Math.min(1,(now-t0)/DUR), e=ease(p);
+     const tr=isl.getBoundingClientRect();
+     const ex=tr.left+tr.width/2-D/2, ey=tr.bottom-11;
+     // Дуга: вершина трохи вище прямої, щоб рух був живим
+     const bulge=Math.sin(p*Math.PI)*-40;
+     const x=sx+(ex-sx)*e, y=sy+(ey-sy)*e+bulge*(1-e);
+     const scale=1-0.45*e;
+     const bottom=tr.bottom;
+     // Межі острова: все, що нижче за нижній край, відсікається; тонка смуга всередині зникає
+     // Все, що опинилось всередині острова (вище його нижнього краю), відсікається
+     const cutTop=Math.max(0,Math.min(D,bottom-y));
+     blob.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+     blob.style.clipPath=`inset(${cutTop.toFixed(1)}px 0 0 0)`;
+     blob.style.opacity=p>.9?String(Math.max(0,(1-p)*10)):'1';
+     if(p<1){ requestAnimationFrame(frame); }
+     else { blob.remove(); splash(); showCollapsed(activeEvents()[0]); renderEvents(); }
+   }
+   requestAnimationFrame(frame);
+   // Острів ледь вигинається під краплею
+   setTimeout(()=>{ gsil.animate([{transform:'translateX(-50%) scaleY(1)'},{transform:'translateX(-50%) scaleY(1.22)'},{transform:'translateX(-50%) scaleY(.96)'},{transform:'translateX(-50%) scaleY(1)'}],{duration:440,easing:'cubic-bezier(.22,.9,.24,1)'}); },700);
+ }
+ // Сплеск: острів і силует стискаються і повертають форму
+ const SPL=[{transform:'translateX(-50%) scale(1,1)'},{transform:'translateX(-50%) scale(1.1,.86)',offset:.22},{transform:'translateX(-50%) scale(.95,1.08)',offset:.5},{transform:'translateX(-50%) scale(1.02,.98)',offset:.78},{transform:'translateX(-50%) scale(1,1)'}];
+ function splash(){
+   isl.animate(SPL,{duration:620,easing:'ease-out'});
+   gsil.animate(SPL,{duration:620,easing:'ease-out'});
+ }
+
+ function emit(k,title,text,opt){
+   const ev={id:uid(),k:KIND[k]?k:'info',title,text,t:(opt&&opt.t)||Date.now(),done:false};
+   events.unshift(ev); if(events.length>30) events.length=30;
+   if(opt&&opt.silent){ renderEvents(); return; } // історія при запуску: без польоту краплі
+   fly(ev);
+ }
+ window.__skEmit=emit;
+ $$('.demo [data-ev]').forEach(b=>b.addEventListener('click',()=>{
+   const m={reminder:['Нагадування','Зустріч з командою о 19:30'],message:['Олена','Відправ звіт до п\'ятниці'],download:['Звіт_Q3.pdf','Збережено в полиці'],timer:['Таймер завершено','Перерва, 25 хв минули']};
+   emit(b.dataset.ev,m[b.dataset.ev][0],m[b.dataset.ev][1]);
+ }));
+ setInterval(()=>{ const act=activeEvents(); if(act.length>1){ rot++; showCollapsed(act[rot%act.length]); } },3800);
+
+ // ---- Час, секундомір, таймер ----
+ const bigClock=$('#bigClock'), bigDate=$('#bigDate'), clockTime=$('#clockTime');
+ function tickClock(){
+   const d=new Date(); const t=pad(d.getHours())+':'+pad(d.getMinutes());
+   clockTime.textContent=t; bigClock.textContent=t;
+   bigDate.textContent=DAYS[d.getDay()]+', '+d.getDate()+' '+MONTHS[d.getMonth()].toLowerCase();
+   // Нагадування за задачами з часом
+   S.tasks.forEach(tk=>{ if(!tk.done && !tk.notified && tk.date===iso(d) && tk.time && tk.time===t){ tk.notified=true; save(); emit('reminder','Задача: '+tk.title,'Час '+tk.time); } });
+ }
+ tickClock(); setInterval(tickClock,15000);
+ // Батарея
+ if(navigator.getBattery){ navigator.getBattery().then(b=>{ const el=$('#batt'); const show=()=>el.textContent=Math.round(b.level*100)+'%'; show(); b.addEventListener('levelchange',show); }); }
+
+ let sw={run:false,ms:0,start:0,laps:[]};
+ const swTime=$('#swTime'), laps=$('#laps');
+ const fmt=ms=>pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+pad(Math.floor(ms/10)%100);
+ let swT=null;
+ $('#swGo').onclick=function(){
+   if(sw.run){ sw.ms+=performance.now()-sw.start; sw.run=false; clearInterval(swT); this.textContent='Старт'; }
+   else { sw.start=performance.now(); sw.run=true; this.textContent='Пауза'; swT=setInterval(()=>{ swTime.textContent=fmt(sw.ms+performance.now()-sw.start); },30); }
+ };
+ $('#swLap').onclick=()=>{ if(!sw.run) return; const v=fmt(sw.ms+performance.now()-sw.start); sw.laps.unshift(v); laps.innerHTML=sw.laps.map((l,i)=>`<div><span>Коло ${sw.laps.length-i}</span><span>${l}</span></div>`).join(''); };
+ $('#swReset').onclick=()=>{ sw={run:false,ms:0,start:0,laps:[]}; clearInterval(swT); swTime.textContent='00:00.00'; laps.innerHTML=''; $('#swGo').textContent='Старт'; };
+
+ let tm={total:25*60,left:25*60,run:false}, tT=null;
+ const tRing=$('#tRing'), tTime=$('#tTime'), C=2*Math.PI*41;
+ function drawT(){ isl.style.setProperty('--p',(1-tm.left/tm.total).toFixed(4)); isl.style.setProperty('--pop',tm.run?'1':'0'); const m=Math.floor(tm.left/60), s=tm.left%60; tTime.textContent=pad(m)+':'+pad(s); tRing.style.strokeDashoffset=(C*(1-tm.left/tm.total)).toFixed(1); }
+ $$('.presets button').forEach(b=>b.onclick=()=>{ tm={total:+b.dataset.p*60,left:+b.dataset.p*60,run:false}; clearInterval(tT); $('#tGo').textContent='Старт'; drawT(); });
+ $('#tGo').onclick=function(){
+   if(tm.run){ tm.run=false; clearInterval(tT); this.textContent='Старт'; return; }
+   if(tm.left<=0) tm.left=tm.total;
+   tm.run=true; this.textContent='Пауза';
+   tT=setInterval(()=>{ tm.left--; drawT(); if(tm.left<=0){ tm.run=false; clearInterval(tT); $('#tGo').textContent='Старт'; emit('timer','Таймер завершено','Перерва, '+Math.round(tm.total/60)+' хв минули'); } },1000);
+ };
+ $('#tReset').onclick=()=>{ tm.run=false; clearInterval(tT); tm.left=tm.total; $('#tGo').textContent='Старт'; drawT(); };
+ drawT();
+
+ // ---- Задачі ----
+ const taskList=$('#taskList');
+ // Задачі агента з бекенду приходять від вікна-хоста (id з «r:»); у списку — лише сьогоднішні, у календарі — усі дні
+ let REMOTE=[];
+ addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.type!=='skynet-tasks')return; REMOTE=e.data.items||[]; renderTasks(); renderCal(); });
+ try{ parent.postMessage({type:'skynet-tasks-hello'},location.origin); }catch(_){}
+ const isRemote=id=>String(id).startsWith('r:');
+ function remoteAct(id,action,done){ try{ parent.postMessage({type:'skynet-task-action',id,action,done},location.origin); }catch(_){} }
+ function renderTasks(){
+   const list=[...S.tasks,...REMOTE.filter(t=>t.date===iso(new Date()))].filter(t=>match(t.title)).sort((a,b)=>(a.done-b.done)||(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+   if(!list.length){ taskList.innerHTML='<div class="empty">Задач немає. Додай першу.</div>'; return; }
+   taskList.innerHTML=list.map(t=>`<div class="task ${t.done?'done':''}" data-id="${t.id}"><button class="check" data-check="${t.id}" aria-label="Виконано"><svg viewBox="0 0 24 24"><path d="M5 12l4.5 4.5L19 7"/></svg></button><div class="t"><b>${esc(t.title)}</b><span>${t.date===iso(new Date())?'Сьогодні':t.date}${t.time?' · '+t.time:''}</span></div><button class="iconbtn danger" data-del="${t.id}" aria-label="Видалити"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('');
+ }
+ taskList.addEventListener('click',e=>{
+   const c=e.target.closest('[data-check]'), d=e.target.closest('[data-del]');
+   if(c&&isRemote(c.dataset.check)){ const t=REMOTE.find(x=>x.id===c.dataset.check); if(t) remoteAct(t.id,'toggle',!t.done); return; }
+   if(d&&isRemote(d.dataset.del)){ remoteAct(d.dataset.del,'delete'); return; }
+   if(c){ const t=S.tasks.find(x=>x.id===c.dataset.check); t.done=!t.done; save(); renderTasks(); renderCal(); }
+   if(d){ const row=d.closest('.task'); row.classList.add('gone'); setTimeout(()=>{ S.tasks=S.tasks.filter(x=>x.id!==d.dataset.del); save(); renderTasks(); renderCal(); },240); }
+ });
+ $('#taskForm').addEventListener('submit',e=>{
+   e.preventDefault();
+   const title=$('#taskTitle').value.trim(); if(!title) return;
+   S.tasks.push({id:uid(),title,date:iso(new Date()),time:$('#taskTime').value||'',done:false,notified:false});
+   $('#taskTitle').value=''; $('#taskTime').value=''; save(); renderTasks(); renderCal(); fit();
+ });
+
+ // Календар: точки на днях, підказка при наведенні, редактор при кліку
+ let calY=new Date().getFullYear(), calM=new Date().getMonth(), selDay=iso(new Date());
+ const cal=$('#cal'), tip=$('#tip'), dayBox=$('#dayBox');
+ function tasksOn(d){ return [...S.tasks,...REMOTE].filter(t=>t.date===d).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')); }
+ function renderCal(){
+   $('#calTitle').textContent=MONTHS[calM]+' '+calY;
+   const first=new Date(calY,calM,1), start=(first.getDay()+6)%7;
+   const days=new Date(calY,calM+1,0).getDate();
+   const todayIso=iso(new Date());
+   let html=['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(d=>`<div class="dow">${d}</div>`).join('');
+   for(let i=0;i<start;i++){ const d=new Date(calY,calM,1-start+i); html+=cellHtml(d,true); }
+   for(let n=1;n<=days;n++){ html+=cellHtml(new Date(calY,calM,n),false); }
+   const trail=(7-((start+days)%7))%7;
+   for(let i=1;i<=trail;i++){ html+=cellHtml(new Date(calY,calM+1,i),true); }
+   cal.innerHTML=html;
+   renderDay();
+   function cellHtml(d,out){
+     const k=iso(d), n=tasksOn(k).length, dots=Math.min(3,n);
+     const cls=['day',out?'out':'',k===todayIso?'today':'',k===selDay?'sel':''].join(' ');
+     return `<button class="${cls}" data-d="${k}">${d.getDate()}<span class="dots">${'<i></i>'.repeat(dots)}</span></button>`;
+   }
+ }
+ cal.addEventListener('click',e=>{ const b=e.target.closest('[data-d]'); if(!b) return; selDay=b.dataset.d; hideTip(); renderCal(); });
+ cal.addEventListener('pointerover',e=>{
+   const b=e.target.closest('[data-d]'); if(!b){ hideTip(); return; }
+   const list=tasksOn(b.dataset.d);
+   tip.innerHTML=list.length?`<b>${b.dataset.d}</b>`+list.map(t=>`<div><span>${esc(t.title)}</span><span>${t.time||'—'}</span></div>`).join(''):`<b>${b.dataset.d}</b><div><span class="muted">Порожньо</span></div>`;
+   const r=b.getBoundingClientRect();
+   tip.style.left=Math.min(innerWidth-260,Math.max(8,r.left+r.width/2-110))+'px';
+   tip.style.top=(r.bottom+8)+'px';
+   tip.classList.add('on');
+ });
+ cal.addEventListener('pointerleave',hideTip);
+ function hideTip(){ tip.classList.remove('on'); }
+ $('#calPrev').onclick=()=>{ calM--; if(calM<0){calM=11;calY--;} renderCal(); fit(); };
+ $('#calNext').onclick=()=>{ calM++; if(calM>11){calM=0;calY++;} renderCal(); fit(); };
+ function renderDay(){
+   const d=selDay, list=tasksOn(d);
+   dayBox.innerHTML=`<div class="calhead"><b>${d}</b><span class="muted">${list.length?list.length+' задач':'Вільний день'}</span></div>`+
+     (list.length?list.map(t=>`<div class="task ${t.done?'done':''}" data-id="${t.id}"><button class="check" data-check="${t.id}" aria-label="Виконано"><svg viewBox="0 0 24 24"><path d="M5 12l4.5 4.5L19 7"/></svg></button><div class="t"><b>${esc(t.title)}</b><span>${t.time||'Без часу'}</span></div><button class="iconbtn" data-edit="${t.id}" aria-label="Редагувати"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>`).join(''):'')+
+     `<form class="addrow" id="dayAdd"><input type="text" id="dayTitle" placeholder="Задача на ${d}" maxlength="80"><input type="time" id="dayTime"><button class="btn peach" type="submit">+</button></form>`;
+   $('#dayAdd').onsubmit=e=>{ e.preventDefault(); const t=$('#dayTitle').value.trim(); if(!t) return; S.tasks.push({id:uid(),title:t,date:d,time:$('#dayTime').value||'',done:false,notified:false}); save(); renderTasks(); renderCal(); fit(); };
+ }
+ dayBox.addEventListener('click',e=>{
+   const c=e.target.closest('[data-check]'), ed=e.target.closest('[data-edit]');
+   if(c&&isRemote(c.dataset.check)){ const t=REMOTE.find(x=>x.id===c.dataset.check); if(t) remoteAct(t.id,'toggle',!t.done); return; }
+   if(ed&&isRemote(ed.dataset.edit)) return;
+   if(c){ const t=S.tasks.find(x=>x.id===c.dataset.check); t.done=!t.done; save(); renderTasks(); renderCal(); }
+   if(ed){ const t=S.tasks.find(x=>x.id===ed.dataset.edit);
+     const name=prompt('Назва задачі',t.title); if(name!==null&&name.trim()) t.title=name.trim();
+     const tm2=prompt('Час (HH:MM), порожньо — без часу',t.time||''); if(tm2!==null) t.time=/^\d{2}:\d{2}$/.test(tm2)?tm2:'';
+     t.notified=false; save(); renderTasks(); renderCal(); fit(); }
+ });
+
+ // ---- Столи: картки, назва з олівцем, перемикач знизу ----
+ const grid=$('#desksGrid'), sw2=$('#switcher');
+ function renderDesks(){
+   const cards=S.desks.map(d=>`<div class="deskcard ${d.id===S.deskOn?'on':''}" data-desk="${d.id}" style="--c:${d.c};--cov:${d.cov}"><div class="cov"></div><div class="shade"></div>${d.id===S.deskOn?'<span class="chip">Активний</span>':''}<div class="nm" data-nm="${d.id}">${esc(d.name)}</div><button class="pen" data-pen="${d.id}" aria-label="Перейменувати"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>`).join('')+
+     `<div class="deskcard add" id="addDesk"><span class="muted" style="color:var(--cream-2)">+ Новий стіл</span></div>`;
+   grid.innerHTML=cards;
+   sw2.innerHTML=S.desks.map(d=>`<button class="${d.id===S.deskOn?'on':''}" data-sw="${d.id}">${esc(d.name)}</button>`).join('');
+ }
+ grid.addEventListener('click',e=>{
+   if(e.target.closest('#addDesk')){ const n=prompt('Назва столу','Новий стіл'); if(!n) return; S.desks.push({id:uid(),name:n.trim().slice(0,24),c:'#2c2620',cov:'linear-gradient(135deg,#c9b6e8,#3b3550)'}); save(); renderDesks(); fit(); return; }
+   const pen=e.target.closest('[data-pen]');
+   if(pen){ renameDesk(pen.dataset.pen); return; }
+   const card=e.target.closest('[data-desk]'); if(card){ S.deskOn=card.dataset.desk; save(); renderDesks(); }
+ });
+ function renameDesk(id){
+   const nm=grid.querySelector(`[data-nm="${id}"]`); if(!nm) return;
+   const d=S.desks.find(x=>x.id===id);
+   const inp=document.createElement('input'); inp.value=d.name; inp.maxLength=24;
+   nm.replaceWith(inp); inp.focus(); inp.select();
+   const done=()=>{ const v=inp.value.trim(); if(v) d.name=v; save(); renderDesks(); };
+   inp.addEventListener('keydown',e=>{ if(e.key==='Enter') done(); if(e.key==='Escape') renderDesks(); });
+   inp.addEventListener('blur',done);
+ }
+ sw2.addEventListener('click',e=>{ const b=e.target.closest('[data-sw]'); if(!b) return; S.deskOn=b.dataset.sw; save(); renderDesks(); });
+
+ // ---- Полиця: сховище файлів для агента ----
+ const shelf=$('#shelf'), files=$('#files'), fin=$('#shelfInput');
+ function renderShelf(){
+   files.innerHTML=S.shelf.filter(f=>match(f.name)).map((f,i)=>{
+     const img=blobs[f.id]
+       ? `<div class="prev" style="background-image:url('${blobs[f.id]}')"></div>`
+       : `<div class="ico">${esc((f.name.split('.').pop()||'FILE').slice(0,4).toUpperCase())}</div>`;
+     return `<div class="file" style="animation-delay:${i*40}ms">${img}<b>${esc(f.name)}</b><span>${fmtSize(f.size)} · ${f.added}</span><button class="x iconbtn danger" data-rm="${f.id}" aria-label="Видалити"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+   }).join('');
+   if(!S.shelf.length) files.innerHTML='<div class="empty" style="grid-column:1/-1">Полиця порожня. Перетягни файл, встав скріншот (Ctrl+V) або натисни «Скріншот або фото».</div>';
+ }
+ function fmtSize(b){ return b>1048576?(b/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(b/1024))+' КБ'; }
+ const blobs={};
+ function addFiles(list,label){
+   const arr=[...list].slice(0,12);
+   arr.forEach(f=>{
+     const id=uid();
+     if(f.type&&f.type.startsWith('image/')) blobs[id]=URL.createObjectURL(f);
+     S.shelf.unshift({id,name:f.name||'screenshot.png',size:f.size,type:f.type||'',added:new Date().toLocaleDateString('uk')});
+   });
+   S.shelf=S.shelf.slice(0,60); save(); renderShelf();
+   emit('download',label||'Додано на полицю',arr.length+' файл(и)');
+ }
+ fin.addEventListener('change',()=>addFiles(fin.files));
+ document.addEventListener('paste',e=>{
+   const fl=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+   if(fl.length){ mainSwitch('shelf'); addFiles(fl,'Вставлено на полицю'); }
+ });
+ $('#shotBtn').addEventListener('click',async()=>{
+   try{
+     const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+     const v=document.createElement('video'); v.srcObject=stream; v.muted=true; await v.play();
+     await new Promise(r=>setTimeout(r,250));
+     const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight;
+     c.getContext('2d').drawImage(v,0,0);
+     stream.getTracks().forEach(t=>t.stop());
+     c.toBlob(b=>{ if(b){ const f=new File([b],'screenshot-'+Date.now()+'.png',{type:'image/png'}); mainSwitch('shelf'); addFiles([f],'Скріншот на полицю'); } },'image/png');
+   }catch(err){ fin.setAttribute('accept','image/*'); fin.click(); }
+ });
+ files.addEventListener('click',e=>{ const b=e.target.closest('[data-rm]'); if(!b) return; S.shelf=S.shelf.filter(x=>x.id!==b.dataset.rm); save(); renderShelf(); });
+ // Перетягування файлів: острів розгортається і показує зону скидання
+ let dragT=null;
+ ['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{ e.preventDefault(); dragging=1; isl.classList.add('is-drop'); open(); mainSwitch('shelf'); shelf.classList.toggle('hot',!!e.target.closest&&!!e.target.closest('#shelf')); }));
+ document.addEventListener('dragleave',e=>{ if(!e.relatedTarget){ dragging=0; isl.classList.remove('is-drop'); shelf.classList.remove('hot'); close(); } });
+ document.addEventListener('drop',e=>{ e.preventDefault(); dragging=0; isl.classList.remove('is-drop'); shelf.classList.remove('hot'); if(e.dataTransfer&&e.dataTransfer.files.length) addFiles(e.dataTransfer.files); setTimeout(()=>{ if(!manual) close(0); },700); });
+ function mainSwitch(v){ const b=$(`#mainSeg [data-v="${v}"]`); if(b&&b.getAttribute('aria-selected')!=='true') selectSeg(mainSeg,mainInd,b,()=>{ $$('.view').forEach(x=>x.classList.toggle('on',x.dataset.view===v)); fit(); }); }
+
+ // ---- Віджети-супутники: столи та розклад ----
+ const openSat=id=>{ document.getElementById(id)?.classList.add('on'); manual=false; close(0); };
+ $('#deskSat').addEventListener('click',()=>openSat('deskModal'));
+ $('#agendaSat').addEventListener('click',()=>openSat('agendaModal'));
+ $$('[data-close]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.close)?.classList.remove('on')));
+ $$('.sat-modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('on'); }));
+ $('#deskCarousel').addEventListener('click',e=>{ const card=e.target.closest('.desk-slide'); if(!card)return; $$('.desk-slide').forEach(x=>x.classList.toggle('on',x===card)); const i=$$('.desk-slide').indexOf(card); $$('.desk-dots i').forEach((x,n)=>x.classList.toggle('on',n===i)); card.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'}); });
+ const wd=['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],now=new Date(),monday=new Date(now); monday.setDate(now.getDate()-((now.getDay()+6)%7));
+ $('#satDay').textContent=now.getDate();
+ $('#weekstrip').innerHTML=wd.map((name,i)=>{ const d=new Date(monday);d.setDate(monday.getDate()+i);return `<button class="${d.toDateString()===now.toDateString()?'on has':(i===2||i===4?'has':'')}" data-week="${i}"><span>${name}</span><b>${d.getDate()}</b></button>`; }).join('');
+ $('#weekstrip').addEventListener('click',e=>{ const b=e.target.closest('[data-week]'); if(!b)return; $$('#weekstrip button').forEach(x=>x.classList.toggle('on',x===b)); });
+
+ // Пошук: оновлює список поточної вкладки
+ // Старт
+ renderEvents(); showCollapsed(null); renderTasks(); renderCal(); renderDesks(); renderShelf();
+ requestAnimationFrame(()=>{ initSegs(); selectSeg(timeSeg,timeInd,$('button[aria-selected=true]',timeSeg)); selectSeg(taskSeg,taskInd,$('button[aria-selected=true]',taskSeg)); fit(); });
+ if(location.hash.includes('open')){ manual=true; requestAnimationFrame(()=>{ open(); const page=['time','tasks','desks','shelf','events'].find(p=>location.hash.includes(p)); if(page) mainSwitch(page); }); }
+ if(location.hash.includes('deskmodal')) requestAnimationFrame(()=>openSat('deskModal'));
+ if(location.hash.includes('agendamodal')) requestAnimationFrame(()=>openSat('agendaModal'));
+ if(location.hash.includes('listening')) requestAnimationFrame(()=>setListening(true));
+})();
+</script>
+<style id="sk-island-extra">
+@property --sk-acc{syntax:"<color>";inherits:true;initial-value:#e8a77c}
+:root{transition:--sk-acc .8s ease}
+.island{box-shadow:0 0 0 1px color-mix(in srgb,var(--sk-acc,#e8a77c) 30%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--sk-acc,#e8a77c) 60%,transparent),inset 0 1px 0 rgba(255,255,255,.08),0 8px 26px -8px color-mix(in srgb,var(--sk-acc,#e8a77c) 40%,transparent)!important}
+:root{--peach:var(--sk-acc,#e8a77c);--peach-2:color-mix(in srgb,var(--sk-acc,#e8a77c) 78%,#fff);--peach-soft:color-mix(in srgb,var(--sk-acc,#e8a77c) 16%,transparent)}
+.np-eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}.np-eq[hidden]{display:none}
+.np-eq i{width:2.5px;border-radius:2px;background:var(--peach);transform-origin:50% 100%;animation:npEq .9s ease-in-out infinite}
+.np-eq i:nth-child(1){height:6px}.np-eq i:nth-child(2){height:12px;animation-delay:.2s}.np-eq i:nth-child(3){height:8px;animation-delay:.4s}
+@keyframes npEq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.wx-now{display:flex;align-items:flex-end;gap:16px;padding:4px}
+.wx-now b{font-size:56px;font-weight:800;letter-spacing:-.05em;line-height:.92}
+.wx-now div{padding-bottom:3px}.wx-now strong{display:block;font-size:14px}.wx-now span{display:block;margin-top:4px;font-size:11px;font-weight:600;color:var(--cream-3)}
+.wx-days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
+.wx-days div{padding:9px 0;text-align:center;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018));animation:vin .5s var(--spring) both}
+.wx-days div:nth-child(2){animation-delay:40ms}.wx-days div:nth-child(3){animation-delay:80ms}.wx-days div:nth-child(4){animation-delay:120ms}.wx-days div:nth-child(5){animation-delay:160ms}
+.wx-days small{display:block;font-size:10px;font-weight:700;color:var(--cream-3)}.wx-days i{display:block;margin:4px 0;font-style:normal;font-size:16px}.wx-days b{font-size:13px}
+.np{display:flex;align-items:center;gap:14px;padding:4px}
+.np-cover{flex:none;width:76px;height:76px;border-radius:16px;background:var(--glass-3) center/cover no-repeat;display:grid;place-items:center;color:var(--cream-3)}
+.np-cover svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5}
+.np-info{flex:1;min-width:0}.np-info b,.np-info span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-info b{font-size:16px;font-weight:800;letter-spacing:-.02em}.np-info span{margin-top:3px;font-size:12px;font-weight:600;color:var(--cream-3)}
+.np-bar{height:4px;margin-top:11px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.np-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--peach);transition:width .6s linear}
+.np-ctl{display:flex;gap:6px}.np-ctl button{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--glass-3);color:var(--cream);transition:transform .2s var(--spring),background .2s}
+.np-ctl button:hover{background:var(--glass-4)}.np-ctl button:active{transform:scale(.9)}.np-ctl button.main{background:var(--peach);color:#2a1d14}.np-ctl svg{width:15px;height:15px;fill:currentColor}
+.sk-none{padding:18px 8px;text-align:center;font-size:12px;font-weight:600;line-height:1.5;color:var(--cream-3)}
+</style>
+<script id="sk-island-extra-js">
+(()=>{
+ const $=s=>document.querySelector(s), esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const host=()=>{try{return parent&&parent!==window?parent:null}catch(_){return null}};
+ /* Погода: ті самі дані, що й на головному екрані */
+ function paintWx(){const box=$('#skWx');if(!box)return;let c=null,city='';try{const st=host().SkState();c=(st.wxcache||{})[st.wcity||'vas'];city=(st.wcity||'vas')==='kyiv'?'Київ':'Васильків'}catch(_){}
+  const sig=JSON.stringify(c||0)+city;if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+  box.innerHTML=c?'<div class="wx-now"><b>'+esc(c.t)+'</b><div><strong>'+esc(c.d)+'</strong><span>'+esc(city)+' · вітер '+(c.w==null?'—':c.w)+' км/год · вологість '+(c.h==null?'—':c.h)+'%</span></div></div><div class="wx-days">'+(c.fc||[]).map(f=>'<div><small>'+esc(f[0])+'</small><i>'+f[2]+'</i><b>'+f[1]+'°</b></div>').join('')+'</div>':'<div class="sk-none">Немає зв’язку з сервісом погоди</div>';}
+ paintWx();setInterval(paintWx,5000);
+ /* Музика: стан надсилає головне вікно; він є лише в застосунку для Windows */
+ let media={now:null,ok:false};
+ const ic=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+ function paintNp(){const box=$('#skNp'),eq=$('#npEq'),n=media.now,on=!!(n&&n.title);if(eq)eq.hidden=!(on&&n.playing);if(!box)return;
+  const sig=on?[n.title,n.artist,n.playing,(n.cover||'').length].join('|'):'none'+media.ok;
+  if(box.dataset.sig!==sig){box.dataset.sig=sig;
+   if(on){box.innerHTML='<div class="np"><div class="np-cover">'+(n.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="np-info"><b>'+esc(n.title)+'</b><span>'+esc(n.artist||n.app||'')+'</span><div class="np-bar"><i></i></div></div><div class="np-ctl"><button data-m="prev" aria-label="Попередній">'+ic('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-m="toggle" aria-label="Пауза або грати">'+ic(n.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-m="next" aria-label="Наступний">'+ic('M17 5v14M5 5l9 7-9 7z')+'</button></div></div>';
+    if(n.cover)box.querySelector('.np-cover').style.backgroundImage='url("'+String(n.cover).replace(/"/g,'%22')+'")';}
+   else box.innerHTML='<div class="sk-none">'+('Нічого не грає. Додай музику в лівій панелі.')+'</div>';}
+  const bar=box.querySelector('.np-bar i');if(bar&&on&&n.duration)bar.style.width=Math.min(100,n.position/n.duration*100)+'%';}
+ addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='skynet-media')return;media={now:e.data.now,ok:!!e.data.ok};paintNp()});
+ document.addEventListener('click',e=>{const b=e.target.closest('#skNp [data-m]');if(b&&host())host().postMessage({type:'skynet-media-control',action:b.dataset.m},location.origin)});
+ paintNp();
+})();
+</script>
+<style>
+.bk-head{display:flex;align-items:center;justify-content:flex-end;margin:0 0 4px}.bk-head b{display:none}
+.bk-head b{font-size:13px}.bk-sm{height:28px!important;padding:0 12px!important;font-size:11.5px!important}
+#bkList{display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.bk-sec{display:none}#bkList{gap:4px!important;max-height:150px;overflow:auto;scrollbar-width:none}
+.bk-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:13px;background:var(--glass-2);border:1px solid var(--line);transition:opacity .2s}
+.bk-row.done{opacity:.45}.bk-row.done .bk-t{text-decoration:line-through}
+.bk-time{min-width:42px;text-align:center;font-size:11px;font-weight:700;color:var(--peach);background:var(--peach-soft);border-radius:8px;padding:3px 6px}
+.bk-main{flex:1;min-width:0}.bk-t{font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-m{font-size:10.5px;color:var(--cream-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-ic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--cream-3);transition:background .15s,color .15s}
+.bk-ic:hover{background:var(--glass-4);color:var(--cream)}.bk-ic svg{width:15px;height:15px}
+#bkForm{display:flex;flex-direction:column;gap:5px;margin-bottom:6px;padding:8px;border-radius:14px;background:var(--glass-2);border:1px solid var(--line)}
+#bkForm[hidden]{display:none}
+.bk-g{display:grid;grid-template-columns:1fr 1fr 96px;gap:6px}.bk-g input{padding:7px 9px;font-size:12px;border-radius:10px}
+.bk-days{display:flex;gap:4px;flex-wrap:wrap}.bk-days button{height:22px;min-width:30px;padding:0 8px;border-radius:8px;background:var(--glass-3);font-size:11px;color:var(--cream-2);transition:background .15s,color .15s}
+.bk-days button.on{background:var(--peach);color:#2a1d14;font-weight:700}
+.bk-au{display:grid;grid-template-columns:128px 1fr 62px 24px;gap:6px;align-items:center}
+.bk-au select{background:var(--glass-3);border:1px solid var(--line);border-radius:10px;padding:6px 8px;color:var(--cream);font-size:11.5px;width:100%}
+.bk-au input{padding:6px 8px;font-size:11.5px;border-radius:10px}
+.bk-lbl{display:none}#bkForm input{padding:6px 9px!important;font-size:12px}
+.bk-err{color:var(--danger);font-size:11px}
+.bk-acts{display:flex;gap:6px;justify-content:flex-end}
+#bkNotes{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}#bkNotes:empty{display:none}
+.bk-note{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border-radius:12px;background:var(--peach-soft);font-size:11.5px;animation:bkIn .3s ease both}
+.bk-note b{display:block;font-size:11.5px}.bk-note span{color:var(--cream-2);display:block;max-height:2.6em;overflow:hidden}
+@keyframes bkIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.view[data-view=tasks]{gap:6px!important}#taskSeg{margin-bottom:0}
+</style>
+<script>
+/* Задачі в острівку: живі дані з backend (через батьківське вікно) + сповіщення агента */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const api = (p, o) => { const b = parent && parent.SkBackend; if (!b) return Promise.reject(new Error("Backend недоступний")); return b.api(p, o); };
+  const DAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
+  const PRESETS = [
+    { tool: "minimize_all", name: "Згорнути всі вікна", arg: null },
+    { tool: "open_url", name: "Відкрити посилання", arg: "url", ph: "https://meet.google.com/…" },
+    { tool: "launch_app", name: "Запустити додаток", arg: "name", ph: "Нотатки, Telegram…" },
+    { tool: "notify_user", name: "Нагадати текстом", arg: "text", ph: "Текст нагадування" },
+    { tool: "play_media", name: "Увімкнути музику/відео", arg: "query", ph: "Що шукати" },
+  ];
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const refit = () => { try { window.__fit && window.__fit(); } catch (_) {} };
+  const view = $('[data-tsub="list"]'); if (!view) return;
+  ["#taskForm", "#taskList"].forEach((s) => { const o = $(s); if (o) o.style.display = "none"; });
+  const mine = document.createElement("div"); view.prepend(mine);
+  mine.innerHTML = `<div id="bkNotes"></div>
+    <div class="bk-head"><b>Задачі</b><button class="btn ghost bk-sm" id="bkAdd" type="button">+ Нова</button></div>
+    <form id="bkForm" hidden autocomplete="off">
+      <input id="bkTitle" placeholder="Що зробити? Наприклад: Созвон з другом" maxlength="200">
+      <div class="bk-lbl">Дата · до (для діапазону) · час</div>
+      <div class="bk-g"><input id="bkDate" type="date"><input id="bkEnd" type="date"><input id="bkTime" type="time"></div>
+      <div class="bk-lbl">Повторювати у дні</div>
+      <div class="bk-days" id="bkDays">${DAYS.map((d, i) => `<button type="button" data-d="${i}">${d}</button>`).join("")}<button type="button" data-q="wd">будні</button><button type="button" data-q="we">вихідні</button></div>
+      <div class="bk-lbl">Що зробити автоматично (потрібен час)</div>
+      <div id="bkAuto" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="bk-acts"><button class="btn ghost bk-sm" id="bkAddAu" type="button">+ крок</button><button class="btn ghost bk-sm" id="bkCancel" type="button">Скасувати</button><button class="btn bk-sm" type="submit">Зберегти</button></div>
+      <div class="bk-err" id="bkErr"></div>
+    </form>
+    <div id="bkList"><div class="empty">Завантажую…</div></div>`;
+  const form = $("#bkForm"), list = $("#bkList"), err = $("#bkErr");
+  const days = () => [...document.querySelectorAll("#bkDays [data-d]")];
+  let extra = [];
+  const rowAu = () => {
+    const d = document.createElement("div"); d.className = "bk-au";
+    const opts = PRESETS.map((p) => `<option value="${p.tool}">${p.name}</option>`).concat(extra.map((t) => `<option value="${esc(t.name)}">${esc(t.label || t.name)}</option>`)).join("");
+    d.innerHTML = `<select>${opts}</select><input placeholder=""><input type="number" min="0" max="240" value="10" title="За скільки хвилин до початку"><button type="button" class="bk-ic" title="Прибрати">✕</button>`;
+    const sel = d.children[0], inp = d.children[1];
+    const upd = () => { const p = PRESETS.find((x) => x.tool === sel.value); inp.style.visibility = p && !p.arg ? "hidden" : "visible"; inp.placeholder = p ? (p.ph || "") : 'JSON-аргументи, напр. {"a":1}'; };
+    sel.onchange = upd; upd(); d.lastElementChild.onclick = () => { d.remove(); refit(); };
+    return d;
+  };
+  api("/agent/tools").then((r) => { extra = r.tools.filter((t) => t.source !== "builtin" && !PRESETS.some((p) => p.tool === t.name)); }).catch(() => {});
+  $("#bkAdd").onclick = () => { form.hidden = !form.hidden; if (!form.hidden) { $("#bkDate").value = ymd(new Date()); $("#bkTitle").focus({ preventScroll: true }); } refit(); };
+  $("#bkCancel").onclick = () => { form.hidden = true; form.reset(); $("#bkAuto").innerHTML = ""; days().forEach((b) => b.classList.remove("on")); err.textContent = ""; refit(); };
+  $("#bkAddAu").onclick = () => { $("#bkAuto").append(rowAu()); refit(); };
+  $("#bkDays").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.q) { const set = b.dataset.q === "wd" ? [0, 1, 2, 3, 4] : [5, 6]; days().forEach((x) => x.classList.toggle("on", set.includes(+x.dataset.d))); } else b.classList.toggle("on");
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = "";
+    const autos = [];
+    for (const r of document.querySelectorAll("#bkAuto .bk-au")) {
+      const tool = r.children[0].value, p = PRESETS.find((x) => x.tool === tool), val = r.children[1].value.trim(); let args = {};
+      if (p && p.arg) { if (!val) { err.textContent = "Заповни аргумент кроку «" + p.name + "»"; return; } args = { [p.arg]: val }; }
+      else if (!p && val) { try { args = JSON.parse(val); } catch (_) { err.textContent = "Аргументи кроку мають бути JSON"; return; } }
+      autos.push({ tool, args, offset_min: -Math.abs(+r.children[2].value || 0), label: p ? p.name : r.children[0].selectedOptions[0].textContent });
+    }
+    const body = { title: $("#bkTitle").value.trim(), date: $("#bkDate").value || null, end_date: $("#bkEnd").value || null, time: $("#bkTime").value || null,
+      weekdays: days().filter((b) => b.classList.contains("on")).map((b) => DAYS[+b.dataset.d]), automations: autos };
+    try { await api("/tasks", { method: "POST", body: JSON.stringify(body) }); $("#bkCancel").click(); load(); } catch (ex) { err.textContent = ex.message; }
+  };
+  const dm = (s) => s.slice(5).split("-").reverse().join(".");
+  const meta = (t) => {
+    const s = t.schedule, bits = [];
+    if (s.start) bits.push(s.once ? dm(s.start) : dm(s.start) + (s.end ? "–" + dm(s.end) : "+"));
+    if (s.weekdays.length) bits.push(s.weekdays.length === 5 && !s.weekdays.some((d) => d > 4) ? "будні" : s.weekdays.length === 2 && s.weekdays[0] === 5 ? "вихідні" : s.weekdays.map((d) => DAYS[d]).join(" "));
+    if (t.automations.length) bits.push("кроків: " + t.automations.length);
+    return bits.join(" · ");
+  };
+  const row = (t, at) => `<div class="bk-row${t.done ? " done" : ""}" data-id="${t.id}"><span class="bk-time">${at ? at.slice(11, 16) : "день"}</span><div class="bk-main"><div class="bk-t">${esc(t.title)}</div><div class="bk-m">${esc(meta(t))}</div></div>
+    <button class="bk-ic" data-do="done" title="${t.done ? "Повернути" : "Виконано"}"><svg viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg></button><button class="bk-ic" data-do="del" title="Видалити"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/></svg></button></div>`;
+  async function load() {
+    try {
+      const [today, all] = await Promise.all([api("/tasks/agenda?day=" + ymd(new Date())), api("/tasks")]);
+      const ids = new Set(today.map((t) => t.id)), later = all.filter((t) => !ids.has(t.id));
+      list.innerHTML = (today.length ? `<div class="bk-sec">Сьогодні</div>` + today.map((t) => row(t, t.at)).join("") : `<div class="bk-sec">Сьогодні задач немає</div>`) +
+        (later.length ? `<div class="bk-sec">Далі</div>` + later.map((t) => row(t, null)).join("") : "");
+    } catch (ex) { list.innerHTML = `<div class="empty">${esc(ex.message)}</div>`; }
+    refit();
+  }
+  list.onclick = async (e) => {
+    const b = e.target.closest("[data-do]"); if (!b) return; const rowEl = b.closest(".bk-row"), id = rowEl.dataset.id;
+    try { if (b.dataset.do === "del") await api("/tasks/" + id, { method: "DELETE" }); else await api("/tasks/" + id, { method: "PATCH", body: JSON.stringify({ done: !rowEl.classList.contains("done") }) }); load(); } catch (ex) { err.textContent = ex.message; }
+  };
+  /* сповіщення від агента: нові повідомлення, спрацювання автоматизацій */
+  let seq = 0, first = true;
+  const notes = $("#bkNotes"), tab = document.querySelector('#mainSeg [data-v="tasks"]');
+  async function poll() {
+    try {
+      const items = await api("/notifications?after=" + seq);
+      if (items.length) {
+        seq = items[items.length - 1].seq;
+        if (!first) items.forEach((n) => {
+          const d = document.createElement("div"); d.className = "bk-note"; d.innerHTML = `<div><b>${esc(n.title)}</b><span>${esc(n.text)}</span></div>`;
+          notes.prepend(d); while (notes.children.length > 3) notes.lastChild.remove(); setTimeout(() => { d.remove(); refit(); }, 60000);
+          try { parent.postMessage({ type: "skynet-notify", note: n }, location.origin); } catch (_) {}
+        });
+        if (items.some((n) => n.kind !== "message")) load();
+        refit();
+      }
+      first = false;
+    } catch (_) {}
+  }
+  (parent.SkBackend ? parent.SkBackend.ready : Promise.resolve()).then(() => { load(); poll(); setInterval(poll, 5000); setInterval(load, 60000); }).catch(() => { list.innerHTML = '<div class="empty">Backend недоступний</div>'; });
+  if (tab) tab.addEventListener("click", load);
+})();
+</script>
+
+<style>
+.seg button[data-badge="1"]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--peach);margin-left:3px}
+.hm-card{padding:9px 11px;border-radius:13px;background:var(--glass-2);border:1px solid var(--line)}
+.hm-next{display:flex;align-items:center;gap:10px}.hm-next .t{font-size:20px;font-weight:700;color:var(--peach);min-width:58px}
+.hm-next b{display:block;font-size:13px}.hm-next small{color:var(--cream-3);font-size:11px}
+.hm-h{font-size:10.5px;color:var(--cream-3);margin:2px 2px -2px}
+.hm-n{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border-radius:12px;background:var(--glass-2);font-size:11.5px;animation:bkIn .3s ease both}
+.hm-n i{flex:none;width:7px;height:7px;border-radius:50%;margin-top:5px;background:var(--peach)}.hm-n.old i{background:var(--glass-4)}
+.hm-n b{display:block;font-size:11.5px}.hm-n span{display:block;color:var(--cream-2);max-height:2.7em;overflow:hidden}.hm-n time{margin-left:auto;color:var(--cream-3);font-size:10px;flex:none}
+</style>
+<script>
+/* Головна острівця: що далі, музика, швидкі дії, задачі на день. Сповіщення агента (виконано, нове повідомлення, тривога) летять у «Події». */
+(() => {
+  const view = document.querySelector('[data-view="home"]'); if (!view) return;
+  const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const api = (p, o) => { const b = parent && parent.SkBackend; return b ? b.api(p, o) : Promise.reject(new Error("Backend недоступний")); };
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const refit = () => { try { window.__fit && window.__fit(); } catch (_) {} };
+  const I = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  const ACTS = [
+    ["chat", "Новий чат", "M4 6h16v10H9l-5 4z"], ["note", "Нова нотатка", "M6 4h9l4 4v12H6zM14 4v5h5M9 13h6M9 17h4"],
+    ["set", "Налаштування", "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"],
+    ["focus", "Відкрити Skynet", "M14 4h6v6M20 4l-8 8M10 6H5v13h13v-5"], ["stop", "Зупинити агента", "M7 7h10v10H7z"],
+  ];
+  view.innerHTML = `<div class="hm-card hm-next" id="hmNext"></div><div id="hmNpHost"></div>
+    <div class="hm-acts" id="hmActs">${ACTS.map(([k, t, d]) => `<button type="button" class="hm-act${k === "stop" ? " danger" : ""}" data-act="${k}" title="${t}">${I(d)}<span>${t}</span></button>`).join("")}</div>
+    <div class="hm-h">Задачі на день</div><div class="hm-tasks" id="hmTasks"></div>`;
+  const np = document.getElementById("skNp"); if (np) document.getElementById("hmNpHost").append(np); // той самий плеєр, що й раніше, але тут
+
+  document.getElementById("hmActs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]"); if (!b) return;
+    try { parent.postMessage({ type: "skynet-island-act", action: b.dataset.act }, location.origin); } catch (_) {}
+    b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 260);
+  });
+
+  let rows = [], seen = new Set(), sig = "";
+  const nextEl = document.getElementById("hmNext"), listEl = document.getElementById("hmTasks");
+  function paintNext() {
+    const now = new Date(), next = rows.find((r) => !r.done && r.at && new Date(r.at) >= new Date(now.getTime() - 60000)) || null;
+    const left = next ? Math.max(0, Math.round((new Date(next.at) - now) / 60000)) : 0;
+    const when = !next ? "" : left >= 60 ? "через " + Math.floor(left / 60) + " год " + (left % 60) + " хв" : "через " + left + " хв";
+    const html = next ? `<span class="t">${next.at.slice(11, 16)}</span><div><b>${esc(next.title)}</b><small>${when} · сьогодні задач: ${rows.length}</small></div>`
+      : `<div><b>Сьогодні вільно</b><small>Задач на сьогодні: ${rows.length}. Додай у вкладці «Задачі» або скажи агентові.</small></div>`;
+    if (nextEl.dataset.h !== html) { nextEl.dataset.h = html; nextEl.innerHTML = html; }
+  }
+  function paintTasks() {
+    const s = JSON.stringify(rows.map((r) => [r.id, r.title, r.at, r.done]));
+    if (s === sig) return; sig = s;
+    if (!rows.length) { listEl.innerHTML = '<div class="empty">На сьогодні задач немає</div>'; return; }
+    listEl.innerHTML = rows.map((t) => `<div class="hm-t${t.done ? " done" : ""}${seen.has(t.id) ? "" : " in"}" data-id="${esc(t.id)}"><button type="button" class="hm-ck" aria-label="${t.done ? "Повернути" : "Виконано"}">${t.done ? I("m5 12.500 4.500 4.500L19 7.500") : ""}</button><span class="bk-time">${t.at ? t.at.slice(11, 16) : "день"}</span><span class="hm-tt">${esc(t.title)}</span></div>`).join("");
+    rows.forEach((r) => seen.add(r.id));
+  }
+  listEl.addEventListener("click", async (e) => {
+    const b = e.target.closest(".hm-ck"); if (!b) return; const el = b.closest(".hm-t"), id = el.dataset.id, done = !el.classList.contains("done");
+    el.classList.toggle("done", done); b.innerHTML = done ? I("m5 12.500 4.500 4.500L19 7.500") : ""; // миттєва реакція, далі підтвердження з backend
+    try { await api("/tasks/" + id, { method: "PATCH", body: JSON.stringify({ done }) }); const r = rows.find((x) => String(x.id) === id); if (r) r.done = done; sig = ""; load(); } catch (_) { el.classList.toggle("done", !done); }
+  });
+  async function load() {
+    try { rows = await api("/tasks/agenda?day=" + ymd(new Date())); } catch (_) { /* лишаємо попередній список */ }
+    paintNext(); paintTasks(); refit();
+  }
+
+  /* сповіщення від backend (агент виконав роботу, нове повідомлення в месенджері, тривога) → у «Події» з анімацією */
+  const KINDS = { message: "message", reminder: "reminder", timer: "timer", download: "download", done: "done", alert: "alert", error: "alert" };
+  let seq = 0, first = true;
+  async function poll() {
+    try {
+      const items = await api("/notifications?after=" + seq);
+      if (items.length) {
+        seq = items[items.length - 1].seq;
+        if (first) items.slice(-6).forEach((n) => window.__skEmit && window.__skEmit(KINDS[n.kind] || "info", n.title || "Skynet", n.text || "", { silent: true, t: (n.ts || 0) * 1000 })); // історія без анімації
+        else items.forEach((n) => { window.__skEmit && window.__skEmit(KINDS[n.kind] || "info", n.title || "Skynet", n.text || ""); window.__skNotified && window.__skNotified(); });
+      }
+      first = false;
+    } catch (_) {}
+  }
+  (parent.SkBackend ? parent.SkBackend.ready : Promise.resolve()).then(() => { load(); poll(); setInterval(poll, 3000); setInterval(load, 20000); setInterval(paintNext, 30000); }).catch(() => { paintNext(); paintTasks(); });
+  const tab = document.querySelector('#mainSeg [data-v="home"]'); if (tab) tab.addEventListener("click", load);
+  paintNext(); paintTasks();
+})();
+</script>
+<style id="sk-island-live-css">
+/* акуратне світіння без різкої лінії знизу */
+.island{box-shadow:0 0 0 1px color-mix(in srgb,var(--sk-acc,#e8a77c) 24%,transparent),inset 0 1px 0 rgba(255,255,255,.07),0 6px 24px -12px color-mix(in srgb,var(--sk-acc,#e8a77c) 42%,transparent)!important}
+/* поточна дія: таймер, секундомір, робота агента */
+.act-ev{display:none;align-items:center;gap:9px;min-width:0;font-size:13px;font-weight:600;max-width:300px}
+.bar.has-act .weather-mini,.bar.has-act #batt{display:none}.bar.has-act>#ev{display:none}.bar.has-act>.act-ev{display:flex;animation:actIn .36s cubic-bezier(.2,.9,.25,1) both}
+@keyframes actIn{from{opacity:0;transform:translateY(-6px) scale(.96)}to{opacity:1;transform:none}}
+.act-ev .evi{width:30px;height:30px;animation:actPulse 2.2s ease-in-out infinite}
+.act-ev .evi svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.act-ev .at{display:flex;align-items:baseline;gap:6px;min-width:0}.act-ev .al{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.act-ev .am{flex:none;font-variant-numeric:tabular-nums;color:var(--peach);font-weight:700}
+@keyframes actPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--peach) 45%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
+/* у спокої — лише час і погода */
+.bar.quiet>#ev{display:none}.bar.quiet{justify-content:center}
+/* контур острова стає еквалайзером: малюється на canvas (див. скрипт нижче) */
+.np-eq{display:none!important}
+#islandWave{position:fixed;top:0;z-index:49;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.act-ev .evi{animation:none}}
+</style>
+<script id="sk-island-live-js">
+(()=>{
+ const $=s=>document.querySelector(s), isl=$('#island'), bar=$('#bar'), evt=$('#evt');
+ if(!isl||!bar) return;
+  /* Рідкий контур: поки грає музика, межа острова «дихає» як еквалайзер — хвилі по боках і знизу */
+ const cv=document.createElement('canvas');cv.id='islandWave';document.body.append(cv);const g=cv.getContext('2d');
+ const PAD=22,N=16;let amp=0,want=0,bands=Array(N).fill(0),tgt=Array(N).fill(0),nextT=0,raf=0,W=0,H=0,dpr=1;
+ const fit=()=>{const r=isl.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=Math.ceil(r.width+PAD*2);H=Math.ceil(r.height+PAD);cv.style.left=(r.left-PAD)+'px';cv.style.width=W+'px';cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)};
+ try{new ResizeObserver(()=>{document.body.style.setProperty('--iw-live',isl.getBoundingClientRect().width+'px');fit()}).observe(isl)}catch(_){}
+ addEventListener('resize',fit);fit();
+ function outline(){ // точки нижнього контуру острова (зліва зверху → вниз → вправо → вгору) з нормалями назовні
+  const r=isl.getBoundingClientRect(),cs=getComputedStyle(isl),R=Math.min(parseFloat(cs.borderBottomLeftRadius)||18,r.height/2,r.width/2);
+  const x0=PAD,x1=PAD+r.width,yb=r.height,pts=[],step=4;
+  for(let y=0;y<=yb-R;y+=step)pts.push({x:x0,y,nx:-1,ny:0,k:y/yb});
+  for(let a=Math.PI;a>=Math.PI/2;a-=step/R){pts.push({x:x0+R+Math.cos(a)*R,y:yb-R+Math.sin(a)*R,nx:Math.cos(a),ny:Math.sin(a),k:1})}
+  for(let x=x0+R;x<=x1-R;x+=step)pts.push({x,y:yb,nx:0,ny:1,k:1});
+  for(let a=Math.PI/2;a>=0;a-=step/R){pts.push({x:x1-R+Math.cos(a)*R,y:yb-R+Math.sin(a)*R,nx:Math.cos(a),ny:Math.sin(a),k:1})}
+  for(let y=yb-R;y>=0;y-=step)pts.push({x:x1,y,nx:1,ny:0,k:y/yb});
+  return pts;
+ }
+ function frame(t){
+  raf=0;amp+=(want-amp)*(want>amp?.12:.07);
+  if(amp<.01&&!want){g.clearRect(0,0,W,H);return}
+  if(t>nextT){nextT=t+110;const beat=.45+.55*Math.abs(Math.sin(t/260));for(let i=0;i<N;i++)tgt[i]=Math.random()*(i<4?1:i<10?.8:.55)*beat}
+  for(let i=0;i<N;i++)bands[i]+=(tgt[i]-bands[i])*.28;
+  const pts=outline(),n=pts.length;g.clearRect(0,0,W,H);if(n<3)return;
+  const css=getComputedStyle(document.documentElement),peach=(css.getPropertyValue('--peach')||'#e8a77c').trim()||'#e8a77c';
+  // еквалайзер уздовж контуру: тонкі заокруглені «стовпчики», що ростуть назовні, у ритмі музики; без заливок
+  g.lineCap='round';g.lineWidth=2.4;g.strokeStyle=peach;g.shadowColor=peach;g.shadowBlur=7;
+  for(let i=0;i<n;i+=2){const p=pts[i],u=i/(n-1),f=u*(N-1),a=Math.floor(f),b=Math.min(N-1,a+1),v=bands[a]+(bands[b]-bands[a])*(f-a);
+   const len=(1.5+9.5*v)*amp*(.4+.6*p.k);if(len<.8)continue;
+   g.globalAlpha=Math.min(1,.35+.65*v)*Math.min(1,amp*1.4);
+   g.beginPath();g.moveTo(p.x+p.nx*3,p.y+p.ny*3);g.lineTo(p.x+p.nx*(3+len),p.y+p.ny*(3+len));g.stroke()}
+  g.globalAlpha=1;g.shadowBlur=0;
+  raf=requestAnimationFrame(frame);
+ }
+ const wave=on=>{want=on?1:0;if(!raf)raf=requestAnimationFrame(frame)};
+ new MutationObserver(()=>wave(document.body.classList.contains('np-play')&&!isl.classList.contains('is-open'))).observe(document.body,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(()=>wave(document.body.classList.contains('np-play')&&!isl.classList.contains('is-open'))).observe(isl,{attributes:true,attributeFilter:['class']});
+ const act=document.createElement('span');act.className='ev act-ev';act.setAttribute('aria-live','polite');act.innerHTML='<span class="evi"></span><span class="at"></span>';
+ bar.insertBefore(act,$('#ev').nextSibling);
+ const I={agent:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',timer:'<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5"/>',stopwatch:'<circle cx="12" cy="13" r="7.5"/><path d="M12 13V9M9.5 3h5M18.5 6.5l1.5-1.5"/>',focus:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',countdown:'<path d="M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4"/>',voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'};
+ const COL={agent:'var(--peach)',timer:'#9ec7ff',stopwatch:'#9ec7ff',focus:'#f0b27a',countdown:'#c8a2ff',voice:'var(--peach)'};
+ let cur='';
+ const quiet=()=>{bar.classList.toggle('quiet',!bar.classList.contains('has-act')&&/^Все тихо$/i.test((evt.textContent||'').trim()))};
+ new MutationObserver(quiet).observe(evt,{childList:true,characterData:true,subtree:true});quiet();
+ function setAct(a){
+  if(!a||!a.label){ if(cur){cur='';bar.classList.remove('has-act');quiet()} return }
+  const k=a.kind+'|'+a.label+(a.done?'|done':'');
+  act.classList.toggle('is-done',!!a.done);
+  if(k!==cur){cur=k;const i=act.firstChild;i.style.background=COL[a.kind]||'var(--peach)';i.innerHTML='<svg viewBox="0 0 24 24">'+(I[a.kind]||I.agent)+'</svg>';
+   bar.classList.remove('quiet','has-act');void bar.offsetWidth;bar.classList.add('has-act')}
+  act.lastChild.innerHTML='<span class="al">'+esc(a.label)+'</span>'+(a.time?'<span class="am">'+esc(a.time)+'</span>':'');
+ }
+ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ addEventListener('message',e=>{
+  if(e.origin!==location.origin||!e.data)return;
+  if(e.data.type==='skynet-media')document.body.classList.toggle('np-play',!!(e.data.now&&e.data.now.title&&e.data.now.playing));
+  else if(e.data.type==='skynet-activity')setAct(e.data.act);
+ });
+ try{parent.postMessage({type:'skynet-activity-hello'},location.origin)}catch(_){}
+})();
+</script>
+
+<style id="sk-island-v3-css">
+.act-ev.is-done .evi{animation:actDone .8s ease-in-out 4}@keyframes actDone{0%,100%{transform:scale(1)}50%{transform:scale(1.25);box-shadow:0 0 0 6px color-mix(in srgb,var(--peach) 30%,transparent)}}
+.act-ev.is-done .al{color:var(--peach)}
+/* плавність: острів і силует рухаються на GPU, події виїжджають, нічого не блимає */
+.island,.gsil{will-change:width,height}
+.nbadge{min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--peach);color:#2a1d14;font-size:10.5px;font-weight:800;display:inline-grid;place-items:center;animation:nbPop .4s var(--spring) both}.nbadge[hidden]{display:none}
+@keyframes nbPop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.event{transition:opacity .25s ease,transform .25s ease,max-height .25s ease}
+.event.in{animation:evSlide .5s var(--spring) both}
+.event.out{opacity:0;transform:translateX(24px)}
+@keyframes evSlide{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+.event time{flex:none;font-size:10px;color:var(--cream-3);font-variant-numeric:tabular-nums}
+.event .body span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.event .evx{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--cream-3);transition:background .15s,color .15s}.event .evx:hover{background:var(--glass-4);color:var(--cream)}.event .evx svg{width:14px;height:14px}
+.view[data-view=home]{gap:7px}
+.view[data-view=home] .np{gap:10px;padding:2px 4px;background:var(--glass-2);border:1px solid var(--line);border-radius:14px}
+.view[data-view=home] .np-cover{width:52px;height:52px;border-radius:12px}.view[data-view=home] .np-cover svg{width:22px;height:22px}
+.view[data-view=home] .np-info b{font-size:13px}.view[data-view=home] .np-info span{font-size:11px;margin-top:1px}.view[data-view=home] .np-bar{margin-top:7px}
+.view[data-view=home] .np-ctl button{width:32px;height:32px}.view[data-view=home] .sk-none{padding:10px 8px;font-size:11.5px;border-radius:14px;background:var(--glass-2);border:1px solid var(--line)}
+.hm-acts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.hm-act{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;border-radius:12px;background:var(--glass-3);border:1px solid var(--line);color:var(--cream-2);font-size:10px;font-weight:650;line-height:1.15;text-align:center;transition:background .18s,transform .22s var(--spring),color .18s}
+.hm-act svg{width:17px;height:17px}.hm-act:hover{background:var(--glass-4);color:var(--cream)}.hm-act:active,.hm-act.hit{transform:scale(.94)}.hm-act.danger:hover{color:var(--danger)}
+.hm-tasks{display:flex;flex-direction:column;gap:4px;max-height:128px;overflow:auto;scrollbar-width:none}.hm-tasks::-webkit-scrollbar{display:none}
+.hm-t{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:12px;background:var(--glass-2);border:1px solid var(--line);transition:opacity .2s}
+.hm-t.in{animation:bkIn .35s ease both}.hm-t.done{opacity:.45}.hm-t.done .hm-tt{text-decoration:line-through}
+.hm-ck{flex:none;width:20px;height:20px;border-radius:7px;border:1.5px solid var(--cream-3);display:grid;place-items:center;color:#2a1d14;transition:background .15s,border-color .15s}.hm-ck svg{width:13px;height:13px;stroke-width:2.6}.hm-t.done .hm-ck{background:var(--peach);border-color:var(--peach)}
+.hm-tt{flex:1;min-width:0;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-card{padding:8px 11px}.hm-n{display:none}
+</style>
+</body></html>

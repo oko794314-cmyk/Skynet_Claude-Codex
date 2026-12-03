@@ -6,14 +6,20 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import secrets
+import sys
+import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import __version__
-from .config import Config
+from .config import CORE_DIR, Config
 from .control import CONTROL
 from .llm import ChatModel
 from .session import open_agent
@@ -21,6 +27,7 @@ from .tools.base import SENSITIVE_PREFIX
 from .zone import is_local_model, normalize_region
 
 PORT = 8770
+UI_DIR = CORE_DIR / "desktop" / "ui"  # the Tauri window's pages; served at /ui so the window and API share one origin
 
 
 class ChatIn(BaseModel):
@@ -50,12 +57,18 @@ class ChatOut(BaseModel):
     denied: list[str]  # actions that were blocked waiting for permission
 
 
-def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastAPI:
+def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: str | None = None,
+               ui_dir: Path | None = UI_DIR) -> FastAPI:
     cfg = cfg or Config.load()
-    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": []}
+    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": [], "run": None}
     lock = asyncio.Lock()
+    token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
 
     async def confirm(description: str) -> bool:
+        if state["run"] is not None:  # a run from the window: the person answers on an approval card
+            from .desktop_api import ask_in_window
+
+            return await ask_in_window(state["run"], description)
         ok = state["sensitive"] if description.startswith(SENSITIVE_PREFIX) else state["allow"]
         if not ok:
             state["denied"].append(description)
@@ -68,6 +81,32 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
             yield
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
+
+    if token:  # started by the window: every API call must carry its launch token; the pages under /ui do not
+        @app.middleware("http")
+        async def require_token(request: Request, call_next: Any) -> Any:
+            if request.url.path.startswith("/ui/") or request.method == "OPTIONS":
+                return await call_next(request)
+            scheme, _, value = request.headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):
+                return JSONResponse({"error": {"code": "unauthorized", "message": "Невірний токен"}}, status_code=401)
+            return await call_next(request)
+
+    from fastapi import HTTPException
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        # the window reads {"error": {"message": ...}}
+        detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+        return JSONResponse({"error": detail, "detail": detail}, status_code=exc.status_code)
+
+    from .desktop_api import desktop_router
+
+    app.include_router(desktop_router(lambda: app.state.agent, lock, state))
+    if ui_dir is not None and ui_dir.is_dir():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
 
     @app.get("/health")
     async def health() -> dict[str, Any]:
@@ -135,10 +174,25 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
     return app
 
 
+def _exit_when_parent_closes() -> None:
+    """The window keeps our stdin open; when it closes (even if it crashes), the core exits too."""
+    def watch() -> None:
+        try:
+            while sys.stdin.buffer.read(1024):
+                pass
+        finally:
+            os._exit(0)
+
+    threading.Thread(target=watch, name="skynet-parent-watch", daemon=True).start()
+
+
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host="127.0.0.1", port=PORT)
+    if os.environ.get("SKYNET_EXIT_ON_STDIN_EOF") == "1":
+        _exit_when_parent_closes()
+    port = int(os.environ.get("SKYNET_API_PORT") or PORT)
+    uvicorn.run(create_app(), host="127.0.0.1", port=port)
 
 
 if __name__ == "__main__":
