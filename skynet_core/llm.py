@@ -58,6 +58,7 @@ def _parse_args(raw: Any) -> dict[str, Any]:
 
 
 MAX_RATE_WAIT = 65.0  # seconds; a longer wait means the daily quota is gone, so move on to the next model
+OVERLOAD_WAIT = 6.0  # seconds before retrying a model that answered "overloaded / high demand"
 
 
 def retry_after(text: str) -> float | None:
@@ -109,6 +110,10 @@ class LiteLLMModel:
                         raise
                     log.info("model %s rate-limited, waiting %.0f s", model, wait)
                     await asyncio.sleep(wait)
+                    resp = await litellm.acompletion(**kwargs)
+                except litellm.ServiceUnavailableError:
+                    # "high demand" spikes on free models pass in seconds: one short retry before the next model
+                    await asyncio.sleep(OVERLOAD_WAIT)
                     resp = await litellm.acompletion(**kwargs)
                 msg = resp.choices[0].message
                 calls = [
