@@ -69,6 +69,13 @@ class ToolBox:
         self._confirm = confirm
         self.parent = parent  # a subagent's box follows the main box's mode and confirm
         self._audit: Callable[[str, dict[str, Any], str], None] | None = None
+        # Per-tool rules the person set in the window: "allow" (no question), "ask_user" (always ask), "deny".
+        # Money, sending and other sensitive calls still ask whatever the rule says.
+        self._rules: dict[str, str] = {}
+
+    @property
+    def rules(self) -> dict[str, str]:
+        return self.parent.rules if self.parent else self._rules
 
     @property
     def autonomy(self) -> str:
@@ -136,7 +143,10 @@ class ToolBox:
     def _needs_confirm(self, tool: Tool, args: dict[str, Any]) -> bool:
         if self.sensitive_reason(tool, args):
             return True
-        if tool.risk == "read":
+        rule = self.rules.get(tool.name)
+        if rule == "ask_user":
+            return True
+        if rule == "allow" or tool.risk == "read":
             return False
         if self.autonomy == "ask":
             return True
@@ -160,6 +170,8 @@ class ToolBox:
             return f"ВІДМОВА: режим readonly, '{name}' змінює систему."
         if CONTROL.stopped and (tool.controls_pc or tool.risk != "read"):
             return STOPPED_TEXT
+        if self.rules.get(name) == "deny":
+            return f"ВІДМОВА: користувач заборонив інструмент «{name}» у налаштуваннях. Не обходь це іншими інструментами."
         if "_raw" not in args and tool.refuse_if and (why := tool.refuse_if(args)):
             return f"ВІДМОВА: {why}"
         if self._needs_confirm(tool, args):

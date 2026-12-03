@@ -1,0 +1,335 @@
+"""Routes behind the panels of the Tauri window: day plan, action log, agent tools and permissions, app tiles,
+links and file attachments. Shapes follow what desktop/ui expects (the older Skynet5 backend).
+
+Tasks: a task with a time is a core reminder (Скайнет reminds about it and the agent sees it in list_reminders);
+a task without a time is a plain to-do kept next to them. Both show up together in the window.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import re
+import secrets
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from .config import AUTONOMY_LEVELS
+
+TODO_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ui_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    day TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    done INTEGER NOT NULL DEFAULT 0,
+    created TEXT NOT NULL
+);
+"""
+RULES = ("allow", "ask_user", "deny")
+RISK_TO_UI = {"read": "read_only", "write": "low", "exec": "high", "sensitive": "critical"}
+# The window has three modes; the core has two levels that change anything (ask / auto).
+MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
+MAX_UPLOAD = 50 * 1024 * 1024
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    date: str | None = None
+    time: str | None = None
+    notes: str = ""
+    repeat: bool = False
+    weekdays: list[int] = Field(default_factory=list)
+
+
+class TaskPatch(BaseModel):
+    done: bool | None = None
+    title: str | None = None
+
+
+class ModeIn(BaseModel):
+    mode: str
+
+
+class RuleIn(BaseModel):
+    decision: str | None = None
+
+
+class UrlIn(BaseModel):
+    url: str
+
+
+def _rules_file(data_dir: Path | None) -> Path | None:
+    return data_dir / "tool_rules.json" if data_dir else None
+
+
+def load_rules(box: Any, data_dir: Path | None) -> None:
+    f = _rules_file(data_dir)
+    if f and f.is_file():
+        try:
+            box.rules.update({k: v for k, v in json.loads(f.read_text(encoding="utf-8")).items() if v in RULES})
+        except (OSError, ValueError):
+            pass
+
+
+def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None]) -> APIRouter:
+    router = APIRouter()
+    uploads: dict[str, dict[str, Any]] = {}
+
+    def store() -> Any:
+        s = get_agent().memory
+        if s is not None:
+            s.executescript(TODO_SCHEMA)
+        return s
+
+    def reminders() -> Any:
+        from .reminders import Reminders
+
+        s = store()
+        return Reminders(s) if s is not None else None
+
+    # ---------------- tasks ----------------
+
+    def reminder_json(r: Any) -> dict[str, Any]:
+        due = datetime.strptime(r["due"], "%Y-%m-%d %H:%M")
+        rep = r["repeat"]
+        weekdays = [0, 1, 2, 3, 4] if rep == "weekdays" else [due.weekday()] if rep == "weekly" else []
+        return {"id": f"r{r['id']}", "title": r["text"], "notes": "", "done": bool(r["done"]), "created_at": r["created"],
+                "fired": [], "schedule": {"start": due.strftime("%Y-%m-%d"), "end": None, "weekdays": weekdays,
+                                          "time": due.strftime("%H:%M"), "once": rep == ""},
+                "automations": [{"tool": "agent", "args": {}, "offset_min": 0, "label": "задача для агента"}] if r["run_task"] else []}
+
+    def todo_json(t: Any) -> dict[str, Any]:
+        return {"id": f"t{t['id']}", "title": t["title"], "notes": t["notes"], "done": bool(t["done"]),
+                "created_at": t["created"], "fired": [],
+                "schedule": {"start": t["day"], "end": None, "weekdays": [], "time": None, "once": True}, "automations": []}
+
+    def all_tasks(include_done: bool) -> list[dict[str, Any]]:
+        s = store()
+        if s is None:
+            return []
+        cut = (date.today() - timedelta(days=31)).isoformat()
+        rem = s.query("SELECT * FROM reminders WHERE done = 0 OR due >= ? ORDER BY due" if include_done
+                      else "SELECT * FROM reminders WHERE done = 0 ORDER BY due", (cut,) if include_done else ())
+        todo = s.query("SELECT * FROM ui_tasks WHERE done = 0 OR day >= ? ORDER BY day" if include_done
+                       else "SELECT * FROM ui_tasks WHERE done = 0 ORDER BY day", (cut,) if include_done else ())
+        return [*map(reminder_json, rem), *map(todo_json, todo)]
+
+    @router.get("/tasks")
+    async def list_tasks(done: bool = False) -> list[dict[str, Any]]:
+        return all_tasks(done)
+
+    @router.get("/tasks/agenda")
+    async def agenda(day: str | None = None) -> list[dict[str, Any]]:
+        d = day or date.today().isoformat()
+        wd = date.fromisoformat(d).weekday()
+        out = []
+        for t in all_tasks(True):
+            s = t["schedule"]
+            if s["once"] and s["start"] != d:
+                continue
+            if not s["once"] and (s["start"] > d or (s["weekdays"] and wd not in s["weekdays"])):
+                continue
+            out.append({"at": f"{d}T{s['time']}" if s["time"] else None, **t})
+        return sorted(out, key=lambda x: x["at"] or f"{d}T99")
+
+    @router.post("/tasks", status_code=201)
+    async def add_task(body: TaskIn) -> dict[str, Any]:
+        day = body.date or date.today().isoformat()
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            raise HTTPException(400, {"message": "Дата у форматі РРРР-ММ-ДД"}) from None
+        if body.time:
+            if not re.fullmatch(r"\d{1,2}:\d{2}", body.time):
+                raise HTTPException(400, {"message": "Час у форматі ГГ:ХХ"})
+            rem = reminders()
+            if rem is None:
+                raise HTTPException(400, {"message": "Пам'ять вимкнена: задачі не зберігаються"})
+            repeat = ("weekdays" if sorted(body.weekdays) == [0, 1, 2, 3, 4] else "weekly" if body.weekdays
+                      else "daily") if body.repeat else ""
+            rid, _ = rem.add(body.title, f"{day} {body.time.zfill(5)}", repeat)
+            return reminder_json(store().query("SELECT * FROM reminders WHERE id = ?", (rid,))[0])
+        s = store()
+        if s is None:
+            raise HTTPException(400, {"message": "Пам'ять вимкнена: задачі не зберігаються"})
+        tid = s.execute("INSERT INTO ui_tasks(title, day, notes, created) VALUES (?, ?, ?, ?)",
+                        (body.title.strip(), day, body.notes, datetime.now().strftime("%Y-%m-%d %H:%M"))).lastrowid
+        return todo_json(s.query("SELECT * FROM ui_tasks WHERE id = ?", (tid,))[0])
+
+    def split_id(task_id: str) -> tuple[str, int]:
+        m = re.fullmatch(r"([rt])(\d+)", task_id)
+        if not m:
+            raise HTTPException(404, {"message": "Такої задачі немає"})
+        return m.group(1), int(m.group(2))
+
+    @router.patch("/tasks/{task_id}")
+    async def patch_task(task_id: str, body: TaskPatch) -> dict[str, Any]:
+        kind, n = split_id(task_id)
+        s = store()
+        table = "reminders" if kind == "r" else "ui_tasks"
+        if body.done is not None:
+            s.execute(f"UPDATE {table} SET done = ? WHERE id = ?", (int(body.done), n))
+        if body.title:
+            s.execute(f"UPDATE {table} SET {'text' if kind == 'r' else 'title'} = ? WHERE id = ?", (body.title, n))
+        rows = s.query(f"SELECT * FROM {table} WHERE id = ?", (n,))
+        if not rows:
+            raise HTTPException(404, {"message": "Такої задачі немає"})
+        return reminder_json(rows[0]) if kind == "r" else todo_json(rows[0])
+
+    @router.delete("/tasks/{task_id}", status_code=204)
+    async def delete_task(task_id: str) -> Response:
+        kind, n = split_id(task_id)
+        s = store()
+        if kind == "r":
+            s.execute("UPDATE reminders SET done = 1 WHERE id = ?", (n,))  # same as cancel_reminder
+        else:
+            s.execute("DELETE FROM ui_tasks WHERE id = ?", (n,))
+        return Response(status_code=204)
+
+    # ---------------- action log ----------------
+
+    @router.get("/agent/journal")
+    async def journal(limit: int = 50) -> list[dict[str, Any]]:
+        s = get_agent().memory
+        if s is None:
+            return []
+        rows = list(reversed(s.action_log(min(max(limit, 1), 200))))  # the window wants oldest first
+        out = []
+        for r in rows:
+            res = str(r["result"] or "")
+            outcome = ("ok" if not res.startswith(("ПОМИЛКА", "ВІДМОВА", "ПАУЗА", "ЗУПИНЕНО"))
+                       else res.split(":", 1)[0].lower())
+            verified = True if res.startswith("OK") and "видно" in res else None
+            out.append({"at": r["ts"], "tool": r["tool"], "outcome": outcome, "verified": verified,
+                        "summary": res[:300], "channel": r["channel"]})
+        return out
+
+    # ---------------- tools and permissions ----------------
+
+    def full_box() -> Any:
+        a = get_agent()
+        return getattr(a, "all_tools", None) or a.tools
+
+    @router.get("/agent/tools")
+    async def tools() -> dict[str, Any]:
+        box = full_box()
+        out = []
+        for t in box.tools.values():
+            out.append({"name": t.name, "description": t.description, "risk": RISK_TO_UI.get(t.risk, "high"),
+                        "source": t.source, "label": t.name, "icon": "tool", "rule": box.rules.get(t.name),
+                        "category": t.source, "always_confirm": t.risk == "sensitive" or t.sensitive_if is not None})
+        return {"tools": out, "problems": []}
+
+    @router.put("/agent/tools/{name}/rule")
+    async def set_rule(name: str, body: RuleIn) -> dict[str, bool]:
+        box = full_box()
+        if name not in box.tools:
+            raise HTTPException(404, {"message": "Такого інструмента немає"})
+        if body.decision and body.decision not in RULES:
+            raise HTTPException(400, {"message": "Правило: allow, ask_user або deny"})
+        if body.decision:
+            box.rules[name] = body.decision
+        else:
+            box.rules.pop(name, None)
+        f = _rules_file(get_agent().cfg.data_dir)
+        if f:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(box.rules, ensure_ascii=False, indent=1), encoding="utf-8")
+        return {"ok": True}
+
+    def perm_state() -> dict[str, Any]:
+        auto = get_agent().tools.autonomy
+        return {"mode": "smart" if auto == "auto" else "ask", "trusted": None, "core": auto}
+
+    @router.get("/agent/permissions")
+    async def permissions() -> dict[str, Any]:
+        return perm_state()
+
+    @router.put("/agent/permissions")
+    async def set_permissions(body: ModeIn) -> dict[str, Any]:
+        # Only the person changes this (the window is the person; the agent's settings tool refuses it).
+        core = MODE_TO_CORE.get(body.mode)
+        if core is None:
+            raise HTTPException(400, {"message": "«Довіряю на час» у цьому ядрі ще немає: обери «Питати все» або «Розумно»."})
+        assert core in AUTONOMY_LEVELS
+        get_agent().tools.autonomy = core
+        save_env("SKYNET_AUTONOMY", core)
+        return perm_state()
+
+    @router.post("/agent/trusted")
+    async def trusted() -> dict[str, Any]:
+        raise HTTPException(400, {"message": "«Довіряю на час» у цьому ядрі ще немає: обери «Розумно»."})
+
+    # ---------------- app tiles and links ----------------
+
+    @router.get("/system/apps")
+    async def apps_list() -> list[dict[str, Any]]:
+        import asyncio
+
+        apps = getattr(get_agent(), "apps", None)
+        if apps is None:
+            return []
+        cat = await asyncio.to_thread(apps.catalog)
+        return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
+
+    @router.post("/system/apps/{app_id}/launch", status_code=204)
+    async def apps_launch(app_id: str) -> Response:
+        apps = getattr(get_agent(), "apps", None)
+        if apps is None:
+            raise HTTPException(400, {"message": "Запуск програм недоступний (керування ПК вимкнено)"})
+        name = app_id.split(":", 1)[-1]
+        r = await apps.open_app(query=name)
+        if not r.startswith("OK"):
+            raise HTTPException(400, {"message": r.split("\n", 1)[0][:300]})
+        return Response(status_code=204)
+
+    @router.post("/system/open-url", status_code=204)
+    async def open_link(body: UrlIn) -> Response:
+        from .system_tools import open_url
+
+        r = await open_url(body.url)
+        if not r.startswith("OK"):
+            raise HTTPException(400, {"message": r})
+        return Response(status_code=204)
+
+    # ---------------- file attachments ----------------
+
+    def upload_dir() -> Path:
+        cfg = get_agent().cfg
+        return (cfg.workspace / "uploads")
+
+    @router.post("/attachments/upload")
+    async def upload(request: Request, name: str = "file") -> dict[str, Any]:
+        data = await request.body()
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(400, {"message": "Файл завеликий (максимум 50 МБ)"})
+        base = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", Path(name).name).strip(". ") or "file"
+        folder = upload_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        target, n = folder / base, 1
+        while target.exists():  # never overwrite an earlier upload with the same name
+            target = folder / f"{Path(base).stem}_{n}{Path(base).suffix}"
+            n += 1
+        target.write_bytes(data)
+        fid = secrets.token_hex(8)
+        mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        kind = "image" if mime.startswith("image/") else "file"
+        item = {"id": fid, "name": target.name, "path": str(target), "mime": mime, "kind": kind, "size": len(data)}
+        uploads[fid] = item
+        return item
+
+    @router.get("/attachments/{fid}")
+    async def attachment(fid: str) -> Response:
+        item = uploads.get(fid)
+        if item is None or not Path(item["path"]).is_file():
+            raise HTTPException(404, {"message": "Файл не знайдено"})
+        return Response(Path(item["path"]).read_bytes(), media_type=item["mime"],
+                        headers={"Content-Disposition": "inline", "Cache-Control": "no-store"})
+
+    return router

@@ -59,6 +59,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         video = Video(files, cfg.data_dir or cfg.workspace, vision=vision_for_video)
         for tool in video.tools():
             toolbox.add(tool)
+        apps = None
         if cfg.desktop:
             from .apps import Apps, RealSystem
             from .desktop import Desktop, make_backend
@@ -101,6 +102,8 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             for tool in tools:
                 toolbox.add(tool)
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
+        agent.apps = apps  # Start-menu catalogue, for the window's app tiles
+        agent.all_tools = toolbox  # every tool, before the orchestrator wraps them
         agent.plans = plans
         from .settings import SettingsService, settings_tools
 

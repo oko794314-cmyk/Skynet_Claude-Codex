@@ -367,7 +367,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     async def empty_list() -> list[Any]:
         return []
 
-    for path in ("/notifications", "/ui/commands", "/tasks", "/tasks/agenda", "/agent/journal"):
+    for path in ("/notifications", "/ui/commands"):
         router.add_api_route(path, empty_list, methods=["GET"])
 
     @router.get("/system/media")

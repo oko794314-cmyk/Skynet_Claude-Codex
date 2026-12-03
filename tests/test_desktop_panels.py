@@ -1,0 +1,66 @@
+"""Window panels: day plan, action log, tool rules and permission mode, uploads."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+from conftest import ScriptedLLM, call
+from fastapi.testclient import TestClient
+
+from skynet_core.server import create_app
+
+
+def make(cfg, tmp_path, llm=None):
+    cfg.data_dir = tmp_path / "data"
+    cfg.data_dir.mkdir()
+    return TestClient(create_app(cfg, llm=llm or ScriptedLLM([]), token="", ui_dir=None))
+
+
+def test_day_plan_mixes_timed_reminders_and_todos(cfg, tmp_path):
+    today = date.today().isoformat()
+    with make(cfg, tmp_path) as c:
+        timed = c.post("/tasks", json={"title": "Дзвінок Олегу", "date": today, "time": "23:58"}).json()
+        todo = c.post("/tasks", json={"title": "Купити хліб", "date": today}).json()
+        assert timed["id"].startswith("r") and timed["schedule"]["time"] == "23:58"
+        assert todo["id"].startswith("t") and todo["schedule"]["time"] is None
+        agenda = c.get(f"/tasks/agenda?day={today}").json()
+        assert [a["title"] for a in agenda] == ["Дзвінок Олегу", "Купити хліб"]
+        assert agenda[0]["at"] == f"{today}T23:58"
+        # the agent sees the timed task as an ordinary reminder
+        r = c.app.state.agent.tools.tools
+        assert c.patch(f"/tasks/{todo['id']}", json={"done": True}).json()["done"] is True
+        assert [t["id"] for t in c.get("/tasks").json()] == [timed["id"]]
+        assert any(t["id"] == todo["id"] for t in c.get("/tasks?done=true").json())
+        assert c.delete(f"/tasks/{timed['id']}").status_code == 204
+        assert c.get("/tasks").json() == []
+        assert c.post("/tasks", json={"title": "x", "time": "25"}).status_code == 400
+        assert "add_reminder" in r or "delegate" in r
+
+
+def test_tool_rules_and_mode(cfg, tmp_path):
+    cfg.autonomy = "auto"
+    llm = ScriptedLLM([
+        json.dumps({"needs_tools": True, "steps": ["запис"]}),
+        call("write_file", path="a.txt", content="1"),
+        "не можна",
+        json.dumps({"done": True}),
+    ])
+    with make(cfg, tmp_path, llm) as c:
+        tools = {t["name"]: t for t in c.get("/agent/tools").json()["tools"]}
+        assert tools["write_file"]["risk"] == "low" and tools["read_file"]["risk"] == "read_only"
+        assert c.put("/agent/tools/write_file/rule", json={"decision": "deny"}).json() == {"ok": True}
+        assert json.loads((cfg.data_dir / "tool_rules.json").read_text(encoding="utf-8")) == {"write_file": "deny"}
+        r = c.post("/chat", json={"message": "запиши a.txt", "allow_actions": True}).json()
+        assert not (cfg.workspace / "a.txt").exists() and "заборонив" in r["actions"][0]["result"]
+        assert c.get("/agent/permissions").json()["mode"] == "smart"
+        assert c.put("/agent/permissions", json={"mode": "trusted"}).status_code == 400
+        assert c.get("/agent/journal").json()[-1]["tool"] == "write_file"
+
+
+def test_upload_is_saved_in_workspace(cfg, tmp_path):
+    with make(cfg, tmp_path) as c:
+        item = c.post("/attachments/upload?name=..%2F..%2Fзвіт.txt", content="привіт".encode()).json()
+        assert item["name"] == "звіт.txt" and (cfg.workspace / "uploads" / "звіт.txt").read_text(encoding="utf-8") == "привіт"
+        assert c.get(f"/attachments/{item['id']}").content == "привіт".encode()
+        assert c.post("/attachments/upload?name=звіт.txt", content=b"2").json()["name"] == "звіт_1.txt"

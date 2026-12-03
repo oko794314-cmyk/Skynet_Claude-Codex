@@ -78,6 +78,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     async def lifespan(app: FastAPI):
         async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, _mcp):
             app.state.agent = agent
+            from .desktop_panels import load_rules
+
+            load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             yield
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
@@ -103,6 +106,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .desktop_api import desktop_router
 
     app.include_router(desktop_router(lambda: app.state.agent, lock, state))
+    from .desktop_api import save_env
+    from .desktop_panels import panels_router
+
+    app.include_router(panels_router(lambda: app.state.agent, save_env))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 
