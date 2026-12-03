@@ -13,6 +13,7 @@ import asyncio
 import itertools
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
@@ -39,6 +40,11 @@ OPENAI_STYLE = {
     "together": "https://api.together.xyz/v1/models",
     "nvidia": "https://integrate.api.nvidia.com/v1/models",
 }
+
+
+# Models that cannot hold a chat (speech, images, embeddings): hidden from the picker.
+NOT_CHAT = re.compile(r"tts|embed|imagen|image-generation|veo|whisper|transcribe|audio|live|moderation|dall-e|rerank|aqa",
+                      re.IGNORECASE)
 
 
 class ConnectIn(BaseModel):
@@ -238,7 +244,9 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                     models_cache[p.id] = await fetch_models(p, key)
                 except Exception:  # noqa: BLE001 - offline: offer the default model
                     models_cache[p.id] = [p.default_model]
-            names = models_cache[p.id] or [p.default_model]
+            names = [n for n in models_cache[p.id] if not NOT_CHAT.search(n)] or [p.default_model]
+            # the window picks the first model of a provider by default: put the core's tested default first
+            names.sort(key=lambda n: (n != p.default_model, n))
             for n in names:
                 out.append({"id": f"{p.prefix}/{n}", "provider": p.id, "name": n, "context_window": 0, "reasoning": False,
                             "reasoning_levels": [], "tool_calling": True, "vision": False})
