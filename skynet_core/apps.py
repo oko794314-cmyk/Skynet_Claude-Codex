@@ -138,6 +138,31 @@ def score(query: str, name: str) -> float:
     return difflib.SequenceMatcher(None, q, n).ratio() * 0.75 if len(q) >= 3 else 0.0
 
 
+# Built-in Windows apps are listed under localized names; people (and models) often ask in English.
+ALIASES: dict[str, list[str]] = {
+    "calculator": ["калькулятор"], "calc": ["калькулятор"], "notepad": ["блокнот"], "camera": ["камера"],
+    "settings": ["налаштування", "параметри"], "clock": ["годинник"], "alarms": ["годинник"],
+    "file explorer": ["файловий провідник", "провідник"], "explorer": ["файловий провідник", "провідник"],
+    "photos": ["фотографії"], "task manager": ["диспетчер завдань"], "control panel": ["панель керування"],
+    "snipping tool": ["засіб захоплення фрагментів", "захоплення та ескіз"], "calendar": ["календар"],
+    "mail": ["пошта"], "maps": ["карти"], "paint": ["paint"], "terminal": ["термінал", "windows terminal"],
+    "command prompt": ["командний рядок"], "cmd": ["командний рядок"], "media player": ["медіапрогравач"],
+    "voice recorder": ["диктофон"], "sticky notes": ["наліпки"], "weather": ["погода"],
+}
+
+
+def english_name(e: AppEntry) -> str:
+    """Store apps have localized names ("Калькулятор"); their AppID keeps the English one:
+    Microsoft.WindowsCalculator_8wekyb3d8bbwe!App -> "Microsoft Windows Calculator"."""
+    if e.kind == "store":
+        pkg = e.target.split("_", 1)[0].split("!", 1)[0]
+    elif e.kind in ("registry", "allowed", "startmenu"):
+        pkg = Path(e.target).stem if e.kind != "startmenu" else ""
+    else:
+        pkg = ""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])|[._-]+", " ", pkg)
+
+
 class Apps:
     def __init__(self, system: SystemBackend, allowed_paths: list[Path] | None = None,
                  on_window: Callable[[str], None] | None = None):
@@ -176,7 +201,8 @@ class Apps:
         return list(seen.values())
 
     def search(self, query: str, limit: int = 8) -> list[tuple[float, AppEntry]]:
-        ranked = [(score(query, e.name), e) for e in self.catalog()]
+        queries = [query, *ALIASES.get(_norm(query), [])]
+        ranked = [(max(max(score(q, e.name) for q in queries), score(query, english_name(e))), e) for e in self.catalog()]
         ranked = [(s, e) for s, e in ranked if s >= 0.6]
         # Start Menu entries are what the person sees in "Пуск": prefer them on equal score
         order = {"startmenu": 0, "store": 1, "allowed": 2, "registry": 3}
