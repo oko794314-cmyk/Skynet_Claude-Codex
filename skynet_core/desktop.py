@@ -6,6 +6,7 @@ Needs: pip install -e .[desktop]   (mss, pillow, pyautogui, pywinauto)
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -42,6 +43,23 @@ def looks_like_card(text: str) -> bool:
             if total % 10 == 0:
                 return True
     return False
+
+
+TYPE_CHUNK = 40  # characters typed between focus checks
+
+
+def split_for_typing(text: str, size: int = TYPE_CHUNK) -> list[str]:
+    """Pieces of about `size` characters, cut after a space or newline where possible."""
+    out, i = [], 0
+    while i < len(text):
+        j = min(len(text), i + size)
+        if j < len(text):
+            cut = max(text.rfind(" ", i, j), text.rfind("\n", i, j))
+            if cut > i:
+                j = cut + 1
+        out.append(text[i:j])
+        i = j
+    return out
 
 
 class Backend(Protocol):
@@ -122,6 +140,8 @@ class RealBackend:
         return self._desktop().window(title_re=f"(?i).*{_re_escape(title)}.*", found_index=0)
 
     def windows(self) -> list[dict[str, Any]]:
+        if sys.platform == "win32":
+            return [{"title": w["title"], "rect": w["rect"]} for w in win32_windows()]
         out = []
         for w in self._desktop().windows():
             try:
@@ -134,11 +154,17 @@ class RealBackend:
         return out
 
     def focus(self, title: str) -> str | None:
+        if sys.platform == "win32":
+            return win32_focus(title)
         w = self._window(title)
         if w.get_show_state() == 2:  # minimized
             w.restore()
         w.set_focus()
         return w.window_text()
+
+    def window_action(self, title: str, action: str) -> str | None:
+        """minimize / maximize / restore / close a window found by part of its title; returns its full title."""
+        return win32_window_action(title, action) if sys.platform == "win32" else None
 
     def elements(self, window: str | None) -> list[dict[str, Any]]:
         w = self._window(window)
@@ -242,6 +268,14 @@ class Desktop:
     def set_target(self, title: str) -> None:
         self.target = title
 
+    async def _do(self, fn: Any, *args: Any) -> Any:
+        """Backend calls block (UI Automation, typing, screenshots): run them off the event loop,
+        so Stop, the window and the API keep answering while the agent works."""
+        return await asyncio.to_thread(fn, *args)
+
+    async def _guard(self, point: tuple[int, int] | None = None) -> str | None:
+        return await asyncio.to_thread(self._input_guard, point)
+
     def _pause(self, reason: str) -> str:
         self._paused_at = CONTROL.task_serial
         return (f"ПАУЗА: {reason} Я нічого не набираю і не клікаю. Скажи користувачу, що сталося, і чекай його відповіді; "
@@ -278,14 +312,14 @@ class Desktop:
         return path
 
     async def screenshot(self) -> str:
-        img = self.b.screenshot()
+        img = await self._do(self.b.screenshot)
         path = self._save(img)
         return f"OK: знімок екрана {img.size[0]}x{img.size[1]} збережено в {path}"
 
     async def look_at_screen(self, question: str = "Що зараз на екрані?") -> str:
         if self.vision is None:
             return "ПОМИЛКА: модель для зору не налаштована."
-        img = self.b.screenshot()
+        img = await self._do(self.b.screenshot)
         path = self._save(img)
         scale = min(1.0, VISION_WIDTH / img.size[0])
         small = img.resize((int(img.size[0] * scale), int(img.size[1] * scale))) if scale < 1 else img
@@ -303,23 +337,24 @@ class Desktop:
                 f"помнож x і y на {k:.3f}. Знімок: {path})")
 
     async def list_windows(self) -> str:
-        wins = self.b.windows()
+        wins = await self._do(self.b.windows)
         return SCREEN_DATA + ("\n".join(f"- {w['title']}" for w in wins) or "Відкритих вікон не знайдено.")
 
     async def focus_window(self, title: str) -> str:
         if self._paused():
             return "ПАУЗА: ввід зупинено в цій задачі, фокус не забираю. Дочекайся відповіді користувача."
-        got = self.b.focus(title)
+        got = await self._do(self.b.focus, title)
         if not got:
             return f"Вікна з «{title}» у назві немає."
         self.target = got
-        now = self.b.foreground_title()
+        await asyncio.sleep(0.3)
+        now = await self._do(self.b.foreground_title)
         if now and got.casefold() not in now.casefold():
             return f"НЕВІДОМО: просив активувати «{got}», але зараз активне «{now}». Перевір list_windows і не друкуй, поки не буде певності."
         return f"OK: активне вікно «{got}»"
 
     async def ui_elements(self, window: str = "") -> str:
-        els = self.b.elements(window or None)
+        els = await self._do(self.b.elements, window or None)
         if not els:
             return "Елементів з назвами не знайдено. Спробуй look_at_screen."
         return SCREEN_DATA + json.dumps(els, ensure_ascii=False)
@@ -330,35 +365,35 @@ class Desktop:
     async def ui_click(self, name: str, control_type: str = "", window: str = "") -> str:
         if self._paused():
             return "ПАУЗА: ввід зупинено в цій задачі. Дочекайся відповіді користувача."
-        if self.b.is_locked():
+        if await self._do(self.b.is_locked):
             return self._pause("екран заблоковано або показано системний запит.")
-        got = self.b.click_element(name, control_type or None, window or None)
+        got = await self._do(self.b.click_element, name, control_type or None, window or None)
         return f"OK: натиснуто «{got}». Стан після кліку не перевірено: виклич ui_elements чи look_at_screen, щоб побачити результат."
 
     async def mouse_click(self, x: int, y: int, button: str = "left", double: bool = False) -> str:
         w, h = self.b.screen_size()
         if not (0 <= x < w and 0 <= y < h):
             return f"ПОМИЛКА: ({x}, {y}) поза екраном {w}x{h}."
-        if (why := self._input_guard((int(x), int(y)))) is not None:
+        if (why := await self._guard((int(x), int(y)))) is not None:
             return why
-        self.b.click(int(x), int(y), button, 2 if double else 1)
+        await self._do(self.b.click, int(x), int(y), button, 2 if double else 1)
         return f"OK: {'подвійний ' if double else ''}клік {button} у ({x}, {y})"
 
     async def mouse_move(self, x: int, y: int) -> str:
-        self.b.move(int(x), int(y))
+        await self._do(self.b.move, int(x), int(y))
         return f"OK: курсор у ({x}, {y})"
 
     async def scroll(self, amount: int) -> str:
-        self.b.scroll(int(amount))
+        await self._do(self.b.scroll, int(amount))
         return f"OK: прокрутка {amount}"
 
     async def press_keys(self, keys: str) -> str:
         parts = [k.strip().lower() for k in keys.replace(" ", "").split("+") if k.strip()]
         if not parts:
             return "ПОМИЛКА: порожня комбінація."
-        if (why := self._input_guard()) is not None:
+        if (why := await self._guard()) is not None:
             return why
-        self.b.hotkey(parts)
+        await self._do(self.b.hotkey, parts)
         return f"OK: натиснуто {'+'.join(parts)}"
 
     def type_is_secret(self, args: dict[str, Any]) -> str | None:
@@ -367,12 +402,22 @@ class Desktop:
         return None
 
     async def type_text(self, text: str) -> str:
-        if (why := self._input_guard()) is not None:
+        if (why := await self._guard()) is not None:
             return why
-        if self.b.focused_is_password():
+        if await self._do(self.b.focused_is_password):
             return "ВІДМОВА: активне поле для пароля. Скайнет паролі не вводить: попроси користувача ввести самому."
-        self.b.type_text(text)
-        got = self.b.focused_value()
+        # Type in short pieces and look at the focus between them: if the person clicks into another window
+        # mid-way, the rest is not typed there.
+        chunks = split_for_typing(text)
+        for n, chunk in enumerate(chunks):
+            if n and (why := await self._guard()) is not None:
+                done = sum(len(c) for c in chunks[:n])
+                return f"{why} Встиг надрукувати {done} з {len(text)} символів; решту не друкував."
+            if CONTROL.stopped:
+                done = sum(len(c) for c in chunks[:n])
+                return f"ЗУПИНЕНО: надруковано {done} з {len(text)} символів."
+            await self._do(self.b.type_text, chunk)
+        got = await self._do(self.b.focused_value)
         if got is None:
             return f"OK: надруковано {len(text)} символів. Перевірити вміст поля не вдалося, тож переконайся ui_elements чи look_at_screen."
         tail = re.sub(r"\s+", " ", text.strip())[-20:]
@@ -380,6 +425,19 @@ class Desktop:
             return f"OK: надруковано {len(text)} символів, текст видно в полі."
         return ("НЕВІДОМО: текст надруковано, але в активному полі його не видно. Не друкуй повторно: "
                 "перевір, куди потрапив ввід (ui_elements, look_at_screen).")
+
+    async def window_action(self, title: str, action: str) -> str:
+        if action not in ("minimize", "maximize", "restore", "close"):
+            return "ПОМИЛКА: action має бути minimize, maximize, restore або close."
+        fn = getattr(self.b, "window_action", None)
+        if fn is None:
+            return "ПОМИЛКА: керування вікнами недоступне на цій системі."
+        got = await self._do(fn, title, action)
+        if not got:
+            return f"Вікна з «{title}» у назві немає."
+        names = {"minimize": "згорнуто", "maximize": "розгорнуто на весь екран", "restore": "відновлено", "close": "попрошено закритись"}
+        extra = " Програма може спитати, чи зберегти зміни: це вирішує користувач." if action == "close" else ""
+        return f"OK: вікно «{got}» {names[action]}.{extra}"
 
     def tools(self) -> list[Tool]:
         def obj(props: dict[str, Any], req: list[str] | None = None) -> dict[str, Any]:
@@ -394,6 +452,9 @@ class Desktop:
             Tool("list_windows", "Список відкритих вікон.", obj({}), self.list_windows, "read", "desktop"),
             Tool("focus_window", "Зробити вікно активним за частиною назви. Це вікно стає цільовим: ввід у інші вікна блокується.",
                  obj({"title": s}, ["title"]), self.focus_window, "exec", "desktop", controls_pc=True),
+            Tool("window_action", "Згорнути, розгорнути, відновити або закрити вікно за частиною назви.",
+                 obj({"title": s, "action": {"type": "string", "enum": ["minimize", "maximize", "restore", "close"]}},
+                     ["title", "action"]), self.window_action, "exec", "desktop", controls_pc=True),
             Tool("ui_elements", "Кнопки, поля, пункти меню активного (або названого) вікна з назвами і координатами центру. "
                  "Перший вибір перед кліком.", obj({"window": s}), self.ui_elements, "read", "desktop"),
             Tool("ui_click", "Натиснути елемент вікна за назвою (точніше, ніж клік за координатами).",
@@ -411,6 +472,86 @@ class Desktop:
             Tool("type_text", "Надрукувати текст у активне поле (українська підтримується).", obj({"text": s}, ["text"]),
                  self.type_text, "exec", "desktop", controls_pc=True, refuse_if=self.type_is_secret),
         ]
+
+
+# ---------------- plain win32: fast and never hangs (UI Automation can stall on a busy window) ----------------
+
+SKIP_CLASSES = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow"}
+SKIP_TITLES = {"program manager", "панель завдань", "taskbar"}
+
+
+def win32_windows() -> list[dict[str, Any]]:
+    """Top-level windows a person would call "open": visible, titled, not cloaked, not the taskbar or desktop."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    dwm = ctypes.windll.dwmapi  # type: ignore[attr-defined]
+    out: list[dict[str, Any]] = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def cb(hwnd: int, _: int) -> bool:
+        if not u.IsWindowVisible(hwnd) or u.GetWindow(hwnd, 4):  # GW_OWNER: skip owned popups
+            return True
+        n = u.GetWindowTextLengthW(hwnd)
+        if not n:
+            return True
+        buf = ctypes.create_unicode_buffer(n + 1)
+        u.GetWindowTextW(hwnd, buf, n + 1)
+        cls = ctypes.create_unicode_buffer(256)
+        u.GetClassNameW(hwnd, cls, 256)
+        cloaked = ctypes.c_int(0)
+        dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))  # DWMWA_CLOAKED
+        ex = u.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+        if cloaked.value or ex & 0x80 or cls.value in SKIP_CLASSES or buf.value.strip().casefold() in SKIP_TITLES:
+            return True  # hidden UWP shells, tool windows, the taskbar
+        r = wintypes.RECT()
+        u.GetWindowRect(hwnd, ctypes.byref(r))
+        out.append({"hwnd": int(hwnd), "title": buf.value, "rect": [r.left, r.top, r.right, r.bottom],
+                    "minimized": bool(u.IsIconic(hwnd))})
+        return True
+
+    u.EnumWindows(cb, 0)
+    return out
+
+
+def _find_hwnd(title: str) -> dict[str, Any] | None:
+    t = title.casefold().strip()
+    wins = win32_windows()
+    return (next((w for w in wins if w["title"].casefold() == t), None)
+            or next((w for w in wins if t and t in w["title"].casefold()), None))
+
+
+def win32_focus(title: str) -> str | None:
+    import ctypes
+
+    w = _find_hwnd(title)
+    if w is None:
+        return None
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    hwnd = w["hwnd"]
+    if w["minimized"]:
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE
+    # Windows lets only the foreground process change focus; a tap of Alt lifts that lock for us.
+    u.keybd_event(0x12, 0, 0, 0)
+    u.keybd_event(0x12, 0, 2, 0)
+    u.SetForegroundWindow(hwnd)
+    u.BringWindowToTop(hwnd)
+    return w["title"]
+
+
+def win32_window_action(title: str, action: str) -> str | None:
+    import ctypes
+
+    w = _find_hwnd(title)
+    if w is None:
+        return None
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    if action == "close":
+        u.PostMessageW(w["hwnd"], 0x0010, 0, 0)  # WM_CLOSE: the program may still ask to save
+    else:
+        u.ShowWindow(w["hwnd"], {"minimize": 6, "maximize": 3, "restore": 9}[action])
+    return w["title"]
 
 
 def make_backend() -> RealBackend | None:

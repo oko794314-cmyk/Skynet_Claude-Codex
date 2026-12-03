@@ -202,7 +202,7 @@ class Apps:
 
     def _open_window_for(self, name: str) -> str | None:
         n = _norm(name)
-        for title in self.system.window_titles():
+        for title in self.system.window_titles():  # called from a worker thread
             t = _norm(title)
             if n and (n in t or (len(t) >= 4 and t in n)):
                 return title
@@ -227,12 +227,12 @@ class Apps:
             entry = same[0][1]
             self._last = {"a1": entry}
         if not new_window:
-            if (title := self._open_window_for(entry.name)) is not None:
+            if (title := await asyncio.to_thread(self._open_window_for, entry.name)) is not None:
                 got = await asyncio.to_thread(self.system.focus, title)
                 if got:
                     self.on_window(got)
                     return f"OK: «{entry.name}» уже відкрита, активував вікно «{got}»."
-        before = set(self.system.window_titles())
+        before = set(await asyncio.to_thread(self.system.window_titles))
         try:
             await asyncio.to_thread(self.system.launch, entry)
         except Exception as e:  # noqa: BLE001
@@ -240,7 +240,7 @@ class Apps:
         deadline = asyncio.get_running_loop().time() + LAUNCH_WAIT
         while asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(0.5)
-            new = [t for t in self.system.window_titles() if t not in before]
+            new = [t for t in await asyncio.to_thread(self.system.window_titles) if t not in before]
             if new:
                 self.on_window(new[0])
                 return f"OK: «{entry.name}» запущено, з'явилось вікно «{new[0]}»."
