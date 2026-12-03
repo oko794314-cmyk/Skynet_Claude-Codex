@@ -23,7 +23,8 @@ FILE_TOOLS = ["read_file", "write_file", "list_dir", "search_files", "run_comman
 WEB_TOOLS = ["web_search", "fetch_page"]
 NOTE_TOOLS = ["note_write", "note_append", "note_read", "notes_list"]
 MEMORY_TOOLS = ["remember", "recall", "forget"]
-REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder"]
+REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder", "event_add", "events_list", "event_respond",
+                  "shutdown_routine", "cancel_shutdown", "queue_claude_task", "list_jobs", "job_result", "cancel_job"]
 DESKTOP_SOURCES = ["desktop", "apps", "files"]
 BROWSER_SOURCES = ["browser"]
 

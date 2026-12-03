@@ -31,10 +31,17 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
     own_store = store is None and cfg.data_dir is not None
     if own_store:
         store = Store(cfg.data_dir / "skynet.db")  # type: ignore[operator]
+    plans = None
     if store is not None:
         for tool in memory_tools(store):
             toolbox.add(tool)
-        for tool in reminder_tools(Reminders(store)):
+        reminders = Reminders(store)
+        for tool in reminder_tools(reminders):
+            toolbox.add(tool)
+        from .plans import Plans, plan_tools
+
+        plans = Plans(store, reminders, cfg.data_dir or cfg.workspace)
+        for tool in plan_tools(plans):
             toolbox.add(tool)
     async with MCPConnections() as mcp:
         await mcp.load_config(cfg.mcp_config)
@@ -90,6 +97,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             for tool in tools:
                 toolbox.add(tool)
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
+        agent.plans = plans
         if cfg.orchestrator:
             from .subagents import SubAgents, orchestrator_box
 
@@ -150,4 +158,4 @@ def make_scheduler(agent: Agent, notifiers: list[Notifier], interval: float = 15
         finally:
             UNATTENDED.reset(token)
 
-    return Scheduler(Reminders(agent.memory), notifiers, run_task, interval)
+    return Scheduler(Reminders(agent.memory), notifiers, run_task, interval, plans=getattr(agent, "plans", None))
