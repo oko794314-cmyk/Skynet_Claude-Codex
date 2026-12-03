@@ -79,6 +79,10 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                     toolbox.add(tool)
         if llm is None and (cfg.desktop or cfg.browser):
             start_stop_controls(cfg)
+        from .system_tools import system_tools
+
+        for tool in system_tools():
+            toolbox.add(tool)
         if cfg.notes_dir is not None:
             from .notes import Notes
 

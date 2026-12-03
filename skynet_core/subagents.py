@@ -27,11 +27,14 @@ MEMORY_TOOLS = ["remember", "recall", "forget", "clear_context", "memory_view", 
                 "settings_list", "where_is_setting", "list_voices", "settings_set"]
 REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder", "event_add", "events_list", "event_respond",
                   "shutdown_routine", "cancel_shutdown", "queue_claude_task", "list_jobs", "job_result", "cancel_job"]
-DESKTOP_SOURCES = ["desktop", "apps", "files"]
+DESKTOP_SOURCES = ["desktop", "apps", "files", "system"]
 BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
-ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, "read_file", "list_dir", "find_files"]
+# Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
+QUICK_TOOLS = ["weather", "currency_rate", "system_status", "media_control", "list_programs", "open_url"]
+ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
+                      "read_file", "list_dir", "find_files"]
 
 COMMON = """Ти субагент Скайнета «{title}». Оркестратор дав тобі один крок. Виконай його сам своїми інструментами.
 Система: {os}. Робоча тека: {workspace}. Зараз: {now}.
@@ -61,7 +64,7 @@ SPECS: list[SubAgentSpec] = [
         "шукає в інтернеті, читає сайти, порівнює варіанти і ціни, збирає факти з джерелами",
         "Шукай web_search, читай 2-4 найкращі джерела fetch_page, звіряй факти між ними. "
         "У звіті дай короткий висновок і список джерел з адресами. Якщо просять, збережи результат нотаткою.",
-        [*WEB_TOOLS, *NOTE_TOOLS, "recall", "read_file", "write_file", "list_dir"],
+        [*WEB_TOOLS, *NOTE_TOOLS, "recall", "read_file", "write_file", "list_dir", "weather", "currency_rate"],
     ),
     SubAgentSpec(
         "files", "Файли і код",

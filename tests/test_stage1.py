@@ -173,8 +173,11 @@ async def test_search_cannot_leave_allowed_folder(docs):
     f = Files([root])
     assert (await f.find_files("карта", folder=str(outside))).startswith("ВІДМОВА")
     assert (await f.find_files("карта", folder=str(root / ".." / "secret"))).startswith("ВІДМОВА")
-    (root / "link-dir").symlink_to(outside, target_is_directory=True)
-    (root / "link-file.txt").symlink_to(outside / "карта-паролів.txt")
+    try:
+        (root / "link-dir").symlink_to(outside, target_is_directory=True)
+        (root / "link-file.txt").symlink_to(outside / "карта-паролів.txt")
+    except OSError:  # Windows without Developer Mode or admin rights cannot create symlinks
+        pytest.skip("немає прав створювати символьні посилання")
     res = await f.find_files("карта")
     assert "секретів" not in res and "карта-паролів" not in res and "link-" not in res
 
