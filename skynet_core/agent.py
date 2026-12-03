@@ -150,6 +150,7 @@ class Agent:
         self.cfg = cfg
         self.on_event = on_event or (lambda kind, data: None)
         self.memory = memory
+        self.zone: Any = None  # ZoneService, set by session.open_agent when desktop control is on
         self.subagents: Any = None  # set by session.open_agent when the orchestrator mode is on
         self.channel = channel  # separate conversation per channel (terminal, telegram, ...)
         # finished turns only: user + final assistant text; restored from memory between launches

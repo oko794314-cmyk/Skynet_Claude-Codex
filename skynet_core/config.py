@@ -58,6 +58,9 @@ class Config:
     # Global Stop hotkey (Windows) and the "agent is controlling the PC" bar.
     stop_hotkey: str = "ctrl+alt+s"
     indicator: bool = True
+    # "Agent zone": hotkey for the selection overlay, and a switch that forbids sending fragments to cloud models.
+    zone_hotkey: str = "ctrl+alt+z"
+    local_only: bool = False
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
 
     @classmethod
@@ -95,5 +98,7 @@ class Config:
         cfg.app_paths = parse_paths(os.environ.get("SKYNET_APP_PATHS", ""))
         cfg.stop_hotkey = os.environ.get("SKYNET_STOP_HOTKEY", cfg.stop_hotkey).strip()
         cfg.indicator = os.environ.get("SKYNET_INDICATOR", "1") != "0"
+        cfg.zone_hotkey = os.environ.get("SKYNET_ZONE_HOTKEY", cfg.zone_hotkey).strip()
+        cfg.local_only = os.environ.get("SKYNET_LOCAL_ONLY", "0") == "1"
         cfg.workspace.mkdir(parents=True, exist_ok=True)
         return cfg

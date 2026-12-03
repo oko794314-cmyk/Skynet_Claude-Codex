@@ -125,8 +125,8 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
     return mask | MOD_NOREPEAT, vk
 
 
-def start_stop_hotkey(spec: str, control: Control = CONTROL) -> bool:
-    """Registers a system-wide hotkey that presses Stop. Windows only; returns False if it could not be set."""
+def start_hotkey(spec: str, callback: Callable[[], None], hotkey_id: int = 1) -> bool:
+    """Registers a system-wide hotkey that calls `callback` on its own thread. Windows only; False if it could not be set."""
     if sys.platform != "win32":
         return False
     try:
@@ -142,18 +142,25 @@ def start_stop_hotkey(spec: str, control: Control = CONTROL) -> bool:
 
     def loop() -> None:
         u = ctypes.windll.user32  # type: ignore[attr-defined]
-        registered.append(bool(u.RegisterHotKey(None, 1, mods, vk)))
+        registered.append(bool(u.RegisterHotKey(None, hotkey_id, mods, vk)))
         ok.set()
         if not registered[0]:
             return
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == 0x0312:  # WM_HOTKEY
-                control.stop()
+                try:
+                    callback()
+                except Exception:  # noqa: BLE001
+                    log.exception("hotkey callback failed")
 
-    threading.Thread(target=loop, name="skynet-stop-hotkey", daemon=True).start()
+    threading.Thread(target=loop, name=f"skynet-hotkey-{hotkey_id}", daemon=True).start()
     ok.wait(2)
     if not registered or not registered[0]:
         log.warning("hotkey %s is taken by another program", spec)
         return False
     return True
+
+
+def start_stop_hotkey(spec: str, control: Control = CONTROL) -> bool:
+    return start_hotkey(spec, control.stop, 1)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -14,6 +16,9 @@ from .tools.base import UNATTENDED
 from .tools.base import ConfirmFn, ToolBox
 from .tools.builtin import BuiltinTools
 from .tools.mcp_client import MCPConnections
+
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -92,6 +97,19 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             subs = SubAgents(model, toolbox, cfg, on_event=lambda k, d: agent.on_event(k, d))
             agent.tools = orchestrator_box(toolbox, subs)
             agent.subagents = subs
+        if cfg.desktop and llm is None:
+            try:
+                from .zone import MssGrabber, ZoneService, start_zone_overlay
+
+                async def run_text_task(text: str) -> str:
+                    return (await agent.run(text)).answer
+
+                agent.zone = ZoneService(MssGrabber(), vision_for_video, cfg.vision_model or cfg.model, cfg.local_only,
+                                         agent_task=run_text_task)
+                if cfg.zone_hotkey:
+                    start_zone_overlay(agent.zone, asyncio.get_running_loop(), cfg.zone_hotkey)
+            except ImportError as e:  # mss / pillow not installed
+                log.info("agent zone off: %s", e)
         try:
             yield agent, mcp
         finally:

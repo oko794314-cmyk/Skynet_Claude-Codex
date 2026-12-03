@@ -18,6 +18,7 @@ from .control import CONTROL
 from .llm import ChatModel
 from .session import open_agent
 from .tools.base import SENSITIVE_PREFIX
+from .zone import is_local_model, normalize_region
 
 PORT = 8770
 
@@ -28,6 +29,16 @@ class ChatIn(BaseModel):
     allow_actions: bool = False
     # Payments, bookings and messages to other people need this separate yes as well.
     allow_sensitive: bool = False
+
+
+class ZoneIn(BaseModel):
+    left: int
+    top: int
+    width: int
+    height: int
+    question: str = ""
+    # A cloud model gets the fragment only when the client says the person saw where it goes (GET /zone/destination).
+    allow_cloud: bool = False
 
 
 class ChatOut(BaseModel):
@@ -82,6 +93,26 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None) -> FastA
     async def control_state() -> dict[str, Any]:
         """For the UI bar "Агент керує ПК": {"controlling": bool, "stopped": bool}."""
         return CONTROL.state()
+
+    @app.get("/zone/destination")
+    async def zone_destination() -> dict[str, Any]:
+        zone = app.state.agent.zone
+        if zone is None:
+            return {"available": False}
+        return {"available": True, "destination": zone.destination(), "local": is_local_model(zone.model_name),
+                "blocked": zone.blocked}
+
+    @app.post("/zone")
+    async def zone(body: ZoneIn) -> dict[str, Any]:
+        service = app.state.agent.zone
+        if service is None:
+            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        if not is_local_model(service.model_name) and not body.allow_cloud:
+            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."}
+        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        if isinstance(region, str):
+            return {"ok": False, "answer": region}
+        return {"ok": True, "answer": await service.ask(region, body.question)}
 
     @app.post("/reset")
     async def reset() -> dict[str, bool]:
