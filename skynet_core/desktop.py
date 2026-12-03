@@ -376,10 +376,12 @@ class Desktop:
             return f"ПОМИЛКА: ({x}, {y}) поза екраном {w}x{h}."
         if (why := await self._guard((int(x), int(y)))) is not None:
             return why
+        CONTROL.signal({"type": "click", "x": int(x), "y": int(y)})
         await self._do(self.b.click, int(x), int(y), button, 2 if double else 1)
         return f"OK: {'подвійний ' if double else ''}клік {button} у ({x}, {y})"
 
     async def mouse_move(self, x: int, y: int) -> str:
+        CONTROL.signal({"type": "cursor", "x": int(x), "y": int(y)})
         await self._do(self.b.move, int(x), int(y))
         return f"OK: курсор у ({x}, {y})"
 

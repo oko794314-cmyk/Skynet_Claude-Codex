@@ -55,6 +55,18 @@ class Control:
     def subscribe(self, fn: Listener) -> None:
         self._listeners.append(fn)
 
+    def unsubscribe(self, fn: Listener) -> None:
+        if fn in self._listeners:
+            self._listeners.remove(fn)
+
+    def signal(self, event: dict) -> None:
+        """A pointer event for the window's overlay (agent cursor, clicks): {"type": "cursor"|"click", "x", "y"}."""
+        for fn in list(self._listeners):
+            try:
+                fn({**self.state(), "signal": event})
+            except Exception:  # noqa: BLE001
+                log.exception("control listener failed")
+
     def _emit(self) -> None:
         st = self.state()
         for fn in list(self._listeners):

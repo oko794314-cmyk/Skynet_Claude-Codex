@@ -442,6 +442,59 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     async def update() -> dict[str, Any]:
         return {"available": False, "current": None, "latest": None, "note": "Оновлення через git pull у теці ядра"}
 
+    # ---------------- overlay: agent cursor and "agent is controlling the PC" glow ----------------
+
+    @router.get("/desktop/signals")
+    async def signals(request: Request) -> Any:
+        import asyncio
+
+        from fastapi.responses import StreamingResponse
+
+        from .control import CONTROL
+
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=200)
+        loop = asyncio.get_running_loop()
+
+        def listener(st: dict[str, Any]) -> None:
+            ev = st.get("signal") or ({"type": "active"} if st.get("controlling") else None)
+            if ev is not None:
+                loop.call_soon_threadsafe(lambda: q.full() or q.put_nowait(ev))
+
+        CONTROL.subscribe(listener)
+
+        async def stream() -> Any:
+            try:
+                yield ": ok\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        ev = await asyncio.wait_for(q.get(), 15)
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+                        continue
+                    yield f"data: {json.dumps(ev)}\n\n"
+            finally:
+                CONTROL.unsubscribe(listener)
+
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+    # ---------------- account: which paid services are connected ----------------
+
+    @router.get("/account/services")
+    async def account_services() -> list[dict[str, Any]]:
+        import os
+
+        from .providers import PROVIDERS
+
+        rows = []
+        for p in PROVIDERS:
+            if not p.key_env or p.id == "custom":
+                continue
+            on = bool(os.environ.get(p.key_env))
+            rows.append({"id": p.id, "name": p.title, "connected": on, "plan": "безкоштовний тариф" if (on and p.free) else None,
+                         "detail": "Ключ підключено. Баланс через ключ API не показується." if on else None,
+                         "renews": None, "balance": None, "error": None})
+        return rows
+
     # ---------------- file attachments ----------------
 
     def upload_dir() -> Path:

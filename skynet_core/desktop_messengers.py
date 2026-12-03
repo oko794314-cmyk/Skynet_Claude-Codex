@@ -114,6 +114,14 @@ def messenger_router(save_env: Callable[[str, str | None], None]) -> tuple[APIRo
     async def discord_connect() -> None:
         raise HTTPException(400, {"message": "Discord у цьому ядрі ще не підключається; Telegram уже працює"})
 
+    @router.get("/integrations/github")
+    async def github_status() -> dict[str, Any]:
+        return {"connected": False, "login": ""}
+
+    @router.put("/integrations/github")
+    async def github_connect() -> None:
+        raise HTTPException(400, {"message": "GitHub у цьому ядрі ще не підключається"})
+
     @router.get("/inbox")
     async def inbox() -> list[Any]:
         return []  # chats go through the bot itself; the window's inbox widget stays empty for now
