@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -60,6 +62,38 @@ class Tool:
         }
 
 
+# Categories the window's "Довіряю на час" works with. Terminal commands, deleting saved data and building tools
+# are never in a category: they always ask.
+FILE_TOOLS_T = {"write_file", "read_file", "list_dir", "search_files", "find_files", "open_file",
+                "note_write", "note_append", "note_read", "notes_list"}
+INPUT_TOOLS_T = {"mouse_click", "mouse_move", "scroll", "press_keys", "type_text", "ui_click"}
+WINDOW_TOOLS_T = {"open_app", "find_app", "focus_window", "window_action", "close_program", "list_programs", "open_url"}
+MEDIA_TOOLS_T = {"media_control", "set_volume"}
+TASK_TOOLS_T = {"add_reminder", "cancel_reminder", "event_add", "event_respond", "list_reminders", "events_list"}
+MEMORY_TOOLS_T = {"remember", "forget", "recall", "clear_context"}
+
+
+def tool_category(tool: "Tool") -> str | None:
+    n, src = tool.name, tool.source
+    if n in FILE_TOOLS_T:
+        return "files"
+    if n in INPUT_TOOLS_T:
+        return "input"
+    if n in WINDOW_TOOLS_T:
+        return "windows"
+    if n in MEDIA_TOOLS_T:
+        return "media"
+    if n in TASK_TOOLS_T:
+        return "tasks"
+    if n in MEMORY_TOOLS_T:
+        return "memory"
+    if src == "browser":
+        return "browser"
+    if src == "web":
+        return "web"
+    return None
+
+
 class ToolBox:
     """Holds every tool the agent can use and decides whether a call may run."""
 
@@ -72,10 +106,52 @@ class ToolBox:
         # Per-tool rules the person set in the window: "allow" (no question), "ask_user" (always ask), "deny".
         # Money, sending and other sensitive calls still ask whatever the rule says.
         self._rules: dict[str, str] = {}
+        # "Довіряю на час": for a while, calls in the chosen categories run without a question (see trust_covers)
+        self._trust: dict[str, Any] | None = None
 
     @property
     def rules(self) -> dict[str, str]:
         return self.parent.rules if self.parent else self._rules
+
+    @property
+    def trust(self) -> dict[str, Any] | None:
+        root = self.parent.trust if self.parent else self._trust
+        if root is not None and root["until"] <= time.time():
+            return None
+        return root
+
+    @trust.setter
+    def trust(self, value: dict[str, Any] | None) -> None:
+        if self.parent:
+            self.parent.trust = value
+        else:
+            self._trust = value
+
+    def trust_covers(self, tool: Tool, args: dict[str, Any]) -> bool:
+        t = self.trust
+        if t is None:
+            return False
+        cat = tool_category(tool)
+        if cat is None or (cat not in t["categories"] and tool.name not in t.get("tools", [])):
+            return False
+        path = args.get("path") or args.get("folder")
+        if t.get("paths") and isinstance(path, str) and path:
+            from pathlib import Path as _P
+
+            try:
+                rp = _P(path).expanduser().resolve()
+                if not any(rp == _P(x).resolve() or _P(x).resolve() in rp.parents for x in t["paths"]):
+                    return False
+            except OSError:
+                return False
+        url = args.get("url")
+        if t.get("domains") and isinstance(url, str) and url:
+            from urllib.parse import urlparse
+
+            host = (urlparse(url).hostname or "").lower()
+            if not any(host == d.lower() or host.endswith("." + d.lower()) for d in t["domains"]):
+                return False
+        return True
 
     @property
     def autonomy(self) -> str:
@@ -146,6 +222,8 @@ class ToolBox:
         rule = self.rules.get(tool.name)
         if rule == "ask_user":
             return True
+        if self.trust_covers(tool, args):
+            return False
         if rule == "allow" or tool.risk == "read":
             return False
         if self.autonomy == "ask":

@@ -54,7 +54,8 @@ def test_tool_rules_and_mode(cfg, tmp_path):
         r = c.post("/chat", json={"message": "запиши a.txt", "allow_actions": True}).json()
         assert not (cfg.workspace / "a.txt").exists() and "заборонив" in r["actions"][0]["result"]
         assert c.get("/agent/permissions").json()["mode"] == "smart"
-        assert c.put("/agent/permissions", json={"mode": "trusted"}).status_code == 400
+        assert c.put("/agent/permissions", json={"mode": "trusted"}).json() == {"mode": "trusted", "trusted": None, "core": "auto"}
+        assert c.post("/agent/trusted", json={"minutes": 5, "categories": []}).status_code == 400
         assert c.get("/agent/journal").json()[-1]["tool"] == "write_file"
 
 
@@ -64,3 +65,24 @@ def test_upload_is_saved_in_workspace(cfg, tmp_path):
         assert item["name"] == "звіт.txt" and (cfg.workspace / "uploads" / "звіт.txt").read_text(encoding="utf-8") == "привіт"
         assert c.get(f"/attachments/{item['id']}").content == "привіт".encode()
         assert c.post("/attachments/upload?name=звіт.txt", content=b"2").json()["name"] == "звіт_1.txt"
+
+
+def test_trust_for_a_while(cfg, tmp_path):
+    from skynet_core.tools.base import ToolBox
+
+    cfg.autonomy = "ask"
+    with make(cfg, tmp_path) as c:
+        box = c.app.state.agent.all_tools if hasattr(c.app.state.agent, "all_tools") else c.app.state.agent.tools
+        write, cmd = box.tools["write_file"], box.tools["run_command"]
+        assert box._needs_confirm(write, {"path": "a.txt", "content": "1"})
+        st = c.post("/agent/trusted", json={"minutes": 10, "categories": ["files"], "paths": [str(cfg.workspace)]}).json()
+        assert st["mode"] == "trusted" and 590 < st["trusted"]["seconds_left"] <= 600
+        assert not box._needs_confirm(write, {"path": str(cfg.workspace / "a.txt"), "content": "1"})
+        assert box._needs_confirm(write, {"path": str(tmp_path.parent / "elsewhere.txt"), "content": "1"})  # outside the folder
+        assert box._needs_confirm(cmd, {"command": "dir"})  # terminal commands always ask
+        assert isinstance(box, ToolBox) and box.trust is not None
+        box.trust["until"] = 0  # time is up
+        assert box.trust is None and box._needs_confirm(write, {"path": str(cfg.workspace / "a.txt"), "content": "1"})
+        c.post("/agent/trusted", json={"minutes": 10, "categories": ["files"]})
+        assert c.delete("/agent/trusted").json()["trusted"] is None
+        assert c.put("/agent/permissions", json={"mode": "ask"}).json()["mode"] == "ask"

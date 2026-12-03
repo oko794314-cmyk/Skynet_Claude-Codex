@@ -11,6 +11,7 @@ import json
 import mimetypes
 import re
 import secrets
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
@@ -54,6 +55,18 @@ class TaskPatch(BaseModel):
 
 class ModeIn(BaseModel):
     mode: str
+
+
+class TrustIn(BaseModel):
+    minutes: int = 30
+    categories: list[str] = Field(default_factory=list)
+    tools: list[str] = Field(default_factory=list)
+    paths: list[str] = Field(default_factory=list)
+    domains: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
+TRUST_CATEGORIES = {"files", "browser", "windows", "input", "web", "media", "tasks", "memory"}
 
 
 class RuleIn(BaseModel):
@@ -246,9 +259,19 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             f.write_text(json.dumps(box.rules, ensure_ascii=False, indent=1), encoding="utf-8")
         return {"ok": True}
 
+    view = {"mode": None}  # "trusted" is a window mode on top of ask/auto; it is not saved between launches
+
     def perm_state() -> dict[str, Any]:
-        auto = get_agent().tools.autonomy
-        return {"mode": "smart" if auto == "auto" else "ask", "trusted": None, "core": auto}
+        box = full_box()
+        auto = box.autonomy
+        t = box.trust
+        mode = "trusted" if t is not None or view["mode"] == "trusted" else ("smart" if auto == "auto" else "ask")
+        trusted = None
+        if t is not None:
+            trusted = {"categories": sorted(t["categories"]), "tools": list(t.get("tools", [])), "paths": list(t.get("paths", [])),
+                       "domains": list(t.get("domains", [])), "note": t.get("note", ""), "until": t["until"],
+                       "seconds_left": int(t["until"] - time.time())}
+        return {"mode": mode, "trusted": trusted, "core": auto}
 
     @router.get("/agent/permissions")
     async def permissions() -> dict[str, Any]:
@@ -257,17 +280,34 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     @router.put("/agent/permissions")
     async def set_permissions(body: ModeIn) -> dict[str, Any]:
         # Only the person changes this (the window is the person; the agent's settings tool refuses it).
+        if body.mode == "trusted":  # shows the trust form; nothing is trusted until POST /agent/trusted
+            view["mode"] = "trusted"
+            return perm_state()
         core = MODE_TO_CORE.get(body.mode)
         if core is None:
-            raise HTTPException(400, {"message": "«Довіряю на час» у цьому ядрі ще немає: обери «Питати все» або «Розумно»."})
+            raise HTTPException(400, {"message": "Режим: ask, smart або trusted"})
         assert core in AUTONOMY_LEVELS
+        view["mode"] = None
+        full_box().trust = None
         get_agent().tools.autonomy = core
         save_env("SKYNET_AUTONOMY", core)
         return perm_state()
 
     @router.post("/agent/trusted")
-    async def trusted() -> dict[str, Any]:
-        raise HTTPException(400, {"message": "«Довіряю на час» у цьому ядрі ще немає: обери «Розумно»."})
+    async def trusted(body: TrustIn) -> dict[str, Any]:
+        cats = [c for c in body.categories if c in TRUST_CATEGORIES]
+        if not cats and not body.tools:
+            raise HTTPException(400, {"message": "Обери хоча б одну категорію для режиму довіри"})
+        minutes = max(1, min(int(body.minutes or 30), 8 * 60))
+        full_box().trust = {"until": time.time() + minutes * 60, "categories": set(cats), "tools": list(body.tools),
+                            "paths": [p for p in body.paths if p], "domains": [d for d in body.domains if d], "note": body.note}
+        view["mode"] = "trusted"
+        return perm_state()
+
+    @router.delete("/agent/trusted")
+    async def untrust() -> dict[str, Any]:
+        full_box().trust = None
+        return perm_state()
 
     # ---------------- app tiles and links ----------------
 
