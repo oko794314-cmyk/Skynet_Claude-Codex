@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -16,6 +18,9 @@ from .tools.builtin import BuiltinTools
 from .tools.mcp_client import MCPConnections
 
 
+log = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: EventFn | None = None,
                      llm: ChatModel | None = None, store: Store | None = None,
@@ -26,27 +31,136 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
     own_store = store is None and cfg.data_dir is not None
     if own_store:
         store = Store(cfg.data_dir / "skynet.db")  # type: ignore[operator]
+    plans = None
     if store is not None:
         for tool in memory_tools(store):
             toolbox.add(tool)
-        for tool in reminder_tools(Reminders(store)):
+        reminders = Reminders(store)
+        for tool in reminder_tools(reminders):
+            toolbox.add(tool)
+        from .plans import Plans, plan_tools
+
+        plans = Plans(store, reminders, cfg.data_dir or cfg.workspace)
+        for tool in plan_tools(plans):
             toolbox.add(tool)
     async with MCPConnections() as mcp:
         await mcp.load_config(cfg.mcp_config)
         for tool in await mcp.tools():
             toolbox.add(tool)
         model = llm or LiteLLMModel(cfg.model, cfg.fallback_models)
+        from .files import Files, default_roots
+
+        files = Files(cfg.search_roots or default_roots())
+        for tool in files.tools():
+            toolbox.add(tool)
+        from .video import Video
+
+        vision_for_video = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
+        video = Video(files, cfg.data_dir or cfg.workspace, vision=vision_for_video)
+        for tool in video.tools():
+            toolbox.add(tool)
         if cfg.desktop:
-            from .desktop import desktop_tools
+            from .apps import Apps, RealSystem
+            from .desktop import Desktop, make_backend
 
             vision = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
-            for tool in desktop_tools(cfg.workspace / "screens", vision):
+            backend = make_backend()
+            if backend is not None:
+                desktop = Desktop(backend, cfg.workspace / "screens", vision)
+                for tool in desktop.tools():
+                    toolbox.add(tool)
+
+                def after_open(title: str) -> None:
+                    desktop.set_target(title)
+
+                apps = Apps(RealSystem(lambda: [w["title"] for w in backend.windows()], backend.focus), cfg.app_paths,
+                            on_window=after_open)
+                for tool in apps.tools():
+                    toolbox.add(tool)
+        if llm is None and (cfg.desktop or cfg.browser):
+            start_stop_controls(cfg)
+        if cfg.notes_dir is not None:
+            from .notes import Notes
+
+            for tool in Notes(cfg.notes_dir).tools():
                 toolbox.add(tool)
+        if cfg.web:
+            from .web import web_tools
+
+            for tool in web_tools():
+                toolbox.add(tool)
+        browser = None
+        if cfg.browser:
+            from .browser import browser_tools
+
+            browser, tools = browser_tools(cfg.data_dir, cfg.workspace, confirm, cfg.browser_headless, cfg.browser_channel)
+            for tool in tools:
+                toolbox.add(tool)
+        agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
+        agent.plans = plans
+        from .settings import SettingsService, settings_tools
+
+        agent.settings = SettingsService(cfg)
+        for tool in settings_tools(agent.settings, lambda k, d: agent.on_event(k, d)):
+            toolbox.add(tool)
+        if cfg.data_dir:
+            from .workshop import Workshop, workshop_tools
+
+            agent.workshop = Workshop(cfg.data_dir / "workshop")
+            for tool in [*workshop_tools(agent.workshop), *agent.workshop.active_tools()]:
+                toolbox.add(tool)
+        if store is not None:
+            from .memory import memory_manage_tools
+
+            for tool in memory_manage_tools(store, agent.reset, channel):
+                toolbox.add(tool)
+            toolbox.audit = lambda tool, args, result: store.log_action(channel, tool, args, result)
+        if cfg.orchestrator:
+            from .subagents import SubAgents, orchestrator_box
+
+            # on_event is looked up on the agent each time, so clients can swap it after start
+            subs = SubAgents(model, toolbox, cfg, on_event=lambda k, d: agent.on_event(k, d))
+            agent.tools = orchestrator_box(toolbox, subs)
+            agent.subagents = subs
+        if cfg.desktop and llm is None:
+            try:
+                from .zone import MssGrabber, ZoneService, start_zone_overlay
+
+                async def run_text_task(text: str) -> str:
+                    return (await agent.run(text)).answer
+
+                agent.zone = ZoneService(MssGrabber(), vision_for_video, cfg.vision_model or cfg.model, cfg.local_only,
+                                         agent_task=run_text_task)
+                if cfg.zone_hotkey:
+                    start_zone_overlay(agent.zone, asyncio.get_running_loop(), cfg.zone_hotkey)
+            except ImportError as e:  # mss / pillow not installed
+                log.info("agent zone off: %s", e)
         try:
-            yield Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel), mcp
+            yield agent, mcp
         finally:
+            if browser is not None:
+                await browser.close()
             if own_store and store is not None:
                 store.close()
+
+
+_controls_started = False
+
+
+def start_stop_controls(cfg: Config) -> None:
+    """Global Stop hotkey and the "agent is controlling the PC" bar, once per process."""
+    global _controls_started
+    if _controls_started:
+        return
+    _controls_started = True
+    from .control import start_stop_hotkey
+
+    if cfg.stop_hotkey:
+        start_stop_hotkey(cfg.stop_hotkey)
+    if cfg.indicator:
+        from .indicator import start_indicator
+
+        start_indicator(cfg.stop_hotkey)
 
 
 def make_scheduler(agent: Agent, notifiers: list[Notifier], interval: float = 15) -> Scheduler | None:
@@ -61,4 +175,4 @@ def make_scheduler(agent: Agent, notifiers: list[Notifier], interval: float = 15
         finally:
             UNATTENDED.reset(token)
 
-    return Scheduler(Reminders(agent.memory), notifiers, run_task, interval)
+    return Scheduler(Reminders(agent.memory), notifiers, run_task, interval, plans=getattr(agent, "plans", None))

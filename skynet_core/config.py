@@ -31,6 +31,7 @@ class Config:
     # readonly: only reading tools. ask: confirm every change/command. auto: confirm only dangerous ones.
     autonomy: str = "ask"
     max_steps: int = 20        # tool calls per attempt
+    max_task_seconds: int = 600  # wall-clock limit for one task (the agent stops and reports)
     max_retries: int = 2       # extra attempts after a failed check
     command_timeout: int = 120  # seconds for one terminal command
     mcp_config: Path = CORE_DIR / "mcp_servers.json"
@@ -40,6 +41,26 @@ class Config:
     desktop: bool = False
     # Model that can see images; "" means the main model.
     vision_model: str = ""
+    # Main agent hands big steps to subagents (researcher, files, desktop, browser, secretary).
+    orchestrator: bool = False
+    # Markdown notes folder (can be an Obsidian vault). None turns notes off (used in tests).
+    notes_dir: Path | None = None
+    # Internet search and page reading.
+    web: bool = False
+    # Browser for bookings, tickets and forms (Playwright). channel: msedge/chrome/"" (bundled Chromium).
+    browser: bool = False
+    browser_channel: str | None = None
+    browser_headless: bool = False
+    # Folders where find_files / open_file may work (empty list: Documents, Desktop, Downloads and the workspace).
+    search_roots: list[Path] = field(default_factory=list)
+    # Extra folders or .exe files that open_app may start besides the Start Menu and registered apps.
+    app_paths: list[Path] = field(default_factory=list)
+    # Global Stop hotkey (Windows) and the "agent is controlling the PC" bar.
+    stop_hotkey: str = "ctrl+alt+s"
+    indicator: bool = True
+    # "Agent zone": hotkey for the selection overlay, and a switch that forbids sending fragments to cloud models.
+    zone_hotkey: str = "ctrl+alt+z"
+    local_only: bool = False
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
 
     @classmethod
@@ -54,6 +75,7 @@ class Config:
         autonomy = os.environ.get("SKYNET_AUTONOMY", cfg.autonomy).strip().lower()
         cfg.autonomy = autonomy if autonomy in AUTONOMY_LEVELS else "ask"
         cfg.max_steps = _int("SKYNET_MAX_STEPS", cfg.max_steps)
+        cfg.max_task_seconds = _int("SKYNET_MAX_TASK_SECONDS", cfg.max_task_seconds)
         cfg.max_retries = _int("SKYNET_MAX_RETRIES", cfg.max_retries)
         cfg.command_timeout = _int("SKYNET_COMMAND_TIMEOUT", cfg.command_timeout)
         if mc := os.environ.get("SKYNET_MCP_CONFIG"):
@@ -62,5 +84,21 @@ class Config:
         cfg.vision_model = os.environ.get("SKYNET_VISION_MODEL", "")
         if dd := os.environ.get("SKYNET_DATA_DIR"):
             cfg.data_dir = Path(dd).expanduser()
+        cfg.orchestrator = os.environ.get("SKYNET_ORCHESTRATOR", "1") != "0"
+        cfg.notes_dir = Path(os.environ.get("SKYNET_NOTES_DIR") or Path.home() / "SkynetNotes").expanduser()
+        cfg.web = os.environ.get("SKYNET_WEB", "1") != "0"
+        cfg.browser = os.environ.get("SKYNET_BROWSER", "1") != "0"
+        if "SKYNET_BROWSER_CHANNEL" in os.environ:
+            cfg.browser_channel = os.environ["SKYNET_BROWSER_CHANNEL"].strip()
+        cfg.browser_headless = os.environ.get("SKYNET_BROWSER_HEADLESS", "0") == "1"
+        from .apps import parse_paths
+        from .files import parse_roots
+
+        cfg.search_roots = parse_roots(os.environ.get("SKYNET_SEARCH_ROOTS", ""))
+        cfg.app_paths = parse_paths(os.environ.get("SKYNET_APP_PATHS", ""))
+        cfg.stop_hotkey = os.environ.get("SKYNET_STOP_HOTKEY", cfg.stop_hotkey).strip()
+        cfg.indicator = os.environ.get("SKYNET_INDICATOR", "1") != "0"
+        cfg.zone_hotkey = os.environ.get("SKYNET_ZONE_HOTKEY", cfg.zone_hotkey).strip()
+        cfg.local_only = os.environ.get("SKYNET_LOCAL_ONLY", "0") == "1"
         cfg.workspace.mkdir(parents=True, exist_ok=True)
         return cfg

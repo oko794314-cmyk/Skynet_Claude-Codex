@@ -29,7 +29,7 @@ HELP = """Команди:
   /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
   /memory          що Скайнет пам'ятає про тебе
   /reminders       активні нагадування і задачі за розкладом
-  /reset           забути розмову (факти лишаються)
+  /reset           очистити контекст (факти, історія, графік лишаються)
   /exit            вийти"""
 
 
@@ -54,6 +54,8 @@ def on_event(kind: str, data: Any) -> None:
             console.print("[green]✓ Перевірка: виконано[/]")
         else:
             console.print(f"[red]✗ Перевірка: {data['problem']}[/]")
+    elif kind == "delegate":
+        console.print(f"[bold blue]⇢ субагент {data['agent']}:[/] [dim]{_short(data['task'], 200)}[/]")
     elif kind == "retry":
         console.print(f"[magenta]↻ Спроба {data['attempt']}[/]")
 
@@ -116,6 +118,10 @@ async def chat() -> None:
                 elif cmd == "/tools":
                     for t in agent.tools.tools.values():
                         console.print(f"  [cyan]{t.name}[/] [dim]({t.risk}, {t.source})[/] {t.description[:90]}")
+                    if agent.subagents:
+                        for spec in agent.subagents.available():
+                            names = ", ".join(agent.subagents.box_for(spec).tools)
+                            console.print(f"[bold blue]субагент {spec.name}[/] [dim]{names}[/]")
                 elif cmd == "/mode" and arg in AUTONOMY_LEVELS:
                     agent.tools.autonomy = arg
                     console.print(f"Режим: {arg}")
@@ -134,7 +140,7 @@ async def chat() -> None:
                     console.print(await agent.tools.call("list_reminders", {}))
                 elif cmd == "/reset":
                     agent.reset()
-                    console.print("Розмову забуто.")
+                    console.print("Контекст очищено: новий чат. Факти, історія й нагадування лишились.")
                 else:
                     console.print("Не знаю такої команди. /help")
                 continue

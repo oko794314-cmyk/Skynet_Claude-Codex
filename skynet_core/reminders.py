@@ -12,7 +12,7 @@ import os
 import re
 import sys
 from datetime import datetime, timedelta
-from typing import Awaitable, Callable
+from typing import Any, Awaitable, Callable
 
 from .memory import Store
 from .tools.base import Tool
@@ -104,6 +104,15 @@ class Reminders:
         ).lastrowid
         return int(rid), due
 
+    def reschedule(self, rid: int, due: datetime, text: str | None = None) -> bool:
+        """Moves an existing reminder to a new time (and optionally a new text). Replaces, never duplicates."""
+        if text is None:
+            cur = self.store.execute("UPDATE reminders SET due = ?, done = 0 WHERE id = ?", (due.strftime(FMT), rid))
+        else:
+            cur = self.store.execute("UPDATE reminders SET due = ?, text = ?, done = 0 WHERE id = ?",
+                                     (due.strftime(FMT), text, rid))
+        return cur.rowcount > 0
+
     def active(self) -> list:
         return self.store.query("SELECT * FROM reminders WHERE done = 0 ORDER BY due")
 
@@ -131,7 +140,8 @@ class Scheduler:
     """Background loop: every `interval` seconds fires due reminders through every notifier."""
 
     def __init__(self, reminders: Reminders, notifiers: list[Notifier], run_task: TaskRunner | None = None,
-                 interval: float = 15):
+                 interval: float = 15, plans: "Any" = None):
+        self.plans = plans  # plans.Plans: events, queued jobs, shutdown routine; ticked together with reminders
         self.reminders = reminders
         self.notifiers = notifiers
         self.run_task = run_task
@@ -151,6 +161,8 @@ class Scheduler:
             else:
                 message = f"⏰ Нагадування: {text}"
             await self.notify(message)
+        if self.plans is not None:
+            await self.plans.tick(now, self.notify)
         return len(fired)
 
     async def notify(self, message: str) -> None:

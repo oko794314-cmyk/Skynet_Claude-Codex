@@ -1,0 +1,264 @@
+"""Launching programs without a hardcoded list.
+
+Candidates come from where Windows itself keeps them: Start Menu shortcuts, registered applications
+(App Paths), Microsoft Store apps (Get-StartApps) and folders the person allowed in SKYNET_APP_PATHS.
+Skynet can only start something that was found there, never an arbitrary path from the model.
+If a window of the program is already open, it is activated instead of starting a second copy.
+After a launch the result is checked: a new window must appear, otherwise the answer says "unknown"
+and the model is told not to repeat the launch blindly.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import difflib
+import logging
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+from .tools.base import Tool
+
+log = logging.getLogger(__name__)
+
+IS_WINDOWS = sys.platform == "win32"
+# Not programs the person wants to open: uninstallers, documentation, "website" shortcuts.
+SKIP_NAME = re.compile(r"uninstall|unins\d|деінстал|удалить|видалити програму|readme|release notes|help|довідк|"
+                       r"documentation|website|веб-сайт|сайт|license|ліцензі", re.IGNORECASE)
+LAUNCH_WAIT = 8.0
+
+
+@dataclass(frozen=True)
+class AppEntry:
+    name: str
+    target: str   # .lnk/.url/.exe path, or a Store AppID
+    kind: str     # "startmenu" | "registry" | "store" | "allowed"
+
+    @property
+    def shown_path(self) -> str:
+        return self.target if self.kind != "store" else f"Microsoft Store: {self.target}"
+
+
+class SystemBackend(Protocol):
+    def start_menu_dirs(self) -> list[Path]: ...
+    def registered_apps(self) -> list[tuple[str, str]]: ...
+    def store_apps(self) -> list[tuple[str, str]]: ...
+    def launch(self, entry: AppEntry) -> None: ...
+    def window_titles(self) -> list[str]: ...
+    def focus(self, title: str) -> str | None: ...
+
+
+class RealSystem:
+    """Windows. On other systems everything is empty, so the tools simply find nothing."""
+
+    def __init__(self, windows: Callable[[], list[str]] | None = None, focus: Callable[[str], str | None] | None = None):
+        self._windows = windows
+        self._focus = focus
+
+    def start_menu_dirs(self) -> list[Path]:
+        dirs = []
+        for var in ("ProgramData", "APPDATA"):
+            if base := os.environ.get(var):
+                dirs.append(Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+        return dirs
+
+    def registered_apps(self) -> list[tuple[str, str]]:
+        if not IS_WINDOWS:
+            return []
+        import winreg
+
+        out: list[tuple[str, str]] = []
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\App Paths") as root:
+                    for i in range(winreg.QueryInfoKey(root)[0]):
+                        key = winreg.EnumKey(root, i)
+                        try:
+                            with winreg.OpenKey(root, key) as k:
+                                path = str(winreg.QueryValueEx(k, "")[0]).strip('"')
+                        except OSError:
+                            continue
+                        if path.lower().endswith(".exe"):
+                            out.append((Path(key).stem, path))
+            except OSError:
+                continue
+        return out
+
+    def store_apps(self) -> list[tuple[str, str]]:
+        if not IS_WINDOWS:
+            return []
+        try:
+            r = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ForEach-Object { $_.Name + '|' + $_.AppID }"],
+                capture_output=True, timeout=20, text=True, encoding="utf-8", errors="replace")
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        out = []
+        for line in r.stdout.splitlines():
+            name, _, appid = line.rpartition("|")
+            if name.strip() and appid.strip() and "!" in appid:  # AppUserModelID of a packaged app
+                out.append((name.strip(), appid.strip()))
+        return out
+
+    def launch(self, entry: AppEntry) -> None:
+        if not IS_WINDOWS:
+            raise RuntimeError("запуск програм працює лише на Windows")
+        if entry.kind == "store":
+            subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{entry.target}"])
+        else:
+            os.startfile(entry.target)  # type: ignore[attr-defined]  # .lnk, .url and .exe all go through the shell
+
+    def window_titles(self) -> list[str]:
+        return self._windows() if self._windows else []
+
+    def focus(self, title: str) -> str | None:
+        return self._focus(title) if self._focus else None
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^\w]+", " ", s.casefold()).strip()
+
+
+def score(query: str, name: str) -> float:
+    q, n = _norm(query), _norm(name)
+    if not q or not n:
+        return 0.0
+    if q == n:
+        return 1.0
+    if n.startswith(q) or q.startswith(n):
+        return 0.9
+    qw = q.split()
+    if all(w in n.split() or w in n for w in qw):
+        return 0.8
+    return difflib.SequenceMatcher(None, q, n).ratio() * 0.75 if len(q) >= 3 else 0.0
+
+
+class Apps:
+    def __init__(self, system: SystemBackend, allowed_paths: list[Path] | None = None,
+                 on_window: Callable[[str], None] | None = None):
+        self.system = system
+        self.on_window = on_window or (lambda title: None)  # told which window the program opened or got activated
+        self.allowed_paths = list(allowed_paths or [])
+        self._last: dict[str, AppEntry] = {}
+
+    # ---------- discovery ----------
+
+    def catalog(self) -> list[AppEntry]:
+        seen: dict[tuple[str, str], AppEntry] = {}
+
+        def add(e: AppEntry) -> None:
+            if e.name and not SKIP_NAME.search(e.name):
+                seen.setdefault((e.name.casefold(), e.kind), e)
+
+        for d in self.system.start_menu_dirs():
+            if not d.is_dir():
+                continue
+            for p in d.rglob("*"):
+                if p.suffix.lower() in (".lnk", ".url") and p.is_file():
+                    add(AppEntry(p.stem, str(p), "startmenu"))
+        for name, path in self.system.registered_apps():
+            add(AppEntry(name, path, "registry"))
+        for name, appid in self.system.store_apps():
+            add(AppEntry(name, appid, "store"))
+        for base in self.allowed_paths:
+            if base.is_file() and base.suffix.lower() == ".exe":
+                add(AppEntry(base.stem, str(base), "allowed"))
+            elif base.is_dir():
+                for p in base.glob("*.exe"):
+                    if not SKIP_NAME.search(p.stem) and not re.search(r"setup|install", p.stem, re.IGNORECASE):
+                        add(AppEntry(p.stem, str(p), "allowed"))
+        return list(seen.values())
+
+    def search(self, query: str, limit: int = 8) -> list[tuple[float, AppEntry]]:
+        ranked = [(score(query, e.name), e) for e in self.catalog()]
+        ranked = [(s, e) for s, e in ranked if s >= 0.6]
+        # Start Menu entries are what the person sees in "Пуск": prefer them on equal score
+        order = {"startmenu": 0, "store": 1, "allowed": 2, "registry": 3}
+        ranked.sort(key=lambda t: (-t[0], order.get(t[1].kind, 9), t[1].name.casefold()))
+        return ranked[:limit]
+
+    def _remember(self, found: list[tuple[float, AppEntry]]) -> list[str]:
+        self._last = {}
+        lines = []
+        for i, (_, e) in enumerate(found, 1):
+            key = f"a{i}"
+            self._last[key] = e
+            lines.append(f"{key}: «{e.name}»  [{e.kind}]  {e.shown_path}")
+        return lines
+
+    # ---------- tools ----------
+
+    async def find_app(self, query: str) -> str:
+        found = await asyncio.to_thread(self.search, query)
+        if not found:
+            return (f"Програму «{query}» не знайдено серед ярликів меню «Пуск», зареєстрованих програм і Microsoft Store. "
+                    "Спробуй іншу назву (як у меню «Пуск», можна англійською) або попроси користувача додати теку в SKYNET_APP_PATHS.")
+        return "Знайдено:\n" + "\n".join(self._remember(found))
+
+    def _open_window_for(self, name: str) -> str | None:
+        n = _norm(name)
+        for title in self.system.window_titles():
+            t = _norm(title)
+            if n and (n in t or (len(t) >= 4 and t in n)):
+                return title
+        return None
+
+    async def open_app(self, query: str = "", id: str = "", new_window: bool = False) -> str:
+        entry: AppEntry | None = self._last.get(id) if id else None
+        if id and entry is None:
+            return f"ПОМИЛКА: id «{id}» немає. Спершу виклич find_app."
+        if entry is None:
+            if not query.strip():
+                return "ПОМИЛКА: потрібна назва програми (query) або id з find_app."
+            found = await asyncio.to_thread(self.search, query)
+            if not found:
+                return await self.find_app(query)
+            top = found[0][0]
+            same = [f for f in found if f[0] >= top - 1e-9]
+            if len(same) > 1 or top < 0.8:
+                lines = self._remember(found)
+                return ("НЕОДНОЗНАЧНО: не запускаю навмання. Покажи користувачу варіанти і виклич open_app з id обраного:\n"
+                        + "\n".join(lines))
+            entry = same[0][1]
+            self._last = {"a1": entry}
+        if not new_window:
+            if (title := self._open_window_for(entry.name)) is not None:
+                got = await asyncio.to_thread(self.system.focus, title)
+                if got:
+                    self.on_window(got)
+                    return f"OK: «{entry.name}» уже відкрита, активував вікно «{got}»."
+        before = set(self.system.window_titles())
+        try:
+            await asyncio.to_thread(self.system.launch, entry)
+        except Exception as e:  # noqa: BLE001
+            return f"ПОМИЛКА запуску «{entry.name}»: {type(e).__name__}: {e}"
+        deadline = asyncio.get_running_loop().time() + LAUNCH_WAIT
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.5)
+            new = [t for t in self.system.window_titles() if t not in before]
+            if new:
+                self.on_window(new[0])
+                return f"OK: «{entry.name}» запущено, з'явилось вікно «{new[0]}»."
+        return (f"НЕВІДОМО: «{entry.name}» запущено, але нового вікна за {int(LAUNCH_WAIT)} с не видно. "
+                "Не запускай повторно: виклич list_windows і перевір, чи програма відкрилась (можливо, вікно мале або з іншою назвою).")
+
+    def tools(self) -> list[Tool]:
+        s = {"type": "string"}
+        return [
+            Tool("find_app", "Знайти встановлену програму за назвою: ярлики меню «Пуск», зареєстровані програми, "
+                 "Microsoft Store і дозволені теки. Повертає назви, id і шляхи.",
+                 {"type": "object", "properties": {"query": s}, "required": ["query"]}, self.find_app, "read", "apps"),
+            Tool("open_app", "Запустити програму за назвою або id з find_app. Якщо її вікно вже відкрите, активує його. "
+                 "Якщо збігів кілька, нічого не запускає, а повертає список. Результат перевіряється появою вікна.",
+                 {"type": "object", "properties": {"query": s, "id": s, "new_window": {"type": "boolean"}}, "required": []},
+                 self.open_app, "exec", "apps", controls_pc=True),
+        ]
+
+
+def parse_paths(raw: str) -> list[Path]:
+    return [Path(p.strip()).expanduser() for p in raw.split(";") if p.strip()]
