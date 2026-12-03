@@ -298,6 +298,51 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             raise HTTPException(400, {"message": r})
         return Response(status_code=204)
 
+    # ---------------- PC status, volume, updates ----------------
+
+    stats_box: dict[str, Any] = {}
+
+    @router.get("/system/stats")
+    async def stats() -> dict[str, Any]:
+        import sys
+
+        if sys.platform != "win32":
+            raise HTTPException(400, {"message": "Стан системи є лише на Windows"})
+        from .win_stats import WindowsStats
+
+        ws = stats_box.setdefault("w", WindowsStats())
+        return await ws.snapshot()
+
+    @router.get("/system/volume")
+    async def volume() -> dict[str, Any]:
+        import asyncio
+
+        from .system_tools import volume_get
+
+        try:
+            return await asyncio.to_thread(volume_get)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
+
+    class VolumeIn(BaseModel):
+        level: float | None = None
+        muted: bool | None = None
+
+    @router.put("/system/volume")
+    async def set_volume(body: VolumeIn) -> dict[str, Any]:
+        import asyncio
+
+        from .system_tools import volume_put
+
+        try:
+            return await asyncio.to_thread(volume_put, body.level, body.muted)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
+
+    @router.get("/system/update")
+    async def update() -> dict[str, Any]:
+        return {"available": False, "current": None, "latest": None, "note": "Оновлення через git pull у теці ядра"}
+
     # ---------------- file attachments ----------------
 
     def upload_dir() -> Path:

@@ -32,7 +32,7 @@ BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
 # Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
-QUICK_TOOLS = ["weather", "currency_rate", "system_status", "media_control", "list_programs", "open_url"]
+QUICK_TOOLS = ["weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
 ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
                       "read_file", "list_dir", "find_files"]
 

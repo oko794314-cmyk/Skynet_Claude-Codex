@@ -68,6 +68,49 @@ async def media_control(action: str, steps: int = 1) -> str:
     return f"OK: {names[action]} (медіаклавіша; діє на програму, що зараз грає)."
 
 
+def _endpoint() -> Any:
+    """Windows master volume (Core Audio through pycaw); COM is used from the calling worker thread."""
+    import comtypes
+
+    comtypes.CoInitialize()
+    from pycaw.pycaw import AudioUtilities
+
+    device = AudioUtilities.GetSpeakers()
+    endpoint = getattr(device, "EndpointVolume", None)
+    if endpoint is None:  # older pycaw
+        from ctypes import POINTER, cast
+
+        from comtypes import CLSCTX_ALL
+        from pycaw.pycaw import IAudioEndpointVolume
+
+        endpoint = cast(device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+    return endpoint
+
+
+def volume_get() -> dict[str, Any]:
+    ep = _endpoint()
+    return {"level": round(float(ep.GetMasterVolumeLevelScalar()), 3), "muted": bool(ep.GetMute())}
+
+
+def volume_put(level: float | None, muted: bool | None) -> dict[str, Any]:
+    ep = _endpoint()
+    if level is not None:
+        ep.SetMasterVolumeLevelScalar(min(1.0, max(0.0, float(level))), None)
+    if muted is not None:
+        ep.SetMute(int(bool(muted)), None)
+    return {"level": round(float(ep.GetMasterVolumeLevelScalar()), 3), "muted": bool(ep.GetMute())}
+
+
+async def set_volume(percent: int) -> str:
+    if not IS_WINDOWS:
+        return NOT_WINDOWS
+    try:
+        v = await asyncio.to_thread(volume_put, max(0, min(int(percent), 100)) / 100, False)
+    except Exception as e:  # noqa: BLE001 - no audio device / pycaw missing
+        return f"ПОМИЛКА: не вдалося змінити гучність ({type(e).__name__}: {e})."
+    return f"OK: гучність {round(v['level'] * 100)}%."
+
+
 # ---------------- PC status ----------------
 
 def _status_sync() -> str:
@@ -322,6 +365,8 @@ def system_tools() -> list[Tool]:
              "вимкнути звук. steps: на скільки кроків (1 крок = 2%) змінити гучність.",
              obj({"action": {"type": "string", "enum": list(MEDIA_KEYS)}, "steps": {"type": "integer"}}, ["action"]),
              media_control, "read", "system"),
+        Tool("set_volume", "Встановити системну гучність точно, у відсотках 0-100.",
+             obj({"percent": {"type": "integer"}}, ["percent"]), set_volume, "read", "system"),
         Tool("system_status", "Стан ПК: батарея, пам'ять, вільне місце на дисках, скільки працює.", obj({}),
              system_status, "read", "system"),
         Tool("list_programs", "Запущені програми й скільки пам'яті беруть. filter: частина назви.",
