@@ -38,7 +38,14 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         model = llm or LiteLLMModel(cfg.model, cfg.fallback_models)
         from .files import Files, default_roots
 
-        for tool in Files(cfg.search_roots or default_roots()).tools():
+        files = Files(cfg.search_roots or default_roots())
+        for tool in files.tools():
+            toolbox.add(tool)
+        from .video import Video
+
+        vision_for_video = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model
+        video = Video(files, cfg.data_dir or cfg.workspace, vision=vision_for_video)
+        for tool in video.tools():
             toolbox.add(tool)
         if cfg.desktop:
             from .apps import Apps, RealSystem
