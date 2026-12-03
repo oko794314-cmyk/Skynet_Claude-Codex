@@ -270,14 +270,17 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                 run.emit("agent.status", {"label": "Ще одна спроба", "icon": "refresh"})
         return handle
 
-    async def execute(run: Run, task: str) -> None:
+    async def execute(run: Run, task: str, persona: str = "") -> None:
         agent = get_agent()
         async with lock:  # one task at a time: the agent owns the PC
             llm = agent.llm
             old_model = getattr(llm, "model", None)
             old_handler = agent.on_event
+            old_hint = agent.cfg.language_hint
             run_state["run"] = run
             try:
+                if persona:  # "Поведінка" from the window's settings: how the agent should talk
+                    agent.cfg.language_hint = f"{old_hint}\nЯк спілкуватись (налаштування користувача): {persona[:2000]}"
                 if old_model is not None:
                     llm.model = expand(run.model)  # shared with subagents, so they use the chosen model too
                 agent.on_event = on_event(run)
@@ -293,6 +296,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             finally:
                 run_state["run"] = None
                 agent.on_event = old_handler
+                agent.cfg.language_hint = old_hint
                 if old_model is not None:
                     llm.model = old_model
                 for fut in run.approvals.values():
@@ -307,7 +311,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             raise HTTPException(400, {"message": "Немає повідомлення користувача"})
         run = Run(id=f"run{next(ids)}", model=body.model)
         runs[run.id] = run
-        run.task = asyncio.create_task(execute(run, user.content))
+        persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())
+        run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
 
     def get_run(run_id: str) -> Run:
