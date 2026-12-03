@@ -102,7 +102,7 @@
       const all = [...LOCAL, ...MS, ...D.eleven.map((x) => [x.id, x.name]), ...(cinfo("openai").voices || []).map((x) => [x.id, x.name])];
       const f = all.find(([id]) => id === v); return f ? f[1] : v;
     }
-    const PN = { local: "Локальний Piper", microsoft: "Microsoft онлайн", elevenlabs: "ElevenLabs", openai: "OpenAI", off: "Вимкнено" };
+    const PN = { local: "Базовий голос", microsoft: "Microsoft онлайн", elevenlabs: "ElevenLabs", openai: "OpenAI", off: "Вимкнено" };
     function engLabel() {
       const m = D.eng && D.eng.model; if (!m) return "—";
       const o = (D.eng.options || []).find((x) => x.id === m); return (o ? o.name : m).split(" — ")[0];
@@ -130,7 +130,7 @@
         <div class="row"><input data-evoice placeholder="Або свій ID голосу (з бібліотеки ElevenLabs)"><button class="sk-mini" data-act="eid">Обрати за ID</button></div>` : "");
       const oBody = keyRow("openai") + (openai.connected ? `<div class="row"><select data-vsel="openai">${(openai.voices || []).map((v) => opt(v.id, v.name, sel("openai") || "openai:onyx")).join("")}</select>${listen("openai")}</div>` : "");
       return `<h4>1. Озвучка відповідей</h4>
-        ${card1("local", "Локальний Piper — офлайн, безкоштовно", `<div class="row"><select data-vsel="local">${LOCAL.map(([id, n]) => opt(id, n, sel("local") || "male")).join("")}</select>${listen("local")}</div>`, true)}
+        ${card1("local", "Базові голоси — безкоштовно (потрібен інтернет)", `<div class="row"><select data-vsel="local">${LOCAL.map(([id, n]) => opt(id, n, sel("local") || "male")).join("")}</select>${listen("local")}</div>`, true)}
         ${card1("microsoft", "Microsoft онлайн — природні, безкоштовно", `<div class="row"><select data-vsel="microsoft">${MS.map(([id, n]) => opt(id, n, sel("microsoft") || "online_male")).join("")}</select>${listen("microsoft")}</div>`, true, "Текст відповіді йде в сервіс Microsoft. Джарвіс, П'ятниця й інші — стиль голосу (висота й темп), а не оригінальні голоси акторів.")}
         ${card1("elevenlabs", "ElevenLabs — найприродніші голоси (потрібен ключ)", eBody, eleven.connected && (D.eleven.length > 0 || !!picks().elevenlabs), "Безкоштовний план: через API працюють лише готові голоси (★) і є ліміт символів на місяць.")}
         ${card1("openai", "OpenAI — голоси з хмари (потрібен ключ)", oBody, openai.connected)}
