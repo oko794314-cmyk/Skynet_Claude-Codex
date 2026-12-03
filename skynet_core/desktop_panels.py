@@ -309,6 +309,62 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         full_box().trust = None
         return perm_state()
 
+    # ---------------- the agent's own tools (workshop) ----------------
+
+    def workshop() -> Any:
+        ws = getattr(get_agent(), "workshop", None)
+        if ws is None:
+            raise HTTPException(400, {"message": "Майстерня інструментів вимкнена (немає теки даних)"})
+        return ws
+
+    @router.get("/agent/custom-tools")
+    async def custom_tools() -> list[dict[str, Any]]:
+        ws = getattr(get_agent(), "workshop", None)
+        if ws is None:
+            return []
+        out = []
+        for name, entry in ws._load().items():
+            versions = sorted(int(v) for v in entry.get("versions", {}))
+            ver = int(entry.get("active") or (versions[-1] if versions else 1))
+            try:
+                spec = json.loads((ws.folder(name, ver) / "spec.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                spec = {}
+            state = f"активна v{entry['active']}" if entry.get("active") else "чернетка, не активна"
+            out.append({"name": name, "kind": "python", "version": ver, "risk": "high",
+                        "description": f"{spec.get('description', '')} ({state})"})
+        return out
+
+    @router.get("/agent/custom-tools/{name}")
+    async def custom_tool(name: str) -> dict[str, Any]:
+        ws = workshop()
+        entry = ws._load().get(name)
+        if entry is None:
+            raise HTTPException(404, {"message": "Такого інструмента немає"})
+        versions = sorted(int(v) for v in entry.get("versions", {}))
+        ver = int(entry.get("active") or (versions[-1] if versions else 1))
+        d = ws.folder(name, ver)
+        read = lambda f: (d / f).read_text(encoding="utf-8") if (d / f).is_file() else ""  # noqa: E731
+        return {"name": name, "version": ver, "active": entry.get("active"), "versions": entry.get("versions", {}),
+                "spec": json.loads(read("spec.json") or "{}"), "code": read("tool.py"), "test": read("test_tool.py")}
+
+    @router.delete("/agent/custom-tools/{name}", status_code=204)
+    async def custom_delete(name: str) -> Response:
+        import shutil
+
+        ws = workshop()
+        reg = ws._load()
+        if name not in reg:
+            raise HTTPException(404, {"message": "Такого інструмента немає"})
+        del reg[name]
+        ws._save(reg)
+        folder = (ws.root / name).resolve()
+        if ws.root.resolve() in folder.parents:  # never outside the workshop folder
+            shutil.rmtree(folder, ignore_errors=True)
+        box = full_box()
+        box.tools.pop(f"custom_{name}", None)
+        return Response(status_code=204)
+
     # ---------------- app tiles and links ----------------
 
     @router.get("/system/apps")

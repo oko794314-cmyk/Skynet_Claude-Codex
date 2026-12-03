@@ -86,3 +86,17 @@ def test_trust_for_a_while(cfg, tmp_path):
         c.post("/agent/trusted", json={"minutes": 10, "categories": ["files"]})
         assert c.delete("/agent/trusted").json()["trusted"] is None
         assert c.put("/agent/permissions", json={"mode": "ask"}).json()["mode"] == "ask"
+
+
+def test_custom_tools_from_the_workshop(cfg, tmp_path):
+    with make(cfg, tmp_path) as c:
+        ws = c.app.state.agent.workshop
+        r = ws.draft("add", "Додає два числа", {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+                     "сума", "def run(a, b):\n    return a + b\n", "from tool import run\n\ndef test_add():\n    assert run(1, 2) == 3\n")
+        assert "add" in r or "OK" in r
+        lst = c.get("/agent/custom-tools").json()
+        assert lst[0]["name"] == "add" and "не активна" in lst[0]["description"]
+        detail = c.get("/agent/custom-tools/add").json()
+        assert "return a + b" in detail["code"] and detail["spec"]["description"] == "Додає два числа"
+        assert c.delete("/agent/custom-tools/add").status_code == 204
+        assert c.get("/agent/custom-tools").json() == [] and not (ws.root / "add").exists()
