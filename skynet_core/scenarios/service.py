@@ -143,6 +143,13 @@ def _rest_original(text: str, plen: int) -> str:
     return ""
 
 
+def uses_input(scenario: dict[str, Any]) -> bool:
+    """Does the scenario read what was said after its phrase ({{input.rest}} / {{input.text}})?"""
+    import json as _json
+
+    return "input." in _json.dumps(scenario.get("nodes", []), ensure_ascii=False)
+
+
 def phrase_match(text: str, phrase: str) -> tuple[bool, str]:
     """(збіг, залишок тексту після фрази). Збіг: фраза на початку повідомлення або майже ідентична йому."""
     t, p = normalize(text), normalize(phrase)
@@ -267,6 +274,8 @@ class ScenarioService:
                 continue
             for ph in s.get("triggers", {}).get("phrases", []):
                 ok, rest = phrase_match(text, ph)
+                if ok and rest and str(s.get("author", "")).startswith("plugin:") and not uses_input(s):
+                    continue  # "відкрий ворд і напиши лист": a plugin's command would drop the rest, so the agent takes it
                 if ok and (best is None or len(ph) > best[0]):
                     best = (len(ph), s, rest)
         if best is None:

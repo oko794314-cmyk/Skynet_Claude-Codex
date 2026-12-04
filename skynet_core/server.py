@@ -81,6 +81,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from .desktop_panels import load_rules
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
+            agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
 
             async def scenario_clock() -> None:  # scenarios with a schedule start on their minute
                 while True:
@@ -139,6 +140,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     scenarios = ScenarioRunner(lambda: app.state.agent, state, lock, cfg.data_dir)
     state["scenario_hook"] = scenarios.chat_hook
     app.include_router(scenario_router(scenarios))
+    from .plugins import plugin_router
+
+    app.include_router(plugin_router(lambda: app.state.agent.plugins))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 

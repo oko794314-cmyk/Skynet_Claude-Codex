@@ -177,7 +177,8 @@ class Agent:
             workspace=self.cfg.workspace,
             now=datetime.now().strftime("%Y-%m-%d %H:%M"),
             language=self.cfg.language_hint,
-        ) + ("\n\n" + facts if (facts := self._facts()) else "")}
+        ) + ("\n\n" + self.cfg.extra_prompt if self.cfg.extra_prompt else "") \
+            + ("\n\n" + facts if (facts := self._facts()) else "")}
 
     # ---------- plan ----------
 

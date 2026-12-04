@@ -80,6 +80,11 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                     toolbox.add(tool)
         if llm is None and (cfg.desktop or cfg.browser):
             start_stop_controls(cfg)
+        from .plugins import Plugins
+
+        plugins = Plugins(cfg.data_dir, cfg)
+        for tool in plugins.tools():
+            toolbox.add(tool)
         from .system_tools import system_tools
 
         for tool in system_tools():
@@ -103,6 +108,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                 toolbox.add(tool)
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
         agent.apps = apps  # Start-menu catalogue, for the window's app tiles
+        agent.plugins = plugins
         agent.all_tools = toolbox  # every tool, before the orchestrator wraps them
         agent.plans = plans
         from .settings import SettingsService, settings_tools

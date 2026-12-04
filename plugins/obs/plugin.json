@@ -1,0 +1,17 @@
+{
+ "id": "obs",
+ "name": "OBS",
+ "description": "запис і сцени, мікрофон",
+ "version": "1",
+ "letter": "O",
+ "apps": [
+  "obs",
+  "обс",
+  "запис екрана"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "screen"
+ ]
+}

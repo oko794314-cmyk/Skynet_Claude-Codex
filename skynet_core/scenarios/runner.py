@@ -90,7 +90,8 @@ class ScenarioRunner:
     # ---- running ----
 
     def _env(self, scenario: dict[str, Any], run: Any, interactive: bool) -> Env:
-        user_made = scenario.get("author", "user") == "user"
+        author = str(scenario.get("author", "user"))
+        user_made = author == "user" or author.startswith("plugin:")  # the person installed the plugin
         box = self.box()
 
         async def call_tool(name: str, args: dict[str, Any], nid: str) -> ToolResult:

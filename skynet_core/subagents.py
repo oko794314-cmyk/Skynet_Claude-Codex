@@ -32,7 +32,7 @@ BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
 # Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
-QUICK_TOOLS = ["weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
+QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
 ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
                       "read_file", "list_dir", "find_files"]
 
@@ -84,7 +84,7 @@ SPECS: list[SubAgentSpec] = [
         "Далі: ui_elements і ui_click за назвою; look_at_screen і mouse_click за координатами лише коли елементів "
         "з назвами немає. Перед набором активне вікно має бути цільовим: якщо прийшла ПАУЗА, не повертай фокус сам, "
         "а скажи користувачу. Форми заповнюй, а відправляє лише користувач. Після дії перевір стан, не повторюй навмання.",
-        ["read_file", "list_dir"], DESKTOP_SOURCES,
+        ["read_file", "list_dir", "app_skill"], DESKTOP_SOURCES,
     ),
     SubAgentSpec(
         "media", "Відео",
@@ -102,7 +102,7 @@ SPECS: list[SubAgentSpec] = [
         "бронювання чи відправки покажи в звіті, що саме буде куплено чи відправлено і за скільки: дозвіл на "
         "натискання попросить система, ти просто натискай. Якщо треба увійти, ввести картку чи пройти капчу, "
         "виклич browser_wait_for_user з поясненням. Якщо сайт вимагає незрозумілого, зупинись і опиши ситуацію.",
-        [*WEB_TOOLS, "recall", "note_write"], BROWSER_SOURCES,
+        [*WEB_TOOLS, "recall", "note_write", "app_skill"], BROWSER_SOURCES,
     ),
     SubAgentSpec(
         "secretary", "Секретар",
@@ -153,7 +153,8 @@ class SubAgents:
         system = COMMON.format(title=spec.title, os=f"{platform.system()} {platform.release()}",
                                workspace=self.cfg.workspace, now=datetime.now().strftime("%Y-%m-%d %H:%M"))
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system + "\n" + spec.prompt + "\n" + self.cfg.language_hint},
+            {"role": "system", "content": system + "\n" + spec.prompt + "\n" + self.cfg.language_hint
+             + ("\n" + self.cfg.extra_prompt if self.cfg.extra_prompt else "")},
             {"role": "user", "content": task},
         ]
         actions: list[dict[str, Any]] = []

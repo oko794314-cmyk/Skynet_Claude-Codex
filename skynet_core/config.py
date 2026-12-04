@@ -62,6 +62,8 @@ class Config:
     zone_hotkey: str = "ctrl+alt+z"
     local_only: bool = False
     language_hint: str = "Відповідай мовою користувача (за замовчуванням українською)."
+    # Extra lines for every system prompt (enabled plugins list their skills here; see plugins.py).
+    extra_prompt: str = ""
 
     @classmethod
     def load(cls, env_file: Path | None = None) -> "Config":

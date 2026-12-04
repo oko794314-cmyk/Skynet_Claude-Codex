@@ -1,0 +1,37 @@
+{
+ "name": "Попередній трек",
+ "description": "Плагін Spotify",
+ "nodes": [
+  {
+   "id": "n1",
+   "type": "start",
+   "x": 80,
+   "y": 120,
+   "params": {}
+  },
+  {
+   "id": "n2",
+   "type": "tool:media_control",
+   "x": 320,
+   "y": 120,
+   "params": {
+    "action": "previous"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e2",
+   "from": "n1",
+   "port": "out",
+   "to": "n2"
+  }
+ ],
+ "triggers": {
+  "phrases": [
+   "попередній трек",
+   "попередня пісня"
+  ],
+  "schedule": []
+ }
+}
