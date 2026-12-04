@@ -72,7 +72,8 @@ SPECS: list[SubAgentSpec] = [
         "працює з файлами і терміналом: створює, шукає, впорядковує файли, пише і запускає код "
         "(не шукає, не запускає і не закриває програми чи вікна: це «desktop»)",
         "Перед зміною подивись, що є. Команди виконуй у PowerShell на Windows. Перевіряй результат читанням файлу "
-        "чи повторним запуском. Програми не вбивай командами (Stop-Process, taskkill): для цього є close_program "
+        "чи повторним запуском. Word, Excel і PowerPoint роби інструментами office_read, word_create, excel_write, "
+        "powerpoint_create: не пиши для цього скриптів і не встановлюй пакети. Програми не вбивай командами (Stop-Process, taskkill): для цього є close_program "
         "у субагента «desktop», він закриває м'яко і питає перед примусовим.",
         [*FILE_TOOLS, *WEB_TOOLS, "find_files", "open_file", *OFFICE_TOOLS],
     ),
