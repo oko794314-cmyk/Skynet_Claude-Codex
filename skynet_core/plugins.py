@@ -12,6 +12,9 @@ MCP plugins (new tools from outside) come later and will need the person's yes t
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -34,6 +37,7 @@ class Plugin:
     apps: list[str] = field(default_factory=list)       # how the program is called (for matching a task)
     permissions: list[str] = field(default_factory=list)
     letter: str = ""
+    mcp: dict[str, Any] | None = None     # {"command", "args", "env", "requires": [...], "secrets": [{name, label, url}]}
 
     @property
     def skill(self) -> str:
@@ -58,12 +62,17 @@ def load_plugin(folder: Path) -> Plugin | None:
     return Plugin(id=str(raw.get("id") or folder.name), name=str(raw.get("name") or folder.name),
                   description=str(raw.get("description", "")), version=str(raw.get("version", "1")), folder=folder,
                   apps=[str(a) for a in raw.get("apps", [])], permissions=[p for p in raw.get("permissions", []) if p in CATEGORIES],
-                  letter=str(raw.get("letter") or raw.get("name", "?")[:1]))
+                  letter=str(raw.get("letter") or raw.get("name", "?")[:1]),
+                  mcp=raw.get("mcp") if isinstance(raw.get("mcp"), dict) else None)
 
 
 class Plugins:
     def __init__(self, data_dir: Path | None, cfg: Any, scenarios: Any = None, builtin: Path = BUILTIN_DIR) -> None:
         self.cfg = cfg
+        self.mcp: Any = None      # MCPConnections, set by the server: MCP plugins connect without a restart
+        self.box: Any = None      # the full ToolBox, where an MCP plugin's tools are added
+        self.connected: dict[str, list[str]] = {}  # plugin id -> names of the tools it added
+        self.save_env: Callable[[str, str | None], None] | None = None
         self.scenarios = scenarios  # ScenarioService, set by the server when scenarios exist
         self.state_file = data_dir / "plugins.json" if data_dir else None
         self.catalog: dict[str, Plugin] = {}
@@ -105,17 +114,33 @@ class Plugins:
         return self.catalog[pid]
 
     def public(self, p: Plugin) -> dict[str, Any]:
-        return {"id": p.id, "name": p.name, "description": p.description, "version": p.version, "letter": p.letter,
-                "permissions": [CATEGORIES[c] for c in p.permissions], "installed": self.installed(p.id),
-                "enabled": self.enabled(p.id), "scenarios": [s.get("name", "") for s in p.scenarios()]}
+        out = {"id": p.id, "name": p.name, "description": p.description, "version": p.version, "letter": p.letter,
+               "permissions": [CATEGORIES[c] for c in p.permissions], "installed": self.installed(p.id),
+               "enabled": self.enabled(p.id), "scenarios": [s.get("name", "") for s in p.scenarios()]}
+        if p.mcp:
+            missing = self.missing_programs(p)
+            out["mcp"] = {"command": " ".join([p.mcp.get("command", ""), *p.mcp.get("args", [])]),
+                          "secrets": [{**sec, "set": bool(os.environ.get(sec["name"]))} for sec in p.mcp.get("secrets", [])],
+                          "missing": missing, "connected": p.id in self.connected,
+                          "tools": self.connected.get(p.id, []), "error": self.errors.get(p.id, "")}
+        return out
 
     def listing(self) -> list[dict[str, Any]]:
         return [self.public(p) for p in self.catalog.values()]
 
     # ---------- changes ----------
 
-    def install(self, pid: str) -> dict[str, Any]:
+    def install(self, pid: str, secrets: dict[str, str] | None = None) -> dict[str, Any]:
         p = self.get(pid)
+        if p.mcp:
+            if missing := self.missing_programs(p):
+                raise ValueError(f"Для «{p.name}» потрібна програма: {', '.join(missing)}. Встанови її і спробуй ще раз.")
+            for sec in p.mcp.get("secrets", []):
+                value = (secrets or {}).get(sec["name"], "").strip()
+                if value and self.save_env:
+                    self.save_env(sec["name"], value)
+                if not os.environ.get(sec["name"]):
+                    raise ValueError(f"Потрібен ключ: {sec.get('label', sec['name'])}")
         self.state[pid] = {"enabled": True, "version": p.version}
         self._save()
         self._sync_scenarios(p, True)
@@ -135,6 +160,9 @@ class Plugins:
     def uninstall(self, pid: str) -> dict[str, Any]:
         p = self.get(pid)
         self.state.pop(pid, None)
+        for sec in (p.mcp or {}).get("secrets", []):
+            if self.save_env:
+                self.save_env(sec["name"], None)  # the key goes with the plugin
         self._save()
         self._sync_scenarios(p, False)
         self.refresh_prompt()
@@ -163,6 +191,54 @@ class Plugins:
         lines = [f"- {p.name}: {p.description}" for p in act]
         self.cfg.extra_prompt = ("Увімкнені плагіни (навички для програм). Коли задача стосується однієї з цих програм, "
                                  "спершу виклич app_skill з її назвою і дій за інструкцією:\n" + "\n".join(lines))
+
+    # ---------- MCP plugins ----------
+
+    errors: dict[str, str] = {}
+
+    @staticmethod
+    def _which(cmd: str) -> str | None:
+        if sys.platform == "win32":  # npx is npx.cmd on Windows; a bare name finds only .ps1 or nothing
+            return shutil.which(cmd + ".cmd") or shutil.which(cmd + ".exe") or shutil.which(cmd)
+        return shutil.which(cmd)
+
+    def missing_programs(self, p: Plugin) -> list[str]:
+        return [c for c in (p.mcp or {}).get("requires", [p.mcp.get("command", "")] if p.mcp else []) if c and not self._which(c)]
+
+    async def connect_mcp(self, pid: str) -> None:
+        """Starts the plugin's MCP server and adds its tools (they ask for permission like any 'exec' tool)."""
+        p = self.get(pid)
+        if not p.mcp or self.mcp is None or self.box is None or pid in self.connected:
+            return
+        spec = p.mcp
+        cmd = self._which(spec["command"]) or spec["command"]
+        env = {k: os.path.expandvars(str(v)) for k, v in (spec.get("env") or {}).items()}
+        name = f"plugin_{pid}"
+        try:
+            session = await self.mcp.connect(name, cmd, list(spec.get("args", [])), env)
+            listed = await session.list_tools()
+        except Exception as e:  # noqa: BLE001 - the server did not start: say why in the window
+            self.errors[pid] = f"{type(e).__name__}: {str(e)[:300]}"
+            return
+        self.errors.pop(pid, None)
+        names = []
+        for t in listed.tools:
+            tool = self.mcp._wrap(name, session, t, trusted=False)
+            tool.source = f"plugin:{pid}"
+            self.box.add(tool)
+            names.append(tool.name)
+        self.connected[pid] = names
+
+    def disconnect_mcp(self, pid: str) -> None:
+        """Takes the plugin's tools away at once; its server process ends with the core."""
+        for n in self.connected.pop(pid, []):
+            if self.box is not None:
+                self.box.tools.pop(n, None)
+
+    async def start_enabled(self) -> None:
+        for p in self.active():
+            if p.mcp:
+                await self.connect_mcp(p.id)
 
     # ---------- agent tool ----------
 
@@ -208,15 +284,27 @@ def plugin_router(get_plugins: Callable[[], Plugins]) -> Any:
         return get_plugins().listing()
 
     @router.post("/plugins/{pid}/install")
-    async def install(pid: str) -> dict[str, Any]:
-        return call(lambda: get_plugins().install(pid))
+    async def install(pid: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        pl = get_plugins()
+        call(lambda: pl.install(pid, (body or {}).get("secrets") or {}))
+        await pl.connect_mcp(pid)
+        return call(lambda: pl.public(pl.get(pid)))
 
     @router.put("/plugins/{pid}/enabled")
     async def enable(pid: str, body: dict[str, Any]) -> dict[str, Any]:
-        return call(lambda: get_plugins().set_enabled(pid, bool(body.get("enabled"))))
+        pl = get_plugins()
+        on = bool(body.get("enabled"))
+        call(lambda: pl.set_enabled(pid, on))
+        if on:
+            await pl.connect_mcp(pid)
+        else:
+            pl.disconnect_mcp(pid)
+        return call(lambda: pl.public(pl.get(pid)))
 
     @router.delete("/plugins/{pid}")
     async def remove(pid: str) -> dict[str, Any]:
-        return call(lambda: get_plugins().uninstall(pid))
+        pl = get_plugins()
+        pl.disconnect_mcp(pid)
+        return call(lambda: pl.uninstall(pid))
 
     return router

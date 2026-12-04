@@ -1,0 +1,12 @@
+{
+ "id": "notion",
+ "name": "Notion",
+ "description": "сторінки й бази Notion: пошук, читання, нові сторінки (офіційний MCP-сервер Notion)",
+ "version": "1",
+ "letter": "N",
+ "apps": ["notion", "ноушн"],
+ "permissions": ["web", "files"],
+ "mcp": {"command": "npx", "args": ["-y", "@notionhq/notion-mcp-server"], "requires": ["npx"],
+         "env": {"NOTION_TOKEN": "${NOTION_TOKEN}"},
+         "secrets": [{"name": "NOTION_TOKEN", "label": "Токен інтеграції Notion (ntn_…)", "url": "https://www.notion.so/profile/integrations"}]}
+}

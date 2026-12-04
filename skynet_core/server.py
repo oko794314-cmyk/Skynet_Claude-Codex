@@ -76,12 +76,18 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, _mcp):
+        async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, mcp_conn):
             app.state.agent = agent
             from .desktop_panels import load_rules
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
+            agent.plugins.mcp = mcp_conn
+            agent.plugins.box = getattr(agent, "all_tools", None) or agent.tools
+            from .desktop_api import save_env as _save_env
+
+            agent.plugins.save_env = _save_env
+            mcp_start = asyncio.create_task(agent.plugins.start_enabled())  # MCP plugins start in the background
 
             async def scenario_clock() -> None:  # scenarios with a schedule start on their minute
                 while True:
@@ -98,6 +104,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 yield
             finally:
                 clock.cancel()
+                mcp_start.cancel()
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
