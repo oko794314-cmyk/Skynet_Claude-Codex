@@ -16,3 +16,53 @@
     } catch (_) { line("мікрофон: дозвіл не перевіряється в цьому вікні"); }
   };
 })();
+
+/* Plugins tab: the list, install, on/off and removal come from the core (/plugins) instead of a local animation. */
+(() => {
+  "use strict";
+  const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const S = { list: null, err: "", ask: null, busy: null };
+  const rerender = () => { try { const w = WINS.find((x) => x.main); if (w) renderMain(w); } catch (_) {} };
+  async function load() {
+    try { S.list = await window.SkBackend.api("/plugins"); S.err = ""; } catch (e) { S.err = e.message; S.list = S.list || []; }
+    rerender();
+  }
+  async function act(id, how) {
+    S.busy = id; rerender();
+    try {
+      const api = window.SkBackend.api;
+      if (how === "install") await api(`/plugins/${id}/install`, { method: "POST" });
+      else if (how === "on" || how === "off") await api(`/plugins/${id}/enabled`, { method: "PUT", body: JSON.stringify({ enabled: how === "on" }) });
+      else if (how === "remove") await api(`/plugins/${id}`, { method: "DELETE" });
+      try { toast(how === "install" ? "Встановлено" : how === "remove" ? "Видалено" : how === "on" ? "Увімкнено" : "Вимкнено"); } catch (_) {}
+    } catch (e) { try { toast(e.message); } catch (_) {} }
+    S.busy = null; S.ask = null; await load();
+  }
+  window.pluginsHtml = function () {
+    if (S.list === null) { load(); return '<div class="muted" style="padding:20px">Завантажую плагіни…</div>'; }
+    const f = ST.pf || "all", all = S.list, cnt = all.filter((p) => p.installed).length;
+    const shown = all.filter((p) => f === "all" || (f === "inst" && p.installed) || (f === "free" && !p.installed));
+    const card = (p) => {
+      const on = p.installed && p.enabled, busy = S.busy === p.id;
+      const perms = `<div class="perms">${p.permissions.map((x) => `<span>${esc(x)}</span>`).join("")}</div>`;
+      let foot;
+      if (!p.installed && S.ask === p.id) foot = `<div class="muted" style="font-size:12px">Агент отримає навичку для ${esc(p.name)} і зможе: ${esc(p.permissions.join(", "))}. Гроші, відправка й паролі все одно лише з твого «так».</div><div style="display:flex;gap:8px"><button class="pbtn2" data-pact="install" data-pid="${p.id}" style="flex:1"><span>Так, встановити</span></button><button class="pbtn2" data-pact="cancel" data-pid="${p.id}"><span>Ні</span></button></div>`;
+      else if (!p.installed) foot = `<button class="pbtn2" data-pact="ask" data-pid="${p.id}"><span>${busy ? "Встановлюю…" : "Встановити"}</span></button>`;
+      else foot = `<div class="prow"><span class="pst ${on ? "on" : ""}">${on ? "Увімкнено" : "Вимкнено"}</span><span style="display:flex;gap:8px;align-items:center"><button class="btnS" data-pact="remove" data-pid="${p.id}" title="Видалити плагін">Видалити</button><button class="switch ${on ? "on" : ""}" data-pact="${on ? "off" : "on"}" data-pid="${p.id}" aria-label="Увімкнути ${esc(p.name)}"></button></span></div>`;
+      const sc = p.installed && p.scenarios.length ? `<div class="muted" style="font-size:11.5px">Команди: ${esc(p.scenarios.join(", "))}</div>` : "";
+      return `<div class="pcard2 ${p.installed ? "inst" : ""}"><div class="ptop"><div class="plogo" style="background:color-mix(in srgb,var(--ink) 10%,transparent)">${esc(p.letter)}</div><div class="pinfo2"><b>${esc(p.name)}</b><small>${esc(p.description)}</small></div></div>${perms}${sc}${foot}</div>`;
+    };
+    return `<div class="pbar"><div class="pseg">${[["all", "Усі " + all.length], ["inst", "Встановлені " + cnt], ["free", "Доступні " + (all.length - cnt)]].map(([v, l]) => `<button data-pf="${v}" class="${f === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      ${S.err ? `<div class="muted" style="color:var(--err,#e66);padding:8px 0">${esc(S.err)}</div>` : ""}
+      <div class="pgrid">${shown.map(card).join("") || '<div class="muted">Тут порожньо</div>'}</div>`;
+  };
+  window.wirePlugins = function (body) {
+    body.querySelectorAll("[data-pf]").forEach((b) => b.addEventListener("click", () => { ST.pf = b.dataset.pf; try { save(); } catch (_) {} rerender(); }));
+    body.querySelectorAll("[data-pact]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.pid, a = b.dataset.pact;
+      if (a === "ask") { S.ask = id; rerender(); return; }
+      if (a === "cancel") { S.ask = null; rerender(); return; }
+      act(id, a);
+    }));
+  };
+})();
