@@ -65,7 +65,8 @@ class Tool:
 # Categories the window's "Довіряю на час" works with. Terminal commands, deleting saved data and building tools
 # are never in a category: they always ask.
 FILE_TOOLS_T = {"write_file", "read_file", "list_dir", "search_files", "find_files", "open_file",
-                "note_write", "note_append", "note_read", "notes_list"}
+                "note_write", "note_append", "note_read", "notes_list",
+                "office_read", "word_create", "excel_write", "powerpoint_create"}
 INPUT_TOOLS_T = {"mouse_click", "mouse_move", "scroll", "press_keys", "type_text", "ui_click"}
 WINDOW_TOOLS_T = {"open_app", "find_app", "focus_window", "window_action", "close_program", "list_programs", "open_url"}
 MEDIA_TOOLS_T = {"media_control", "set_volume"}

@@ -53,6 +53,13 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         files = Files(cfg.search_roots or default_roots())
         for tool in files.tools():
             toolbox.add(tool)
+        try:
+            from .office import Office
+
+            for tool in Office(cfg.search_roots or default_roots(), cfg.workspace).tools():
+                toolbox.add(tool)
+        except ImportError:  # python-docx / openpyxl / python-pptx not installed
+            pass
         from .video import Video
 
         vision_for_video = LiteLLMModel(cfg.vision_model, cfg.fallback_models) if cfg.vision_model and llm is None else model

@@ -28,13 +28,14 @@ MEMORY_TOOLS = ["remember", "recall", "forget", "clear_context", "memory_view", 
 REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder", "event_add", "events_list", "event_respond",
                   "shutdown_routine", "cancel_shutdown", "queue_claude_task", "list_jobs", "job_result", "cancel_job"]
 DESKTOP_SOURCES = ["desktop", "apps", "files", "system"]
+OFFICE_TOOLS = ["office_read", "word_create", "excel_write", "powerpoint_create"]
 BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
 # Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
 QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
 ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
-                      "read_file", "list_dir", "find_files"]
+                      "read_file", "list_dir", "find_files", "office_read"]
 
 COMMON = """Ти субагент Скайнета «{title}». Оркестратор дав тобі один крок. Виконай його сам своїми інструментами.
 Система: {os}. Робоча тека: {workspace}. Зараз: {now}.
@@ -73,7 +74,7 @@ SPECS: list[SubAgentSpec] = [
         "Перед зміною подивись, що є. Команди виконуй у PowerShell на Windows. Перевіряй результат читанням файлу "
         "чи повторним запуском. Програми не вбивай командами (Stop-Process, taskkill): для цього є close_program "
         "у субагента «desktop», він закриває м'яко і питає перед примусовим.",
-        [*FILE_TOOLS, *WEB_TOOLS, "find_files", "open_file"],
+        [*FILE_TOOLS, *WEB_TOOLS, "find_files", "open_file", *OFFICE_TOOLS],
     ),
     SubAgentSpec(
         "desktop", "Керування ПК",

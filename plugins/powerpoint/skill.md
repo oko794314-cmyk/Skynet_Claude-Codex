@@ -5,3 +5,4 @@
 - Перед натисканням клавіш: focus_window на вікно PowerPoint (у назві є «PowerPoint»).
 - Перевір результат: ui_elements або look_at_screen (видно номер слайда чи режим показу).
 - Не видаляй слайди й не перезаписуй файли без прохання.
+- Без відкриття PowerPoint: прочитати слайди — office_read; нова презентація — powerpoint_create (title + slides [{title, bullets}]). Потім open_file і F5 для показу.
