@@ -5725,6 +5725,18 @@ body{transition:background 1.4s var(--ease)}
 })();
 </script>
 <script>(()=>{const key='skynet.design.daily-tasks',box=document.getElementById('dailyTasks'),input=document.getElementById('dailyTaskInput');let tasks=[];try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(saved))tasks=saved.filter(x=>x&&typeof x.text==='string')}catch{}function render(){box.replaceChildren();tasks.forEach((task,i)=>{const row=document.createElement('div'),check=document.createElement('input'),text=document.createElement('span'),remove=document.createElement('button');row.className='daily-task';check.type='checkbox';check.checked=!!task.done;check.setAttribute('aria-label','Виконано: '+task.text);text.textContent=task.text;remove.textContent='×';remove.setAttribute('aria-label','Видалити: '+task.text);check.onchange=()=>{task.done=check.checked;save()};remove.onclick=()=>{tasks.splice(i,1);save();render()};row.append(check,text,remove);box.append(row)})}function save(){try{localStorage.setItem(key,JSON.stringify(tasks))}catch{alert('Не вдалося зберегти задачі')}}input.onkeydown=e=>{if(e.key==='Enter'&&input.value.trim()){tasks.push({text:input.value.trim(),done:false});input.value='';save();render()}};addEventListener('sk-daily',()=>{try{const s=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(s))tasks=s}catch{}render()});render()})()</script><script src="skynet-core-fixes.js"></script>
+<script id="chill-tab">
+(()=>{
+ // Вкладка «Чіл-зона»: піксель-кімната живе в окремій сторінці chill.html (свій стан і музика).
+ try{
+  APPS.push({id:'chill',t:'Чіл-зона',w:720,h:520});
+  ICONS.chill='M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5';
+  const base=bodyFor;
+  bodyFor=function(t){return t.app==='chill'?'<iframe src="chill.html" title="Чіл-зона" allow="autoplay" style="border:0;width:100%;height:100%;min-height:420px;display:block"></iframe>':base(t)};
+  renderDock(); if(typeof renderIndex==='function')renderIndex();
+ }catch(e){console.error('chill tab',e)}
+})();
+</script>
 </body>
 <link rel="stylesheet" href="iridium-video-theme.css"><script src="composer-in-old-preview.js"></script><script src="chat-bookmarks-preview.js"></script><script src="settings-layout-preview.js"></script><script src="island-polish-preview.js"></script><script src="main-island-integration.js"></script><script src="agent-chat-core.js"></script><script src="skynet-agent-ui.js"></script>
 <script src="skynet-voice.js"></script>

@@ -1,4 +1,4 @@
-"""Real tasks for the real local model, each checked by facts. Run only when the PC is free:
+r"""Real tasks for the real local model, each checked by facts. Run only when the PC is free:
 
     .venv\Scripts\python.exe scripts\bench_agent.py
 
