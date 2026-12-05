@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import logging
 from dataclasses import dataclass, field
@@ -57,6 +58,17 @@ def _parse_args(raw: Any) -> dict[str, Any]:
         return {"_raw": str(raw)}
 
 
+def _is_vision_name(model: str) -> bool:
+    return any(x in model.lower() for x in ("-vl", "vision", "moondream", "llava"))
+
+
+def local_context() -> int:
+    try:
+        return max(2048, int(os.environ.get("SKYNET_NUM_CTX") or 8192))
+    except ValueError:
+        return 8192
+
+
 MAX_RATE_WAIT = 65.0  # seconds; a longer wait means the daily quota is gone, so move on to the next model
 OVERLOAD_WAIT = 6.0  # seconds before retrying a model that answered "overloaded / high demand"
 
@@ -106,6 +118,9 @@ class LiteLLMModel:
                     kwargs["tools"] = tools
                 if self.max_tokens:
                     kwargs["max_tokens"] = self.max_tokens
+                if model.startswith(("ollama/", "ollama_chat/")) and not _is_vision_name(model):
+                    # Ollama's default window (4096) silently cuts off instructions and tools: the model then "forgets"
+                    kwargs["num_ctx"] = local_context()
                 if self.extra and model.startswith(("ollama/", "ollama_chat/")):
                     kwargs.update(self.extra)
                 try:

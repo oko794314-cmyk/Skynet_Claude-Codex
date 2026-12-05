@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import platform
 import re
 import time
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from .config import Config
 from .control import CONTROL, STOPPED_TEXT
-from .llm import ChatModel
+from .llm import ChatModel, Reply, ToolCall
 from .tools.base import ToolBox
 
 log = logging.getLogger(__name__)
@@ -119,8 +120,24 @@ class RunResult:
     verified: bool = False
 
 
+def tool_call_from_text(content: str, tools: ToolBox) -> ToolCall | None:
+    """{"name": "<known tool>", "arguments": {...}} written as the answer (also inside <tool_call> or ``` fences)."""
+    text = strip_think(content or "")
+    text = re.sub(r"</?tool_call>|```(?:json)?", "", text).strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        return None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    name, args = data.get("name"), data.get("arguments", data.get("parameters", {}))
+    if name not in tools.tools or not isinstance(args, dict):
+        return None
+    return ToolCall(id="call_text", name=name, arguments=args)
+
+
 async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]], actions: list[dict[str, Any]],
-                   max_steps: int, on_event: EventFn, prefix: str = "") -> str:
+                   max_steps: int, on_event: EventFn, prefix: str = "", max_result: int = 0) -> str:
     """Model calls tools until it answers in plain text (or the step limit runs out). Shared with subagents."""
     schemas = tools.schemas()
     for _ in range(max_steps):
@@ -131,6 +148,8 @@ async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]
             reply = await llm.chat(messages)
             return strip_think(reply.content)
         reply = await llm.chat(messages, tools=schemas or None)
+        if not reply.tool_calls and (typed := tool_call_from_text(reply.content, tools)):
+            reply = Reply(content="", tool_calls=[typed])  # small models sometimes write the call as plain JSON
         messages.append(reply.as_message())
         if not reply.tool_calls:
             return strip_think(reply.content)
@@ -140,7 +159,10 @@ async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]
             result = await tools.call(call.name, call.arguments)
             on_event("tool_result", {"name": prefix + call.name, "result": result})
             actions.append({"tool": prefix + call.name, "args": shown, "result": result})
-            messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": result})
+            shown_result = result
+            if max_result and len(result) > max_result:
+                shown_result = result[:max_result] + "\n…(обрізано)"
+            messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": shown_result})
         if CONTROL.stopped:
             return STOPPED_TEXT
     messages.append({"role": "user", "content": "Ліміт кроків вичерпано. Коротко підсумуй, що зроблено і що ні."})
@@ -260,6 +282,8 @@ class Agent:
             self.on_event("answer", quick)
             self._remember(task, quick)
             return RunResult(answer=quick, verified=True)
+        if self.is_local():
+            return await self._run_local(task)
         plan = await self.plan(task)
         if not plan["needs_tools"] and plan.get("answer"):
             answer = strip_think(plan["answer"])
@@ -296,6 +320,51 @@ class Agent:
         self.on_event("answer", answer)
         self._remember(task, answer)
         return RunResult(answer=answer, plan=steps, actions=actions, attempts=attempt, verified=verified)
+
+    # ---------- small local model ----------
+
+    def is_local(self) -> bool:
+        from .zone import is_local_model
+
+        return os.environ.get("SKYNET_COMPACT", "1") != "0" and is_local_model(str(getattr(self.llm, "model", "")))
+
+    async def _run_local(self, task: str) -> RunResult:
+        """One loop, only the tools this task needs, no separate planner and checker calls: a small model is faster
+        and much more reliable this way. The check is by facts: was a tool called, did the last one fail."""
+        from . import local
+
+        full = getattr(self, "all_tools", None) or self.tools
+        previous = " ".join(str(m["content"]) for m in self.history[-2:] if m["role"] == "user")
+        box = full.view(local.select_tools(task, set(full.tools), previous))
+        system = local.LOCAL_SYSTEM.format(os=f"{platform.system()} {platform.release()}", workspace=self.cfg.workspace,
+                                           now=datetime.now().strftime("%Y-%m-%d %H:%M"), language=self.cfg.language_hint)
+        if facts := self._facts():
+            system += "\n\n" + facts[:1500]
+        history = [{"role": m["role"], "content": str(m["content"])[:600]} for m in self.history[-6:]]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system}, *history,
+                                          {"role": "user", "content": task}]
+        actions: list[dict[str, Any]] = []
+
+        async def go() -> str:
+            return await act_loop(self.llm, box, messages, actions, self.cfg.max_steps, self.on_event, max_result=3000)
+
+        answer = await go()
+        if not actions and local.wants_action(task) and not CONTROL.stopped and "не можу" not in answer.lower():
+            messages.append({"role": "user", "content": local.NUDGE})
+            answer = await go()
+        verified = True
+        if not actions and local.wants_action(task):
+            verified = False
+            if "не можу" not in answer.lower():
+                answer += "\n\n(Увага: жодної дії на ПК я не виконав.)"
+        elif actions and str(actions[-1]["result"]).lstrip().upper().startswith("ПОМИЛКА"):
+            verified = False
+            answer += f"\n\n(Увага: остання дія не вдалася: {str(actions[-1]['result'])[:300]})"
+        if not answer.strip():
+            answer, verified = "Не вийшло: модель не дала відповіді. Спробуй сформулювати коротше.", False
+        self.on_event("answer", answer)
+        self._remember(task, answer)
+        return RunResult(answer=answer, actions=actions, verified=verified)
 
     def _remember(self, task: str, answer: str) -> None:
         self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": answer}]
