@@ -3,7 +3,7 @@
   "identifier": "popout",
   "description": "Інтерфейс, який віддає backend (127.0.0.1:<порт>): лише одна команда — виносити/повертати вікна чату й нотаток. Жодних плагінів і core-доступу.",
   "local": false,
-  "windows": ["main", "pop-chat", "pop-notes", "island", "toast"],
+  "windows": ["main", "pop-chat", "pop-notes", "island", "toast", "zone", "overlay"],
   "remote": { "urls": ["http://127.0.0.1:*", "http://127.0.0.1:*/*"] },
   "permissions": ["allow-desk-window"]
 }

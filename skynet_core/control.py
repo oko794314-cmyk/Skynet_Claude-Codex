@@ -55,6 +55,9 @@ class Control:
     def subscribe(self, fn: Listener) -> None:
         self._listeners.append(fn)
 
+    def has_listeners(self) -> bool:
+        return bool(self._listeners)
+
     def unsubscribe(self, fn: Listener) -> None:
         if fn in self._listeners:
             self._listeners.remove(fn)

@@ -31,6 +31,7 @@ from .llm import ChatModel
 log = logging.getLogger(__name__)
 
 MIN_SIDE = 8
+MAX_SEND_SIDE = 768
 MAX_SIDE = 4000
 LOCAL_PREFIXES = ("ollama/", "ollama_chat/", "lm_studio/")
 PRODUCT_WORDS = re.compile(r"знайди таке|знайти таке|такий самий|такий же|де купити|амазон|amazon|find (?:the )?same|"
@@ -112,6 +113,50 @@ class ZoneService:
         self.model_name = model_name
         self.local_only = local_only
         self.agent_task = agent_task
+        self.live: LiveWatch | None = None
+        self._listeners: list[Callable[[dict], None]] = []
+
+    # ---- live watch ----
+
+    def subscribe(self, fn: Callable[[dict], None]) -> None:
+        self._listeners.append(fn)
+
+    def unsubscribe(self, fn: Callable[[dict], None]) -> None:
+        if fn in self._listeners:
+            self._listeners.remove(fn)
+
+    def _broadcast(self, ev: dict) -> None:
+        for fn in list(self._listeners):
+            try:
+                fn(ev)
+            except Exception:  # noqa: BLE001
+                log.exception("zone listener failed")
+        try:  # the overlay draws the glowing frame and the screen-edge glow from the same events
+            from .control import CONTROL
+
+            CONTROL.signal(ev)
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def start_live(self, region: Region, question: str, interval: float = 0.8) -> LiveWatch:
+        await self.stop_live()
+        self.live = LiveWatch(self, region, question, interval, on_event=self._broadcast)
+        self.live.start()
+        return self.live
+
+    async def stop_live(self) -> bool:
+        live, self.live = self.live, None
+        if live is None or not live.running:
+            return False
+        await live.stop()
+        return True
+
+    def live_state(self) -> dict:
+        lw = self.live
+        if lw is None or not lw.running:
+            return {"running": False}
+        return {"running": True, "region": lw.region.__dict__, "question": lw.question, "answers": lw.answers,
+                "interval": lw.interval}
 
     def destination(self) -> str:
         if is_local_model(self.model_name):
@@ -127,7 +172,11 @@ class ZoneService:
     @staticmethod
     def _data_url(img: Any) -> str:
         buf = io.BytesIO()  # memory only
-        img.convert("RGB").save(buf, format="JPEG", quality=85)
+        img = img.convert("RGB")
+        if max(img.size) > MAX_SEND_SIDE:  # fewer image tokens: a small local model answers in seconds, not minutes
+            k = MAX_SEND_SIDE / max(img.size)
+            img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))))
+        img.save(buf, format="JPEG", quality=85)
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
     async def _look(self, url: str, prompt: str) -> str:
@@ -164,6 +213,118 @@ class ZoneService:
         return answer
 
 
+# ---------------- live zone: the agent keeps watching the rectangle ----------------
+
+LIVE_PROMPT = ("Ти дивишся на живу ділянку екрана користувача. Завдання користувача: {question}\n"
+               "Відповідай українською, коротко (1–3 речення), лише по суті того, що видно зараз. "
+               "{previous}Якщо на зображенні текст, спирайся на нього точно.")
+LIVE_MIN_INTERVAL = 0.4
+LIVE_MAX_INTERVAL = 10.0
+LIVE_MAX_SECONDS = 30 * 60  # a forgotten watch ends by itself after half an hour
+CHANGE_THRESHOLD = 4.0      # mean per-pixel difference (0-255) on a small grey thumbnail
+
+
+def frame_signature(img: Any) -> Any:
+    """A tiny grey thumbnail: cheap to compare, insensitive to noise such as a blinking caret."""
+    return img.convert("L").resize((48, 32))
+
+
+def frame_change(a: Any, b: Any) -> float:
+    if a is None or b is None:
+        return 255.0
+    da, db = a.tobytes(), b.tobytes()
+    return sum(abs(x - y) for x, y in zip(da, db)) / max(1, len(da))
+
+
+class LiveWatch:
+    """Grabs the rectangle a few times a second; when the picture changes, the vision model looks again.
+
+    Frames stay in memory, like the one-shot zone. Only the newest frame is ever sent: while the model is busy,
+    older frames are dropped, so the answer never lags behind by more than one look."""
+
+    def __init__(self, service: "ZoneService", region: Region, question: str, interval: float = 0.8,
+                 on_event: Callable[[dict], None] | None = None, clock: Callable[[], float] | None = None):
+        import time
+
+        self.service = service
+        self.region = region
+        self.question = question.strip() or "Що тут відбувається? Якщо є текст, коротко перекажи."
+        self.interval = min(max(float(interval), LIVE_MIN_INTERVAL), LIVE_MAX_INTERVAL)
+        self.on_event = on_event or (lambda _e: None)
+        self.clock = clock or time.monotonic
+        self.task: asyncio.Task | None = None
+        self.answers: list[dict] = []
+        self.looks = 0
+        self._stop = asyncio.Event()
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+    def start(self) -> None:
+        self.task = asyncio.get_running_loop().create_task(self._run(), name="skynet-zone-live")
+
+    async def stop(self) -> None:
+        self._stop.set()
+        if self.task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(self.task), 3)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                self.task.cancel()
+
+    def _emit(self, **ev: Any) -> None:
+        try:
+            self.on_event({"type": "zone-live", **ev})
+        except Exception:  # noqa: BLE001 - a broken listener must not stop the watch
+            log.exception("zone listener failed")
+
+    async def _run(self) -> None:
+        started = self.clock()
+        last_sig = None
+        previous = ""
+        self._emit(state="watching", region=self.region.__dict__, question=self.question)
+        try:
+            while not self._stop.is_set():
+                if self.clock() - started > LIVE_MAX_SECONDS:
+                    self._emit(state="stopped", reason="минуло 30 хвилин, спостереження завершено")
+                    return
+                img = await asyncio.to_thread(self.service.grabber.grab, self.region)
+                sig = frame_signature(img)
+                change = frame_change(last_sig, sig)
+                if change >= CHANGE_THRESHOLD:
+                    last_sig = sig
+                    self._emit(state="looking", change=round(change, 1))
+                    url = ZoneService._data_url(img)
+                    del img
+                    prev = f"Попередня твоя відповідь була: «{previous}». Якщо по суті нічого не змінилось, скажи це одним реченням. " if previous else ""
+                    try:
+                        text = await self.service._look(url, LIVE_PROMPT.format(question=self.question, previous=prev))
+                    except Exception as e:  # noqa: BLE001 - the model may be busy or offline; keep watching
+                        text = ""
+                        self._emit(state="error", error=f"{type(e).__name__}: {str(e)[:200]}")
+                    finally:
+                        del url
+                    if text:
+                        self.looks += 1
+                        previous = text[:400]
+                        item = {"n": self.looks, "text": text[:1200]}
+                        self.answers = (self.answers + [item])[-20:]
+                        self._emit(state="answer", **item)
+                else:
+                    del img
+                try:
+                    await asyncio.wait_for(self._stop.wait(), self.interval)
+                except asyncio.TimeoutError:
+                    pass
+            self._emit(state="stopped", reason="зупинено")
+        except asyncio.CancelledError:
+            self._emit(state="stopped", reason="зупинено")
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("live zone failed")
+            self._emit(state="stopped", reason=f"помилка: {type(e).__name__}: {e}")
+
+
 # ---------------- overlay (tkinter, Windows) ----------------
 
 
@@ -176,6 +337,12 @@ def start_zone_overlay(service: ZoneService, loop: asyncio.AbstractEventLoop, ho
     state = {"open": False}
 
     def open_overlay() -> None:
+        from .control import CONTROL
+
+        if CONTROL.has_listeners():
+            # the desktop window is running: its zone page (glass panel, glow, live mode) takes over
+            CONTROL.signal({"type": "zone-open"})
+            return
         if state["open"]:
             return
         state["open"] = True

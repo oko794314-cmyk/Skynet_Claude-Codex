@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import secrets
 import sys
@@ -46,6 +47,10 @@ class ZoneIn(BaseModel):
     question: str = ""
     # A cloud model gets the fragment only when the client says the person saw where it goes (GET /zone/destination).
     allow_cloud: bool = False
+
+
+class ZoneLiveIn(ZoneIn):
+    interval: float = 0.8  # seconds between looks at the rectangle (a look happens only when it changed)
 
 
 class ChatOut(BaseModel):
@@ -199,6 +204,64 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         if isinstance(region, str):
             return {"ok": False, "answer": region}
         return {"ok": True, "answer": await service.ask(region, body.question)}
+
+    @app.post("/zone/live")
+    async def zone_live_start(body: ZoneLiveIn) -> dict[str, Any]:
+        """Keep watching the rectangle; answers arrive on GET /zone/live/events (and on /desktop/signals)."""
+        service = app.state.agent.zone
+        if service is None:
+            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        if service.blocked:
+            return {"ok": False, "answer": f"Не надіслано: {service.destination()}."}
+        if not is_local_model(service.model_name) and not body.allow_cloud:
+            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."}
+        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        if isinstance(region, str):
+            return {"ok": False, "answer": region}
+        await service.start_live(region, body.question, body.interval)
+        return {"ok": True, **service.live_state()}
+
+    @app.post("/zone/live/stop")
+    async def zone_live_stop() -> dict[str, Any]:
+        service = app.state.agent.zone
+        return {"ok": True, "stopped": bool(service and await service.stop_live())}
+
+    @app.get("/zone/live")
+    async def zone_live_state() -> dict[str, Any]:
+        service = app.state.agent.zone
+        return service.live_state() if service else {"running": False}
+
+    @app.get("/zone/live/events")
+    async def zone_live_events(request: Request) -> Any:
+        import asyncio
+
+        from fastapi.responses import StreamingResponse
+
+        service = app.state.agent.zone
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=100)
+        loop = asyncio.get_running_loop()
+
+        def listener(ev: dict[str, Any]) -> None:
+            loop.call_soon_threadsafe(lambda: q.full() or q.put_nowait(ev))
+
+        if service is not None:
+            service.subscribe(listener)
+
+        async def stream() -> Any:
+            try:
+                yield f"data: {json.dumps({'type': 'zone-live', 'state': 'hello', **(service.live_state() if service else {})}, ensure_ascii=False)}\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        ev = await asyncio.wait_for(q.get(), 15)
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+                        continue
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            finally:
+                if service is not None:
+                    service.unsubscribe(listener)
+
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
     @app.get("/settings")
     async def settings_get() -> dict[str, Any]:

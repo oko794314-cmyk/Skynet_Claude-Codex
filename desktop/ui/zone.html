@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet zone</title>
+<style>
+/* «Зона агента»: прозоре вікно на весь основний монітор (Tauri, мітка zone).
+   Стиль — у дусі компонентів 21st.dev / magic-ui: border-beam рамка, shimmer-кнопка, скляна картка, м'яке сяйво країв.
+   Вікно виключене зі знімків екрана (SetWindowDisplayAffinity), тож рамка й панель не потрапляють у кадр моделі. */
+:root{--h:26;--acc:hsl(var(--h) 85% 62%);--acc2:hsl(calc(var(--h) + 40) 90% 66%);--ink:#eef1f8;--mut:#9aa3b5;--card:rgba(13,15,22,.94);--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--ink);user-select:none}
+body.select{cursor:crosshair}
+#dim{position:fixed;inset:0;background:rgba(5,7,12,.42);transition:opacity .25s}
+body.has-sel #dim{background:transparent}
+body.live #dim,body.idle #dim{opacity:0;pointer-events:none}
+
+/* підказка зверху */
+#hint{position:fixed;top:22px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:9px 16px;border-radius:999px;background:rgba(14,16,24,.86);border:1px solid var(--line);box-shadow:0 10px 40px rgba(0,0,0,.45);font-size:13px;color:var(--mut);transition:opacity .2s,transform .2s;pointer-events:none}
+#hint b{color:var(--ink);font-weight:600}
+kbd{font:600 11px ui-monospace,Consolas,monospace;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:var(--ink)}
+body.live #hint,body.has-sel #hint{opacity:0;transform:translate(-50%,-8px)}
+
+/* виділення: виріз у затемненні + рамка border-beam */
+#sel{position:fixed;display:none;border-radius:10px;box-shadow:0 0 0 200vmax rgba(5,7,12,.42);pointer-events:none}
+body.live #sel{box-shadow:none}
+#sel.on{display:block}
+#sel::before{content:"";position:absolute;inset:-2px;border-radius:12px;padding:2px;background:conic-gradient(from var(--a,0deg),transparent 0 62%,var(--acc) 72%,var(--acc2) 80%,transparent 90%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam 2.6s linear infinite}
+#sel::after{content:"";position:absolute;inset:-1px;border-radius:11px;border:1px solid hsla(var(--h),80%,70%,.55)}
+body.live #sel::after{border-color:hsla(var(--h),85%,66%,.85);box-shadow:0 0 22px hsla(var(--h),90%,60%,.55),inset 0 0 18px hsla(var(--h),90%,60%,.25);animation:breathe 2.2s ease-in-out infinite}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes beam{to{--a:360deg}}
+@keyframes breathe{50%{box-shadow:0 0 34px hsla(var(--h),90%,60%,.8),inset 0 0 26px hsla(var(--h),90%,60%,.35)}}
+#size{position:absolute;left:0;top:-28px;font:600 11px ui-monospace,Consolas,monospace;padding:3px 8px;border-radius:7px;background:var(--acc);color:#140d08;white-space:nowrap}
+body.live #size{display:none}
+.corner{position:absolute;width:12px;height:12px;border:2.5px solid var(--acc);filter:drop-shadow(0 0 6px var(--acc))}
+.corner.tl{left:-5px;top:-5px;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.corner.tr{right:-5px;top:-5px;border-left:0;border-bottom:0;border-radius:0 6px 0 0}
+.corner.bl{left:-5px;bottom:-5px;border-right:0;border-top:0;border-radius:0 0 0 6px}
+.corner.br{right:-5px;bottom:-5px;border-left:0;border-top:0;border-radius:0 0 6px 0}
+#scan{position:absolute;inset:0;overflow:hidden;border-radius:10px;display:none}
+body.live #scan{display:block}
+#scan i{position:absolute;left:0;right:0;height:38%;top:-40%;background:linear-gradient(180deg,transparent,hsla(var(--h),90%,65%,.13) 70%,hsla(var(--h),90%,70%,.35));animation:scan 2.4s cubic-bezier(.5,0,.5,1) infinite}
+body.live.looking #scan i{animation-duration:1.1s}
+@keyframes scan{to{top:105%}}
+
+/* сяйво країв екрана, поки агент дивиться */
+#edges{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;border-radius:0}
+body.live #edges{opacity:1}
+#edges::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 70px 10px hsla(var(--h),90%,58%,.42),inset 0 0 6px 1px hsla(var(--h),90%,70%,.85);animation:edge 3.2s ease-in-out infinite}
+#edges::after{content:"";position:absolute;inset:0;padding:2px;background:conic-gradient(from var(--a,0deg),transparent 0 70%,var(--acc) 82%,var(--acc2) 88%,transparent 96%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam 6s linear infinite;opacity:.9}
+@keyframes edge{50%{box-shadow:inset 0 0 110px 16px hsla(var(--h),90%,58%,.55),inset 0 0 8px 1px hsla(var(--h),90%,72%,1)}}
+
+/* скляна картка */
+#card{position:fixed;width:380px;display:none;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:var(--card);border:1px solid var(--line);
+  box-shadow:0 24px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.03) inset;cursor:default;user-select:text;animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+#card.on{display:flex}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
+#card header{display:flex;align-items:center;gap:8px;cursor:grab}
+#card header:active{cursor:grabbing}
+#card h1{font-size:14px;font-weight:650;margin:0;flex:1;letter-spacing:.1px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+body.live .dot{animation:ping 1.4s ease-out infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 hsla(var(--h),90%,60%,.7)}100%{box-shadow:0 0 0 10px hsla(var(--h),90%,60%,0)}}
+.badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.badge.local{color:#8ee6a8;border-color:rgba(142,230,168,.3);background:rgba(142,230,168,.07)}
+.badge.cloud{color:#ffd28a;border-color:rgba(255,210,138,.3);background:rgba(255,210,138,.07)}
+.badge.block{color:#ff9b9b;border-color:rgba(255,155,155,.3)}
+.x{all:unset;cursor:pointer;width:26px;height:26px;display:grid;place-items:center;border-radius:8px;color:var(--mut)}
+.x:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+textarea{width:100%;min-height:58px;max-height:140px;resize:vertical;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+textarea:focus{border-color:hsla(var(--h),80%,62%,.6);box-shadow:0 0 0 3px hsla(var(--h),80%,62%,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{all:unset;cursor:pointer;font-size:12px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--mut);transition:.15s}
+.chip:hover{color:var(--ink);border-color:hsla(var(--h),80%,62%,.5);background:hsla(var(--h),80%,62%,.1)}
+.row{display:flex;gap:8px;align-items:center}
+.btn{all:unset;cursor:pointer;flex:1;text-align:center;padding:10px 12px;border-radius:12px;font-weight:600;font-size:13px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);transition:.15s}
+.btn:hover{background:rgba(255,255,255,.09)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+/* shimmer-кнопка */
+.btn.prime{position:relative;overflow:hidden;color:#140d08;background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;box-shadow:0 6px 24px hsla(var(--h),90%,55%,.35)}
+.btn.prime::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-100%);animation:shim 2.8s ease-in-out infinite}
+@keyframes shim{60%,100%{transform:translateX(100%)}}
+.btn.stop{background:rgba(255,90,90,.12);border-color:rgba(255,90,90,.35);color:#ffb3b3}
+.allow{display:none;gap:8px;align-items:flex-start;font-size:12px;color:#ffd28a;cursor:pointer}
+.allow.on{display:flex}
+#status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);min-height:18px}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:12px}
+.bars i{width:3px;border-radius:2px;background:var(--acc);animation:bar 1s ease-in-out infinite}
+.bars i:nth-child(2){animation-delay:.15s}.bars i:nth-child(3){animation-delay:.3s}
+@keyframes bar{0%,100%{height:3px}50%{height:12px}}
+#feed{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;padding-right:2px}
+#feed:empty{display:none}
+.ans{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:13.5px;white-space:pre-wrap;animation:pop .25s ease}
+.ans:first-child{border-color:hsla(var(--h),80%,62%,.4);background:hsla(var(--h),80%,62%,.07)}
+.ans small{display:block;color:var(--mut);font-size:11px;margin-bottom:3px}
+.ans.err{border-color:rgba(255,120,120,.35);color:#ffb3b3}
+#feed::-webkit-scrollbar{width:6px}#feed::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
+.ask-only,.live-only{display:none}
+body:not(.live) .ask-only{display:flex}
+body.live .live-only{display:flex}
+</style>
+</head>
+<body class="select">
+<div id="dim"></div>
+<div id="edges"></div>
+<div id="hint"><b>Зона агента</b> Виділи ділянку екрана мишею <kbd>Esc</kbd> вийти</div>
+<div id="sel"><div id="scan"><i></i></div><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span id="size"></span></div>
+
+<section id="card">
+  <header id="drag"><span class="dot"></span><h1 id="title">Що зробити із зоною?</h1><span id="dest" class="badge">…</span><button class="x" id="close" title="Закрити (Esc)">✕</button></header>
+  <div class="ask-only" style="flex-direction:column;gap:10px">
+    <textarea id="q" placeholder="Наприклад: перекладай субтитри, стеж за чатом, поясни помилку…"></textarea>
+    <div class="chips">
+      <button class="chip" data-q="Що тут відбувається?">Що тут?</button>
+      <button class="chip" data-q="Перекладай текст у цій зоні українською.">Переклад</button>
+      <button class="chip" data-q="Поясни помилку і як її виправити.">Помилка</button>
+      <button class="chip" data-q="Повідом, коли тут щось зміниться, і що саме.">Стеж за змінами</button>
+      <button class="chip" data-q="Підказуй хід або що робити далі.">Підказки</button>
+    </div>
+    <label class="allow" id="allow"><input type="checkbox" id="allowCb"> Модель хмарна: дозволяю надсилати їй цю ділянку екрана</label>
+    <div class="row"><button class="btn" id="once">Запитати раз</button><button class="btn prime" id="live">Дивитись наживо</button></div>
+  </div>
+  <div id="status"></div>
+  <div id="feed"></div>
+  <div class="live-only row"><button class="btn" id="again">Нова зона</button><button class="btn stop" id="stop">Зупинити</button></div>
+</section>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const IPC = window.__TAURI__ && window.__TAURI__.core;
+  const desk = (action, o) => (IPC ? IPC.invoke("desk_window", { action, ...(o || {}) }).catch(() => {}) : Promise.resolve());
+  const q = new URLSearchParams(location.hash.replace(/^#/, ""));
+  if (q.get("skapi") && q.get("sktoken")) sessionStorage.setItem("skynet.served", JSON.stringify({ url: q.get("skapi"), token: q.get("sktoken") }));
+  let conf = null; try { conf = JSON.parse(sessionStorage.getItem("skynet.served") || "null"); } catch (_) {}
+  const api = (path, body) => fetch(conf.url + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + conf.token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json());
+
+  // колір інтерфейсу — той самий, що в застосунку
+  function hue() { try { const st = JSON.parse(localStorage.getItem("sk-desk3") || "{}"), d = (st.desks || [])[st.desk || 0] || {}; return d.acc == null ? (st.hue == null ? 26 : st.hue) : d.acc; } catch (_) { return 26; } }
+  const applyHue = () => document.documentElement.style.setProperty("--h", hue()); applyHue(); setInterval(applyHue, 3000);
+
+  const B = document.body, sel = $("sel"), card = $("card"), feed = $("feed"), status = $("status");
+  const S = { mode: "select", x0: 0, y0: 0, r: null, dest: null, es: null };
+  const dpr = () => window.devicePixelRatio || 1;
+
+  function setMode(m) { S.mode = m; B.classList.remove("select", "live", "idle", "has-sel"); B.classList.add(m); if (S.r && m !== "live") B.classList.add("has-sel"); syncHit(); }
+  function syncHit() {
+    // поза режимом «наживо» вікно ловить мишу скрізь; наживо — лише над карткою, решта екрана твоя
+    if (S.mode !== "live") return;
+    const b = card.getBoundingClientRect(), k = dpr();
+    desk("zone_hit", { rects: [[Math.round(b.left * k), Math.round(b.top * k), Math.round(b.width * k), Math.round(b.height * k)]] });
+  }
+  new ResizeObserver(syncHit).observe(card);
+
+  function drawSel(r) {
+    sel.classList.add("on");
+    Object.assign(sel.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+    const k = dpr(); $("size").textContent = Math.round(r.w * k) + " × " + Math.round(r.h * k);
+  }
+  function placeCard() {
+    const r = S.r, W = innerWidth, H = innerHeight, cw = 380, ch = card.offsetHeight || 300, gap = 14;
+    let x = r.x + r.w + gap, y = r.y;
+    if (x + cw > W - 10) x = r.x - cw - gap;
+    if (x < 10) { x = Math.min(Math.max(10, r.x), W - cw - 10); y = r.y + r.h + gap; if (y + ch > H - 10) y = Math.max(10, r.y - ch - gap); }
+    y = Math.min(Math.max(10, y), H - ch - 10);
+    card.style.left = x + "px"; card.style.top = y + "px";
+  }
+
+  // ---------- виділення ----------
+  addEventListener("pointerdown", (e) => {
+    if (S.mode !== "select" || card.contains(e.target) || e.button !== 0) return;
+    S.drag = true; S.x0 = e.clientX; S.y0 = e.clientY; card.classList.remove("on"); B.classList.remove("has-sel");
+  });
+  addEventListener("pointermove", (e) => {
+    if (!S.drag) return;
+    const r = { x: Math.min(S.x0, e.clientX), y: Math.min(S.y0, e.clientY), w: Math.abs(e.clientX - S.x0), h: Math.abs(e.clientY - S.y0) };
+    S.r = r; drawSel(r);
+  });
+  addEventListener("pointerup", () => {
+    if (!S.drag) return; S.drag = false;
+    if (!S.r || S.r.w < 12 || S.r.h < 12) { sel.classList.remove("on"); S.r = null; return; }
+    B.classList.add("has-sel"); openCard();
+  });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (S.mode === "live") return hide(); if (card.classList.contains("on")) { card.classList.remove("on"); sel.classList.remove("on"); S.r = null; B.classList.remove("has-sel"); } else hide(); } });
+
+  async function openCard() {
+    feed.innerHTML = ""; status.innerHTML = ""; $("title").textContent = "Що зробити із зоною?";
+    card.classList.add("on"); placeCard(); $("q").focus();
+    try { S.dest = await api("/zone/destination"); } catch (_) { S.dest = null; }
+    const d = $("dest"), al = $("allow");
+    if (!S.dest || !S.dest.available) { d.textContent = "недоступно"; d.className = "badge block"; }
+    else if (S.dest.blocked) { d.textContent = "заблоковано"; d.className = "badge block"; d.title = S.dest.destination; }
+    else if (S.dest.local) { d.textContent = "локально"; d.className = "badge local"; d.title = S.dest.destination; }
+    else { d.textContent = "хмара"; d.className = "badge cloud"; d.title = S.dest.destination; }
+    al.classList.toggle("on", !!(S.dest && S.dest.available && !S.dest.local && !S.dest.blocked));
+    gate();
+  }
+  function gate() { const need = $("allow").classList.contains("on") && !$("allowCb").checked; $("once").disabled = need; $("live").disabled = need; }
+  $("allowCb").onchange = gate;
+  document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { $("q").value = c.dataset.q; $("q").focus(); }));
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); (e.ctrlKey ? $("once") : $("live")).click(); } });
+
+  function physical() {
+    const k = dpr(), r = S.r, ox = (window.screenX || 0) * k, oy = (window.screenY || 0) * k;
+    return { left: Math.round(ox + r.x * k), top: Math.round(oy + r.y * k), width: Math.round(r.w * k), height: Math.round(r.h * k) };
+  }
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const time = () => new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  function addAnswer(text, err) {
+    const el = document.createElement("div"); el.className = "ans" + (err ? " err" : "");
+    el.innerHTML = "<small>" + time() + "</small>" + esc(text); feed.prepend(el);
+    while (feed.children.length > 30) feed.lastChild.remove();
+    placeCard(); syncHit();
+  }
+  const busy = (t) => (status.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>' + esc(t));
+
+  $("once").onclick = async () => {
+    const body = { ...physical(), question: $("q").value, allow_cloud: $("allowCb").checked };
+    busy("Дивлюсь…");
+    try { const r = await api("/zone", body); status.textContent = ""; addAnswer(r.answer, !r.ok); } catch (e) { status.textContent = ""; addAnswer("Немає зв'язку з ядром: " + e, true); }
+  };
+
+  $("live").onclick = async () => {
+    const question = $("q").value.trim() || "Що тут відбувається?";
+    const body = { ...physical(), question, allow_cloud: $("allowCb").checked, interval: 0.8 };
+    busy("Запускаю…");
+    let r; try { r = await api("/zone/live", body); } catch (e) { r = { ok: false, answer: "Немає зв'язку з ядром: " + e }; }
+    if (!r.ok) { status.textContent = ""; return addAnswer(r.answer, true); }
+    $("title").textContent = question.length > 42 ? question.slice(0, 40) + "…" : question;
+    setMode("live"); busy("Дивлюсь наживо"); listen();
+  };
+  $("stop").onclick = async () => { try { await api("/zone/live/stop", {}); } catch (_) {} closeStream(); setMode("select"); status.textContent = "Зупинено"; B.classList.add("has-sel"); desk("zone_show"); };
+  $("again").onclick = async () => { try { await api("/zone/live/stop", {}); } catch (_) {} closeStream(); reset(); };
+  $("close").onclick = () => hide();
+
+  // ---------- потік відповідей ----------
+  let ctrl = null;
+  function closeStream() { if (ctrl) { ctrl.abort(); ctrl = null; } B.classList.remove("looking"); }
+  async function listen() {
+    closeStream(); ctrl = new AbortController(); const my = ctrl;
+    try {
+      const resp = await fetch(conf.url + "/zone/live/events", { headers: { Authorization: "Bearer " + conf.token }, signal: my.signal });
+      const reader = resp.body.getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (!chunk.startsWith("data:")) continue;
+          let ev; try { ev = JSON.parse(chunk.slice(5)); } catch (_) { continue; }
+          if (ev.state === "looking") { B.classList.add("looking"); busy("Бачу зміни, аналізую…"); }
+          else if (ev.state === "answer") { B.classList.remove("looking"); busy("Дивлюсь наживо"); addAnswer(ev.text); }
+          else if (ev.state === "error") { B.classList.remove("looking"); addAnswer("Модель не відповіла: " + ev.error, true); }
+          else if (ev.state === "stopped" && S.mode === "live") { closeStream(); setMode("select"); B.classList.add("has-sel"); status.textContent = "Зупинено: " + (ev.reason || ""); desk("zone_show"); return; }
+        }
+      }
+    } catch (_) {}
+    if (my === ctrl && S.mode === "live") setTimeout(listen, 1200); // обрив — перепідключаємось
+  }
+
+  // ---------- перетягування картки ----------
+  $("drag").addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const b = card.getBoundingClientRect(), dx = e.clientX - b.left, dy = e.clientY - b.top;
+    const mv = (ev) => { card.style.left = Math.max(0, Math.min(innerWidth - b.width, ev.clientX - dx)) + "px"; card.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy)) + "px"; };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); syncHit(); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); e.stopPropagation();
+  });
+
+  function reset() { S.r = null; sel.classList.remove("on"); card.classList.remove("on"); feed.innerHTML = ""; status.innerHTML = ""; setMode("select"); desk("zone_show"); }
+  async function hide() { if (S.mode === "live") { try { await api("/zone/live/stop", {}); } catch (_) {} } closeStream(); S.r = null; sel.classList.remove("on"); card.classList.remove("on"); setMode("select"); desk("zone_hide"); }
+
+  // відкриття вікна (гаряча клавіша / кнопка): якщо зона вже дивиться наживо — показуємо її, інакше нове виділення
+  window.SkZone = { open: async () => { if (S.mode === "live") return; reset(); } };
+  addEventListener("focus", () => { if (S.mode !== "live" && !card.classList.contains("on")) setMode("select"); });
+})();
+</script>
+</body>
+</html>

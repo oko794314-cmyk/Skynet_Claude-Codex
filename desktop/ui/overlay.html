@@ -36,8 +36,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
   const cur = { x: -100, y: -100, tx: -100, ty: -100, show: false, trail: [], click: [], lastMove: 0 };
   let active = 0, glow = 0, lastEvent = 0;
 
+  const IPC = window.__TAURI__ && window.__TAURI__.core;
   function onEvent(e) {
     const now = performance.now();
+    if (e.type === "zone-open") { if (IPC) IPC.invoke("desk_window", { action: "zone_show" }).catch(() => {}); return; }
+    if (String(e.type || "").startsWith("zone")) return; // зона малює власну рамку й сяйво
     lastEvent = now;
     if (e.type === "cursor" || e.type === "click") {
       const x = e.x / dpr, y = e.y / dpr;

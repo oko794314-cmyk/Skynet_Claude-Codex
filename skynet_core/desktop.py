@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import logging
+import os
 import re
 import sys
 from datetime import datetime
@@ -103,7 +104,19 @@ class RealBackend:
         return int(w), int(h)
 
     def click(self, x: int, y: int, button: str, clicks: int) -> None:
+        """Agent's own cursor: first try to press the control under (x, y) through UI Automation, which does
+        not touch the person's mouse at all. Only if the control does not support that, do a real click and put
+        the person's cursor back where it was right after."""
+        self.last_click = "real"
+        if INPUT_MODE != "real" and sys.platform == "win32" and button == "left" and clicks == 1:
+            how = background_click(x, y)
+            if how:
+                self.last_click = how
+                return
+        back = self.pg.position()
         self.pg.click(x=x, y=y, button=button, clicks=clicks, interval=0.08)
+        if INPUT_MODE != "real":
+            self.pg.moveTo(back[0], back[1])
 
     def move(self, x: int, y: int) -> None:
         self.pg.moveTo(x, y, duration=0.15)
@@ -249,6 +262,45 @@ class RealBackend:
             return None
 
 
+INPUT_MODE = os.environ.get("SKYNET_INPUT", "auto").strip().lower()  # auto: background first; real: always the mouse
+
+# controls that UI Automation can press without the mouse; containers (panes, documents, windows) are left alone,
+# because "invoking" them would do nothing or something other than a click at that point
+BACKGROUND_TYPES = {"Button", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "TabItem", "ListItem", "TreeItem",
+                    "SplitButton", "DataItem"}
+
+
+def background_click(x: int, y: int) -> str | None:
+    """Presses the control at (x, y) through UI Automation patterns. Returns how, or None to fall back."""
+    try:
+        from pywinauto.controls.uiawrapper import UIAWrapper
+        from pywinauto.uia_element_info import UIAElementInfo
+
+        info = UIAElementInfo.from_point(int(x), int(y))
+        for _ in range(3):  # the point may hit the text inside a button: walk up a little
+            if info is None:
+                return None
+            if info.control_type in BACKGROUND_TYPES:
+                break
+            info = info.parent
+        else:
+            return None
+        if info is None or not info.enabled:
+            return None
+        w = UIAWrapper(info)
+        for name, act in (("invoke", lambda: w.iface_invoke.Invoke()),
+                          ("toggle", lambda: w.iface_toggle.Toggle()),
+                          ("select", lambda: w.iface_selection_item.Select())):
+            try:
+                act()
+                return f"фоново ({name}: {info.control_type} «{(info.name or '')[:40]}»)"
+            except Exception:  # noqa: BLE001 - this control has no such pattern; try the next one
+                continue
+    except Exception:  # noqa: BLE001
+        log.debug("background click failed", exc_info=True)
+    return None
+
+
 def _re_escape(s: str) -> str:
     import re
 
@@ -378,7 +430,9 @@ class Desktop:
             return why
         CONTROL.signal({"type": "click", "x": int(x), "y": int(y)})
         await self._do(self.b.click, int(x), int(y), button, 2 if double else 1)
-        return f"OK: {'подвійний ' if double else ''}клік {button} у ({x}, {y})"
+        how = getattr(self.b, "last_click", "real")
+        how = how if how != "real" else "мишею"
+        return f"OK: {'подвійний ' if double else ''}клік {button} у ({x}, {y}), {how}"
 
     async def mouse_move(self, x: int, y: int) -> str:
         CONTROL.signal({"type": "cursor", "x": int(x), "y": int(y)})

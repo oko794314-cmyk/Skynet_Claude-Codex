@@ -138,3 +138,53 @@ def test_http_zone_needs_cloud_confirmation(cfg):
         assert first["ok"] is False and "allow_cloud" in first["answer"] and not llm.calls
         assert c.post("/zone", json={**body, "allow_cloud": True}).json() == {"ok": True, "answer": "текст"}
         assert c.post("/zone", json={**body, "width": 2, "allow_cloud": True}).json()["ok"] is False
+
+
+async def test_live_zone_looks_only_when_the_picture_changes():
+    import asyncio
+
+    from skynet_core.zone import LiveWatch
+
+    class Frames:
+        def __init__(self):
+            self.n = 0
+
+        def bounds(self):
+            return SCREEN
+
+        def grab(self, region):
+            self.n += 1
+            colour = "white" if self.n < 4 else "black"  # same picture three times, then it changes
+            return Image.new("RGB", (region.width, region.height), colour)
+
+    llm = ScriptedLLM([Reply(content="біле"), Reply(content="тепер чорне")])
+    z = ZoneService(Frames(), llm, "ollama_chat/qwen3-vl:2b")
+    events: list[dict] = []
+    z.subscribe(events.append)
+    await z.start_live(Region(0, 0, 100, 80), "що тут?", interval=0.4)
+    for _ in range(60):
+        await asyncio.sleep(0.05)
+        if sum(e.get("state") == "answer" for e in events) >= 2:
+            break
+    assert z.live_state()["running"]
+    assert await z.stop_live()
+    answers = [e["text"] for e in events if e.get("state") == "answer"]
+    assert answers == ["біле", "тепер чорне"]
+    assert len(llm.calls) == 2  # unchanged frames were not sent
+    assert "біле" in llm.calls[1]["messages"][0]["content"][0]["text"]  # the model knows its previous answer
+    assert events[-1]["state"] == "stopped" and not z.live_state()["running"]
+    assert isinstance(LiveWatch, type)
+
+
+def test_http_live_zone_refuses_cloud_without_confirmation(cfg):
+    from skynet_core.server import create_app
+
+    llm = ScriptedLLM([])
+    app = create_app(cfg, llm)
+    with TestClient(app) as c:
+        app.state.agent.zone = ZoneService(FakeGrabber(), llm, "gemini/x")
+        body = {"left": 0, "top": 0, "width": 100, "height": 80, "question": "що тут?"}
+        r = c.post("/zone/live", json=body).json()
+        assert r["ok"] is False and "allow_cloud" in r["answer"]
+        assert c.get("/zone/live").json() == {"running": False}
+        assert c.post("/zone/live/stop").json() == {"ok": True, "stopped": False}

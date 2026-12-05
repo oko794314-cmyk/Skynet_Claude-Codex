@@ -82,7 +82,10 @@ def short_error(e: Exception) -> str:
 class LiteLLMModel:
     """Calls the main model, then each fallback in order if it errors."""
 
-    def __init__(self, model: str, fallbacks: list[str] | None = None, temperature: float = 0.2):
+    def __init__(self, model: str, fallbacks: list[str] | None = None, temperature: float = 0.2,
+                 max_tokens: int | None = None, extra: dict[str, Any] | None = None):
+        self.max_tokens = max_tokens
+        self.extra = extra or {}  # small local vision models can loop forever without a cap
         self.model = expand(model)
         self.fallbacks = [expand(m) for m in fallbacks or []]
         self.temperature = temperature
@@ -101,6 +104,10 @@ class LiteLLMModel:
                 kwargs: dict[str, Any] = {**call_kwargs(model), "messages": messages, "temperature": self.temperature}
                 if tools:
                     kwargs["tools"] = tools
+                if self.max_tokens:
+                    kwargs["max_tokens"] = self.max_tokens
+                if self.extra and model.startswith(("ollama/", "ollama_chat/")):
+                    kwargs.update(self.extra)
                 try:
                     resp = await litellm.acompletion(**kwargs)
                 except litellm.RateLimitError as e:

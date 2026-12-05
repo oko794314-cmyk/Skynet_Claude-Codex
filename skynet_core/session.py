@@ -149,7 +149,10 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                 async def run_text_task(text: str) -> str:
                     return (await agent.run(text)).answer
 
-                agent.zone = ZoneService(MssGrabber(), vision_for_video, cfg.vision_model or cfg.model, cfg.local_only,
+                zone_vision = (LiteLLMModel(cfg.vision_model, cfg.fallback_models, max_tokens=220,
+                                            extra={"frequency_penalty": 1.25})  # = Ollama repeat_penalty
+                               if cfg.vision_model else vision_for_video)
+                agent.zone = ZoneService(MssGrabber(), zone_vision, cfg.vision_model or cfg.model, cfg.local_only,
                                          agent_task=run_text_task)
                 if cfg.zone_hotkey:
                     start_zone_overlay(agent.zone, asyncio.get_running_loop(), cfg.zone_hotkey)

@@ -241,6 +241,43 @@ async fn desk_window(
             }
             return Ok(());
         }
+        "zone_show" => {
+            // вікно «Зони агента»: на весь основний монітор, приймає мишу для виділення
+            if let Some(z) = app.get_webview_window("zone") {
+                place_fullscreen(&app, &z);
+                if let Ok(mut g) = app.state::<Hits>().0.lock() {
+                    g.remove("zone"); // поки виділяють — вікно приймає мишу скрізь
+                }
+                let _ = z.set_ignore_cursor_events(false);
+                let _ = z.show();
+                let _ = z.set_always_on_top(true);
+                let _ = z.set_focus();
+            } else if !state.url.is_empty() {
+                open_zone(app.clone(), &state.url, &state.token, true);
+            }
+            return Ok(());
+        }
+        "zone_hide" => {
+            if let Some(z) = app.get_webview_window("zone") {
+                if let Ok(mut g) = app.state::<Hits>().0.lock() {
+                    g.remove("zone");
+                }
+                let _ = z.hide();
+            }
+            return Ok(());
+        }
+        "zone_hit" => {
+            // режим «дивлюсь наживо»: вікно наскрізне для миші скрізь, крім скляної панелі (прямокутники від сторінки)
+            if window.label() != "zone" {
+                return Err("лише для вікна zone".into());
+            }
+            let list: Vec<(i32, i32, i32, i32)> = rects.unwrap_or_default().into_iter().map(|a| (a[0], a[1], a[2], a[3])).collect();
+            if let Ok(mut g) = app.state::<Hits>().0.lock() {
+                g.insert("zone".to_string(), list);
+            }
+            watch_island(app.clone());
+            return Ok(());
+        }
         "focus_main" => {
             if let Some(m) = app.get_webview_window("main") {
                 let _ = m.show();
@@ -455,6 +492,7 @@ fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
             let _ = w.set_position(*monitor.position());
             let _ = w.set_size(*monitor.size());
             let _ = w.set_ignore_cursor_events(true);
+            exclude_from_capture(&w);
         }
     });
 }
@@ -488,13 +526,18 @@ fn watch_island(handle: tauri::AppHandle) {
         let mut ignoring: HashMap<&'static str, Option<bool>> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64)] {
+            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
                     ignoring.insert(label, None);
                     continue;
                 }
-                let rects = handle.state::<Hits>().0.lock().ok().and_then(|g| g.get(label).cloned()).unwrap_or_default();
+                let hits = handle.state::<Hits>().0.lock().ok().and_then(|g| g.get(label).cloned());
+                if label == "zone" && hits.is_none() {
+                    ignoring.insert(label, None); // зона в режимі виділення: мишею керує zone_show
+                    continue;
+                }
+                let rects = hits.unwrap_or_default();
                 let inside = match (w.cursor_position(), w.outer_position()) {
                     (Ok(c), Ok(o)) => {
                         let pad = (pad_css * w.scale_factor().unwrap_or(1.0)) as i32;
@@ -512,6 +555,59 @@ fn watch_island(handle: tauri::AppHandle) {
                     }
                 }
             }
+        }
+    });
+}
+
+/// Службові вікна поверх екрана (оверлей курсора, зона) не потрапляють у знімки екрана, які робить агент:
+/// так рамка зони й курсор агента не заважають моделі бачити, що під ними. Windows 10 2004+; інакше просто без цього.
+#[cfg(windows)]
+fn exclude_from_capture(w: &tauri::WebviewWindow) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowDisplayAffinity(hwnd: isize, affinity: u32) -> i32;
+    }
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    if let Ok(h) = w.hwnd() {
+        unsafe {
+            SetWindowDisplayAffinity(h.0 as isize, WDA_EXCLUDEFROMCAPTURE);
+        }
+    }
+}
+#[cfg(not(windows))]
+fn exclude_from_capture(_w: &tauri::WebviewWindow) {}
+
+fn place_fullscreen(app: &tauri::AppHandle, w: &tauri::WebviewWindow) {
+    if let Some(mon) = app.primary_monitor().ok().flatten() {
+        let _ = w.set_position(*mon.position());
+        let _ = w.set_size(*mon.size());
+    }
+}
+
+/// «Зона агента»: прозоре вікно на весь основний монітор. Створюється прихованим і чекає гарячої клавіші
+/// (сигнал zone-open від backend) або кнопки в застосунку.
+fn open_zone(handle: tauri::AppHandle, url: &str, token: &str, show: bool) {
+    let target = format!("{url}/ui/zone.html#skapi={url}&sktoken={token}");
+    let h = handle.clone();
+    let _ = handle.run_on_main_thread(move || {
+        if h.get_webview_window("zone").is_some() {
+            return;
+        }
+        let Ok(parsed) = target.parse() else { return };
+        let built = tauri::WebviewWindowBuilder::new(&h, "zone", tauri::WebviewUrl::External(parsed))
+            .title("Skynet zone")
+            .visible(show)
+            .transparent(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(show)
+            .shadow(false)
+            .build();
+        if let Ok(w) = built {
+            place_fullscreen(&h, &w);
+            exclude_from_capture(&w);
         }
     });
 }
@@ -609,7 +705,7 @@ fn main() {
                 if let tauri::WindowEvent::Destroyed = event {
                     window.app_handle().exit(0);
                 }
-            } else if window.label() == "island" || window.label() == "toast" {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();
@@ -639,6 +735,7 @@ fn main() {
                             }
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
+                            open_zone(handle.clone(), &url, &token, false);
                             open_toast(handle, &url, &token);
                         }
                     }
