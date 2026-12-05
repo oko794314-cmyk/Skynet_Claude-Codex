@@ -326,7 +326,14 @@ class Agent:
     def is_local(self) -> bool:
         from .zone import is_local_model
 
-        return os.environ.get("SKYNET_COMPACT", "1") != "0" and is_local_model(str(getattr(self.llm, "model", "")))
+        from .providers import missing_key
+
+        if os.environ.get("SKYNET_COMPACT", "1") == "0":
+            return False
+        chain = [str(getattr(self.llm, "model", "")), *getattr(self.llm, "fallbacks", [])]
+        # the model that will really answer: a cloud model without its key is skipped, so the local fallback counts
+        ready = next((m for m in chain if m and not missing_key(m)), "")
+        return is_local_model(ready)
 
     async def _run_local(self, task: str) -> RunResult:
         """One loop, only the tools this task needs, no separate planner and checker calls: a small model is faster

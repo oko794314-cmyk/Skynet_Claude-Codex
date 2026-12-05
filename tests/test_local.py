@@ -52,3 +52,12 @@ async def test_call_written_as_text_still_runs(cfg):
     await agent.run("створи файл c.txt")
     assert (cfg.workspace / "c.txt").exists()
     assert tool_call_from_text('{"name": "nope", "arguments": {}}', agent.tools) is None
+
+
+def test_mode_follows_the_model_that_will_really_answer(cfg, monkeypatch):
+    agent, llm = make(cfg, [])
+    llm.model, llm.fallbacks = "gemini/gemini-2.5-flash", ["ollama_chat/qwen3:4b-instruct"]
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert agent.is_local()  # no key: the local fallback answers, so it gets the compact tool set
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    assert not agent.is_local()
