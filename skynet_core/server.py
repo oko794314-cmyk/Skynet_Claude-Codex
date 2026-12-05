@@ -198,6 +198,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         service = app.state.agent.zone
         if service is None:
             return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        from .intent import needs_the_picture
+
+        if not needs_the_picture(body.question):
+            return {"ok": True, "chat": True, "answer": await service.talk(body.question)}
         if not is_local_model(service.model_name) and not body.allow_cloud:
             return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."}
         region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
@@ -205,12 +209,23 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             return {"ok": False, "answer": region}
         return {"ok": True, "answer": await service.ask(region, body.question)}
 
+    @app.get("/capabilities")
+    async def capabilities_get() -> dict[str, Any]:
+        """What Skynet can and cannot do on this PC, and which model does what (for the window's overview)."""
+        from .capabilities import capabilities
+
+        return capabilities(app.state.agent, app.state.agent.cfg)
+
     @app.post("/zone/live")
     async def zone_live_start(body: ZoneLiveIn) -> dict[str, Any]:
         """Keep watching the rectangle; answers arrive on GET /zone/live/events (and on /desktop/signals)."""
         service = app.state.agent.zone
         if service is None:
             return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        from .intent import needs_the_picture
+
+        if not needs_the_picture(body.question):  # "привіт" is a chat line, not a reason to watch the screen
+            return {"ok": True, "chat": True, "running": False, "answer": await service.talk(body.question)}
         if service.blocked:
             return {"ok": False, "answer": f"Не надіслано: {service.destination()}."}
         if not is_local_model(service.model_name) and not body.allow_cloud:

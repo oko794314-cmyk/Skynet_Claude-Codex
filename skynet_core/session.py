@@ -153,7 +153,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                                             extra={"frequency_penalty": 1.25})  # = Ollama repeat_penalty
                                if cfg.vision_model else vision_for_video)
                 agent.zone = ZoneService(MssGrabber(), zone_vision, cfg.vision_model or cfg.model, cfg.local_only,
-                                         agent_task=run_text_task)
+                                         agent_task=run_text_task, chat=agent.small_talk)
                 if cfg.zone_hotkey:
                     start_zone_overlay(agent.zone, asyncio.get_running_loop(), cfg.zone_hotkey)
             except ImportError as e:  # mss / pillow not installed

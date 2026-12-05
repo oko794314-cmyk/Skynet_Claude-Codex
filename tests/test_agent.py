@@ -25,7 +25,7 @@ def test_extract_json_variants():
 async def test_chat_without_tools_answers_from_planner(cfg):
     llm = ScriptedLLM([json.dumps({"needs_tools": False, "steps": [], "answer": "Привіт! Я Скайнет."})])
     agent = make_agent(cfg, llm)
-    r = await agent.run("привіт")
+    r = await agent.run("розкажи анекдот")
     assert r.answer == "Привіт! Я Скайнет."
     assert len(llm.calls) == 1
     assert agent.history[-1]["content"] == "Привіт! Я Скайнет."

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import platform
 import re
 import time
@@ -16,6 +17,8 @@ from .config import Config
 from .control import CONTROL, STOPPED_TEXT
 from .llm import ChatModel
 from .tools.base import ToolBox
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from .memory import Store
@@ -178,7 +181,25 @@ class Agent:
             now=datetime.now().strftime("%Y-%m-%d %H:%M"),
             language=self.cfg.language_hint,
         ) + ("\n\n" + self.cfg.extra_prompt if self.cfg.extra_prompt else "") \
-            + ("\n\n" + facts if (facts := self._facts()) else "")}
+            + ("\n\n" + facts if (facts := self._facts()) else "") + "\n\n" + self._caps_prompt()}
+
+    def _caps_prompt(self) -> str:
+        from .capabilities import capabilities, prompt_block
+
+        try:
+            return prompt_block(capabilities(self, self.cfg))
+        except Exception:  # noqa: BLE001 - a broken overview must not break the agent
+            log.exception("capabilities failed")
+            return ""
+
+    async def small_talk(self, task: str) -> str:
+        """A greeting or "thanks": one short chat reply, no planner, no tools, no screen."""
+        msgs = [{"role": "system", "content": "Ти Скайнет, дружній персональний асистент на ПК користувача. "
+                 "Це звичайна розмова: відповідай коротко й тепло (1-2 речення), без інструментів і без опису екрана. "
+                 + self.cfg.language_hint},
+                *self.history[-4:], {"role": "user", "content": task}]
+        reply = await self.llm.chat(msgs)
+        return strip_think(reply.content) or "Привіт! Чим допомогти?"
 
     # ---------- plan ----------
 
@@ -227,6 +248,18 @@ class Agent:
                 CONTROL.end_task()
 
     async def _run(self, task: str) -> RunResult:
+        from .capabilities import answer_text, capabilities
+        from .intent import asks_capabilities, is_small_talk
+
+        quick = None
+        if asks_capabilities(task) and len(task) < 80:
+            quick = answer_text(capabilities(self, self.cfg))  # from the real tool list: always accurate
+        elif is_small_talk(task):
+            quick = await self.small_talk(task)
+        if quick is not None:
+            self.on_event("answer", quick)
+            self._remember(task, quick)
+            return RunResult(answer=quick, verified=True)
         plan = await self.plan(task)
         if not plan["needs_tools"] and plan.get("answer"):
             answer = strip_think(plan["answer"])

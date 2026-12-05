@@ -48,7 +48,7 @@ def test_http_api(cfg):
     ])
     with TestClient(create_app(cfg, llm=llm)) as client:
         assert client.get("/health").json()["ok"] is True
-        assert client.post("/chat", json={"message": "привіт"}).json()["answer"] == "Привіт"
+        assert client.post("/chat", json={"message": "розкажи анекдот"}).json()["answer"] == "Привіт"
         body = client.post("/chat", json={"message": "створи h.txt"}).json()
         assert body["denied"] and "h.txt" in body["denied"][0]
         assert not (cfg.workspace / "h.txt").exists()

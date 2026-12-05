@@ -98,6 +98,9 @@ textarea:focus{border-color:hsla(var(--h),80%,62%,.6);box-shadow:0 0 0 3px hsla(
 .ans small{display:block;color:var(--mut);font-size:11px;margin-bottom:3px}
 .ans.err{border-color:rgba(255,120,120,.35);color:#ffb3b3}
 #feed::-webkit-scrollbar{width:6px}#feed::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
+.models{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mut);padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.models:empty{display:none}
+.models b{color:var(--ink);font-weight:600}.models .eye{color:#8ee6a8}.models .no{color:var(--mut)}
 .ask-only,.live-only{display:none}
 body:not(.live) .ask-only{display:flex}
 body.live .live-only{display:flex}
@@ -111,6 +114,7 @@ body.live .live-only{display:flex}
 
 <section id="card">
   <header id="drag"><span class="dot"></span><h1 id="title">Що зробити із зоною?</h1><span id="dest" class="badge">…</span><button class="x" id="close" title="Закрити (Esc)">✕</button></header>
+  <div id="models" class="models"></div>
   <div class="ask-only" style="flex-direction:column;gap:10px">
     <textarea id="q" placeholder="Наприклад: перекладай субтитри, стеж за чатом, поясни помилку…"></textarea>
     <div class="chips">
@@ -196,6 +200,12 @@ body.live .live-only{display:flex}
     else if (S.dest.blocked) { d.textContent = "заблоковано"; d.className = "badge block"; d.title = S.dest.destination; }
     else if (S.dest.local) { d.textContent = "локально"; d.className = "badge local"; d.title = S.dest.destination; }
     else { d.textContent = "хмара"; d.className = "badge cloud"; d.title = S.dest.destination; }
+    try {
+      const caps = await api("/capabilities");
+      $("models").innerHTML = (caps.models || []).map((m) => '<div><b>' + esc(m.role) + '</b> ' + esc(m.model.replace(/^ollama_chat\//, "")) + ' · ' +
+        (m.sees_screen ? '<span class="eye">бачить зону</span>' : '<span class="no">екрана не бачить</span>') + '</div>').join("") +
+        '<div>На «привіт» і розмову зона не знімається.</div>';
+    } catch (_) {}
     al.classList.toggle("on", !!(S.dest && S.dest.available && !S.dest.local && !S.dest.blocked));
     gate();
   }
@@ -221,7 +231,7 @@ body.live .live-only{display:flex}
   $("once").onclick = async () => {
     const body = { ...physical(), question: $("q").value, allow_cloud: $("allowCb").checked };
     busy("Дивлюсь…");
-    try { const r = await api("/zone", body); status.textContent = ""; addAnswer(r.answer, !r.ok); } catch (e) { status.textContent = ""; addAnswer("Немає зв'язку з ядром: " + e, true); }
+    try { const r = await api("/zone", body); status.textContent = r.chat ? "Це розмова, тож на зону не дивлюсь" : ""; addAnswer(r.answer, !r.ok); } catch (e) { status.textContent = ""; addAnswer("Немає зв'язку з ядром: " + e, true); }
   };
 
   $("live").onclick = async () => {
@@ -230,6 +240,7 @@ body.live .live-only{display:flex}
     busy("Запускаю…");
     let r; try { r = await api("/zone/live", body); } catch (e) { r = { ok: false, answer: "Немає зв'язку з ядром: " + e }; }
     if (!r.ok) { status.textContent = ""; return addAnswer(r.answer, true); }
+    if (r.chat) { status.textContent = "Це розмова, тож на зону не дивлюсь"; return addAnswer(r.answer); }
     $("title").textContent = question.length > 42 ? question.slice(0, 40) + "…" : question;
     setMode("live"); busy("Дивлюсь наживо"); listen();
   };

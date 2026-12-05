@@ -26,6 +26,7 @@ from typing import Any, Awaitable, Callable, Protocol
 from urllib.parse import urlparse
 
 from .agent import extract_json
+from .intent import asks_capabilities, needs_the_picture
 from .llm import ChatModel
 
 log = logging.getLogger(__name__)
@@ -107,7 +108,9 @@ def is_local_model(model: str) -> bool:
 
 class ZoneService:
     def __init__(self, grabber: Grabber, vision: ChatModel, model_name: str, local_only: bool = False,
-                 agent_task: Callable[[str], Awaitable[str]] | None = None):
+                 agent_task: Callable[[str], Awaitable[str]] | None = None,
+                 chat: Callable[[str], Awaitable[str]] | None = None):
+        self.chat = chat  # text-only reply for small talk ("привіт"): no frame is taken
         self.grabber = grabber
         self.vision = vision
         self.model_name = model_name
@@ -188,6 +191,8 @@ class ZoneService:
         if self.blocked:
             return f"Не надіслано: {self.destination()}. Постав локальну модель із зором (наприклад ollama_chat/qwen2.5vl:3b) у SKYNET_VISION_MODEL."
         question = question.strip() or "Що тут зображено? Якщо є текст, перепиши його."
+        if not needs_the_picture(question):
+            return await self.talk(question)
         if before_grab:
             before_grab()  # hides the overlay so that it is not in the frame
         img = await asyncio.to_thread(self.grabber.grab, region)
@@ -200,6 +205,19 @@ class ZoneService:
                                          "Якщо по зображенню неясно (наприклад порода), дай кілька імовірних варіантів і скажи, що це припущення.")
         finally:
             del url
+
+    async def talk(self, question: str) -> str:
+        """Small talk or "what can you do" typed into the zone: answered as chat, the area is not looked at."""
+        if asks_capabilities(question):
+            return ("У зоні я дивлюсь на виділену ділянку як на фото: перекладаю й переписую текст, пояснюю помилки, "
+                    "описую, що там відбувається, і в режимі «наживо» відповідаю щоразу, коли картинка змінюється. "
+                    f"Дивиться модель зору {self.model_name}; на привітання й розмову я не дивлюсь на екран.")
+        if self.chat is not None:
+            try:
+                return await self.chat(question)
+            except Exception:  # noqa: BLE001
+                log.exception("zone small talk failed")
+        return "Привіт! Напиши, що зробити з виділеною ділянкою, наприклад «переклади текст» чи «що тут відбувається»."
 
     async def _product(self, url: str, question: str) -> str:
         raw = await self._look(url, DESCRIBE_PROMPT)
