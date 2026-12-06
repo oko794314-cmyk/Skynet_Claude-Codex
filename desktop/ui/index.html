@@ -1393,7 +1393,7 @@ function hexToHue(hex){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||'').trim())
     <div id="spane-binds" style="display:${ST.settab==='binds'?'block':'none'}">${bindsHtml()}</div>
 
     </div>`}
-  if(app==='me')return `<div class="muted" style="margin-bottom:10px">Як до тебе звертатися</div><input class="in" data-name value="${esc2(ST.name)}" aria-label="Імʼя">`;
+  if(app==='me')return `<div class="me-page"><div data-skaccount></div></div>`;
   return ''}
 const PROVS=[
  {id:'openai',n:'OpenAI',ph:'sk-…',hint:'platform.openai.com → API keys'},
@@ -1773,7 +1773,7 @@ function wireBody(t,body){const app=t.app;try{body.dataset.tid=t.id;}catch(e){}
      body.querySelectorAll('[data-hexin]').forEach(inp=>inp.addEventListener('change',()=>{let vv=String(inp.value||'').trim();if(vv&&vv[0]!=='#')vv='#'+vv;const hx=hexToHue(vv);if(hx==null){hueSync(body,inp.dataset.hexin);return;}applyHue(inp.dataset.hexin,hx);hueSync(body,inp.dataset.hexin);}));
      body.querySelectorAll('[data-evet]').forEach(inp=>inp.addEventListener('change',()=>{ST[inp.dataset.evet]=inp.value;save();paint();}));
     if(ST.settab==='voice'){const _dg=body.querySelector('#voiceDiag');if(_dg&&false){_dg.style.display='block';setTimeout(()=>{try{voiceDiag();}catch(e){}},500);}}}
-  if(app==='me')body.querySelector('[data-name]').addEventListener('input',e=>{ST.name=e.target.value;save()})}
+}
 function sayIn(tid,text){sendChat(tid,text)}
 const MICSES={};
 function micReg(tid,entry){MICSES[tid]=entry;}
@@ -5737,17 +5737,13 @@ body{transition:background 1.4s var(--ease)}
  }catch(e){console.error('chill tab',e)}
 })();
 </script>
-<script id="new-home-link">
-// посилання на новий головний екран (React, desktop/web)
-if(!location.search.includes('win=')){const a=document.createElement('a');a.href='app/index.html';a.textContent='Новий вигляд';a.style.cssText='position:fixed;right:14px;bottom:14px;z-index:9999;padding:8px 14px;border-radius:10px;background:#7c6cff;color:#fff;font:600 13px Segoe UI,sans-serif;text-decoration:none';document.body.appendChild(a)}
-</script>
 </body>
 <link rel="stylesheet" href="iridium-video-theme.css"><script src="composer-in-old-preview.js"></script><script src="chat-bookmarks-preview.js"></script><script src="settings-layout-preview.js"></script><script src="island-polish-preview.js"></script><script src="main-island-integration.js"></script><script src="agent-chat-core.js"></script><script src="skynet-agent-ui.js"></script>
 <script src="skynet-voice.js"></script>
 <script src="skynet-backend-bridge.js"></script><script src="skynet-tasks-sync.js"></script><script src="skynet-files.js"></script><script src="skynet-palette.js"></script><link rel="stylesheet" href="skynet-polish.css"><script src="skynet-polish.js"></script><script src="skynet-widgets.js"></script>
 <script src="skynet-update.js"></script><script src="skynet-activity.js"></script><script src="skynet-widgets-extra.js"></script><script src="skynet-widgets-more.js"></script>
 <script src="skynet-agent-settings.js"></script>
-<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script></html>
+<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"></html>
 
 
 

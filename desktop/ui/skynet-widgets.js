@@ -80,11 +80,27 @@
   /* ---------------- стан розстановки ---------------- */
   const deskList = () => {
     ST.skw = ST.skw || {};
+    // один раз: стандартний набір із чотирьох віджетів переставляємо рівно; стара розстановка лишається в ST.skwBackup
+    const old = ST.skw[ST.desk];
+    if (old && !ST.skwEven && old.map((x) => x.t).sort().join() === "music,tasks,time,weather") {
+      const even = balanced();
+      if (even) { ST.skwBackup = old; ST.skw[ST.desk] = even; ST.skwEven = 1; persist(); }
+    }
     if (!ST.skw[ST.desk]) ST.skw[ST.desk] = defaults();
     return ST.skw[ST.desk];
   };
   const uid = () => Math.random().toString(36).slice(2, 9);
+  // Рівна розстановка: дві однакові колонки по боках від годинника, дзеркально. Лише коли вікно досить широке.
+  function balanced() {
+    const [ww, hh] = SIZES.m, gap = 20, side = Math.max(70, Math.round(innerWidth * 0.05));
+    if (innerWidth < 2 * (ww + side) + 600 || innerHeight < 2 * hh + gap + 140) return null;
+    const top = Math.max(70, Math.round((innerHeight - 2 * hh - gap) / 2) - 40), right = innerWidth - ww - side;
+    return [["time", side, top], ["tasks", side, top + hh + gap], ["weather", right, top], ["music", right, top + hh + gap]]
+      .map(([t, x, y]) => { const w = { id: uid(), t, s: "m", x, y }; frac(w); return w; });
+  }
   function defaults() {
+    const even = balanced();
+    if (even) return even;
     const out = [];
     [["weather", "m"], ["music", "m"], ["time", "s"], ["tasks", "s"]].forEach(([t, s]) => { const p = spot(s, out); const w = { id: uid(), t, s, x: p[0], y: p[1] }; frac(w); out.push(w); });
     return out;
