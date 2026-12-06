@@ -5737,6 +5737,10 @@ body{transition:background 1.4s var(--ease)}
  }catch(e){console.error('chill tab',e)}
 })();
 </script>
+<script id="new-home-link">
+// посилання на новий головний екран (React, desktop/web)
+if(!location.search.includes('win=')){const a=document.createElement('a');a.href='app/index.html';a.textContent='Новий вигляд';a.style.cssText='position:fixed;right:14px;bottom:14px;z-index:9999;padding:8px 14px;border-radius:10px;background:#7c6cff;color:#fff;font:600 13px Segoe UI,sans-serif;text-decoration:none';document.body.appendChild(a)}
+</script>
 </body>
 <link rel="stylesheet" href="iridium-video-theme.css"><script src="composer-in-old-preview.js"></script><script src="chat-bookmarks-preview.js"></script><script src="settings-layout-preview.js"></script><script src="island-polish-preview.js"></script><script src="main-island-integration.js"></script><script src="agent-chat-core.js"></script><script src="skynet-agent-ui.js"></script>
 <script src="skynet-voice.js"></script>

@@ -70,7 +70,10 @@ def is_local(model: str) -> bool:
 
 
 def model_roles(cfg: Any, agent: Any = None) -> list[dict[str, Any]]:
-    brain = getattr(cfg, "model", "") or ""
+    from .providers import missing_key
+
+    chain = [getattr(cfg, "model", "") or "", *(getattr(cfg, "fallback_models", None) or [])]
+    brain = next((m for m in chain if m and not missing_key(m)), chain[0])
     vision = getattr(cfg, "vision_model", "") or ""
     zone = getattr(agent, "zone", None) if agent is not None else None
     roles = [{
@@ -79,6 +82,7 @@ def model_roles(cfg: Any, agent: Any = None) -> list[dict[str, Any]]:
         "local": is_local(brain),
         "does": "розуміє задачу, планує, викликає інструменти, відповідає в чаті",
         "sees_screen": False if vision else not is_local(brain),
+        "waiting_for_key": chain[0] if brain != chain[0] else None,
         "note": ("екрана сам не бачить: коли треба подивитись, передає картинку моделі зору"
                  if vision else ("бачить знімки екрана сам" if not is_local(brain) else
                                  "екрана не бачить, а моделі зору не задано (SKYNET_VISION_MODEL)")),
