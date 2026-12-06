@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from . import usage
 from .providers import call_kwargs, expand, missing_key
 
 log = logging.getLogger(__name__)
@@ -137,6 +138,7 @@ class LiteLLMModel:
                     # "high demand" spikes on free models pass in seconds: one short retry before the next model
                     await asyncio.sleep(OVERLOAD_WAIT)
                     resp = await litellm.acompletion(**kwargs)
+                usage.record(model, getattr(resp, "usage", None))
                 msg = resp.choices[0].message
                 calls = [
                     ToolCall(id=tc.id or f"call_{i}", name=tc.function.name, arguments=_parse_args(tc.function.arguments))

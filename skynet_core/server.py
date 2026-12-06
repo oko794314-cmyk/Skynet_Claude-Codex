@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from . import usage
 from . import __version__
 from .config import CORE_DIR, Config
 from .control import CONTROL
@@ -208,6 +209,12 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         if isinstance(region, str):
             return {"ok": False, "answer": region}
         return {"ok": True, "answer": await service.ask(region, body.question)}
+
+    usage.configure(cfg.data_dir)
+
+    @app.get("/account/usage")
+    async def account_usage() -> dict[str, Any]:
+        return usage.summary()
 
     @app.get("/capabilities")
     async def capabilities_get() -> dict[str, Any]:

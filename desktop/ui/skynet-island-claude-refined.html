@@ -998,8 +998,7 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
   const refit = () => { try { window.__fit && window.__fit(); } catch (_) {} };
   const I = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
   const ACTS = [
-    ["chat", "Новий чат", "M4 6h16v10H9l-5 4z"], ["note", "Нова нотатка", "M6 4h9l4 4v12H6zM14 4v5h5M9 13h6M9 17h4"],
-    ["set", "Налаштування", "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"],
+    ["chat", "Новий чат", "M4 6h16v10H9l-5 4z"],
     ["focus", "Відкрити Skynet", "M14 4h6v6M20 4l-8 8M10 6H5v13h13v-5"], ["stop", "Зупинити агента", "M7 7h10v10H7z"],
   ];
   view.innerHTML = `<div class="hm-card hm-next" id="hmNext"></div><div id="hmNpHost"></div>
@@ -1170,5 +1169,13 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
 .hm-ck{flex:none;width:20px;height:20px;border-radius:7px;border:1.5px solid var(--cream-3);display:grid;place-items:center;color:#2a1d14;transition:background .15s,border-color .15s}.hm-ck svg{width:13px;height:13px;stroke-width:2.6}.hm-t.done .hm-ck{background:var(--peach);border-color:var(--peach)}
 .hm-tt{flex:1;min-width:0;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-card{padding:8px 11px}.hm-n{display:none}
+</style>
+<style id="island-lean">
+/* Лише корисне: Головна (що далі, музика, три дії), Задачі, Події. Погода й час видно в самій смужці.
+   Щоб повернути все, прибери цей блок. */
+#mainSeg [data-v="weather"], #mainSeg [data-v="time"], #mainSeg [data-v="shelf"],
+#deskSat, #agendaSat, .sat-preview, .stage, .view[data-view="home"] :is(.hm-h, .hm-tasks) { display: none !important; }
+#mainSeg [data-v="tasks"] { order: 1; } #mainSeg [data-v="events"] { order: 2; }
+.view[data-view="home"] .hm-acts { grid-template-columns: repeat(3, 1fr) !important; }
 </style>
 </body></html>

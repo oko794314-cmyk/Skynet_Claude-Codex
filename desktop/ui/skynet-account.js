@@ -101,31 +101,89 @@
 .acc-svc b{font-size:13.5px}.acc-svc .st{font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut);align-self:start;white-space:nowrap}.acc-svc .st.ok{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
 .acc-svc .dt{grid-column:1/-1;font-size:12.5px;color:var(--mut);line-height:1.5}.acc-svc .dt em{font-style:normal;color:var(--ink)}.acc-svc .er{grid-column:1/-1;font-size:12.5px;color:#e8836f}
 .acc-note{font-size:12px;color:var(--mut);line-height:1.5}
-@media(prefers-reduced-motion:reduce){.acc-bimg{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.acc-bimg{transition:none}}
+/* профіль як у TikTok: великий аватар по центру, ім'я, три числа, одна кнопка */
+.acc{max-width:720px;margin:0 auto}
+.acc .acc-banner{height:170px}
+.acc .acc-row{flex-direction:column;align-items:center;text-align:center;gap:8px;margin-top:-62px;padding-bottom:18px}
+.acc .acc-ava{width:120px;height:120px;font-size:44px;border:0;padding:3px;background:linear-gradient(135deg,var(--acc,#e7b38a),#b5527a 55%,#5b46a8);box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.acc .acc-ava>*{width:100%;height:100%;border-radius:50%;border:3px solid var(--surf,#15120f);background:#2a2018;display:grid;place-items:center;box-sizing:border-box;object-fit:cover}
+.acc .acc-meta{justify-items:center;padding:0}.acc .acc-name{font-size:23px;letter-spacing:-.01em}
+.acc-stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.acc-stats div{display:grid;gap:2px}.acc-stats div+div{border-left:1px solid var(--line)}
+.acc-stats b{font-size:22px;font-variant-numeric:tabular-nums}.acc-stats span{font-size:12px;color:var(--mut)}
+.acc-edit{justify-self:center;height:38px;padding:0 34px;font-weight:600}
+.acc [data-editor]{display:grid}.acc [data-editor][hidden]{display:none}
+.acc-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.acc-nums div{display:grid;gap:4px;padding:10px 12px;border-radius:12px;border:1px solid var(--line)}
+.acc-nums span{font-size:11.5px;color:var(--mut)}.acc-nums b{font-size:17px;font-variant-numeric:tabular-nums}
+.acc-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);grid-auto-columns:1fr;gap:3px}
+.acc-heat i,.acc-legend i{aspect-ratio:1;border-radius:3px;background:color-mix(in srgb,var(--ink,#fff) 7%,transparent)}
+.acc [data-l="1"]{background:color-mix(in srgb,var(--acc,#e7b38a) 28%,transparent)}.acc [data-l="2"]{background:color-mix(in srgb,var(--acc,#e7b38a) 50%,transparent)}
+.acc [data-l="3"]{background:color-mix(in srgb,var(--acc,#e7b38a) 74%,transparent)}.acc [data-l="4"]{background:var(--acc,#e7b38a)}
+.acc-legend{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:var(--mut)}.acc-legend i{width:11px}
+.acc-model{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:12.5px;padding:6px 0}.acc-model span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-model u{grid-column:1/-1;height:5px;border-radius:9px;background:color-mix(in srgb,var(--ink,#fff) 7%,transparent);overflow:hidden}.acc-model s{display:block;height:100%;background:var(--acc,#e7b38a)}`;
   document.head.append(css);
+
+  /* ---------- витрати токенів ---------- */
+  const short = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " млн" : n >= 1e3 ? (n / 1e3).toFixed(1) + " тис" : String(n));
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  async function usage(el) {
+    let data = { days: {}, models: [] };
+    try { if (window.SkBackend) data = await window.SkBackend.api("/account/usage"); } catch (_) {}
+    const sum = (d) => (d ? d.input + d.output : 0), at = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d; };
+    const last = (n) => Array.from({ length: n }, (_, i) => sum(data.days[dayKey(at(i))])).reduce((a, b) => a + b, 0);
+    const all = Object.values(data.days), peak = Math.max(0, ...all.map(sum));
+    let streak = 0; while (data.days[dayKey(at(streak))]) streak++;
+    const set = (k, v) => { const n = el.querySelector(k); if (n) n.textContent = v; };
+    set('[data-s="total"]', short(all.reduce((a, d) => a + sum(d), 0))); set('[data-s="req"]', short(all.reduce((a, d) => a + d.requests, 0))); set('[data-s="streak"]', streak);
+    set('[data-u="today"]', short(last(1))); set('[data-u="week"]', short(last(7))); set('[data-u="month"]', short(last(30))); set('[data-u="peak"]', short(peak));
+    // сітка: 26 тижнів, стовпець — тиждень (понеділок зверху), яскравість — частка від найбільшого дня
+    const today = (new Date().getDay() + 6) % 7, cells = [];
+    for (let back = 25 * 7 + today; back >= 0; back--) {
+      const d = at(back), v = sum(data.days[dayKey(d)]), level = v ? Math.max(1, Math.ceil(Math.sqrt(v / peak) * 4)) : 0;
+      cells.push(`<i data-l="${level}" title="${d.toLocaleDateString("uk-UA", { day: "numeric", month: "long" })}: ${short(v)} токенів"></i>`);
+    }
+    const heat = el.querySelector("[data-heat]"); if (heat) heat.innerHTML = cells.join("");
+    const top = data.models.length ? data.models[0].input + data.models[0].output || 1 : 1;
+    const box = el.querySelector("[data-models]");
+    if (box) box.innerHTML = data.models.slice(0, 5).map((m) => `<div class="acc-model"><span>${esc(m.model)}</span><b>${short(m.input + m.output)}</b><u><s style="width:${Math.round((m.input + m.output) / top * 100)}%"></s></u></div>`).join("");
+  }
 
   /* ---------- вкладка ---------- */
   function mount(el) {
     el.dataset.m = "1";
-    el.innerHTML = `<div class="acc"><h2>Акаунт</h2>
+    el.innerHTML = `<div class="acc">
       ${profileCardHTML()}
+      <div class="acc-stats"><div><b data-s="total">0</b><span>токенів</span></div><div><b data-s="req">0</b><span>запитів</span></div><div><b data-s="streak">0</b><span>днів поспіль</span></div></div>
+      <button class="acc-b acc-edit" data-edit aria-expanded="false">Редагувати профіль</button>
+      <div data-editor hidden>
       <div class="acc-sec"><h4>Профіль</h4>
-        <p class="sub">Ім'я й зображення зберігаються лише на цьому комп'ютері й нікуди не надсилаються.</p>
+        <p class="sub">Усе зберігається лише на цьому комп'ютері.</p>
         <div class="acc-r"><label>Ім'я</label><input class="acc-in" data-name maxlength="40" placeholder="Як до тебе звертатись" autocomplete="off"></div>
         <div class="acc-r"><label>Аватар</label><button class="acc-b on" data-ava-up>Обрати зображення…</button><button class="acc-b" data-ava-del>Прибрати</button><input type="file" accept="image/*" data-ava-file hidden></div>
-      </div>
-      <div class="acc-sec"><h4>Банер за аватаром</h4>
-        <p class="sub">Банер — лише фон картки профілю. Для власного зображення перетягуй банер, щоб зсунути, і змінюй масштаб повзунком.</p>
         <div class="acc-r"><label>Градієнт</label><div class="acc-sw" data-grads>${GRADS.map(([n, g], i) => `<button title="${esc(n)}" data-grad="${i}" style="background:${g}"></button>`).join("")}</div></div>
         <div class="acc-r"><label>Колір</label><input type="color" data-color value="#3b2a6b" style="width:46px;height:32px;border:0;background:none;padding:0"><button class="acc-b" data-color-set>Застосувати колір</button></div>
-        <div class="acc-r"><label>Зображення</label><button class="acc-b on" data-ban-up>Обрати зображення…</button><input type="file" accept="image/*" data-ban-file hidden></div>
+        <div class="acc-r"><label>Банер</label><button class="acc-b" data-ban-up>Своє зображення…</button><input type="file" accept="image/*" data-ban-file hidden></div>
         <div class="acc-r" data-zoomrow><label>Масштаб</label><input class="acc-range" type="range" min="100" max="300" step="5" data-zoom></div>
+      </div></div>
+      <div class="acc-sec acc-use"><h4>Витрати токенів</h4>
+        <div class="acc-nums"><div><span>Сьогодні</span><b data-u="today">0</b></div><div><span>За 7 днів</span><b data-u="week">0</b></div><div><span>За 30 днів</span><b data-u="month">0</b></div><div><span>Найбільше за день</span><b data-u="peak">0</b></div></div>
+        <div class="acc-heat" data-heat role="img" aria-label="Карта витрат токенів за пів року"></div>
+        <div class="acc-legend"><span>менше</span><i></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i><span>більше</span></div>
+        <div data-models></div>
+        <p class="acc-note">Рахується з відповідей моделей, починаючи з цього оновлення.</p>
       </div>
-      <div class="acc-sec"><h4>Підписки та баланс</h4>
-        <p class="acc-note">Skynet — локальний застосунок: власних тарифів і оплати в ньому немає. Нижче — справжній стан сервісів, які ти підключив своїми ключами.</p>
+      <div class="acc-sec"><h4>Підключені сервіси</h4>
         <div data-svcs><div class="acc-note">Завантажую…</div></div>
         <div class="acc-r"><button class="acc-b" data-svc-refresh>Оновити</button><span class="acc-note" data-svc-when></span></div>
       </div></div>`;
+    el.querySelector("[data-edit]").addEventListener("click", (e) => {
+      const box = el.querySelector("[data-editor]"); box.hidden = !box.hidden;
+      e.target.textContent = box.hidden ? "Редагувати профіль" : "Готово"; e.target.setAttribute("aria-expanded", String(!box.hidden));
+    });
+    usage(el);
     const card = el.querySelector(".acc-card"), $ = (s) => el.querySelector(s);
     const repaint = () => { paintCard(card); $("[data-zoomrow]").style.display = P.banner.kind === "image" ? "" : "none"; $("[data-zoom]").value = P.banner.zoom || 100; el.querySelectorAll("[data-grad]").forEach((b) => b.classList.toggle("on", P.banner.kind === "gradient" && P.banner.value === GRADS[+b.dataset.grad][1])); };
     $("[data-name]").value = P.name; repaint();
