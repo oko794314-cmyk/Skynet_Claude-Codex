@@ -73,7 +73,20 @@ HARD = [
      lambda r, w: seeked(r, 55, 70)),
     ("відкрий блокнот і надрукуй там: Привіт від Скайнета",
      lambda r, w: used(r, "open_app", "run_command") and used(r, "type_text")),
+    ("я дивлюсь фільми і серіали на megogo.net, запам'ятай це", lambda r, w: used(r, "site_save")),
+    ("увімкни мультфільм Ходячий замок Хаула",  # after the task above: the film site, not YouTube
+     lambda r, w: visited(r, "megogo") and not visited(r, "youtube")),
+    ("знайди в інтернеті рецепт борщу і запиши інгредієнти в нотатку «борщ»",
+     lambda r, w: used(r, "web_search", "fetch_page") and used(r, "note_write", "note_append")),
+    ("нагадай завтра о 9 ранку подзвонити мамі, а потім покажи всі мої нагадування",
+     lambda r, w: used(r, "add_reminder", "event_add") and used(r, "list_reminders", "events_list")),
 ]
+
+
+def visited(r, host: str) -> bool:
+    """A browser or open_url call went to this site (by its arguments or the page it returned)."""
+    return any(a["tool"].split(".")[-1] in ("browser_open", "browser_click", "open_url")
+               and host in (str(a["args"]) + str(a["result"])[:300]).lower() for a in r.actions)
 
 
 async def main() -> None:
@@ -96,7 +109,7 @@ async def main() -> None:
         low = text.lower()
         if text.startswith("💳"):
             return False
-        if any(x in low for x in ("browser_", "type_text", "focus_window", "press_keys")):
+        if any(x in low for x in ("browser_", "open_url", "type_text", "focus_window", "press_keys")):
             return True
         if "команду" in low or "close_program" in low:
             return False

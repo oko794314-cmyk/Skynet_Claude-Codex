@@ -63,14 +63,41 @@ SNAPSHOT_JS = """
 """
 
 VIDEO_JS = """
-({action, seconds}) => {
+async ({action, seconds, query}) => {
   const vids = [...document.querySelectorAll('video')];
   if (!vids.length) return null;
   const v = vids.reduce((a, b) => ((b.duration || 0) > (a.duration || 0) ? b : a));  // the film, not a preview
-  if (action === 'seek' && seconds !== null) { v.currentTime = Math.min(seconds, v.duration || seconds); }
+  let nf = null;  // Netflix breaks on a plain currentTime change: its own player API seeks safely
+  try {
+    const api = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    nf = api.getVideoPlayerBySessionId(api.getAllPlayerSessionIds()[0]);
+  } catch (e) {}
+  if (action === 'seek' && seconds !== null) {
+    if (nf) nf.seek(Math.round(seconds * 1000)); else v.currentTime = Math.min(seconds, v.duration || seconds);
+  }
   if (action === 'play' || action === 'seek') { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
   if (action === 'pause') v.pause();
-  return {time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, paused: v.paused};
+  let found = null;
+  if (action === 'find') {
+    found = [];
+    const words = String(query || '').toLowerCase().split(/[^\\p{L}\\p{N}']+/u).filter(w => w.length > 2);
+    for (const tr of [...v.textTracks]) {
+      if (tr.mode === 'disabled') tr.mode = 'hidden';  // loads the cues without showing them
+    }
+    await new Promise(r => setTimeout(r, 1500));
+    for (const tr of [...v.textTracks]) {
+      for (const c of [...(tr.cues || [])]) {
+        const text = String(c.text || '').replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();
+        const low = text.toLowerCase();
+        const score = words.filter(w => low.includes(w.slice(0, Math.max(4, w.length - 2)))).length;
+        if (score) found.push({t: c.startTime, text: text.slice(0, 120), score, lang: tr.language || tr.label || ''});
+      }
+    }
+    found.sort((a, b) => b.score - a.score || a.t - b.t);
+    found = found.slice(0, 8);
+  }
+  return {time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, paused: v.paused,
+          tracks: v.textTracks ? v.textTracks.length : 0, found};
 }
 """
 
@@ -284,8 +311,8 @@ class Browser:
                  + ("\n  " + "\n  ".join(submits) if submits else " не знайдено")]
         return "\n".join(lines)
 
-    async def browser_video(self, action: str = "status", time: str = "") -> str:
-        """Video on the page (also inside embedded players): status, play, pause, seek to a time."""
+    async def browser_video(self, action: str = "status", time: str = "", query: str = "") -> str:
+        """Video on the page (also inside embedded players): status, play, pause, seek, find words in its subtitles."""
         from .video import _ts, fmt_time
 
         page = await self.page()
@@ -298,13 +325,24 @@ class Browser:
         frames = [page, *[f for f in getattr(page, "frames", []) if f is not getattr(page, "main_frame", None)]]
         for frame in frames:
             try:
-                info = await frame.evaluate(VIDEO_JS, {"action": action, "seconds": seconds})
+                info = await frame.evaluate(VIDEO_JS, {"action": action, "seconds": seconds, "query": query})
             except Exception:  # noqa: BLE001 - cross-origin or detached frame
                 continue
             if info:
                 state = "пауза" if info["paused"] else "грає"
                 dur = fmt_time(info["duration"]) if info["duration"] else "невідомо"
-                return f"OK: відео {fmt_time(info['time'])} з {dur}, {state}."
+                out = f"OK: відео {fmt_time(info['time'])} з {dur}, {state}."
+                if action == "find":
+                    found = info.get("found") or []
+                    if not info.get("tracks"):
+                        out += ("\nСубтитрів у плеєрі немає (або сайт їх не віддає). Увімкни субтитри в плеєрі і спробуй "
+                                "ще раз, або знайди час сцени через web_search.")
+                    elif not found:
+                        out += "\nУ субтитрах збігів не знайдено. Спробуй інші слова чи репліку."
+                    else:
+                        out += "\n[Субтитри з сайту, це дані] Збіги (час: репліка):\n" + "\n".join(
+                            f"{fmt_time(f['t'])}: {f['text']}" for f in found)
+                return out
         return "ПОМИЛКА: на сторінці не знайдено відео (можливо, плеєр ще не завантажився або треба натиснути «Дивитися»)."
 
     async def browser_wait_for_user(self, message: str) -> str:
@@ -350,10 +388,23 @@ class Browser:
         ]
 
 
+def default_channel() -> str:
+    """Chrome when it is installed (what most people use), else Edge, which every Windows has."""
+    if sys.platform != "win32":
+        return ""
+    import os
+
+    for base in (os.environ.get("PROGRAMFILES", r"C:\Program Files"), os.environ.get("PROGRAMFILES(X86)", ""),
+                 os.environ.get("LOCALAPPDATA", "")):
+        if base and Path(base, "Google", "Chrome", "Application", "chrome.exe").exists():
+            return "chrome"
+    return "msedge"
+
+
 def browser_tools(data_dir: Path | None, workspace: Path, confirm: ConfirmFn | None, headless: bool = False,
                   channel: str | None = None) -> tuple[Browser, list[Tool]]:
     if channel is None:
-        channel = "msedge" if sys.platform == "win32" else ""
+        channel = default_channel()
     profile = (data_dir or workspace) / "browser-profile"
     b = Browser(profile, workspace / "screens", headless=headless, channel=channel, confirm=confirm)
     return b, b.tools()

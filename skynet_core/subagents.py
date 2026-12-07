@@ -23,7 +23,7 @@ FILE_TOOLS = ["read_file", "write_file", "list_dir", "search_files", "run_comman
 WEB_TOOLS = ["web_search", "fetch_page"]
 NOTE_TOOLS = ["note_write", "note_append", "note_read", "notes_list"]
 WORKSHOP_TOOLS = ["workshop_draft", "workshop_test", "workshop_activate", "workshop_disable", "workshop_rollback", "workshop_list"]
-MEMORY_TOOLS = ["remember", "recall", "forget", "clear_context", "memory_view", "delete_history", "delete_all_facts", "delete_action_log",
+MEMORY_TOOLS = ["remember", "recall", "forget", "my_sites", "site_save", "site_forget", "clear_context", "memory_view", "delete_history", "delete_all_facts", "delete_action_log",
                 "settings_list", "where_is_setting", "list_voices", "settings_set"]
 REMINDER_TOOLS = ["add_reminder", "list_reminders", "cancel_reminder", "event_add", "events_list", "event_respond",
                   "shutdown_routine", "cancel_shutdown", "queue_claude_task", "list_jobs", "job_result", "cancel_job"]
@@ -106,8 +106,10 @@ SPECS: list[SubAgentSpec] = [
         "натискання попросить система, ти просто натискай. Якщо треба увійти, ввести картку чи пройти капчу, "
         "виклич browser_wait_for_user з поясненням. Якщо сайт вимагає незрозумілого, зупинись і опиши ситуацію. "
         "Відео на сторінці: browser_video (seek на час, status, play, pause). Якщо треба конкретна сцена, спершу дізнайся "
-        "її час (web_search: таймкоди, субтитри, описи сцен), потім seek і перевір status. Не вигадуй час: якщо не знайшов, скажи.",
-        [*WEB_TOOLS, "recall", "note_write", "app_skill"], BROWSER_SOURCES,
+        "її час: browser_video find з репліками чи словами сцени (шукає в субтитрах плеєра), інакше web_search (таймкоди, "
+        "описи сцен); потім seek і перевір status. Не вигадуй час: якщо не знайшов, скажи. Фільм чи серіал шукай на "
+        "улюбленому кіносайті (my_sites) його власним пошуком, не на YouTube; якщо сайт просить увійти, browser_wait_for_user.",
+        [*WEB_TOOLS, "recall", "note_write", "app_skill", "my_sites", "site_save"], BROWSER_SOURCES,
     ),
     SubAgentSpec(
         "secretary", "Секретар",

@@ -35,6 +35,11 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
     if store is not None:
         for tool in memory_tools(store):
             toolbox.add(tool)
+        from .sites import Sites, site_tools
+
+        sites = Sites(store)
+        for tool in site_tools(sites):
+            toolbox.add(tool)
         reminders = Reminders(store)
         for tool in reminder_tools(reminders):
             toolbox.add(tool)
@@ -113,6 +118,19 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             browser, tools = browser_tools(cfg.data_dir, cfg.workspace, confirm, cfg.browser_headless, cfg.browser_channel)
             for tool in tools:
                 toolbox.add(tool)
+            if (plain := toolbox.tools.get("open_url")) is not None:
+                # one browser for everything: a page opened "just to show" can then be clicked, scrolled, its video
+                # rewound, and the sites the person logged into once stay logged in
+                async def open_in_browser(url: str, _b=browser) -> str:
+                    if not url.strip().lower().startswith(("http://", "https://")):
+                        return "ВІДМОВА: відкриваю лише адреси http:// чи https://."
+                    return await _b.browser_open(url.strip())
+
+                plain.fn = open_in_browser
+                plain.source = "browser"
+                plain.controls_pc = True
+                plain.description = ("Відкрити посилання (http/https) у браузері Скайнета, щоб показати користувачу. "
+                                     "Далі на сторінці можна діяти browser_look, browser_click, browser_video.")
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
         agent.apps = apps  # Start-menu catalogue, for the window's app tiles
         agent.plugins = plugins
