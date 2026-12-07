@@ -54,6 +54,8 @@ class Tool:
     refuse_if: GuardFn | None = None
     # Drives the PC or a browser: shown as "agent is controlling the PC" and blocked by Stop.
     controls_pc: bool = False
+    # A human-readable line for the permission question (e.g. the app's name instead of id=a1).
+    describe: Callable[[dict[str, Any]], str] | None = None
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -290,6 +292,11 @@ class ToolBox:
 
 
 def describe_call(tool: Tool, args: dict[str, Any]) -> str:
+    if tool.describe:
+        try:
+            return tool.describe(args)
+        except Exception:  # noqa: BLE001 - fall back to the plain form
+            pass
     if "command" in args:
         return f"Виконати команду: {args['command']}" + (f"  (у {args['cwd']})" if args.get("cwd") else "")
     if tool.name == "write_file":

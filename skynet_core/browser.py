@@ -62,6 +62,18 @@ SNAPSHOT_JS = """
 }
 """
 
+VIDEO_JS = """
+({action, seconds}) => {
+  const vids = [...document.querySelectorAll('video')];
+  if (!vids.length) return null;
+  const v = vids.reduce((a, b) => ((b.duration || 0) > (a.duration || 0) ? b : a));  // the film, not a preview
+  if (action === 'seek' && seconds !== null) { v.currentTime = Math.min(seconds, v.duration || seconds); }
+  if (action === 'play' || action === 'seek') { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  if (action === 'pause') v.pause();
+  return {time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, paused: v.paused};
+}
+"""
+
 PageFactory = Callable[[], Awaitable[Any]]
 
 
@@ -272,6 +284,29 @@ class Browser:
                  + ("\n  " + "\n  ".join(submits) if submits else " не знайдено")]
         return "\n".join(lines)
 
+    async def browser_video(self, action: str = "status", time: str = "") -> str:
+        """Video on the page (also inside embedded players): status, play, pause, seek to a time."""
+        from .video import _ts, fmt_time
+
+        page = await self.page()
+        seconds = None
+        if action == "seek":
+            try:
+                seconds = _ts(time.strip())
+            except Exception:  # noqa: BLE001
+                return "ПОМИЛКА: час потрібен у форматі 1:23:45, 23:45 або секундах"
+        frames = [page, *[f for f in getattr(page, "frames", []) if f is not getattr(page, "main_frame", None)]]
+        for frame in frames:
+            try:
+                info = await frame.evaluate(VIDEO_JS, {"action": action, "seconds": seconds})
+            except Exception:  # noqa: BLE001 - cross-origin or detached frame
+                continue
+            if info:
+                state = "пауза" if info["paused"] else "грає"
+                dur = fmt_time(info["duration"]) if info["duration"] else "невідомо"
+                return f"OK: відео {fmt_time(info['time'])} з {dur}, {state}."
+        return "ПОМИЛКА: на сторінці не знайдено відео (можливо, плеєр ще не завантажився або треба натиснути «Дивитися»)."
+
     async def browser_wait_for_user(self, message: str) -> str:
         if UNATTENDED.get() or not self.confirm:
             return "ВІДМОВА: зараз нікого немає поруч. Збережи стан і нагадай користувачу продовжити пізніше."
@@ -306,6 +341,10 @@ class Browser:
             Tool("browser_form_summary", "Підсумок форми на сторінці: що заповнено, що порожнє, які кнопки відправляють. "
                  "Показуй його користувачу перед відправленням. Нічого не відправляє.", obj({}, []),
                  self.browser_form_summary, "read", src),
+            Tool("browser_video", "Відео на відкритій сторінці (YouTube, онлайн-кінотеатр, вбудований плеєр): status показує "
+                 "поточний час і тривалість, seek перемотує на час (time: 1:05:30 або 42:10) і запускає, play, pause.",
+                 obj({"action": {"type": "string", "enum": ["status", "seek", "play", "pause"]}, "time": s}, ["action"]),
+                 self.browser_video, "exec", src, controls_pc=True),
             Tool("browser_wait_for_user", "Попросити користувача зробити щось самому у вікні браузера (увійти, ввести дані картки, "
                  "пройти капчу) і дочекатися його відповіді.", obj({"message": s}, ["message"]), self.browser_wait_for_user, "read", src),
         ]

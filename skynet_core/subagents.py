@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from .agent import EventFn, act_loop
+from .agent import SUB_ACTIONS, EventFn, act_loop
 from .config import Config
 from .llm import ChatModel
 from .tools.base import Tool, ToolBox
@@ -90,7 +90,7 @@ SPECS: list[SubAgentSpec] = [
     ),
     SubAgentSpec(
         "media", "Відео",
-        "знаходить локальний фільм чи відео і відкриває потрібну сцену на точному часі",
+        "знаходить фільм чи відео у файлах на ПК і відкриває потрібну сцену на точному часі (онлайн-відео: «browser»)",
         "Спершу find_video, потім find_scene за репліками чи описом. Якщо кандидатів кілька, покажи 2-3 і спитай. "
         "Час бери лише з результатів інструментів, не вигадуй. Без субтитрів запропонуй transcribe_video (локально) "
         "або find_scene_visually (кадри йдуть моделі). Відкривай play_video_at і перекажи, чи плеєр підтвердив час.",
@@ -98,12 +98,15 @@ SPECS: list[SubAgentSpec] = [
     ),
     SubAgentSpec(
         "browser", "Браузер",
-        "діє на сайтах у браузері: запис до лікаря чи на послугу, пошук і купівля квитків, заповнення форм; "
+        "діє на сайтах у браузері: відкриває і перемотує відео (YouTube, онлайн-кінотеатри), запис до лікаря чи на послугу, "
+        "квитки, форми, будь-які натискання на сторінці; "
         "оплату і відправку робить тільки з дозволу користувача",
         "Відкривай сайт browser_open, дивись browser_look і дій за номерами елементів. Перед кнопкою оплати, "
         "бронювання чи відправки покажи в звіті, що саме буде куплено чи відправлено і за скільки: дозвіл на "
         "натискання попросить система, ти просто натискай. Якщо треба увійти, ввести картку чи пройти капчу, "
-        "виклич browser_wait_for_user з поясненням. Якщо сайт вимагає незрозумілого, зупинись і опиши ситуацію.",
+        "виклич browser_wait_for_user з поясненням. Якщо сайт вимагає незрозумілого, зупинись і опиши ситуацію. "
+        "Відео на сторінці: browser_video (seek на час, status, play, pause). Якщо треба конкретна сцена, спершу дізнайся "
+        "її час (web_search: таймкоди, субтитри, описи сцен), потім seek і перевір status. Не вигадуй час: якщо не знайшов, скажи.",
         [*WEB_TOOLS, "recall", "note_write", "app_skill"], BROWSER_SOURCES,
     ),
     SubAgentSpec(
@@ -162,6 +165,8 @@ class SubAgents:
         actions: list[dict[str, Any]] = []
         self.on_event("delegate", {"agent": name, "task": task})
         answer = await act_loop(self.llm, box, messages, actions, self.cfg.max_steps, self.on_event, prefix=f"{name}.")
+        if (sink := SUB_ACTIONS.get()) is not None:
+            sink.extend(actions)  # the main run's journal shows what the subagent really did
         log = "\n".join(f"- {a['tool']}({json.dumps(a['args'], ensure_ascii=False)[:150]}) -> {a['result'][:200]}"
                         for a in actions[-12:]) or "(жодної дії)"
         return f"ЗВІТ СУБАГЕНТА {spec.title}:\n{answer}\n\nЙОГО ДІЇ:\n{log}"

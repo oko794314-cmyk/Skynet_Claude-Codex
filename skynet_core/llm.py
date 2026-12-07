@@ -7,6 +7,7 @@ import json
 import os
 import re
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -71,6 +72,9 @@ def local_context() -> int:
 
 
 MAX_RATE_WAIT = 65.0  # seconds; a longer wait means the daily quota is gone, so move on to the next model
+QUOTA_PAUSE = 600.0  # seconds to skip a model whose quota ran out, so each call is not wasted on it first
+# model -> monotonic time until which it is skipped while a later model in the chain can answer
+COOLDOWN: dict[str, float] = {}
 OVERLOAD_WAIT = 6.0  # seconds before retrying a model that answered "overloaded / high demand"
 
 
@@ -109,10 +113,15 @@ class LiteLLMModel:
         litellm.drop_params = True  # ignore params a provider does not support
         litellm.suppress_debug_info = True
         errors: list[str] = []
-        for model in [self.model, *self.fallbacks]:
+        chain = [self.model, *self.fallbacks]
+        for i, model in enumerate(chain):
+            if COOLDOWN.get(model, 0) > time.monotonic() and i < len(chain) - 1:
+                errors.append(f"{model}: ліміт вичерпано, пропускаю на кілька хвилин")
+                continue
             if key := missing_key(model):
                 errors.append(f"{model}: немає ключа {key} у .env")
                 continue
+            started = time.monotonic()
             try:
                 kwargs: dict[str, Any] = {**call_kwargs(model), "messages": messages, "temperature": self.temperature}
                 if tools:
@@ -130,6 +139,7 @@ class LiteLLMModel:
                     # free tiers allow only a few requests a minute; wait as long as the provider asks, once
                     wait = retry_after(str(e))
                     if wait is None or wait > MAX_RATE_WAIT:
+                        COOLDOWN[model] = time.monotonic() + min(wait or QUOTA_PAUSE, 3600.0)
                         raise
                     log.info("model %s rate-limited, waiting %.0f s", model, wait)
                     await asyncio.sleep(wait)
@@ -138,6 +148,8 @@ class LiteLLMModel:
                     # "high demand" spikes on free models pass in seconds: one short retry before the next model
                     await asyncio.sleep(OVERLOAD_WAIT)
                     resp = await litellm.acompletion(**kwargs)
+                COOLDOWN.pop(model, None)
+                log.info("model %s answered in %.1f s", model, time.monotonic() - started)
                 usage.record(model, getattr(resp, "usage", None))
                 msg = resp.choices[0].message
                 calls = [

@@ -61,3 +61,23 @@ def test_all_failing_reports_each(monkeypatch):
 
 def _resp(text: str):
     return litellm.ModelResponse(choices=[{"message": {"role": "assistant", "content": text}}])
+
+
+def test_model_with_spent_quota_is_skipped_for_a_while(monkeypatch):
+    from skynet_core import llm
+
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(llm, "COOLDOWN", {})
+    seen: list[str] = []
+
+    async def fake(**kw):
+        seen.append(kw["model"])
+        if kw["model"] == "gemini/main":
+            raise litellm.RateLimitError("quota exceeded for the day", llm_provider="gemini", model="main")
+        return _resp("ок")
+
+    monkeypatch.setattr(litellm, "acompletion", fake)
+    m = LiteLLMModel("gemini/main", ["gemini/lite"])
+    for _ in range(3):
+        assert asyncio.run(m.chat([{"role": "user", "content": "hi"}])).content == "ок"
+    assert seen == ["gemini/main", "gemini/lite", "gemini/lite", "gemini/lite"]

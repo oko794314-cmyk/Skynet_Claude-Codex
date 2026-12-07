@@ -192,8 +192,8 @@ async def test_orchestrator_delegates_to_subagent_with_its_own_tools(cfg, tmp_pa
     assert "write_file" not in agent.tools.tools and "delegate" in agent.tools.tools
     r = await agent.run("створи hello.txt і запиши звіт")
     assert (cfg.workspace / "hello.txt").read_text(encoding="utf-8") == "Привіт"
-    assert r.verified and [a["tool"] for a in r.actions] == ["delegate", "note_write"]
-    assert "ЗВІТ СУБАГЕНТА" in r.actions[0]["result"] and "write_file" in r.actions[0]["result"]
+    assert r.verified and [a["tool"] for a in r.actions] == ["files.write_file", "delegate", "note_write"]
+    assert "ЗВІТ СУБАГЕНТА" in r.actions[1]["result"] and "write_file" in r.actions[1]["result"]
     # the subagent saw only its own tools and no delegate
     sub_tools = {s["function"]["name"] for s in llm.calls[2]["tools"]}
     assert "write_file" in sub_tools and "delegate" not in sub_tools and "note_write" not in sub_tools

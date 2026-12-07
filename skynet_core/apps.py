@@ -285,6 +285,11 @@ class Apps:
         return (f"НЕВІДОМО: «{entry.name}» запущено, але нового вікна за {int(LAUNCH_WAIT)} с не видно. "
                 "Не запускай повторно: виклич list_windows і перевір, чи програма відкрилась (можливо, вікно мале або з іншою назвою).")
 
+    def describe_open(self, args: dict) -> str:
+        entry = self._last.get(str(args.get("id") or ""))
+        name = entry.name if entry else (args.get("query") or args.get("id") or "?")
+        return f"Відкрити програму «{name}»" + (" у новому вікні" if args.get("new_window") else "")
+
     def tools(self) -> list[Tool]:
         s = {"type": "string"}
         return [
@@ -294,7 +299,7 @@ class Apps:
             Tool("open_app", "Запустити програму за назвою або id з find_app. Якщо її вікно вже відкрите, активує його. "
                  "Якщо збігів кілька, нічого не запускає, а повертає список. Результат перевіряється появою вікна.",
                  {"type": "object", "properties": {"query": s, "id": s, "new_window": {"type": "boolean"}}, "required": []},
-                 self.open_app, "exec", "apps", controls_pc=True),
+                 self.open_app, "exec", "apps", controls_pc=True, describe=self.describe_open),
         ]
 
 

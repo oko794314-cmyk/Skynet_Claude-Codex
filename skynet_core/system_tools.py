@@ -379,7 +379,8 @@ def system_tools() -> list[Tool]:
              clipboard_read, "exec", "system", sensitive_if=clipboard_read_reason),
         Tool("clipboard_write", "Покласти текст у буфер обміну.", obj({"text": s}, ["text"]), clipboard_write,
              "exec", "system"),
-        Tool("open_url", "Відкрити посилання (http/https) у браузері за замовчуванням.", obj({"url": s}, ["url"]),
+        Tool("open_url", "Лише показати посилання (http/https) у браузері користувача за замовчуванням. Щоб діяти на сторінці "
+             "(натиснути, перемотати відео, заповнити форму), використовуй browser_open або субагента «browser».", obj({"url": s}, ["url"]),
              open_url, "exec", "system"),
         Tool("weather", "Погода зараз і прогноз на кілька днів. place: місто (порожньо: Київ).",
              obj({"place": s, "days": {"type": "integer"}}), weather, "read", "info"),
