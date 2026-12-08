@@ -416,7 +416,7 @@ def test_stop_hotkey_parsing():
     mods, vk = parse_hotkey("ctrl+alt+s")
     assert mods & 0x3 == 0x3 and vk == ord("S")
     assert parse_hotkey("ctrl+shift+F12")[1] == 0x7B
-    for bad in ("s", "ctrl+", "super+s", "ctrl+enter"):
+    for bad in ("s", "ctrl+", "super+s", "ctrl+volumeup"):
         with pytest.raises(ValueError):
             parse_hotkey(bad)
 

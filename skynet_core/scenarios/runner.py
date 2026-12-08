@@ -9,6 +9,7 @@ terminal commands and deletions still ask on a card; a scheduled run cannot ask,
 from __future__ import annotations
 
 import asyncio
+import sys
 import itertools
 import json
 from datetime import datetime
@@ -70,6 +71,41 @@ class ScenarioRunner:
                                        JsonList(base / "history.json" if base else None), self.tool_names)
         self._active: set[str] = set()
         self._ids = itertools.count(1)
+        self._hotkeys: dict[str, tuple[str, Callable[[], None]]] = {}  # spec -> (scenario id, remove)
+        self._hk_ids = itertools.count(100)  # ids 1 and 2 are Stop and the agent zone
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.service.on_change = self.sync_hotkeys
+
+    # ---- global hotkeys of scenarios (Windows) ----
+
+    def sync_hotkeys(self) -> dict[str, str]:
+        """Registers the hotkeys of enabled scenarios and removes the rest. Returns spec -> "ok" | "busy"."""
+        from ..control import register_hotkey
+
+        want = {hk: s["id"] for s in self.service.list() if s.get("enabled", True)
+                for hk in s.get("triggers", {}).get("hotkeys", [])}
+        for spec in [k for k, (sid, _) in self._hotkeys.items() if want.get(k) != sid]:
+            self._hotkeys.pop(spec)[1]()
+        status: dict[str, str] = {}
+        for spec, sid in want.items():
+            if spec in self._hotkeys:
+                status[spec] = "ok"
+                continue
+            remove = register_hotkey(spec, lambda sid=sid: self._fire_hotkey(sid), next(self._hk_ids))
+            if remove is not None:
+                self._hotkeys[spec] = (sid, remove)
+            status[spec] = "ok" if remove is not None else "busy"
+        self.hotkey_status = status
+        return status
+
+    def _fire_hotkey(self, sid: str) -> None:
+        """Called on the hotkey's own thread: starts the scenario on the server's loop."""
+        if self.loop is None or sid in self._active:
+            return
+        sc = self.service.get(sid)
+        if sc is None or not sc.get("enabled", True):
+            return
+        asyncio.run_coroutine_threadsafe(self.start(dict(sc), {"trigger": "hotkey"}, "hotkey"), self.loop)
 
     # ---- catalogue for the editor ----
 
@@ -236,6 +272,11 @@ def scenario_router(runner: ScenarioRunner) -> APIRouter:
             return fn()
         except AppError as e:
             raise HTTPException(e.status, {"message": e.message}) from None
+
+    @router.get("/scenarios/hotkeys")
+    async def hotkeys() -> dict[str, Any]:
+        """Which scenario hotkeys work: "ok", or "busy" (another program holds it, or not Windows)."""
+        return {"status": getattr(runner, "hotkey_status", {}), "windows": sys.platform == "win32"}
 
     @router.get("/scenarios/nodes")
     async def nodes() -> dict[str, Any]:

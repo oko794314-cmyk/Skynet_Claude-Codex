@@ -94,6 +94,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 agent.tools.add(tool)
             if cfg.data_dir is not None:
                 seed_protocols(scenarios.service, cfg.data_dir / "scenarios" / ".protocols_seeded")
+            scenarios.loop = asyncio.get_running_loop()
+            scenarios.sync_hotkeys()  # «Ctrl+Alt+1» starts a scenario even when the window is hidden
             agent.plugins.mcp = mcp_conn
             agent.plugins.box = getattr(agent, "all_tools", None) or agent.tools
             from .desktop_api import save_env as _save_env

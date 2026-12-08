@@ -205,8 +205,19 @@ def clean_scenario(raw: dict[str, Any], known_tools: Callable[[], set[str]] | No
     trig = raw.get("triggers") if isinstance(raw.get("triggers"), dict) else {}
     phrases = [str(p).strip()[:100] for p in (trig.get("phrases") or []) if str(p).strip()][:MAX_PHRASES]
     rules = [clean_rule(r) for r in (trig.get("schedule") or [])[:MAX_RULES]]
+    from ..control import normalize_hotkey
+
+    hotkeys: list[str] = []
+    from_nodes = [str((n.get("params") or {}).get("keys") or "") for n in nodes if n["type"] == "hotkey"]
+    for h in [*(trig.get("hotkeys") or []), *[x for x in from_nodes if x.strip()]][:5]:
+        try:
+            k = normalize_hotkey(str(h))
+        except ValueError as e:
+            raise AppError(f"Гаряча клавіша «{str(h)[:30]}»: {e}") from None
+        if k not in hotkeys:
+            hotkeys.append(k)
     return {"name": name, "description": str(raw.get("description") or "")[:300], "enabled": bool(raw.get("enabled", True)), "nodes": nodes, "edges": edges,
-            "triggers": {"phrases": phrases, "schedule": rules}, "view": raw.get("view") if isinstance(raw.get("view"), dict) else {}}
+            "triggers": {"phrases": phrases, "schedule": rules, "hotkeys": hotkeys}, "view": raw.get("view") if isinstance(raw.get("view"), dict) else {}}
 
 
 class ScenarioService:
@@ -214,6 +225,15 @@ class ScenarioService:
         self._store, self._history, self._known, self._now = store, history, known_tools, now
         self._items: list[dict[str, Any]] = store.load()
         self._runs: list[dict[str, Any]] = history.load()
+        self.on_change: Callable[[], None] | None = None  # the runner re-registers hotkeys after every change
+
+    def _changed(self) -> None:
+        self._store.save(self._items)
+        if self.on_change is not None:
+            try:
+                self.on_change()
+            except Exception:  # noqa: BLE001 - a hotkey problem must not lose the saved scenario
+                pass
 
     def list(self) -> list[dict[str, Any]]:
         return [dict(s) for s in self._items]
@@ -240,6 +260,10 @@ class ScenarioService:
         if sid is None and raw.get("id"):
             sid = str(raw["id"])
         existing = next((s for s in self._items if s["id"] == sid), None) if sid else None
+        for hk in data["triggers"]["hotkeys"]:
+            other = next((s for s in self._items if s["id"] != sid and hk in s.get("triggers", {}).get("hotkeys", [])), None)
+            if other is not None:
+                raise AppError(f"Клавіша {hk} уже запускає «{other['name']}»")
         if existing is not None:
             existing.update(data, updated=now)
             existing["author"] = author  # правка в редакторі = користувач переглянув сценарій; агент існуючі не змінює (він лише створює нові)
@@ -249,20 +273,20 @@ class ScenarioService:
                 raise AppError(f"Сценарій «{data['name']}» уже є — обери іншу назву")
             item = {"id": sid or "s" + uuid.uuid4().hex[:8], **data, "author": author, "created": now, "updated": now, "fired": []}
             self._items.append(item)
-        self._store.save(self._items)
+        self._changed()
         return item
 
     def delete(self, sid: str) -> None:
         s = self.require(sid)
         self._items.remove(s)
         self._runs = [r for r in self._runs if r.get("scenario") != s["id"]]
-        self._store.save(self._items)
+        self._changed()
         self._history.save(self._runs)
 
     def set_enabled(self, sid: str, enabled: bool) -> dict[str, Any]:
         s = self.require(sid)
         s["enabled"] = enabled
-        self._store.save(self._items)
+        self._changed()
         return s
 
     # ---- тригери ----

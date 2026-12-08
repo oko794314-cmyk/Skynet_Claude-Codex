@@ -118,6 +118,9 @@ CONTROL = Control()
 
 MODS = {"alt": 0x1, "ctrl": 0x2, "shift": 0x4, "win": 0x8}
 MOD_NOREPEAT = 0x4000
+NAMED_KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "backspace": 0x08, "delete": 0x2E, "insert": 0x2D,
+              "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27,
+              "down": 0x28, "pause": 0x13}
 
 
 def parse_hotkey(spec: str) -> tuple[int, int]:
@@ -131,8 +134,10 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
         if m not in MODS:
             raise ValueError(f"невідомий модифікатор «{m}»")
         mask |= MODS[m]
-    if len(key) == 1 and key.isalnum():
+    if len(key) == 1 and key.isascii() and key.isalnum():
         vk = ord(key.upper())
+    elif key in NAMED_KEYS:
+        vk = NAMED_KEYS[key]
     elif key.startswith("f") and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
         vk = 0x70 + int(key[1:]) - 1
     else:
@@ -175,6 +180,61 @@ def start_hotkey(spec: str, callback: Callable[[], None], hotkey_id: int = 1) ->
         log.warning("hotkey %s is taken by another program", spec)
         return False
     return True
+
+
+def normalize_hotkey(spec: str) -> str:
+    """'Ctrl + Alt + 1' -> 'ctrl+alt+1' (modifiers in a fixed order); ValueError if it cannot be a hotkey."""
+    parts = [p.strip().lower() for p in str(spec).replace(" ", "").split("+") if p.strip()]
+    parse_hotkey("+".join(parts))  # raises with a readable reason
+    *mods, key = parts
+    order = [m for m in ("ctrl", "alt", "shift", "win") if m in mods]
+    return "+".join([*order, key])
+
+
+def register_hotkey(spec: str, callback: Callable[[], None], hotkey_id: int) -> Callable[[], None] | None:
+    """Like start_hotkey, but returns a function that removes the hotkey again (None if it could not be set).
+    Used for the hotkeys of scenarios, which the person adds and removes while Skynet runs."""
+    if sys.platform != "win32":
+        return None
+    try:
+        mods, vk = parse_hotkey(spec)
+    except ValueError as e:
+        log.warning("hotkey off: %s", e)
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    ready = threading.Event()
+    state: dict[str, int | bool] = {}
+
+    def loop() -> None:
+        u = ctypes.windll.user32  # type: ignore[attr-defined]
+        state["tid"] = ctypes.windll.kernel32.GetCurrentThreadId()  # type: ignore[attr-defined]
+        state["ok"] = bool(u.RegisterHotKey(None, hotkey_id, mods, vk))
+        ready.set()
+        if not state["ok"]:
+            return
+        msg = wintypes.MSG()
+        try:
+            while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:  # WM_QUIT ends the loop
+                if msg.message == 0x0312:
+                    try:
+                        callback()
+                    except Exception:  # noqa: BLE001
+                        log.exception("hotkey callback failed")
+        finally:
+            u.UnregisterHotKey(None, hotkey_id)
+
+    threading.Thread(target=loop, name=f"skynet-hotkey-{hotkey_id}", daemon=True).start()
+    ready.wait(2)
+    if not state.get("ok"):
+        log.warning("hotkey %s is taken by another program", spec)
+        return None
+
+    def remove() -> None:
+        ctypes.windll.user32.PostThreadMessageW(int(state["tid"]), 0x0012, 0, 0)  # type: ignore[attr-defined]
+
+    return remove
 
 
 def start_stop_hotkey(spec: str, control: Control = CONTROL) -> bool:
