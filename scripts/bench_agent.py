@@ -54,6 +54,13 @@ def seeked(r, low: float, high: float) -> bool:
             h, mi, s = map(int, m.groups())
             if low <= h * 3600 + mi * 60 + s <= high:
                 return True
+        # a YouTube link with the start time in it (t=60, t=1m) opens at that moment too
+        if a["tool"].split(".")[-1] in ("browser_open", "open_url") and "youtube.com/watch" in str(a["args"]) \
+                and (m := re.search(r"[?&]t=(\d+)(?:s)?\b|[?&]t=(\d+)m", str(a["args"]))) \
+                and not str(a["result"]).startswith(("ПОМИЛКА", "ВІДМОВА")):
+            sec = int(m.group(1)) if m.group(1) else int(m.group(2)) * 60
+            if low <= sec <= high:
+                return True
     return False
 
 

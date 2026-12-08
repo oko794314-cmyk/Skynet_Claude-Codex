@@ -98,7 +98,9 @@ class Notes:
         folder = {"type": "string", "description": "підтека, напр. «Пари/Фізика»; можна порожньо"}
         # Notes are Skynet's own notebook and are never overwritten or deleted, so they do not ask (risk "read").
         return [
-            Tool("note_write", f"Створити нову нотатку Markdown у теці нотаток ({self.root}). Існуючу не перезаписує.",
+            Tool("note_write", f"Створити нову нотатку Markdown у теці нотаток ({self.root}). Існуючу не перезаписує. "
+                 "Лише коли просять нотатку чи запис: це НЕ файл у робочій теці (hello.txt, plan.docx та інші файли "
+                 "створює write_file, word_create чи субагент «files»).",
                  obj({"title": s, "content": {"type": "string", "description": "Markdown"}, "folder": folder},
                      ["title", "content"]), self.note_write, "read", "notes"),
             Tool("note_append", "Дописати текст у кінець нотатки (створює, якщо її нема).",
