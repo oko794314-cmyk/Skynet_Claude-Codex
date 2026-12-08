@@ -52,7 +52,9 @@
     try { data = await api("/agent/tools"); } catch (err) { box.innerHTML = `<div class="sk-agmsg err">${esc(err.message)}</div>`; return; }
     const rows = data.tools.filter((t) => t.risk !== "read_only").map((t) => {
       const cur = t.rule || DEFAULT_RULE[t.risk];
-      return `<div class="sk-agrow"><div><b>${esc(t.label || t.name)}<span class="risk ${t.risk}">${RISK[t.risk]}</span></b><small>${esc(t.description.slice(0, 110))}</small></div>
+      const ua = window.SkNodes && window.SkNodes.labels && window.SkNodes.labels[t.name];
+      const short = String(t.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 90); // одне речення, не абзац
+      return `<div class="sk-agrow"><div><b>${esc((ua && ua[0]) || (t.label !== t.name && t.label) || t.name)}<span class="risk ${t.risk}">${RISK[t.risk]}</span></b><small title="${esc(t.name)}">${esc(short)}</small></div>
         <select data-rule="${esc(t.name)}">${["allow", "ask_user", "deny"].map((r) => `<option value="${r}"${r === cur ? " selected" : ""}>${RULE_LABEL[r]}</option>`).join("")}</select></div>`;
     }).join("");
     box.innerHTML = `<div class="skag-list">${rows}</div>${data.problems.length ? `<div class="sk-agmsg err" style="margin-top:8px">${data.problems.map(esc).join("<br>")}</div>` : ""}`;
@@ -377,6 +379,8 @@
       el.append(wrap); try { voiceCard(wrap); } catch (_) {}
     });
   }
+  // справжні картки (кожна сама ходить у backend) — для нового екрана налаштувань (skynet-settings-v3.js)
+  window.SkAgentCards = { modesCard, toolsCard, voiceCard, telegramCard, customCard, activationCard };
   new MutationObserver(() => { try { mount(); } catch (_) {} try { mountNew(); } catch (_) {} }).observe(document.body, { childList: true, subtree: true });
   mount(); mountNew();
 })();

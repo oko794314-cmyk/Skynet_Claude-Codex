@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
   function hue() {
     try { const st = JSON.parse(localStorage.getItem("sk-desk3") || "{}"), d = (st.desks || [])[st.desk || 0] || {}; return d.acc == null ? (st.hue == null ? 26 : st.hue) : d.acc; } catch (_) { return 26; }
   }
-  let H0 = hue(); setInterval(() => { H0 = hue(); }, 2000);
+  let H0 = hue(); addEventListener("storage", () => { H0 = hue(); });
   const col = (a, l = 68) => `hsla(${H0},72%,${l}%,${a})`;
 
   const cur = { x: -100, y: -100, tx: -100, ty: -100, show: false, trail: [], click: [], lastMove: 0 };
@@ -49,7 +49,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
       if (e.type === "click") cur.click.push({ x, y, t: now });
     }
     active = now + 4500; // «агент керує» — світимося, поки є події, і ще кілька секунд
+    kick();
   }
+  // малюємо лише поки є що показати: у простої прозоре вікно на весь екран не перемальовується (інакше GPU горить)
+  let running = false;
+  function kick() { if (!running) { running = true; requestAnimationFrame(frame); } }
 
   function frame(t) {
     g.clearRect(0, 0, W, H);
@@ -88,10 +92,10 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
       g.restore();
       if (t - cur.lastMove > 6000 && !on) cur.show = false; // без активності курсор зникає
     }
+    if (!on && glow <= 0.01 && !cur.show && !cur.click.length) { g.clearRect(0, 0, W, H); running = false; return; }
     requestAnimationFrame(frame);
   }
   window.SkOverlay = { event: onEvent };
-  requestAnimationFrame(frame);
 
   async function connect() {
     if (!conf) return setTimeout(connect, 2000);

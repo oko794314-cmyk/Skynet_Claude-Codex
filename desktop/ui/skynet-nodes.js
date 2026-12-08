@@ -40,6 +40,25 @@
     media: "Музика й медіа", meta: "Інструменти агента", desktop: "Екран і робочий стіл", macro: "Макроси", system: "Система", general: "Інше", sales: "Клієнти й продажі", documents: "Документи", custom: "Власні" };
   const TOOL_COLORS = ["#7fb7e8", "#e8a07f", "#a7d17f", "#d17fc4", "#7fd1c9", "#d1c27f", "#9f8fe8", "#e87f8f"];
   let DEFS = {}, CAT = null; // type → опис вузла
+  // Дії Skynet людською мовою (інструменти мають англійські назви) і «Часті дії» нагорі палітри
+  const TOOL_UA = {
+    open_app: ["Відкрити програму", "window"], close_program: ["Закрити програму", "stop"], open_url: ["Відкрити сайт", "globe"],
+    set_volume: ["Гучність", "volume"], media_control: ["Музика: пауза / далі", "music"], press_keys: ["Натиснути клавіші", "keyboard"],
+    type_text: ["Надрукувати текст", "keyboard"], focus_window: ["Перейти у вікно", "window"], window_action: ["Згорнути / розгорнути вікно", "window"],
+    list_windows: ["Список вікон", "window"], mouse_click: ["Клік мишею", "mouse"], ui_click: ["Натиснути кнопку в програмі", "mouse"],
+    screenshot: ["Знімок екрана", "eye"], look_at_screen: ["Подивитись на екран", "eye"], open_file: ["Відкрити файл", "file"],
+    find_files: ["Знайти файли", "search"], read_file: ["Прочитати файл", "file"], write_file: ["Записати файл", "file"], list_dir: ["Вміст теки", "folder"],
+    run_command: ["Команда PowerShell", "terminal"], web_search: ["Пошук в інтернеті", "search"], ask_perplexity: ["Спитати Perplexity", "search"],
+    fetch_page: ["Прочитати сторінку", "globe"], weather: ["Погода", "globe"], currency_rate: ["Курс валют", "calc"],
+    browser_open: ["Браузер: відкрити", "globe"], browser_click: ["Браузер: натиснути", "mouse"], browser_type: ["Браузер: ввести текст", "keyboard"],
+    browser_video: ["Браузер: відео (пауза, перемотка)", "play"], browser_look: ["Браузер: що на сторінці", "eye"],
+    add_reminder: ["Нагадування", "bell"], event_add: ["Подія в календар", "calendar"], note_write: ["Нова нотатка", "note"], note_append: ["Дописати в нотатку", "note"],
+    remember: ["Запам'ятати факт", "memory"], recall: ["Згадати", "memory"], clipboard_read: ["Прочитати буфер обміну", "doc"], clipboard_write: ["Скопіювати в буфер", "doc"],
+    system_status: ["Стан ПК", "calc"], word_create: ["Створити документ Word", "doc"], excel_write: ["Записати в Excel", "doc"], powerpoint_create: ["Створити презентацію", "doc"],
+    find_video: ["Знайти відеофайл", "play"], play_video_at: ["Відкрити відео на часі", "play"], shutdown_routine: ["Вимкнути ПК за розкладом", "clock"],
+  };
+  const QUICK = ["hotkey", "run_scenario", "tool:open_app", "tool:close_program", "tool:open_url", "tool:press_keys", "tool:type_text", "tool:set_volume",
+    "tool:media_control", "wait", "notify", "result", "confirm", "tool:add_reminder", "tool:ask_perplexity", "tool:browser_video", "tool:run_command"];
   function paramFromSchema(key, sch, req) {
     const t = sch.type, p = { key, label: key, kind: "text", default: "", required: req, help: sch.description || "" };
     if (sch.enum) { p.kind = "select"; p.options = sch.enum; p.default = req ? sch.enum[0] : ""; }
@@ -58,9 +77,12 @@
     const toolCats = c.tool_categories.map((id, i) => ({ id, label: UK_CAT[id.replace("tool:", "")] || id.replace("tool:", ""), color: TOOL_COLORS[i % TOOL_COLORS.length] }));
     c.tools.forEach((t) => {
       const sch = t.schema || {}, props = sch.properties || {}, req = sch.required || [], color = (toolCats.find((x) => x.id === t.category) || {}).color || "#7fb7e8";
-      DEFS[t.type] = { ...t, color, group: t.category, params: Object.entries(props).map(([k, v]) => paramFromSchema(k, v, req.includes(k))), tool: true };
+      const ua = TOOL_UA[t.label];
+      DEFS[t.type] = { ...t, label: ua ? ua[0] : t.label, icon: ua ? ua[1] : t.icon, desc: (ua ? t.label + " · " : "") + (t.desc || ""), color, group: t.category, params: Object.entries(props).map(([k, v]) => paramFromSchema(k, v, req.includes(k))), tool: true };
     });
-    CAT = { categories: [...c.categories.map((x) => ({ ...x, label: x.label })), ...toolCats], toolCats };
+    const quick = { id: "quick", label: "Часті дії", color: "#e7b38a" };
+    CAT = { categories: [quick, ...c.categories.map((x) => ({ ...x, label: x.label })), ...toolCats], toolCats };
+    S.paletteOpen.quick = true;
     return CAT;
   }
   const def = (t) => DEFS[t] || { type: t, label: t, icon: "tool", color: "#999", params: [], ports: ["out"], desc: "Невідомий вузол" };
@@ -110,13 +132,13 @@
         <button class="skn-b p" data-a="run">▶ Запустити</button>
       </div>
       <div class="skn-body">
-        <aside class="skn-pal"><div class="q"><input data-a="q" placeholder="Пошук вузла…" autocomplete="off"></div><div class="lst" data-pal></div></aside>
         <main class="skn-cv" data-cv>
+          <aside class="skn-pal" data-palwin><div class="skn-palh" data-palgrip title="Тягни, щоб пересунути"><b>Вузли</b><span>тягни на полотно</span><button data-a="palmin" title="Згорнути">–</button></div><div class="q"><input data-a="q" placeholder="Пошук вузла…" autocomplete="off"></div><div class="lst" data-pal></div><i class="skn-palrs" data-palrs title="Змінити розмір"></i></aside>
           <div class="skn-world" data-world><svg class="skn-wires" data-wires></svg><div data-nodes></div></div>
           <div class="skn-sel" data-marq></div>
-          <div class="skn-hint" data-hint><b>Порожнє полотно</b>Перетягни вузол із лівої панелі або клікни по ньому. Тягни від кружечка вузла до іншого, щоб з'єднати.</div>
+          <div class="skn-hint" data-hint><b>Порожнє полотно</b>Перетягни вузол із віконця «Вузли» або клікни по ньому. Тягни від кружечка вузла до іншого, щоб з'єднати.</div>
           <div class="skn-banner" data-banner></div>
-          <div class="skn-tools"><button class="skn-b ic" data-a="zin" title="Збільшити">+</button><button class="skn-b ic" data-a="zout" title="Зменшити">−</button><button class="skn-b" data-a="fit">Весь граф</button></div>
+          <div class="skn-tools"><button class="skn-b" data-a="pal" title="Показати чи сховати віконце з вузлами">☰ Вузли</button><button class="skn-b ic" data-a="zin" title="Збільшити">+</button><button class="skn-b ic" data-a="zout" title="Зменшити">−</button><button class="skn-b" data-a="fit">Весь граф</button></div>
           <canvas class="skn-mini" data-mini width="320" height="200"></canvas>
         </main>
         <aside class="skn-side">
@@ -271,10 +293,32 @@
 
   /* ---------------- взаємодія з полотном ---------------- */
   const toWorld = (e) => { const c = cvEl().getBoundingClientRect(), v = S.view; return { x: (e.clientX - c.left - v.x) / v.k, y: (e.clientY - c.top - v.y) / v.k }; };
+  /* віконце «Вузли»: пересувається, змінює розмір, згортається; місце запам'ятовується */
+  const PAL_KEY = "skynet.nodes.palette";
+  function palState() { try { return { x: 16, y: 16, w: 250, h: 460, min: false, hidden: false, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 250, h: 460, min: false, hidden: false }; } }
+  function palApply(st) {
+    const w = q("[data-palwin]"), cv = cvEl(); if (!w || !cv) return; const c = cv.getBoundingClientRect();
+    st.w = Math.max(200, Math.min(st.w, 520)); st.h = Math.max(160, Math.min(st.h, Math.max(200, c.height - 20)));
+    st.x = Math.max(0, Math.min(st.x, Math.max(0, c.width - 120))); st.y = Math.max(0, Math.min(st.y, Math.max(0, c.height - 44)));
+    Object.assign(w.style, { left: st.x + "px", top: st.y + "px", width: st.w + "px", height: st.min ? "auto" : st.h + "px" });
+    w.classList.toggle("min", !!st.min); w.classList.toggle("hid", !!st.hidden);
+    const t = q("[data-a=pal]"); t && t.classList.toggle("on", !st.hidden);
+    try { localStorage.setItem(PAL_KEY, JSON.stringify(st)); } catch (_) {}
+  }
+  function palDrag(e, resize) {
+    e.preventDefault(); e.stopPropagation(); const st = palState(), sx = e.clientX, sy = e.clientY, o = { ...st };
+    const mv = (ev) => { if (resize) { st.w = o.w + ev.clientX - sx; st.h = o.h + ev.clientY - sy; } else { st.x = o.x + ev.clientX - sx; st.y = o.y + ev.clientY - sy; } palApply(st); };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+  }
+
   function bind() {
     const cv = cvEl();
     cv.addEventListener("pointerdown", (e) => {
       if (e.button === 2) return;
+      if (e.target.closest("[data-palrs]")) return palDrag(e, true);
+      if (e.target.closest("[data-palgrip]") && !e.target.closest("button")) return palDrag(e, false);
+      if (e.target.closest("[data-palwin]")) return; // клік у віконці вузлів не рухає полотно
       const dot = e.target.closest("[data-out]"), nodeEl = e.target.closest(".skn-node"), hit = e.target.closest("[data-edge]");
       if (dot) { // тягнемо зв'язок від виходу
         e.preventDefault(); const id = nodeEl.dataset.id; S.wire = { from: id, port: dot.dataset.out, to: toWorld(e) }; S.selEdge = null;
@@ -306,7 +350,7 @@
       const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); cv.classList.remove("pan"); if (!moved && (S.sel.size || S.selEdge)) { S.sel.clear(); renderNodes(); renderPane(); } drawWires(); };
       addEventListener("pointermove", mv); addEventListener("pointerup", up);
     });
-    cv.addEventListener("wheel", (e) => { e.preventDefault(); const c = cv.getBoundingClientRect(); if (e.shiftKey) { S.view = { ...S.view, x: S.view.x - e.deltaY, y: S.view.y - e.deltaX }; applyView(); drawWires(); } else zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - c.left, e.clientY - c.top); }, { passive: false });
+    cv.addEventListener("wheel", (e) => { if (e.target.closest("[data-palwin]")) return; e.preventDefault(); const c = cv.getBoundingClientRect(); if (e.shiftKey) { S.view = { ...S.view, x: S.view.x - e.deltaY, y: S.view.y - e.deltaX }; applyView(); drawWires(); } else zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - c.left, e.clientY - c.top); }, { passive: false });
     cv.addEventListener("dblclick", (e) => { const hit = e.target.closest("[data-edge]"); if (hit) { S.selEdge = hit.dataset.edge; deleteSel(); } });
     cv.addEventListener("dragover", (e) => e.preventDefault());
     cv.addEventListener("drop", (e) => { e.preventDefault(); const t = e.dataTransfer.getData("text/skn"); if (t) { const p = toWorld(e); addNode(t, p.x - 100, p.y - 20, false); } });
@@ -328,7 +372,7 @@
       else if (mod && k === "a") { e.preventDefault(); S.sel = new Set(S.cur.nodes.map((n) => n.id)); renderNodes(); renderPane(); }
       else if (k === "f" && !mod) fit(); else if (e.key === "Escape") { S.sel.clear(); S.selEdge = null; renderNodes(); renderPane(); }
     });
-    addEventListener("resize", () => { if (root.classList.contains("on")) { drawWires(); drawMini(); } });
+    addEventListener("resize", () => { if (root.classList.contains("on")) { drawWires(); drawMini(); palApply(palState()); } });
   }
 
   async function action(a, el) {
@@ -340,6 +384,8 @@
     if (a === "fit") return fit();
     if (a === "zin" || a === "zout") { const c = cvEl().getBoundingClientRect(); return zoomAt(a === "zin" ? 1.2 : 1 / 1.2, c.width / 2, c.height / 2); }
     if (a === "enabled") { S.cur.enabled = !S.cur.enabled; paintTop(); touch(); }
+    if (a === "pal") { const st = palState(); st.hidden = !st.hidden; if (!st.hidden) st.min = false; palApply(st); }
+    if (a === "palmin") { const st = palState(); st.min = !st.min; palApply(st); }
   }
   function paintTop() {
     q("[data-a=name]").value = S.cur.name || "";
@@ -351,7 +397,8 @@
   function renderPalette() {
     const host = q("[data-pal]"), ql = S.q.trim().toLowerCase(); let html = "";
     for (const c of CAT.categories) {
-      const items = Object.values(DEFS).filter((d) => d.group === (c.id) && (!ql || (d.label + " " + (d.desc || "") + " " + d.type).toLowerCase().includes(ql)));
+      const match = (d) => !ql || (d.label + " " + (d.desc || "") + " " + d.type).toLowerCase().includes(ql);
+      const items = c.id === "quick" ? (ql ? [] : QUICK.map((t) => DEFS[t]).filter(Boolean)) : Object.values(DEFS).filter((d) => d.group === (c.id) && match(d));
       if (!items.length) continue;
       const open = ql || S.paletteOpen[c.id];
       html += `<div class="skn-cat${open ? " open" : ""}" style="--c:${c.color}"><button data-cat="${esc(c.id)}"><i></i>${esc(c.label)}<em>${items.length}</em></button><div class="items">${items.map((d) => `<div class="skn-it" draggable="true" data-add="${esc(d.type)}" title="${esc(d.desc || "")}" style="--c:${d.color}">${ico(d.icon, 15)}<span>${esc(d.label)}</span></div>`).join("")}</div></div>`;
@@ -385,7 +432,9 @@
   function fieldHtml(prm, val) {
     const v = val === undefined ? "" : val, id = "f_" + prm.key;
     let inp;
-    if (prm.kind === "select") inp = `<select data-p="${esc(prm.key)}">${(prm.options || []).map((o) => `<option value="${esc(o)}"${String(o) === String(v) ? " selected" : ""}>${esc(o)}</option>`).join("")}${prm.required ? "" : `<option value=""${v === "" ? " selected" : ""}>—</option>`}</select>`;
+    if (prm.key === "name" && prm.scenarioPick) inp = `<select data-p="name"><option value="">— обери сценарій —</option>${S.list.filter((x) => !S.cur || x.id !== S.cur.id).map((x) => `<option value="${esc(x.name)}"${x.name === v ? " selected" : ""}>${esc(x.name)}</option>`).join("")}${v && !S.list.some((x) => x.name === v) ? `<option value="${esc(v)}" selected>${esc(v)}</option>` : ""}</select>`;
+    else if (prm.key === "keys" && prm.hotkeyPick) inp = `<div style="display:flex;gap:6px"><input type="text" data-p="keys" value="${esc(v)}" placeholder="ctrl+alt+1"><button class="skn-b" data-rec="keys" type="button">Записати</button></div>`;
+    else if (prm.kind === "select") inp = `<select data-p="${esc(prm.key)}">${(prm.options || []).map((o) => `<option value="${esc(o)}"${String(o) === String(v) ? " selected" : ""}>${esc(o)}</option>`).join("")}${prm.required ? "" : `<option value=""${v === "" ? " selected" : ""}>—</option>`}</select>`;
     else if (prm.kind === "bool") inp = `<div class="skn-sw"><input type="checkbox" data-p="${esc(prm.key)}" ${v === true || v === "true" ? "checked" : ""}><span>${esc(prm.help || "Так")}</span></div>`;
     else if (prm.kind === "number") inp = `<input type="text" inputmode="decimal" data-p="${esc(prm.key)}" value="${esc(v)}" placeholder="число або {{змінна}}">`;
     else if (prm.kind === "textarea" || prm.kind === "json" || prm.kind === "code") inp = `<textarea data-p="${esc(prm.key)}" rows="3" ${prm.kind === "json" ? 'placeholder="JSON (масив чи об\'єкт)"' : ""}>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</textarea>`;
@@ -411,7 +460,7 @@
     pane.innerHTML = `<div class="skn-h" style="--c:${d.color}"><span class="ico">${ico(d.icon, 18)}</span><div><b>${esc(d.label)}</b><span>${esc(n.type.startsWith("tool:") ? "дія Skynet" : "вузол потоку")}${d.risk ? " · ризик: " + esc(d.risk) : ""}${d.always_confirm ? " · питає підтвердження" : ""}</span></div></div>
       <div class="skn-desc">${esc(d.desc || "")}</div>
       <div class="skn-f"><label>Ім'я вузла (для {{ім'я.out}})</label><input data-name placeholder="${esc(n.id)}" value="${esc(n.name || "")}" maxlength="30"></div>
-      ${(d.params || []).map((p) => fieldHtml(p, (n.params || {})[p.key])).join("")}
+      ${(d.params || []).map((p) => fieldHtml({ ...p, scenarioPick: n.type === "run_scenario", hotkeyPick: n.type === "hotkey" }, (n.params || {})[p.key])).join("")}
       ${n.type !== "start" && n.type !== "comment" ? `<div class="skn-f"><label>Якщо вузол упав</label><select data-p="onError"><option value="">зупинити сценарій</option><option value="continue"${(n.params || {}).onError === "continue" ? " selected" : ""}>ігнорувати й іти далі</option></select></div>` : ""}
       <div class="skn-sec"></div><button class="skn-b d" data-del>Видалити вузол</button>`;
     let t = 0; const upd = () => { refreshNode(n.id); const sel = $(`.skn-node[data-id="${n.id}"]`, root); sel && sel.classList.toggle("sel", true); clearTimeout(t); t = setTimeout(commit, 500); };
@@ -429,7 +478,22 @@
     pane.onclick = (e) => {
       const v = e.target.closest("[data-var]"); if (v) { const f = $(`[data-p="${v.dataset.var}"]`, pane); f && varPicker(v, f); return; }
       if (e.target.closest("[data-del]")) { S.sel = new Set([n.id]); deleteSel(); }
+      const rec = e.target.closest("[data-rec]"); if (rec) recordHotkey(rec, $(`[data-p="${rec.dataset.rec}"]`, pane));
     };
+  }
+  /* запис гарячої клавіші: натисни комбінацію, і вона стане в поле */
+  function recordHotkey(btn, input) {
+    if (!input) return; btn.textContent = "Натисни…"; btn.classList.add("p");
+    const kd = (e) => {
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return; e.preventDefault(); e.stopPropagation();
+      const mods = [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "win"].filter(Boolean);
+      const map = { " ": "space", ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Escape: "esc", Enter: "enter", Tab: "tab", Delete: "delete", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown", Insert: "insert" };
+      let k = map[e.key] || (/^F\d{1,2}$/.test(e.key) ? e.key.toLowerCase() : (e.code || "").replace(/^Key|^Digit/, "").toLowerCase());
+      removeEventListener("keydown", kd, true); btn.textContent = "Записати"; btn.classList.remove("p");
+      if (!mods.length) { toast("Додай Ctrl, Alt, Shift або Win, щоб клавіша не заважала звичайному набору"); return; }
+      input.value = [...mods, k].join("+"); input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    addEventListener("keydown", kd, true);
   }
 
   /* ---- тригери: фрази й розклад ---- */
@@ -465,6 +529,10 @@
       <div class="skn-chips" data-chips>${T.phrases.map((p, i) => `<span class="skn-chip">${esc(p)}<button data-rmph="${i}">✕</button></span>`).join("")}</div>
       <div class="skn-f" style="display:flex;gap:6px"><input data-ph placeholder="напр. запусти ранкову рутину" maxlength="100"><button class="skn-b" data-addph>Додати</button></div>
       <small style="color:var(--mut)">Повідомлення, що починається з фрази (з невеликими помилками), виконає цей сценарій замість відповіді моделі. Текст після фрази — у {{input.rest}}.</small>
+      <div class="skn-sec">Гарячі клавіші</div>
+      <div class="skn-chips">${(T.hotkeys || []).map((h, i) => `<span class="skn-chip">${esc(h)}<button data-rmhk="${i}">✕</button></span>`).join("")}</div>
+      <div class="skn-f" style="display:flex;gap:6px"><input data-hkin placeholder="напр. ctrl+alt+1" maxlength="40"><button class="skn-b" data-rec="hk" type="button">Записати</button><button class="skn-b" data-addhk>Додати</button></div>
+      <small style="color:var(--mut)">Працюють по всьому Windows, навіть коли вікно Скайнета сховане. Можна й вузлом «Хоткей (запуск)».</small>
       <div class="skn-sec">Розклад</div>
       <div data-rules>${T.schedule.map(ruleHtml).join("")}</div>
       <button class="skn-b" data-addrule>+ Додати правило розкладу</button>
@@ -473,6 +541,9 @@
     const refresh = () => { paneTrig(pane); loadPreview(); touch(); };
     pane.onclick = (e) => {
       const t = e.target;
+      if (t.closest("[data-addhk]")) { const i = $("[data-hkin]", pane), v = i.value.trim().toLowerCase().replace(/\s+/g, ""); T.hotkeys = T.hotkeys || []; if (v && !T.hotkeys.includes(v)) { T.hotkeys.push(v); refresh(); } return; }
+      const rh = t.closest("[data-rmhk]"); if (rh) { T.hotkeys.splice(+rh.dataset.rmhk, 1); refresh(); return; }
+      if (t.closest("[data-rec=hk]")) { recordHotkey(t.closest("[data-rec]"), $("[data-hkin]", pane)); return; }
       if (t.closest("[data-addph]")) { const i = $("[data-ph]", pane), v = i.value.trim(); if (v && !T.phrases.includes(v)) { T.phrases.push(v); refresh(); } return; }
       const rp = t.closest("[data-rmph]"); if (rp) { T.phrases.splice(+rp.dataset.rmph, 1); refresh(); return; }
       if (t.closest("[data-addrule]")) { T.schedule.push({ kind: "daily", time: "08:00", weekdays: [], from: "", to: "" }); refresh(); return; }
@@ -588,10 +659,11 @@
   /* ---------------- відкриття / закриття ---------------- */
   async function open(sc) {
     build(); await loadCatalog();
-    S.cur = sc ? clone(sc) : newScenario(); S.cur.triggers = S.cur.triggers || { phrases: [], schedule: [] }; S.cur.triggers.phrases = S.cur.triggers.phrases || []; S.cur.triggers.schedule = S.cur.triggers.schedule || [];
+    S.cur = sc ? clone(sc) : newScenario(); S.cur.triggers = S.cur.triggers || { phrases: [], schedule: [] }; S.cur.triggers.phrases = S.cur.triggers.phrases || []; S.cur.triggers.schedule = S.cur.triggers.schedule || []; S.cur.triggers.hotkeys = S.cur.triggers.hotkeys || [];
     S.sel = new Set(); S.selEdge = null; S.status = {}; S.finalText = ""; S.tab = "node"; S.dirty = !S.cur.id ? false : false; S.undo = []; S.redo = []; S.run = null; S.preview = [];
     S.nextN = 1 + Math.max(0, ...S.cur.nodes.map((n) => parseInt(String(n.id).replace(/\D/g, "")) || 0)); S.nextE = 1 + Math.max(0, ...S.cur.edges.map((e) => parseInt(String(e.id).replace(/\D/g, "")) || 0));
-    root.classList.add("on"); S.undo.push(snapshot());
+    root.classList.add("on"); S.undo.push(snapshot()); requestAnimationFrame(() => palApply(palState()));
+    if (!S.list.length) { try { S.list = await api("/scenarios"); } catch (_) {} }
     renderPalette(); renderNodes(); renderPane(); paintTop(); setStatus(S.cur.id ? "Збережено" : "Новий сценарій");
     const v = S.cur.view; if (v && v.k) { S.view = { x: v.x || 0, y: v.y || 0, k: v.k }; applyView(); drawWires(); } else requestAnimationFrame(() => fit());
     requestAnimationFrame(() => { drawWires(); drawMini(); });
@@ -614,7 +686,7 @@
     if (r.kind === "interval") return `кожні ${r.every} ${r.unit === "hour" ? "год" : "хв"} (${r.start}–${r.end}${r.weekdays && r.weekdays.length ? ", " + fmtDays(r.weekdays) : ""})${rg}`;
     return "одноразово " + String(r.at || "").replace("T", " ");
   }
-  const trigText = (sc) => { const t = sc.triggers || {}, p = []; if ((t.phrases || []).length) p.push(t.phrases.map((x) => "«" + x + "»").join(", ")); (t.schedule || []).forEach((r) => p.push(ruleText(r))); return p.join(" · ") || "лише вручну"; };
+  const trigText = (sc) => { const t = sc.triggers || {}, p = []; if ((t.hotkeys || []).length) p.push("⌨ " + t.hotkeys.join(", ")); if ((t.phrases || []).length) p.push(t.phrases.map((x) => "«" + x + "»").join(", ")); (t.schedule || []).forEach((r) => p.push(ruleText(r))); return p.join(" · ") || "лише вручну"; };
   const TEMPLATES = [
     { name: "Порожній сценарій", build: () => newScenario() },
     { name: "Сповіщення щодня о 9:00", build: () => ({ ...newScenario("Щоденне нагадування"), nodes: [{ id: "n1", type: "start", name: "", x: 60, y: 100, params: {} }, { id: "n2", type: "notify", name: "", x: 340, y: 100, params: { title: "Доброго ранку", text: "Сьогодні {{now.weekday}}, {{now.date}}", kind: "info" } }], edges: [{ id: "e1", from: "n1", port: "out", to: "n2" }], triggers: { phrases: ["нагадай мені"], schedule: [{ kind: "daily", time: "09:00", weekdays: [0, 1, 2, 3, 4], from: "", to: "" }] } }) },
@@ -626,13 +698,16 @@
     if (i >= TEMPLATES.length) return; open(TEMPLATES[i].build());
   }
   async function refreshLists() { $$("[data-scenlist]").forEach(mountList); }
+  const newHotkeyScenario = () => { const act = DEFS["tool:open_app"] ? { type: "tool:open_app", params: { query: "" } } : { type: "notify", params: { title: "Хоткей", text: "Спрацював", kind: "info" } };
+    return { ...newScenario("Новий хоткей"), nodes: [{ id: "n1", type: "hotkey", name: "", x: 80, y: 120, params: { keys: "ctrl+alt+1" } }, { id: "n2", name: "", x: 360, y: 120, ...act }], edges: [{ id: "e1", from: "n1", port: "out", to: "n2" }] }; };
   async function mountList(host) {
-    host.dataset.m = "1";
+    host.dataset.m = "1"; const hk = host.hasAttribute("data-hk");
     let list = []; try { list = await api("/scenarios"); S.list = list; } catch (e) { host.innerHTML = `<div class="skl-e">Сценарії недоступні: ${esc(e.message)}</div>`; return; }
-    host.innerHTML = `<div class="skl-h"><h4>Сценарії <small style="color:var(--mut);font-weight:400">· безкоштовні, без моделі</small></h4><button class="btnS" data-new>+ Новий</button></div>` +
-      (list.length ? list.map((s) => { const lr = s.last_run; return `<div class="skl-c" data-sid="${esc(s.id)}"><button class="skl-sw${s.enabled ? " on" : ""}" data-toggle title="Увімкнути/вимкнути тригери"></button><span class="dot ${s.running ? "run" : lr ? (lr.ok ? "ok" : "err") : ""}"></span><span class="ci"><b>${esc(s.name)}</b><small>${esc(trigText(s))} · ${(s.nodes || []).length} вузлів${lr ? " · " + (lr.ok ? "ок" : "помилка") : ""}</small></span><button class="skl-b" data-run title="Запустити">${ico("play", 14)}</button><button class="skl-b" data-del title="Видалити">${ico("stop", 14).replace("M6 6h12v12H6z", "M6 7h12M9 7V5h6v2M7 7l1 13h8l1-13")}</button></div>`; }).join("") : `<div class="skl-e"><b style="display:block;color:var(--ink);margin-bottom:4px">Сценаріїв ще немає</b>Зроби перший: вузли, що виконуються без моделі — за фразою в чаті чи за розкладом.</div>`);
+    if (hk) list = list.filter((s) => ((s.triggers || {}).hotkeys || []).length);
+    host.innerHTML = (hk ? `<div class="skl-h"><h4>Хоткеї <small style="color:var(--mut);font-weight:400">· сценарії, що запускаються клавішами по всьому Windows</small></h4><button class="btnS" data-new>+ Додати</button></div>` : `<div class="skl-h"><h4>Сценарії <small style="color:var(--mut);font-weight:400">· безкоштовні, без моделі</small></h4><button class="btnS" data-new>+ Новий</button></div>`) +
+      (list.length ? list.map((s) => { const lr = s.last_run; return `<div class="skl-c" data-sid="${esc(s.id)}"><button class="skl-sw${s.enabled ? " on" : ""}" data-toggle title="Увімкнути/вимкнути тригери"></button><span class="dot ${s.running ? "run" : lr ? (lr.ok ? "ok" : "err") : ""}"></span><span class="ci"><b>${esc(s.name)}</b><small>${esc(trigText(s))} · ${(s.nodes || []).length} вузлів${lr ? " · " + (lr.ok ? "ок" : "помилка") : ""}</small></span><button class="skl-b" data-run title="Запустити">${ico("play", 14)}</button><button class="skl-b" data-del title="Видалити">${ico("stop", 14).replace("M6 6h12v12H6z", "M6 7h12M9 7V5h6v2M7 7l1 13h8l1-13")}</button></div>`; }).join("") : (hk ? `<div class="skl-e"><b style="display:block;color:var(--ink);margin-bottom:4px">Хоткеїв ще немає</b>Натисни «+ Додати»: обери клавіші (напр. Ctrl+Alt+1) і що вони роблять.</div>` : `<div class="skl-e"><b style="display:block;color:var(--ink);margin-bottom:4px">Сценаріїв ще немає</b>Зроби перший: вузли, що виконуються без моделі — за фразою в чаті чи за розкладом.</div>`));
     host.onclick = async (e) => {
-      if (e.target.closest("[data-new]")) return newFromTemplate();
+      if (e.target.closest("[data-new]")) { if (hk) { await loadCatalog(); return open(newHotkeyScenario()); } return newFromTemplate(); }
       const card = e.target.closest("[data-sid]"); if (!card) return; const sid = card.dataset.sid, sc = list.find((x) => x.id === sid);
       if (e.target.closest("[data-toggle]")) { try { await api("/scenarios/" + sid, { method: "PATCH", body: JSON.stringify({ enabled: !sc.enabled }) }); } catch (er) { toast(er.message); } return mountList(host); }
       if (e.target.closest("[data-run]")) { try { await api(`/scenarios/${sid}/run`, { method: "POST", body: JSON.stringify({ text: "" }) }); toast("Запущено: " + sc.name); setTimeout(() => mountList(host), 1500); } catch (er) { toast(er.message); } return; }
@@ -644,12 +719,14 @@
   /* ---------------- вбудування у застосунок ---------------- */
   function hook() {
     const origOpen = window.openNodeEditor;
-    window.openNodeEditor = function (kind, chain) { if (kind === "hotkey" && origOpen) return origOpen.apply(this, arguments); return open(); };
+    // старий редактор (skynet-nodes.html) прибрано: хоткеї теж робляться новим редактором
+    window.openNodeEditor = async function (kind) { if (kind === "hotkey") { await loadCatalog(); return open(newHotkeyScenario()); } return open(); };
     if (typeof window.cmdsHtml === "function") {
       const orig = window.cmdsHtml;
       window.cmdsHtml = function () {
         const html = orig.apply(this, arguments);
-        return html.replace(/(<div id="cpane-cmd"[^>]*>)[\s\S]*?(<\/div><div id="cpane-hotkey")/, '$1<div data-scenlist></div>$2');
+        return html.replace(/(<div id="cpane-cmd"[^>]*>)[\s\S]*?(<\/div><div id="cpane-hotkey")/, '$1<div data-scenlist></div>$2')
+          .replace(/(<div id="cpane-hotkey"[^>]*>)[\s\S]*$/, '$1<div data-scenlist data-hk></div></div>');
       };
     }
     if (typeof window.wireCmdTab === "function") {
@@ -658,5 +735,5 @@
     }
   }
   hook();
-  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; } };
+  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; }, labels: TOOL_UA };
 })();

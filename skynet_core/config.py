@@ -33,6 +33,9 @@ class Config:
     max_steps: int = 20        # tool calls per attempt
     max_task_seconds: int = 600  # wall-clock limit for one task (the agent stops and reports)
     max_retries: int = 2       # extra attempts after a failed check
+    # Fast mode: a simple task goes straight to the acting model (no separate planner call), and the checker runs only
+    # when something on the PC was changed. Two model calls fewer per task: faster, and free tiers hit limits less.
+    fast: bool = False
     command_timeout: int = 120  # seconds for one terminal command
     mcp_config: Path = CORE_DIR / "mcp_servers.json"
     # Memory, reminders and other state live here. None turns memory off (used in tests).
@@ -79,6 +82,7 @@ class Config:
         cfg.max_steps = _int("SKYNET_MAX_STEPS", cfg.max_steps)
         cfg.max_task_seconds = _int("SKYNET_MAX_TASK_SECONDS", cfg.max_task_seconds)
         cfg.max_retries = _int("SKYNET_MAX_RETRIES", cfg.max_retries)
+        cfg.fast = os.environ.get("SKYNET_FAST", "1") != "0"
         cfg.command_timeout = _int("SKYNET_COMMAND_TIMEOUT", cfg.command_timeout)
         if mc := os.environ.get("SKYNET_MCP_CONFIG"):
             cfg.mcp_config = Path(mc).expanduser()

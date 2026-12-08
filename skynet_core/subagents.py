@@ -20,7 +20,7 @@ from .llm import ChatModel
 from .tools.base import Tool, ToolBox
 
 FILE_TOOLS = ["read_file", "write_file", "list_dir", "search_files", "run_command"]
-WEB_TOOLS = ["web_search", "fetch_page"]
+WEB_TOOLS = ["ask_perplexity", "web_search", "fetch_page"]
 NOTE_TOOLS = ["note_write", "note_append", "note_read", "notes_list"]
 WORKSHOP_TOOLS = ["workshop_draft", "workshop_test", "workshop_activate", "workshop_disable", "workshop_rollback", "workshop_list"]
 MEMORY_TOOLS = ["remember", "recall", "forget", "my_sites", "site_save", "site_forget", "clear_context", "memory_view", "delete_history", "delete_all_facts", "delete_action_log",
@@ -33,7 +33,10 @@ BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
 # Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
-QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
+# One simple action is done here too ("відкрий телеграм", "закрий дискорд"): a subagent round trip costs seconds.
+QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs",
+               "open_url", "open_app", "find_app", "close_program", "open_file", "clipboard_write",
+               "protocols_list", "protocol_create", "plugins_list", "plugin_install", "mcp_add"]
 ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
                       "read_file", "list_dir", "find_files", "office_read"]
 
@@ -90,7 +93,8 @@ SPECS: list[SubAgentSpec] = [
     ),
     SubAgentSpec(
         "media", "Відео",
-        "знаходить фільм чи відео у файлах на ПК і відкриває потрібну сцену на точному часі (онлайн-відео: «browser»)",
+        "лише відеофайли на ПК (коли просять файл, «з компа», «зі скачаних»): знаходить і відкриває сцену на точному "
+        "часі. Фільми й серіали онлайн, «запусти серіал і перемотай» це «browser», не цей субагент",
         "Спершу find_video, потім find_scene за репліками чи описом. Якщо кандидатів кілька, покажи 2-3 і спитай. "
         "Час бери лише з результатів інструментів, не вигадуй. Без субтитрів запропонуй transcribe_video (локально) "
         "або find_scene_visually (кадри йдуть моделі). Відкривай play_video_at і перекажи, чи плеєр підтвердив час.",
@@ -105,7 +109,8 @@ SPECS: list[SubAgentSpec] = [
         "бронювання чи відправки покажи в звіті, що саме буде куплено чи відправлено і за скільки: дозвіл на "
         "натискання попросить система, ти просто натискай. Якщо треба увійти, ввести картку чи пройти капчу, "
         "виклич browser_wait_for_user з поясненням. Якщо сайт вимагає незрозумілого, зупинись і опиши ситуацію. "
-        "Відео на сторінці: browser_video (seek на час, status, play, pause). Якщо треба конкретна сцена, спершу дізнайся "
+        "Відео на сторінці: browser_video (seek на час, status, play, pause, fullscreen). Увімкнути фільм означає: "
+        "натиснути перегляд і закінчити browser_video fullscreen, щоб він грав на весь екран. Якщо треба конкретна сцена, спершу дізнайся "
         "її час: browser_video find з репліками чи словами сцени (шукає в субтитрах плеєра), інакше web_search (таймкоди, "
         "описи сцен); потім seek і перевір status. Не вигадуй час: якщо не знайшов, скажи. Фільм чи серіал шукай на "
         "улюбленому кіносайті (my_sites) його власним пошуком, не на YouTube; якщо сайт просить увійти, browser_wait_for_user.",

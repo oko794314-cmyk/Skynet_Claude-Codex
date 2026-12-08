@@ -49,6 +49,9 @@ def _n(id_: str, label: str, cat: str, icon: str, desc: str, params: list[dict[s
 NODES: list[dict[str, Any]] = [
     # ---- потік ----
     _n("start", "Старт", "flow", "play", "Початок сценарію. Тут доступні дані запуску: {{input.text}}, {{input.rest}}, {{input.trigger}}.", ports=["out"], single=True),
+    _n("hotkey", "Хоткей (запуск)", "flow", "key", "Глобальна гаряча клавіша: працює навіть коли вікно Скайнета сховане. Сценарій "
+       "починається звідси, коли ти натискаєш її (замість «Старту» або разом із ним).",
+       [P("keys", "Клавіші, напр. ctrl+alt+1", "text", "ctrl+alt+1")], ports=["out"], single=True, start=True),
     _n("result", "Результат", "flow", "flag", "Текст, який Skynet покаже після сценарію (у чаті чи сповіщенні).", [P("text", "Текст результату", "textarea", "Готово")]),
     _n("if", "Умова", "flow", "split", "Іде «Так» або «Ні» залежно від порівняння.",
        [P("left", "Ліворуч", "text", "{{last}}"), P("op", "Порівняння", "select", "==", options=OPS), P("right", "Праворуч", "text", "")], ["true", "false"], portLabels={"true": "Так", "false": "Ні"}),

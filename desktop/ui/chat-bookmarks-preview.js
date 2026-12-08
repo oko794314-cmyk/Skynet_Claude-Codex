@@ -77,12 +77,18 @@ function makeRoomForBookmarks(){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)win.animate([{left:base+'px'},{left:end+'px'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
   try{const model=typeof WINS!=='undefined'&&WINS.find(item=>item.el===win);if(model?.geo)model.geo.x+=shift}catch{}
 }
+// раніше це крутилося кожен кадр (60 разів/с з розрахунком розмітки) і вантажило GPU навіть у простої;
+// тепер лише коли щось змінилось: DOM, відпущена миша (перетягли вікно), зміна розміру
+let followT=0;
 function followWindowMotion(){
+  followT=0;
   if(panel.parentElement!==document.body)document.body.append(panel);
   makeRoomForBookmarks();
-  requestAnimationFrame(followWindowMotion);
 }
-requestAnimationFrame(followWindowMotion);
+const followSoon=()=>{if(!followT)followT=requestAnimationFrame(followWindowMotion)};
+new MutationObserver(followSoon).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+addEventListener('pointerup',followSoon,true);addEventListener('resize',followSoon);
+followSoon();
 
 // Close the chat list as soon as the title bar is grabbed.
 document.addEventListener('pointerdown', event => {

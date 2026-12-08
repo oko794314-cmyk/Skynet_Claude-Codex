@@ -380,7 +380,7 @@ async def test_new_request_clears_stop_and_state_flags(cfg):
     box = ToolBox("auto")
     await Agent(llm, box, cfg).run("привіт")
     assert not CONTROL.stopped and CONTROL.state()["controlling"] is False
-    assert any(s["controlling"] for s in states)  # "agent is controlling the PC" was on while the task ran
+    assert not any(s["controlling"] for s in states)  # a plain chat never lights "agent is controlling the PC"
 
 
 async def test_controlling_flag_is_on_while_a_pc_tool_runs(tmp_path):
@@ -416,7 +416,7 @@ def test_stop_hotkey_parsing():
     mods, vk = parse_hotkey("ctrl+alt+s")
     assert mods & 0x3 == 0x3 and vk == ord("S")
     assert parse_hotkey("ctrl+shift+F12")[1] == 0x7B
-    for bad in ("s", "ctrl+", "super+s", "ctrl+enter"):
+    for bad in ("s", "ctrl+", "super+s", "ctrl+volumeup"):
         with pytest.raises(ValueError):
             parse_hotkey(bad)
 

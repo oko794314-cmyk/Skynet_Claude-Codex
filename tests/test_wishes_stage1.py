@@ -147,3 +147,64 @@ def test_ready_protocols_are_seeded_once_and_work_by_voice(tmp_path):
     out = asyncio.run(tools["protocol_create"].fn(name="Робота", apps=["Telegram"]))
     assert "створено" in out and len([s for s in svc.list() if s["name"] == "Робота"]) == 1
     assert [n["type"] for n in svc.match_chat("протокол робота")[0]["nodes"]][1] == "tool:open_app"
+
+
+def test_show_request_picks_the_film_site_not_windows_or_disk():
+    from skynet_core.local import select_tools
+
+    all_tools = {"open_app", "find_app", "list_windows", "focus_window", "look_at_screen", "find_video", "my_sites",
+                 "browser_open", "browser_look", "browser_type", "browser_click", "browser_video", "web_search",
+                 "read_file", "list_dir", "play_video_at", "find_scene"}
+    picked = select_tools("запусти серіал Друзі 2 сезон 5 серія і перемотай на 12:30", all_tools)
+    assert picked[0] == "my_sites" and "browser_video" in picked
+    assert not {"open_app", "list_windows", "look_at_screen", "find_video"} & set(picked)
+    local = select_tools("відкрий фільм з папки Завантаження", all_tools)
+    assert "find_video" in local
+
+
+def test_scenario_hotkeys_are_cleaned_and_unique(tmp_path):
+    import pytest
+    from skynet_core.scenarios.types import AppError
+
+    svc = service(tmp_path)
+    raw = build_protocol("Гра", ["Steam"])
+    raw["triggers"]["hotkeys"] = ["Ctrl + Alt + 1", "alt+ctrl+1"]
+    sc = svc.save(raw)
+    assert sc["triggers"]["hotkeys"] == ["ctrl+alt+1"]
+    other = build_protocol("Ранок", ["Spotify"])
+    other["triggers"]["hotkeys"] = ["ctrl+alt+1"]
+    with pytest.raises(AppError, match="уже запускає"):
+        svc.save(other)
+    other["triggers"]["hotkeys"] = ["ctrl+щ"]
+    with pytest.raises(AppError, match="Гаряча клавіша"):
+        svc.save(other)
+    calls = []
+    svc.on_change = lambda: calls.append(1)
+    svc.set_enabled(sc["id"], False)
+    assert calls == [1]
+
+
+def test_hotkey_node_sets_the_trigger_and_starts_hotkey_runs(tmp_path):
+    from skynet_core.scenarios.engine import Env, ScenarioEngine
+    from skynet_core.scenarios.types import ToolResult
+
+    svc = service(tmp_path)
+    raw = {"name": "Гучно", "nodes": [
+        {"id": "s", "type": "start", "params": {}}, {"id": "a", "type": "tool:open_url", "params": {"url": "https://a.ua"}},
+        {"id": "h", "type": "hotkey", "params": {"keys": "Ctrl+Alt+F5"}}, {"id": "b", "type": "tool:open_app", "params": {"query": "Steam"}}],
+        "edges": [{"from": "s", "to": "a"}, {"from": "h", "to": "b"}], "triggers": {}}
+    sc = svc.save(raw)
+    assert sc["triggers"]["hotkeys"] == ["ctrl+alt+f5"]
+    calls = []
+
+    async def call_tool(name, args, nid):
+        calls.append(name)
+        return ToolResult(True, "ok")
+
+    async def noop(*a, **k):
+        return None
+
+    env = Env(call_tool=call_tool, http=None, sleep=noop, load=svc.get, event=noop, cancelled=lambda: False)
+    asyncio.run(ScenarioEngine(env).run(sc, {"trigger": "hotkey"}))
+    asyncio.run(ScenarioEngine(env).run(sc, {"trigger": "chat"}))
+    assert calls == ["open_app", "open_url"]

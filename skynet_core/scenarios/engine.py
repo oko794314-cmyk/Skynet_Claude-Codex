@@ -211,7 +211,10 @@ class ScenarioEngine:
         ctx = Ctx(scenario, self.env, dict(inputs or {}), depth)
         res = RunResult(ok=True)
         try:
+            hk = [nid for nid, n in ctx.nodes.items() if n.get("type") == "hotkey"]
             starts = [nid for nid, n in ctx.nodes.items() if n.get("type") == "start"]
+            if hk and (ctx.input.get("trigger") == "hotkey" or not starts):
+                starts = hk  # the hotkey node is where a hotkey run begins
             if not starts:  # без «Старту» беремо вузли без вхідних ребер
                 targets = {t for ids in ctx.edges.values() for t in ids}
                 starts = [nid for nid in ctx.nodes if nid not in targets and ctx.nodes[nid].get("type") != "comment"][:1]
@@ -311,7 +314,7 @@ class ScenarioEngine:
         nid = str(node["id"])
         if t.startswith("tool:"):
             return await self._tool(t[5:], p, nid, ctx)
-        if t in ("start", "comment", "merge"):
+        if t in ("start", "hotkey", "comment", "merge"):
             return NodeResult(None)
         if t == "result":
             ctx.final = to_text(p.get("text"))

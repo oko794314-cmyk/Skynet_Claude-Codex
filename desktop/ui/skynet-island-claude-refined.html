@@ -52,7 +52,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .goo{position:fixed;inset:0;z-index:49;pointer-events:none;filter:url(#goo)}
 .gsil{position:fixed;top:0;left:50%;transform:translateX(-50%);transform-origin:50% 0;width:var(--iw,260px);height:44px;background:var(--island-top,#221d18);border-radius:0 0 24px 24px;transition:width .5s var(--spring),height .5s var(--spring),border-radius .4s var(--spring)}
 .gsil.is-open{--iw:min(624px,calc(100vw - 20px));border-radius:0 0 28px 28px}
-.gsil:not(.is-open){animation:wob 4.8s ease-in-out infinite}
+.gsil:not(.is-open){animation:wob 4.8s ease-in-out 2}
 @keyframes wob{0%,100%{border-radius:0 0 24px 24px}50%{border-radius:0 0 30px 19px}}
 .blob{position:fixed;left:0;top:0;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#2a1d14;will-change:transform,clip-path;pointer-events:none;box-shadow:0 6px 16px -6px rgba(0,0,0,.45)}
 .blob svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -825,7 +825,7 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
  /* Музика: стан надсилає головне вікно; він є лише в застосунку для Windows */
  let media={now:null,ok:false};
  const ic=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
- function paintNp(){const box=$('#skNp'),eq=$('#npEq'),n=media.now,on=!!(n&&n.title);if(eq)eq.hidden=!(on&&n.playing);if(!box)return;
+ function paintNp(){const box=$('#skNp'),eq=$('#npEq'),n=media.now,on=!!(n&&n.title);if(eq&&eq.hidden!==!(on&&n.playing))eq.hidden=!(on&&n.playing);if(!box)return;
   const sig=on?[n.title,n.artist,n.playing,(n.cover||'').length].join('|'):'none'+media.ok;
   if(box.dataset.sig!==sig){box.dataset.sig=sig;
    if(on){box.innerHTML='<div class="np"><div class="np-cover">'+(n.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="np-info"><b>'+esc(n.title)+'</b><span>'+esc(n.artist||n.app||'')+'</span><div class="np-bar"><i></i></div></div><div class="np-ctl"><button data-m="prev" aria-label="Попередній">'+ic('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-m="toggle" aria-label="Пауза або грати">'+ic(n.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-m="next" aria-label="Наступний">'+ic('M17 5v14M5 5l9 7-9 7z')+'</button></div></div>';

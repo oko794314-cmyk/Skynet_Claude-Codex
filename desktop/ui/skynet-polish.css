@@ -628,7 +628,7 @@ body.sk-full.sk-dock-show .chat-v7 .sk-cmp{transform:translateY(-76px)}
 .skw-muted{color:var(--mut);font-size:12px}
 .skw-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--mut);font-size:12.5px}
 .skw-load{flex:1;display:flex;align-items:center;justify-content:center;gap:5px}
-.skw-load i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:skDot 1s ease-in-out infinite}
+.skw-load i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:skDot 1s ease-in-out 10}
 .skw-load i:nth-child(2){animation-delay:.15s}.skw-load i:nth-child(3){animation-delay:.3s}
 @keyframes skDot{50%{transform:translateY(-4px);opacity:.4}}
 .skw-btn{height:30px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--sk-soft);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;transition:background .2s,transform .2s var(--sk-spring)}
@@ -836,7 +836,7 @@ body.sk-full #skwBar,body.sk-full #homeWidgets{visibility:hidden}
 
 /* --- оновлення --- */
 #skRail button.upd{color:var(--acc);background:var(--sk-acc-soft);animation:skUpdIn .45s cubic-bezier(.2,.9,.3,1.2) both}
-#skRail button.upd svg{animation:skUpdBob 2.4s ease-in-out infinite}
+#skRail button.upd svg{animation:skUpdBob 2.4s ease-in-out 3}
 @keyframes skUpdIn{from{opacity:0;transform:translateX(-10px) scale(.8)}to{opacity:1;transform:none}}
 @keyframes skUpdBob{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}
 .sk-upd{display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink)}
@@ -892,7 +892,7 @@ body.rail-on #skRailZone{width:96px}
 #skUpd{position:fixed;left:14px;bottom:14px;z-index:931;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:color-mix(in srgb,var(--surf) 80%,transparent);color:var(--acc);display:grid;place-items:center;cursor:pointer;opacity:0;transform:translateY(10px) scale(.8);pointer-events:none;transition:opacity .4s,transform .45s cubic-bezier(.2,.9,.25,1.2),background .2s,box-shadow .3s;backdrop-filter:blur(10px)}
 #skUpd.on{opacity:.78;transform:none;pointer-events:auto}
 #skUpd.on:hover{opacity:1;background:color-mix(in srgb,var(--acc) 18%,var(--surf));box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
-#skUpd svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:skUpdBob 2.4s ease-in-out infinite}
+#skUpd svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:skUpdBob 2.4s ease-in-out 3}
 
 /* ============ Режим вкладки: м'якший, просторіший вигляд, як у вікна ============ */
 body.sk-full .win.main .tbar{margin:10px 14px 8px!important;height:46px!important;border-radius:16px!important;border:1px solid var(--line)!important;background:color-mix(in srgb,var(--surf) 78%,transparent)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 10px 30px -18px rgba(0,0,0,.6);padding:0 8px 0 16px!important}

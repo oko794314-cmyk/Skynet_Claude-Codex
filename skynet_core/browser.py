@@ -7,6 +7,7 @@ the person enters them in the open window and Skynet waits (browser_wait_for_use
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import sys
@@ -77,6 +78,18 @@ async ({action, seconds, query}) => {
   }
   if (action === 'play' || action === 'seek') { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
   if (action === 'pause') v.pause();
+  if (action === 'fullscreen' && !document.fullscreenElement) {
+    // the player box (keeps the site's controls), or the video itself
+    let box = v, el = v.parentElement;
+    const r = v.getBoundingClientRect();
+    while (el && el !== document.body) {
+      const q = el.getBoundingClientRect();
+      if (q.width > r.width * 1.25 || q.height > r.height * 1.6) break;
+      box = el; el = el.parentElement;
+    }
+    try { await box.requestFullscreen(); } catch (e) { try { await v.requestFullscreen(); } catch (e2) {} }
+    if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  }
   let found = null;
   if (action === 'find') {
     found = [];
@@ -351,14 +364,33 @@ class Browser:
                 seconds = _ts(time.strip())
             except Exception:  # noqa: BLE001
                 return "ПОМИЛКА: час потрібен у форматі 1:23:45, 23:45 або секундах"
+        if action in ("play", "seek", "fullscreen"):
+            await self._gesture(page)  # a real key press: sites block play() and fullscreen without one
         frames = [page, *[f for f in getattr(page, "frames", []) if f is not getattr(page, "main_frame", None)]]
         for frame in frames:
             try:
                 info = await frame.evaluate(VIDEO_JS, {"action": action, "seconds": seconds, "query": query})
             except Exception:  # noqa: BLE001 - cross-origin or detached frame
                 continue
+            if info and action == "fullscreen" and frame is not page:
+                await self._fullscreen_frame(page, frame)  # a player inside an iframe: the iframe fills the screen
+            if info and action in ("play", "seek", "fullscreen"):
+                await asyncio.sleep(0.6)
+                if action != "fullscreen" or info["paused"]:
+                    try:
+                        info = await frame.evaluate(VIDEO_JS, {"action": "status", "seconds": None, "query": ""}) or info
+                    except Exception:  # noqa: BLE001
+                        pass
+                if info["paused"] and action != "pause":
+                    await self._click_video(page, frame)  # autoplay blocked: a real click on the player starts it
+                    try:
+                        info = await frame.evaluate(VIDEO_JS, {"action": "status", "seconds": None, "query": ""}) or info
+                    except Exception:  # noqa: BLE001
+                        pass
             if info:
                 state = "пауза" if info["paused"] else "грає"
+                if action == "fullscreen":
+                    state += ", на весь екран"
                 dur = fmt_time(info["duration"]) if info["duration"] else "невідомо"
                 out = f"OK: відео {fmt_time(info['time'])} з {dur}, {state}."
                 if action == "find":
@@ -373,6 +405,33 @@ class Browser:
                             f"{fmt_time(f['t'])}: {f['text']}" for f in found)
                 return out
         return "ПОМИЛКА: на сторінці не знайдено відео (можливо, плеєр ще не завантажився або треба натиснути «Дивитися»)."
+
+    @staticmethod
+    async def _gesture(page: Any) -> None:
+        try:
+            await page.bring_to_front()
+            await page.keyboard.press("Shift")
+        except Exception:  # noqa: BLE001
+            pass
+
+    @staticmethod
+    async def _fullscreen_frame(page: Any, frame: Any) -> None:
+        try:
+            handle = await frame.frame_element()
+            await page.keyboard.press("Shift")
+            await handle.evaluate("el => document.fullscreenElement || el.requestFullscreen().catch(() => {})")
+        except Exception:  # noqa: BLE001
+            pass
+
+    @staticmethod
+    async def _click_video(page: Any, frame: Any) -> None:
+        try:
+            box = await frame.locator("video").first.bounding_box()
+            if box:
+                await page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                await asyncio.sleep(0.8)
+        except Exception:  # noqa: BLE001
+            pass
 
     async def _background_tab(self) -> Any:
         """A new tab of Skynet's own Chrome for reading in the background; the person's tab stays in front."""
@@ -495,8 +554,9 @@ class Browser:
                  "Показуй його користувачу перед відправленням. Нічого не відправляє.", obj({}, []),
                  self.browser_form_summary, "read", src),
             Tool("browser_video", "Відео на відкритій сторінці (YouTube, онлайн-кінотеатр, вбудований плеєр): status показує "
-                 "поточний час і тривалість, seek перемотує на час (time: 1:05:30 або 42:10) і запускає, play, pause.",
-                 obj({"action": {"type": "string", "enum": ["status", "seek", "play", "pause"]}, "time": s}, ["action"]),
+                 "поточний час і тривалість, seek перемотує на час (time: 1:05:30 або 42:10) і запускає, play, pause, "
+                 "fullscreen запускає і розгортає плеєр на весь екран. Коли вмикаєш фільм чи серіал, завжди закінчуй fullscreen.",
+                 obj({"action": {"type": "string", "enum": ["status", "seek", "play", "pause", "fullscreen"]}, "time": s}, ["action"]),
                  self.browser_video, "exec", src, controls_pc=True),
             Tool("browser_wait_for_user", "Попросити користувача зробити щось самому у вікні браузера (увійти, ввести дані картки, "
                  "пройти капчу) і дочекатися його відповіді.", obj({"message": s}, ["message"]), self.browser_wait_for_user, "read", src),

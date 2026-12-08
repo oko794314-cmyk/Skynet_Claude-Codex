@@ -15,6 +15,7 @@ import difflib
 import logging
 import os
 import re
+import time
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -171,10 +172,21 @@ class Apps:
         self.allowed_paths = list(allowed_paths or [])
         self._last: dict[str, AppEntry] = {}
         self._opened: dict[str, str] = {}  # program -> title of the window it opened (localized titles differ from names)
+        # The Start menu scan runs PowerShell (Get-StartApps) and takes seconds: reuse it for a minute.
+        self.cache_seconds = 60.0 if IS_WINDOWS else 0.0
+        self._cache: tuple[float, list[AppEntry]] | None = None
 
     # ---------- discovery ----------
 
     def catalog(self) -> list[AppEntry]:
+        now = time.monotonic()
+        if self._cache is not None and now - self._cache[0] < self.cache_seconds:
+            return self._cache[1]
+        entries = self._scan()
+        self._cache = (now, entries)
+        return entries
+
+    def _scan(self) -> list[AppEntry]:
         seen: dict[tuple[str, str], AppEntry] = {}
 
         def add(e: AppEntry) -> None:
@@ -201,13 +213,20 @@ class Apps:
         return list(seen.values())
 
     def search(self, query: str, limit: int = 8) -> list[tuple[float, AppEntry]]:
+        ranked = self._rank(query, self.catalog())
+        if not ranked and self._cache is not None and self.cache_seconds:
+            self._cache = None  # maybe installed a minute ago: one fresh scan before "not found"
+            ranked = self._rank(query, self.catalog())
+        return ranked[:limit]
+
+    def _rank(self, query: str, entries: list[AppEntry]) -> list[tuple[float, AppEntry]]:
         queries = [query, *ALIASES.get(_norm(query), [])]
-        ranked = [(max(max(score(q, e.name) for q in queries), score(query, english_name(e))), e) for e in self.catalog()]
+        ranked = [(max(max(score(q, e.name) for q in queries), score(query, english_name(e))), e) for e in entries]
         ranked = [(s, e) for s, e in ranked if s >= 0.6]
         # Start Menu entries are what the person sees in "Пуск": prefer them on equal score
         order = {"startmenu": 0, "store": 1, "allowed": 2, "registry": 3}
         ranked.sort(key=lambda t: (-t[0], order.get(t[1].kind, 9), t[1].name.casefold()))
-        return ranked[:limit]
+        return ranked
 
     def _remember(self, found: list[tuple[float, AppEntry]]) -> list[str]:
         self._last = {}
