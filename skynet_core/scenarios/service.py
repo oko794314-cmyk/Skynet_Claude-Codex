@@ -279,7 +279,9 @@ class ScenarioService:
                 if ok and (best is None or len(ph) > best[0]):
                     best = (len(ph), s, rest)
         if best is None:
-            return None
+            from .protocols import match_protocol
+
+            return match_protocol(self, text)  # «протокол робота» finds the protocol by its name
         return best[1], {"text": text, "rest": best[2], "trigger": "chat"}
 
     def due(self, now: datetime | None = None) -> list[tuple[dict[str, Any], str]]:

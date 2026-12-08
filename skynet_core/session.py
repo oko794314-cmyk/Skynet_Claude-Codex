@@ -127,6 +127,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             if web is not None:
                 web.browser_search = browser.search  # when plain requests are refused, search in Skynet's Chrome
                 web.browser_fetch = browser.page_text
+                web.browser_perplexity = browser.perplexity  # Perplexity without a key: perplexity.ai in the background
             if (plain := toolbox.tools.get("open_url")) is not None:
                 # one browser for everything: a page opened "just to show" can then be clicked, scrolled, its video
                 # rewound, and the sites the person logged into once stay logged in
