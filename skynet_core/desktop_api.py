@@ -260,16 +260,22 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         def handle(kind: str, data: Any) -> None:
             if kind == "tool_call":
                 name = str(data.get("name", ""))
-                run.emit("tool.started", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool")})
+                run.emit("tool.started", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool"),
+                                          "args": _short_args(data.get("args"))})
             elif kind == "tool_result":
                 name, result = str(data.get("name", "")), str(data.get("result", ""))
                 bad = result.startswith(("ПОМИЛКА", "ВІДМОВА", "ПАУЗА", "ЗУПИНЕНО"))
                 run.emit("tool.finished", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool"),
                                            "ok": not bad, "summary": result[:1500], "args": {}})
             elif kind == "plan":
-                run.emit("agent.status", {"label": "Планую", "icon": "list"})
+                run.emit("agent.status", {"label": "Планую", "icon": "list", "steps": [str(x)[:200] for x in (data or [])][:12]})
             elif kind == "retry":
                 run.emit("agent.status", {"label": "Ще одна спроба", "icon": "refresh"})
+            elif kind == "check":  # the checker's verdict (shown in Skynet Lab)
+                run.emit("agent.check", {"done": bool((data or {}).get("done")), "problem": str((data or {}).get("problem", ""))[:500]})
+            elif kind == "delegate":
+                run.emit("agent.status", {"label": f"Субагент {data.get('agent', '')}", "icon": "list",
+                                          "task": str(data.get("task", ""))[:500]})
         return handle
 
     async def execute(run: Run, task: str, persona: str = "") -> None:
@@ -383,6 +389,13 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         return None  # nothing is playing (this core does not read system media yet)
 
     return router
+
+
+def _short_args(args: Any) -> dict[str, Any]:
+    """Arguments for the window's step list: already redacted by the agent, long text cut."""
+    if not isinstance(args, dict):
+        return {}
+    return {str(k): (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v) for k, v in list(args.items())[:8]}
 
 
 async def ask_in_window(run: Run, description: str) -> bool:
