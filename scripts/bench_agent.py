@@ -87,6 +87,9 @@ HARD = [
      lambda r, w: used(r, "web_search", "fetch_page") and used(r, "note_write", "note_append")),
     ("нагадай завтра о 9 ранку подзвонити мамі, а потім покажи всі мої нагадування",
      lambda r, w: used(r, "add_reminder", "event_add") and used(r, "list_reminders", "events_list")),
+    ("чому в мене мало місця на диску C? що там найбільше займає?", lambda r, w: used(r, "biggest_folders")),
+    ("знайди, де найдешевше купити мишку Logitech G102 в Україні, порівняй 2-3 магазини",
+     lambda r, w: used(r, "web_search", "browser_open", "fetch_page") and ("грн" in r.answer.lower() or "₴" in r.answer)),
 ]
 
 

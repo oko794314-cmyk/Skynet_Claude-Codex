@@ -53,3 +53,31 @@ def test_blocked_duckduckgo_uses_skynet_chrome_before_wikipedia():
     web.browser_search = in_chrome
     out = asyncio.run(web.web_search("рецепт борщу"))
     assert "klopotenko.com" in out and "Вікіпедія" not in out
+
+
+def test_page_refused_with_403_is_read_in_skynet_chrome():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text="Forbidden")
+
+    web = make(handler)
+    asked = []
+
+    async def in_chrome(url):
+        asked.append(url)
+        return "Миша G102", url, "Ціна 1 499 ₴"
+
+    web.browser_fetch = in_chrome
+    out = asyncio.run(web.fetch_page("https://shop.example/g102"))
+    assert "Ціна 1 499 ₴" in out and asked == ["https://shop.example/g102"]
+    web.browser_fetch = None
+    assert asyncio.run(web.fetch_page("https://shop.example/g102")).startswith("ПОМИЛКА: сайт відповів 403")
+
+
+def test_missing_page_is_not_retried_in_chrome():
+    web = make(lambda request: httpx.Response(404, text="nope"))
+
+    async def in_chrome(url):
+        raise AssertionError("a 404 page does not exist anywhere")
+
+    web.browser_fetch = in_chrome
+    assert "404" in asyncio.run(web.fetch_page("https://shop.example/gone"))

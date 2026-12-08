@@ -374,6 +374,25 @@ class Browser:
         finally:
             await tab.close()
 
+    async def page_text(self, url: str) -> tuple[str, str, str]:
+        """(title, final url, visible text) of a page read in a separate tab of Skynet's Chrome: for sites that
+        refuse plain requests or build the page with scripts. Nothing on the page is clicked."""
+        await self.page()
+        ctx = self._ctx if self._ctx is not None else getattr(self._page, "context", None)
+        if ctx is None:
+            return "", url, ""
+        tab = await ctx.new_page()
+        try:
+            await tab.goto(url, wait_until="domcontentloaded", timeout=30000)
+            try:
+                await tab.wait_for_load_state("networkidle", timeout=6000)
+            except Exception:  # noqa: BLE001 - busy sites never go idle
+                pass
+            text = await tab.evaluate("() => document.body ? document.body.innerText : ''")
+            return await tab.title(), tab.url, text
+        finally:
+            await tab.close()
+
     async def browser_wait_for_user(self, message: str) -> str:
         if UNATTENDED.get() or not self.confirm:
             return "ВІДМОВА: зараз нікого немає поруч. Збережи стан і нагадай користувачу продовжити пізніше."

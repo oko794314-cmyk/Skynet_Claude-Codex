@@ -113,6 +113,8 @@ class Web:
         self.blocked = False  # the last keyless search was refused by DuckDuckGo
         # async (query, n) -> results through Skynet's own Chrome; set by the session when the browser is on
         self.browser_search: Callable[[str, int], Awaitable[list[dict[str, str]]]] | None = None
+        # async url -> (title, final url, text) through Skynet's Chrome, for pages that refuse plain requests
+        self.browser_fetch: Callable[[str], Awaitable[tuple[str, str, str]]] | None = None
 
     async def search(self, query: str, max_results: int = 6) -> list[dict[str, str]]:
         n = max(1, min(int(max_results), 15))
@@ -185,11 +187,26 @@ class Web:
         if not re.match(r"https?://", url):
             url = "https://" + url
         wiki = re.search(r"//[^/]*(wikipedia|wikimedia|wiktionary|wikidata)\.org", url)
-        async with self.client_factory() as client:
-            r = await client.get(url, headers={"User-Agent": WIKI_UA} if wiki else None)
+        try:
+            async with self.client_factory() as client:
+                r = await client.get(url, headers={"User-Agent": WIKI_UA} if wiki else None)
+        except httpx.HTTPError as e:
+            r, err = None, f"ПОМИЛКА: сайт не відповів ({type(e).__name__}) для {url}"
+        else:
+            err = f"ПОМИЛКА: сайт відповів {r.status_code} для {url}" if r.status_code >= 400 else ""
+        if (err or (r is not None and len(r.text) < 2000 and "<script" in r.text.lower())) \
+                and self.browser_fetch is not None and (r is None or r.status_code not in (404, 410)):
+            # the shop or site refuses plain requests (403) or draws the page with scripts: read it in Skynet's Chrome
+            try:
+                title, final, text = await self.browser_fetch(url)
+            except Exception:  # noqa: BLE001
+                text = ""
+            if text.strip():
+                head = f"{DATA_NOTE}\n{title}\n{final}\n\n"
+                return head + _clip(text[int(offset):], int(max_chars))
+        if err or r is None:
+            return err
         ctype = r.headers.get("content-type", "")
-        if r.status_code >= 400:
-            return f"ПОМИЛКА: сайт відповів {r.status_code} для {url}"
         if "pdf" in ctype:
             return f"Це PDF ({len(r.content)} байт). Завантаж його через run_command і прочитай іншим способом."
         if "html" in ctype or r.text.lstrip()[:1] == "<":
