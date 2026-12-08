@@ -88,6 +88,12 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
+            from .scenarios.protocols import protocol_tools, seed_protocols
+
+            for tool in protocol_tools(scenarios.service):  # "створи протокол робота: телеграм, vs code"
+                agent.tools.add(tool)
+            if cfg.data_dir is not None:
+                seed_protocols(scenarios.service, cfg.data_dir / "scenarios" / ".protocols_seeded")
             agent.plugins.mcp = mcp_conn
             agent.plugins.box = getattr(agent, "all_tools", None) or agent.tools
             from .desktop_api import save_env as _save_env

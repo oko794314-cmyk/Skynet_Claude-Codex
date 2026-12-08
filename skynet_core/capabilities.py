@@ -6,6 +6,7 @@ instead of failing quietly), to GET /capabilities for the window, and to the age
 
 from __future__ import annotations
 
+import os
 import shutil
 from typing import Any
 
@@ -22,6 +23,13 @@ GROUPS: list[tuple[str, str, tuple[str, ...], str]] = [
     ("screen", "Бачити екран", ("look_at_screen", "screenshot"),
      "подивитись на весь екран через модель із зором"),
     ("web", "Інтернет", ("web_search", "fetch_page"), "шукати в інтернеті й читати сторінки, з посиланнями на джерела"),
+    ("perplexity", "Відповіді Perplexity", ("ask_perplexity",),
+     "готова свіжа відповідь із джерелами (новини, ціни, розклади); сторінки читаються у фоні"),
+    ("protocols", "Протоколи", ("protocols_list", "protocol_create"),
+     "твої власні ланцюжки дій без ШІ: «протокол робота» відкриває всі робочі програми й сайти; "
+     "будуються у вузловому редакторі безкоштовно"),
+    ("plugins", "Плагіни й MCP", ("plugins_list", "plugin_install", "mcp_add"),
+     "ставити плагіни для програм (Word, Excel, OBS, Discord, Spotify...) і підключати будь-які MCP-сервери"),
     ("browser", "Браузер (сайти, форми)", ("browser_open", "browser_look", "browser_click"),
      "діяти на сайтах: заповнювати форми, шукати квитки; оплату й відправку лише з твого дозволу"),
     ("video", "Відео й сцени", ("find_video", "find_scene", "play_video_at"),
@@ -35,6 +43,19 @@ GROUPS: list[tuple[str, str, tuple[str, ...], str]] = [
     ("claude", "Задачі для Claude Code", ("queue_claude_task",), "ставити великі задачі з кодом у чергу для Claude Code"),
     ("workshop", "Нові інструменти", ("workshop_draft", "workshop_test"),
      "писати собі нові прості інструменти; перевірка лише в Docker"),
+]
+
+# Things the person asked for that are not built yet: said honestly, with what works instead today.
+NOT_YET = [
+    ("Шукати клієнтів і писати їм самостійно",
+     "ще не зроблено: зараз можу знайти компанії в інтернеті й написати чернетки листів, а відправляєш ти"),
+    ("Приймати оплату від клієнтів",
+     "ще не зроблено: платіжні сервіси (Monobank-банка, Stripe, WayForPay) додамо плагіном; гроші завжди з твоїм «так»"),
+    ("Повний режим «домашка»",
+     "частково: знаходжу матеріал через Perplexity, пишу відповіді й конспекти у Word; перевірки задач і "
+     "оформлення під вимоги вчителя ще немає"),
+    ("Локальна велика модель (Qwen ~35B)",
+     "пізніше: для неї замало 4 ГБ відеопам'яті, зараз мозок хмарний"),
 ]
 
 ALWAYS_CANNOT = [
@@ -113,13 +134,21 @@ def capabilities(agent: Any, cfg: Any) -> dict[str, Any]:
                     "what": "дивитись на виділену ділянку екрана раз або наживо і відповідати, коли там щось змінюється"})
     else:
         cannot.append({"id": "zone", "title": "Зона агента", "what": "", "why": "керування ПК вимкнено (SKYNET_DESKTOP=0)"})
+    for item in can:
+        if item["id"] in ("web", "perplexity"):
+            item["what"] += ("; пошуковик: Perplexity" if os.environ.get("PERPLEXITY_API_KEY") else
+                             "; Perplexity без ключа через браузер Скайнета, з ключем стабільніше")
+    can.append({"id": "choices", "title": "Багатокрокові задачі з вибором",
+                "what": "показую варіанти (сеанси, товари, час) пронумерованим списком, ти кажеш «давай другий», "
+                        "і я продовжую ту саму задачу"})
     limits = [{"title": t, "why": w} for t, w in ALWAYS_CANNOT]
     brain = getattr(cfg, "model", "")
     if is_local(brain):
         limits.append({"title": "Складні багатокрокові задачі з першої спроби",
                        "why": f"мозок зараз маленька локальна модель ({brain}): вона швидка й приватна, але помиляється "
                               "частіше за хмарні. Для складного додай ключ Gemini або іншого провайдера в «Провайдерах»"})
-    return {"can": can, "cannot": cannot, "limits": limits, "models": model_roles(cfg, agent),
+    return {"can": can, "cannot": cannot, "limits": limits, "not_yet": [{"title": t, "why": w} for t, w in NOT_YET],
+            "models": model_roles(cfg, agent),
             "autonomy": getattr(cfg, "autonomy", "ask")}
 
 
@@ -143,6 +172,9 @@ def prompt_block(caps: dict[str, Any]) -> str:
         lines.append("Чого ти НЕ можеш (якщо просять, одразу чесно скажи «не можу, бо …» і запропонуй, що можна натомість):")
         lines += [f"- {c['title']}: {c['why']}" for c in caps["cannot"]]
         lines += [f"- {c['title']}: {c['why']}" for c in caps["limits"]]
+    if caps.get("not_yet"):
+        lines.append("Ще не зроблено (так і кажи, і пропонуй те, що вже працює):")
+        lines += [f"- {c['title']}: {c['why']}" for c in caps["not_yet"]]
     for m in caps["models"]:
         lines.append(f"- {m['role']} ({m['model']}): {m['note']}")
     lines.append("На привітання й звичайну розмову відповідай розмовою: не дивись на екран і не викликай інструменти.")
@@ -156,6 +188,9 @@ def answer_text(caps: dict[str, Any]) -> str:
     if caps["cannot"] or caps["limits"]:
         out.append("\nЧого не роблю і чому:")
         out += [f"• {c['title']}: {c['why']}." for c in caps["cannot"] + caps["limits"]]
+    if caps.get("not_yet"):
+        out.append("\nЩе не вмію, але в планах:")
+        out += [f"• {c['title']}: {c['why']}." for c in caps["not_yet"]]
     out.append("\nМоделі:")
     out += [f"• {m['role']}: {m['model']} ({'локально' if m['local'] else 'хмара'}). {m['note'][:1].upper() + m['note'][1:]}."
             for m in caps["models"]]

@@ -109,6 +109,27 @@ SEARCH_JS = """
 }).filter(x => x && !x.url.includes('duckduckgo.com/y.js')).slice(0, limit)
 """
 
+GOOGLE_JS = """
+(limit) => [...document.querySelectorAll('#search a h3')].map(h => {
+  const a = h.closest('a');
+  const box = h.closest('[data-hveid], .g, .MjjYud');
+  const s = box ? box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]') : null;
+  return a && a.href.startsWith('http') && !a.href.includes('google.') ?
+    {title: h.innerText.trim(), url: a.href, snippet: s ? s.innerText.trim() : ''} : null;
+}).filter(Boolean).slice(0, limit)
+"""
+
+# Answer text of a perplexity.ai thread page and its source links (the layout changes: generic selectors first).
+PERPLEXITY_JS = """
+() => {
+  const blocks = [...document.querySelectorAll('[id^=markdown-content], .prose')];
+  const text = blocks.length ? blocks[blocks.length - 1].innerText : '';
+  const links = [...new Set([...document.querySelectorAll('a[href^=http]')].map(a => a.href)
+    .filter(u => !u.includes('perplexity.ai')))].slice(0, 8);
+  return {text, links, check: /verify you are human|cloudflare|підтвердіть|captcha/i.test(document.body.innerText.slice(0, 3000))};
+}
+"""
+
 PageFactory = Callable[[], Awaitable[Any]]
 
 
@@ -353,17 +374,37 @@ class Browser:
                 return out
         return "ПОМИЛКА: на сторінці не знайдено відео (можливо, плеєр ще не завантажився або треба натиснути «Дивитися»)."
 
-    async def search(self, query: str, limit: int = 6) -> list[dict[str, str]]:
-        """DuckDuckGo in a separate tab of Skynet's own Chrome: works where plain HTTP requests are refused.
-        Returns nothing (and does not retry or solve anything) if the site shows a check page."""
-        from urllib.parse import quote_plus
-
-        await self.page()  # starts the browser if needed
+    async def _background_tab(self) -> Any:
+        """A new tab of Skynet's own Chrome for reading in the background; the person's tab stays in front."""
+        page = await self.page()  # starts the browser if needed
         ctx = self._ctx if self._ctx is not None else getattr(self._page, "context", None)
         if ctx is None:
-            return []
+            return None
         tab = await ctx.new_page()
         try:
+            await page.bring_to_front()  # the reading tab works behind the one the person (or the agent) looks at
+        except Exception:  # noqa: BLE001
+            pass
+        return tab
+
+    async def search(self, query: str, limit: int = 6) -> list[dict[str, str]]:
+        """Google, then DuckDuckGo, in a background tab of Skynet's own Chrome: works where plain HTTP requests are
+        refused. Returns nothing (and does not retry or solve anything) if the site shows a check page."""
+        from urllib.parse import quote_plus
+
+        tab = await self._background_tab()
+        if tab is None:
+            return []
+        try:
+            try:
+                await tab.goto(f"https://www.google.com/search?q={quote_plus(query)}&hl=uk", wait_until="domcontentloaded",
+                               timeout=20000)
+                await tab.wait_for_selector("#search a h3", timeout=6000)
+                found = await tab.evaluate(GOOGLE_JS, limit)
+                if found:
+                    return found
+            except Exception:  # noqa: BLE001 - consent or "unusual traffic" page: DuckDuckGo below
+                pass
             await tab.goto(f"https://duckduckgo.com/?q={quote_plus(query)}&kl=ua-uk", wait_until="domcontentloaded",
                            timeout=30000)
             try:
@@ -377,11 +418,9 @@ class Browser:
     async def page_text(self, url: str) -> tuple[str, str, str]:
         """(title, final url, visible text) of a page read in a separate tab of Skynet's Chrome: for sites that
         refuse plain requests or build the page with scripts. Nothing on the page is clicked."""
-        await self.page()
-        ctx = self._ctx if self._ctx is not None else getattr(self._page, "context", None)
-        if ctx is None:
+        tab = await self._background_tab()
+        if tab is None:
             return "", url, ""
-        tab = await ctx.new_page()
         try:
             await tab.goto(url, wait_until="domcontentloaded", timeout=30000)
             try:
@@ -390,6 +429,34 @@ class Browser:
                 pass
             text = await tab.evaluate("() => document.body ? document.body.innerText : ''")
             return await tab.title(), tab.url, text
+        finally:
+            await tab.close()
+
+    async def perplexity(self, question: str, wait_s: float = 45.0) -> tuple[str, list[str]]:
+        """Asks perplexity.ai in a background tab (uses the person's Perplexity login in Skynet's Chrome, if any) and
+        waits until the answer stops growing. Returns ("", []) on a check page: nothing is solved or bypassed."""
+        import asyncio
+        from urllib.parse import quote_plus
+
+        tab = await self._background_tab()
+        if tab is None:
+            return "", []
+        try:
+            await tab.goto(f"https://www.perplexity.ai/search/new?q={quote_plus(question)}", wait_until="domcontentloaded",
+                           timeout=30000)
+            last, same, waited = "", 0, 0.0
+            while waited < wait_s:
+                await asyncio.sleep(1.5)
+                waited += 1.5
+                data = await tab.evaluate(PERPLEXITY_JS)
+                if data.get("check"):
+                    return "", []
+                text = (data.get("text") or "").strip()
+                same = same + 1 if text and text == last else 0
+                last = text
+                if same >= 2:  # unchanged for ~3 s: the answer has finished streaming
+                    return text, list(data.get("links") or [])
+            return last, []
         finally:
             await tab.close()
 

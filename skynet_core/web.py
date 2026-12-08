@@ -1,4 +1,8 @@
-"""Internet: search and reading pages. No key needed (DuckDuckGo); Tavily or Brave are used when a key is set."""
+"""Internet: search and reading pages.
+
+Order of search engines: Perplexity (PERPLEXITY_API_KEY, the person's choice), then Tavily or Brave when their key is
+set, then keyless DuckDuckGo, then Google/DuckDuckGo in a background tab of Skynet's Chrome, then Wikipedia.
+ask_perplexity gives a ready answer with sources (Perplexity Sonar), or reads perplexity.ai in Skynet's Chrome."""
 
 from __future__ import annotations
 
@@ -115,11 +119,27 @@ class Web:
         self.browser_search: Callable[[str, int], Awaitable[list[dict[str, str]]]] | None = None
         # async url -> (title, final url, text) through Skynet's Chrome, for pages that refuse plain requests
         self.browser_fetch: Callable[[str], Awaitable[tuple[str, str, str]]] | None = None
+        # async question -> (answer text, sources) from perplexity.ai in Skynet's Chrome, when there is no API key
+        self.browser_perplexity: Callable[[str], Awaitable[tuple[str, list[str]]]] | None = None
+        self.engine = ""  # which engine answered the last search, for the note in the result
 
     async def search(self, query: str, max_results: int = 6) -> list[dict[str, str]]:
         n = max(1, min(int(max_results), 15))
         self.blocked = False
+        self.engine = ""
         async with self.client_factory() as client:
+            if key := self.env.get("PERPLEXITY_API_KEY"):
+                try:
+                    r = await client.post("https://api.perplexity.ai/search", json={"query": query, "max_results": n},
+                                          headers={"Authorization": f"Bearer {key}"})
+                    r.raise_for_status()
+                    found = [{"title": x.get("title", ""), "url": x.get("url", ""),
+                              "snippet": (x.get("snippet") or "")[:600]} for x in r.json().get("results", [])][:n]
+                except (httpx.HTTPError, ValueError):
+                    found = []  # out of credit or down: the other engines below still work
+                if found:
+                    self.engine = "Perplexity"
+                    return found
             if key := self.env.get("TAVILY_API_KEY"):
                 r = await client.post("https://api.tavily.com/search",
                                       json={"api_key": key, "query": query, "max_results": n})
@@ -141,6 +161,7 @@ class Web:
             except httpx.HTTPError:
                 found, self.blocked = [], True
             if found:
+                self.engine = "DuckDuckGo"
                 return found
             if self.browser_search is not None:
                 try:
@@ -149,6 +170,7 @@ class Web:
                     found = []
                 if found:
                     self.blocked = False
+                    self.engine = "фоновий браузер"
                     return found
             return await self.wikipedia(client, query, n)
 
@@ -176,12 +198,50 @@ class Web:
         note = ""
         if getattr(self, "blocked", False):
             note = ("[Звичайний пошуковик зараз не відповідає Скайнету, тому нижче лише Вікіпедія. Для повного пошуку "
-                    "потрібен безкоштовний ключ TAVILY_API_KEY або BRAVE_API_KEY у налаштуваннях. Якщо тут нема "
+                    "потрібен ключ PERPLEXITY_API_KEY (Провайдери → Perplexity) або безкоштовний TAVILY_API_KEY чи BRAVE_API_KEY. Якщо тут нема "
                     "потрібного, відкрий сайт напряму (fetch_page чи браузер) і не вигадуй.]\n")
         if not results:
             return note + "Нічого не знайдено. Спробуй інші слова або англійською."
         lines = [f"{i}. {r['title']}\n   {r['url']}\n   {r['snippet'][:300]}" for i, r in enumerate(results, 1)]
-        return note + DATA_NOTE + "\n" + "\n".join(lines)
+        src = f"[Пошук: {self.engine}]\n" if getattr(self, "engine", "") else ""
+        return note + DATA_NOTE + "\n" + src + "\n".join(lines)
+
+    async def ask_perplexity(self, question: str) -> str:
+        """A ready answer with sources: Perplexity Sonar by API key, else perplexity.ai in Skynet's Chrome."""
+        if key := self.env.get("PERPLEXITY_API_KEY"):
+            model = self.env.get("SKYNET_PERPLEXITY_MODEL") or "sonar"
+            try:
+                async with self.client_factory() as client:
+                    r = await client.post("https://api.perplexity.ai/chat/completions", headers={"Authorization": f"Bearer {key}"},
+                                          json={"model": model, "messages": [
+                                              {"role": "system", "content": "Відповідай коротко і по суті, мовою питання."},
+                                              {"role": "user", "content": question}]}, timeout=60)
+                    r.raise_for_status()
+                    data = r.json()
+            except (httpx.HTTPError, ValueError) as e:
+                return f"ПОМИЛКА: Perplexity не відповів ({type(e).__name__}). Спробуй web_search."
+            answer = ((data.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+            urls = list(data.get("citations") or []) or [x.get("url", "") for x in data.get("search_results") or []]
+            return self._answer(answer, urls)
+        if self.browser_perplexity is not None:
+            try:
+                answer, urls = await self.browser_perplexity(question)
+            except Exception as e:  # noqa: BLE001
+                answer, urls = "", []
+                why = type(e).__name__
+            else:
+                why = "сторінка не дала відповіді (можливо, перевірка «я не робот» або треба увійти)"
+            if answer.strip():
+                return self._answer(answer, urls)
+            return (f"ПОМИЛКА: perplexity.ai у браузері Скайнета не спрацював: {why}. Скористайся web_search. "
+                    "Для стабільної роботи додай ключ Perplexity у «Провайдерах».")
+        return ("ПОМИЛКА: немає ключа PERPLEXITY_API_KEY і браузера Скайнета. Скористайся web_search; ключ додається "
+                "у «Провайдерах» → Perplexity.")
+
+    @staticmethod
+    def _answer(answer: str, urls: list[str]) -> str:
+        src = "\n".join(f"[{i}] {u}" for i, u in enumerate([u for u in urls if u][:8], 1))
+        return f"{DATA_NOTE}\n[Відповідь Perplexity]\n{_clip(answer.strip(), MAX_PAGE)}" + (f"\n\nДжерела:\n{src}" if src else "")
 
     async def fetch_page(self, url: str, max_chars: int = MAX_PAGE, offset: int = 0) -> str:
         if not re.match(r"https?://", url):
@@ -222,7 +282,10 @@ class Web:
             return {"type": "object", "properties": props, "required": req}
 
         return [
-            Tool("web_search", "Пошук в інтернеті. Повертає заголовки, адреси і короткі уривки.",
+            Tool("ask_perplexity", "Спитати Perplexity: готова свіжа відповідь з джерелами (новини, ціни, розклади, "
+                 "порівняння, «що краще»). Для питань про факти й світ це перший вибір; web_search для списку посилань.",
+                 obj({"question": {"type": "string"}}, ["question"]), self.ask_perplexity, "read", "web"),
+            Tool("web_search", "Пошук в інтернеті (Perplexity, якщо є ключ). Повертає заголовки, адреси і короткі уривки.",
                  obj({"query": {"type": "string"}, "max_results": {"type": "integer", "description": "1-15, типово 6"}},
                      ["query"]), self.web_search, "read", "web"),
             Tool("fetch_page", "Прочитати сторінку сайту як текст (без реклами і меню). offset читає далі довгу сторінку.",

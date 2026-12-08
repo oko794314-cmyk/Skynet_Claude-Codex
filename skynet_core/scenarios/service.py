@@ -268,6 +268,7 @@ class ScenarioService:
     # ---- тригери ----
     def match_chat(self, text: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """Сценарій, чия фраза-тригер збігається з повідомленням користувача (раніше, ніж воно піде моделі)."""
+        text = re.sub(r"^\s*(скайнет|skynet)[\s,!.:]*", "", text, flags=re.IGNORECASE) or text  # «Скайнет, протокол гра»
         best: tuple[int, dict[str, Any], str] | None = None
         for s in self._items:
             if not s.get("enabled", True):
@@ -279,7 +280,9 @@ class ScenarioService:
                 if ok and (best is None or len(ph) > best[0]):
                     best = (len(ph), s, rest)
         if best is None:
-            return None
+            from .protocols import match_protocol
+
+            return match_protocol(self, text)  # «протокол робота» finds the protocol by its name
         return best[1], {"text": text, "rest": best[2], "trigger": "chat"}
 
     def due(self, now: datetime | None = None) -> list[tuple[dict[str, Any], str]]:
