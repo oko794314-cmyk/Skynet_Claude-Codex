@@ -1,0 +1,17 @@
+{
+ "id": "discord",
+ "name": "Discord",
+ "description": "голосові канали, мікрофон",
+ "version": "1",
+ "letter": "D",
+ "apps": [
+  "discord",
+  "діскорд",
+  "дискорд"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "messages"
+ ]
+}

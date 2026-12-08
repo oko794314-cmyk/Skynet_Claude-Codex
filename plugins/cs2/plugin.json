@@ -1,0 +1,16 @@
+{
+ "id": "cs2",
+ "name": "Counter-Strike 2",
+ "description": "запуск гри, лише читання стану",
+ "version": "1",
+ "letter": "CS",
+ "apps": [
+  "cs2",
+  "кс",
+  "counter-strike",
+  "контра"
+ ],
+ "permissions": [
+  "windows"
+ ]
+}

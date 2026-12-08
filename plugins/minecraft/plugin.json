@@ -1,0 +1,15 @@
+{
+ "id": "minecraft",
+ "name": "Minecraft",
+ "description": "запуск лаунчера і свого світу",
+ "version": "1",
+ "letter": "M",
+ "apps": [
+  "minecraft",
+  "майнкрафт",
+  "майн"
+ ],
+ "permissions": [
+  "windows"
+ ]
+}

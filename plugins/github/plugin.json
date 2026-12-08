@@ -1,0 +1,12 @@
+{
+ "id": "github",
+ "name": "GitHub",
+ "description": "репозиторії, issues і pull requests (офіційний GitHub MCP-сервер, потрібен Docker Desktop)",
+ "version": "1",
+ "letter": "GH",
+ "apps": ["github", "гітхаб"],
+ "permissions": ["web", "messages"],
+ "mcp": {"command": "docker", "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"],
+         "requires": ["docker"],
+         "secrets": [{"name": "GITHUB_PERSONAL_ACCESS_TOKEN", "label": "Токен GitHub (краще fine-grained, лише потрібні репозиторії)", "url": "https://github.com/settings/personal-access-tokens"}]}
+}

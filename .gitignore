@@ -5,3 +5,7 @@ __pycache__/
 .env
 mcp_servers.json
 *.log
+
+# Tauri window
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

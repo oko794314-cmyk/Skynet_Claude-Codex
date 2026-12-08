@@ -1,0 +1,17 @@
+{
+ "id": "excel",
+ "name": "Excel",
+ "description": "книги, аркуші, таблиці, експорт",
+ "version": "1",
+ "letter": "X",
+ "apps": [
+  "excel",
+  "ексель",
+  "таблиця"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ]
+}
