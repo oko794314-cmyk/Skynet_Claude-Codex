@@ -283,6 +283,9 @@ class Video:
     # ---- tools ----
 
     async def find_video(self, title: str, folder: str = "") -> str:
+        return await asyncio.to_thread(self._find_video, title, folder)  # a disk walk: off the event loop
+
+    def _find_video(self, title: str, folder: str) -> str:
         words = [w for w in title.casefold().split() if w]
         bases = [Path(os.path.expandvars(folder)).expanduser().resolve()] if folder else list(self.files.roots)
         hits: list[Path] = []

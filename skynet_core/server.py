@@ -84,14 +84,21 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     async def lifespan(app: FastAPI):
         async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, mcp_conn):
             app.state.agent = agent
+            if llm is None:
+                from .llm import preload
+
+                asyncio.get_running_loop().run_in_executor(None, preload)  # the first task does not wait for imports
             from .desktop_panels import load_rules
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
             from .scenarios.protocols import protocol_tools, seed_protocols
 
+            full = getattr(agent, "all_tools", None)
             for tool in protocol_tools(scenarios.service):  # "створи протокол робота: телеграм, vs code"
                 agent.tools.add(tool)
+                if full is not None and full is not agent.tools:
+                    full.add(tool)  # local mode and subagents see them too
             if cfg.data_dir is not None:
                 seed_protocols(scenarios.service, cfg.data_dir / "scenarios" / ".protocols_seeded")
             scenarios.loop = asyncio.get_running_loop()

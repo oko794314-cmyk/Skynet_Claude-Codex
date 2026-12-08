@@ -51,6 +51,10 @@ class BuiltinTools:
         return f"OK: {'дописано в' if append else 'записано'} {p} ({len(content)} символів)"
 
     async def list_dir(self, path: str = ".", recursive: bool = False, max_entries: int = 300) -> str:
+        # walking a big folder must not freeze the window's requests: it runs in a worker thread
+        return await asyncio.to_thread(self._list_dir, path, recursive, max_entries)
+
+    def _list_dir(self, path: str, recursive: bool, max_entries: int) -> str:
         root = self.resolve(path)
         if not root.is_dir():
             return f"ПОМИЛКА: теки {root} не існує."
@@ -72,6 +76,9 @@ class BuiltinTools:
         return f"{root}:\n" + ("\n".join(lines) if lines else "(порожньо)")
 
     async def search_files(self, pattern: str = "*", path: str = ".", contains: str = "", max_results: int = 100) -> str:
+        return await asyncio.to_thread(self._search_files, pattern, path, contains, max_results)
+
+    def _search_files(self, pattern: str, path: str, contains: str, max_results: int) -> str:
         root = self.resolve(path)
         if not root.is_dir():
             return f"ПОМИЛКА: теки {root} не існує."

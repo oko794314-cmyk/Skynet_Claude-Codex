@@ -20,7 +20,7 @@ from .llm import ChatModel
 from .tools.base import Tool, ToolBox
 
 FILE_TOOLS = ["read_file", "write_file", "list_dir", "search_files", "run_command"]
-WEB_TOOLS = ["web_search", "fetch_page"]
+WEB_TOOLS = ["ask_perplexity", "web_search", "fetch_page"]
 NOTE_TOOLS = ["note_write", "note_append", "note_read", "notes_list"]
 WORKSHOP_TOOLS = ["workshop_draft", "workshop_test", "workshop_activate", "workshop_disable", "workshop_rollback", "workshop_list"]
 MEMORY_TOOLS = ["remember", "recall", "forget", "my_sites", "site_save", "site_forget", "clear_context", "memory_view", "delete_history", "delete_all_facts", "delete_action_log",
@@ -33,7 +33,10 @@ BROWSER_SOURCES = ["browser"]
 
 # Tools the orchestrator itself keeps; everything else goes through subagents.
 # Quick everyday answers stay with the orchestrator too, so "яка погода" or "тихіше" needs no subagent.
-QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs", "open_url"]
+# One simple action is done here too ("відкрий телеграм", "закрий дискорд"): a subagent round trip costs seconds.
+QUICK_TOOLS = ["app_skill", "weather", "currency_rate", "system_status", "media_control", "set_volume", "list_programs",
+               "open_url", "open_app", "find_app", "close_program", "open_file", "clipboard_write",
+               "protocols_list", "protocol_create", "plugins_list", "plugin_install", "mcp_add"]
 ORCHESTRATOR_TOOLS = [*MEMORY_TOOLS, *WORKSHOP_TOOLS, *REMINDER_TOOLS, *NOTE_TOOLS, *WEB_TOOLS, *QUICK_TOOLS,
                       "read_file", "list_dir", "find_files", "office_read"]
 

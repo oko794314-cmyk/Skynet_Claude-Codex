@@ -78,6 +78,23 @@ COOLDOWN: dict[str, float] = {}
 OVERLOAD_WAIT = 6.0  # seconds before retrying a model that answered "overloaded / high demand"
 
 
+def call_timeout(model: str) -> float:
+    """Seconds one model call may take before the next model in the chain is tried (a hung provider froze tasks)."""
+    local = model.startswith(("ollama/", "ollama_chat/"))
+    try:
+        return float(os.environ.get("SKYNET_LLM_TIMEOUT_LOCAL" if local else "SKYNET_LLM_TIMEOUT") or (300 if local else 90))
+    except ValueError:
+        return 300.0 if local else 90.0
+
+
+def preload() -> None:
+    """Import LiteLLM ahead of the first task: the import takes seconds and used to freeze the first request."""
+    try:
+        import litellm  # noqa: F401
+    except Exception:  # noqa: BLE001 - the first real call reports a broken install
+        log.warning("litellm preload failed", exc_info=True)
+
+
 def retry_after(text: str) -> float | None:
     """Seconds the provider asked to wait ("retry in 22.9s", "retryDelay": "22s"), if it said."""
     m = re.search(r"retry in ([\d.]+)\s*s", text, re.IGNORECASE) or re.search(r'retryDelay"?\s*:\s*"?([\d.]+)s', text)
@@ -133,8 +150,14 @@ class LiteLLMModel:
                     kwargs["num_ctx"] = local_context()
                 if self.extra and model.startswith(("ollama/", "ollama_chat/")):
                     kwargs.update(self.extra)
+                limit = call_timeout(model)
+                kwargs["timeout"] = limit
+
+                async def complete() -> Any:
+                    return await asyncio.wait_for(litellm.acompletion(**kwargs), limit + 5)
+
                 try:
-                    resp = await litellm.acompletion(**kwargs)
+                    resp = await complete()
                 except litellm.RateLimitError as e:
                     # free tiers allow only a few requests a minute; wait as long as the provider asks, once
                     wait = retry_after(str(e))
@@ -143,11 +166,11 @@ class LiteLLMModel:
                         raise
                     log.info("model %s rate-limited, waiting %.0f s", model, wait)
                     await asyncio.sleep(wait)
-                    resp = await litellm.acompletion(**kwargs)
+                    resp = await complete()
                 except litellm.ServiceUnavailableError:
                     # "high demand" spikes on free models pass in seconds: one short retry before the next model
                     await asyncio.sleep(OVERLOAD_WAIT)
-                    resp = await litellm.acompletion(**kwargs)
+                    resp = await complete()
                 COOLDOWN.pop(model, None)
                 log.info("model %s answered in %.1f s", model, time.monotonic() - started)
                 usage.record(model, getattr(resp, "usage", None))
@@ -157,6 +180,9 @@ class LiteLLMModel:
                     for i, tc in enumerate(getattr(msg, "tool_calls", None) or [])
                 ]
                 return Reply(content=msg.content or "", tool_calls=calls)
+            except asyncio.TimeoutError:
+                log.warning("model %s timed out", model)
+                errors.append(f"{model}: не відповіла за {call_timeout(model):.0f} с")
             except Exception as e:  # noqa: BLE001 - any provider error moves on to the next model
                 first_line = short_error(e)
                 log.warning("model %s failed: %s", model, first_line)
