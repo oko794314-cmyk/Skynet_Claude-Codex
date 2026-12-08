@@ -101,6 +101,14 @@ async ({action, seconds, query}) => {
 }
 """
 
+SEARCH_JS = """
+(limit) => [...document.querySelectorAll('article[data-testid=result]')].map(r => {
+  const a = r.querySelector('a[data-testid=result-title-a]');
+  const s = r.querySelector('[data-result=snippet]');
+  return a ? {title: a.innerText.trim(), url: a.href, snippet: s ? s.innerText.trim() : ''} : null;
+}).filter(x => x && !x.url.includes('duckduckgo.com/y.js')).slice(0, limit)
+"""
+
 PageFactory = Callable[[], Awaitable[Any]]
 
 
@@ -344,6 +352,27 @@ class Browser:
                             f"{fmt_time(f['t'])}: {f['text']}" for f in found)
                 return out
         return "ПОМИЛКА: на сторінці не знайдено відео (можливо, плеєр ще не завантажився або треба натиснути «Дивитися»)."
+
+    async def search(self, query: str, limit: int = 6) -> list[dict[str, str]]:
+        """DuckDuckGo in a separate tab of Skynet's own Chrome: works where plain HTTP requests are refused.
+        Returns nothing (and does not retry or solve anything) if the site shows a check page."""
+        from urllib.parse import quote_plus
+
+        await self.page()  # starts the browser if needed
+        ctx = self._ctx if self._ctx is not None else getattr(self._page, "context", None)
+        if ctx is None:
+            return []
+        tab = await ctx.new_page()
+        try:
+            await tab.goto(f"https://duckduckgo.com/?q={quote_plus(query)}&kl=ua-uk", wait_until="domcontentloaded",
+                           timeout=30000)
+            try:
+                await tab.wait_for_selector("a[data-testid=result-title-a]", timeout=8000)
+            except Exception:  # noqa: BLE001 - no results or a check page: give up quietly
+                return []
+            return await tab.evaluate(SEARCH_JS, limit)
+        finally:
+            await tab.close()
 
     async def browser_wait_for_user(self, message: str) -> str:
         if UNATTENDED.get() or not self.confirm:

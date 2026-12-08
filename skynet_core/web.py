@@ -6,7 +6,7 @@ import html
 import os
 import re
 from html.parser import HTMLParser
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
 
 import httpx
@@ -111,6 +111,8 @@ class Web:
         self.client_factory = client_factory or _default_client
         self.env = env if env is not None else os.environ
         self.blocked = False  # the last keyless search was refused by DuckDuckGo
+        # async (query, n) -> results through Skynet's own Chrome; set by the session when the browser is on
+        self.browser_search: Callable[[str, int], Awaitable[list[dict[str, str]]]] | None = None
 
     async def search(self, query: str, max_results: int = 6) -> list[dict[str, str]]:
         n = max(1, min(int(max_results), 15))
@@ -138,6 +140,14 @@ class Web:
                 found, self.blocked = [], True
             if found:
                 return found
+            if self.browser_search is not None:
+                try:
+                    found = await self.browser_search(query, n)
+                except Exception:  # noqa: BLE001 - browser missing or closed: Wikipedia below
+                    found = []
+                if found:
+                    self.blocked = False
+                    return found
             return await self.wikipedia(client, query, n)
 
     async def wikipedia(self, client: httpx.AsyncClient, query: str, n: int) -> list[dict[str, str]]:

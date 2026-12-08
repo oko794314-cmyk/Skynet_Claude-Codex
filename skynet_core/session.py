@@ -106,10 +106,12 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
 
             for tool in Notes(cfg.notes_dir).tools():
                 toolbox.add(tool)
+        web = None
         if cfg.web:
-            from .web import web_tools
+            from .web import Web
 
-            for tool in web_tools():
+            web = Web()
+            for tool in web.tools():
                 toolbox.add(tool)
         browser = None
         if cfg.browser:
@@ -118,6 +120,8 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
             browser, tools = browser_tools(cfg.data_dir, cfg.workspace, confirm, cfg.browser_headless, cfg.browser_channel)
             for tool in tools:
                 toolbox.add(tool)
+            if web is not None:
+                web.browser_search = browser.search  # when plain requests are refused, search in Skynet's Chrome
             if (plain := toolbox.tools.get("open_url")) is not None:
                 # one browser for everything: a page opened "just to show" can then be clicked, scrolled, its video
                 # rewound, and the sites the person logged into once stay logged in

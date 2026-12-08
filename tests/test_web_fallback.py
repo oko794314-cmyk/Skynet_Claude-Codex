@@ -37,3 +37,19 @@ def test_working_duckduckgo_has_no_note():
 
     out = asyncio.run(make(handler).web_search("борщ"))
     assert "Вікіпедія" not in out and "https://example.com/a" in out
+
+
+def test_blocked_duckduckgo_uses_skynet_chrome_before_wikipedia():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "duckduckgo" in request.url.host:
+            return httpx.Response(202, text="anomaly")
+        raise AssertionError("Wikipedia must not be asked when the browser found results")
+
+    web = make(handler)
+
+    async def in_chrome(query, n):
+        return [{"title": "Борщ", "url": "https://klopotenko.com/borshh", "snippet": "рецепт"}]
+
+    web.browser_search = in_chrome
+    out = asyncio.run(web.web_search("рецепт борщу"))
+    assert "klopotenko.com" in out and "Вікіпедія" not in out
