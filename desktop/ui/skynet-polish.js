@@ -432,7 +432,7 @@
   }
   window.SkMedia = { current, control: mediaCtl, addFiles, get error() { return sys.err || ""; } };
   addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.type === "skynet-media-control") mediaCtl(e.data.action); });
-  setInterval(pollMedia, 1000); setTimeout(pollMedia, 150); addEventListener("focus", pollMedia); document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMedia(); });
+  setInterval(() => { if (!document.hidden) pollMedia(); }, 2500); setTimeout(pollMedia, 150); addEventListener("focus", pollMedia); document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMedia(); });
   setInterval(() => { if (player.i >= 0 && !player.audio.paused) { paintPlayer(); } }, 500);
   setInterval(() => { if (player.i >= 0 && !player.audio.paused) postIsland(); }, 1500);
   const audioIn = h("input"); audioIn.type = "file"; audioIn.accept = "audio/*"; audioIn.multiple = true; audioIn.hidden = true; body.append(audioIn);

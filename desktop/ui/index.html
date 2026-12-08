@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скайнет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><!-- не блокує відкриття вікна без інтернету -->
 <style>
 @property --acc{syntax:'<color>';inherits:true;initial-value:#8fa2ff}
 @property --bgt{syntax:'<color>';inherits:true;initial-value:#0e1322}
@@ -3726,7 +3726,8 @@ body.dock-away #dock{opacity:0!important;pointer-events:none!important}
    });
   });
  };
- new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});
+ let fixT=0; // лаги: fix() ішов на кожну зміну DOM (сотні разів під час відповіді агента) — тепер раз на кадр
+ new MutationObserver(()=>{if(!fixT)fixT=requestAnimationFrame(()=>{fixT=0;fix()})}).observe(document.body,{childList:true,subtree:true});
  fix();
 })();
 </script>
@@ -5742,7 +5743,7 @@ body{transition:background 1.4s var(--ease)}
 <script src="skynet-backend-bridge.js"></script><script src="skynet-tasks-sync.js"></script><script src="skynet-files.js"></script><script src="skynet-palette.js"></script><link rel="stylesheet" href="skynet-polish.css"><script src="skynet-polish.js"></script><script src="skynet-widgets.js"></script>
 <script src="skynet-update.js"></script><script src="skynet-activity.js"></script><script src="skynet-widgets-extra.js"></script><script src="skynet-widgets-more.js"></script>
 <script src="skynet-agent-settings.js"></script>
-<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"></html>
+<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"><link rel="stylesheet" href="skynet-perf.css"><script src="skynet-perf.js"></script><script src="skynet-settings-clean.js"></script></html>
 
 
 

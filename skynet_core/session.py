@@ -56,12 +56,14 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
         from .files import Files, default_roots
 
         files = Files(cfg.search_roots or default_roots())
+        office = None
         for tool in files.tools():
             toolbox.add(tool)
         try:
             from .office import Office
 
-            for tool in Office(cfg.search_roots or default_roots(), cfg.workspace).tools():
+            office = Office(cfg.search_roots or default_roots(), cfg.workspace)
+            for tool in office.tools():
                 toolbox.add(tool)
         except ImportError:  # python-docx / openpyxl / python-pptx not installed
             pass
@@ -143,6 +145,8 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                                      "Далі на сторінці можна діяти browser_look, browser_click, browser_video.")
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
         agent.apps = apps  # Start-menu catalogue, for the window's app tiles
+        agent.files = files  # the folders the agent may search and open; changed live from Settings → Доступ
+        agent.office = office
         agent.plugins = plugins
         agent.all_tools = toolbox  # every tool, before the orchestrator wraps them
         agent.plans = plans

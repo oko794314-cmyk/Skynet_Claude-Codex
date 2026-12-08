@@ -190,18 +190,21 @@ body.sk-dock-narrow #skChats .grip{display:none}
   }, { passive: true });
 
   let lastWin = null;
+  const vars = {};
+  const setVar = (k, v) => { if (vars[k] !== v) { vars[k] = v; root.style.setProperty(k, v); } };
+  let renderedAt = 0;
   function frame() {
     const w = docked();
     if (w) {
       if (lastWin && lastWin !== w) lastWin.classList.remove("sk-docked");
       lastWin = w; w.classList.add("sk-docked"); document.body.classList.add("sk-dock");
       const b = (w.querySelector(".body") || w).getBoundingClientRect();
-      root.style.setProperty("--dk-l", b.left + "px"); root.style.setProperty("--dk-t", b.top + "px");
-      root.style.setProperty("--dk-h", b.height + "px"); root.style.setProperty("--dk-w", width + "px");
-      root.style.setProperty("--dk-z", String((parseInt(getComputedStyle(w).zIndex, 10) || 20) + 1));
+      setVar("--dk-l", b.left + "px"); setVar("--dk-t", b.top + "px");
+      setVar("--dk-h", b.height + "px"); setVar("--dk-w", width + "px");
+      setVar("--dk-z", String((parseInt(getComputedStyle(w).zIndex, 10) || 20) + 1));
       const narrow = b.width < 820; // тісно: колонка зліва з'їла б місце під повідомлення й поле вводу — переходимо на шторку
       if (narrow !== document.body.classList.contains("sk-dock-narrow")) { document.body.classList.toggle("sk-dock-narrow", narrow); if (!narrow) setOpen(false); }
-      render(w);
+      if (!sig || performance.now() - renderedAt > 600) { renderedAt = performance.now(); render(w); }
     } else if (lastWin || document.body.classList.contains("sk-dock")) {
       lastWin?.classList.remove("sk-docked"); lastWin = null; document.body.classList.remove("sk-dock", "sk-dock-narrow", "sk-chats-open"); sig = "";
     }
@@ -211,7 +214,14 @@ body.sk-dock-narrow #skChats .grip{display:none}
       const owner = (window.__chatWins ? window.__chatWins() : []).filter((x) => x.querySelector(".chat-v7.show-chats") && x !== lastWin).sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0))[0];
       ext.classList.toggle("sk-gone", !owner || !visible(owner) || owner === lastWin); // у закріпленого вікна — власна колонка
     }
-    requestAnimationFrame(frame);
+    next();
   }
+  // Лаги: раніше frame() ішов кожен кадр (60/с) і щоразу перемальовував стилі всього вікна.
+  // Тепер: кожен кадр лише поки тиснуть мишу (тягнуть вікно), інакше ~7 разів на секунду; у прихованому вікні — пауза.
+  let held = false;
+  addEventListener("pointerdown", () => { held = true; }, true);
+  addEventListener("pointerup", () => { held = false; }, true);
+  addEventListener("pointercancel", () => { held = false; }, true);
+  function next() { if (held) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), document.hidden ? 1000 : 140); }
   requestAnimationFrame(frame);
 })();

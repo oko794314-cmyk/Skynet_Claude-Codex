@@ -735,5 +735,5 @@
     }
   }
   hook();
-  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; } };
+  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; }, labels: TOOL_UA };
 })();

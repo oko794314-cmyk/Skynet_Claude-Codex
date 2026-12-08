@@ -90,6 +90,14 @@ def load_rules(box: Any, data_dir: Path | None) -> None:
             pass
 
 
+FOLDER_NAMES = {"Desktop": "Робочий стіл", "Documents": "Документи", "Downloads": "Завантаження", "Pictures": "Зображення",
+                "Videos": "Відео", "Music": "Музика", "SkynetWorkspace": "Робоча тека Скайнета"}
+
+
+class FoldersIn(BaseModel):
+    paths: list[str] = []
+
+
 def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None]) -> APIRouter:
     router = APIRouter()
     uploads: dict[str, dict[str, Any]] = {}
@@ -303,6 +311,74 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
                             "paths": [p for p in body.paths if p], "domains": [d for d in body.domains if d], "note": body.note}
         view["mode"] = "trusted"
         return perm_state()
+
+    # ---------------- folders the agent may search and open (Settings → Доступ) ----------------
+
+    def folder_candidates() -> list[Path]:
+        home = Path.home()
+        names = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"]
+        out = [home / n for n in names if (home / n).is_dir()]
+        ws = getattr(get_agent().cfg, "workspace", None)
+        if ws is not None:
+            out.append(Path(ws))
+        return out
+
+    def folders_state() -> dict[str, Any]:
+        files = getattr(get_agent(), "files", None)
+        on = [Path(r) for r in (files.roots if files is not None else [])]
+        seen: dict[str, dict[str, Any]] = {}
+        for p in [*folder_candidates(), *on]:
+            try:
+                rp = p.expanduser().resolve()
+            except OSError:
+                continue
+            seen.setdefault(str(rp).lower(), {"path": str(rp), "name": FOLDER_NAMES.get(rp.name, rp.name),
+                                              "on": any(rp == r for r in on)})
+        return {"folders": list(seen.values()), "available": files is not None}
+
+    @router.get("/agent/folders")
+    async def folders() -> dict[str, Any]:
+        return folders_state()
+
+    @router.put("/agent/folders")
+    async def set_folders(body: FoldersIn) -> dict[str, Any]:
+        agent = get_agent()
+        files = getattr(agent, "files", None)
+        if files is None:
+            raise HTTPException(400, {"message": "Пошук файлів вимкнено в цій збірці"})
+        roots: list[Path] = []
+        for raw in body.paths[:30]:
+            p = Path(str(raw)).expanduser()
+            if not p.is_dir():
+                raise HTTPException(400, {"message": f"Теки {p} немає"})
+            roots.append(p.resolve())
+        if not roots:
+            raise HTTPException(400, {"message": "Залиш хоча б одну теку"})
+        files.roots = roots  # find_files, open_file and video search see it at once
+        office = getattr(agent, "office", None)
+        if office is not None:
+            office.roots = [*roots, Path(agent.cfg.workspace).expanduser().resolve()]
+        agent.cfg.search_roots = roots
+        save_env("SKYNET_SEARCH_ROOTS", ";".join(map(str, roots)))
+        return folders_state()
+
+    # ---------------- what the agent remembers about the person (Settings → Агент → Пам'ять) ----------------
+
+    def facts_store() -> Any:
+        mem = getattr(get_agent(), "memory", None)
+        if mem is None:
+            raise HTTPException(400, {"message": "Пам'ять вимкнена"})
+        return mem
+
+    @router.get("/agent/memory")
+    async def memory_facts() -> list[dict[str, Any]]:
+        return [{"id": r["id"], "text": r["text"]} for r in facts_store().facts(200)]
+
+    @router.delete("/agent/memory/{fact_id}")
+    async def memory_forget(fact_id: int) -> dict[str, Any]:
+        if not facts_store().delete_fact(fact_id):
+            raise HTTPException(404, {"message": "Такого факту немає"})
+        return {"ok": True}
 
     @router.delete("/agent/trusted")
     async def untrust() -> dict[str, Any]:
