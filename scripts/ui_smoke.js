@@ -13,8 +13,8 @@ const URL = process.env.SKYNET_UI || "http://127.0.0.1:8770/ui/index.html#skapi=
     await p.goto(URL); await p.reload(); await p.waitForTimeout(2000);
     await p.click(`button.ico[data-id=${id}]`, { timeout: 5000 }).catch(() => errs.push("DOCK " + id));
     await p.waitForTimeout(1200);
-    if (id === "set") for (const t of ["iface", "agent", "voice", "access", "pet", "binds"]) {
-      const ok = await p.evaluate((t) => { const x = [...document.querySelectorAll(`button[data-st=${t}]`)].pop(); if (x) x.click(); return !!x; }, t);
+    if (id === "set") for (const t of ["look", "agent", "voice", "access", "keys", "pet"]) {
+      const ok = await p.evaluate((t) => { const x = document.querySelector(`[data-s3tab=${t}]`); if (x) x.click(); return !!x; }, t);
       if (!ok) errs.push("NO TAB " + t); await p.waitForTimeout(700);
     }
   }
