@@ -268,6 +268,7 @@ class ScenarioService:
     # ---- тригери ----
     def match_chat(self, text: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """Сценарій, чия фраза-тригер збігається з повідомленням користувача (раніше, ніж воно піде моделі)."""
+        text = re.sub(r"^\s*(скайнет|skynet)[\s,!.:]*", "", text, flags=re.IGNORECASE) or text  # «Скайнет, протокол гра»
         best: tuple[int, dict[str, Any], str] | None = None
         for s in self._items:
             if not s.get("enabled", True):

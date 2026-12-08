@@ -127,3 +127,23 @@ def test_honest_list_has_not_yet_items():
     assert {"web", "perplexity", "protocols", "plugins", "choices"} <= ids
     text = answer_text(caps)
     assert "Ще не вмію" in text and "клієнтів" in text and "оплату" in text
+
+
+def test_ready_protocols_are_seeded_once_and_work_by_voice(tmp_path):
+    svc = ScenarioService(JsonList(tmp_path / "s.json"), JsonList(tmp_path / "h.json"),
+                          lambda: {"open_app", "open_url", "close_program", "set_volume"})
+    marker = tmp_path / ".seeded"
+    from skynet_core.scenarios.protocols import seed_protocols
+
+    assert seed_protocols(svc, marker) == 3
+    study = svc.match_chat("Скайнет, режим навчання")[0]
+    types = [n["type"] for n in study["nodes"]]
+    assert types[:3] == ["start", "tool:close_program", "tool:set_volume"] and study["nodes"][1]["params"]["name"] == "Discord.exe"
+    assert "лофі" in study["nodes"][-1]["params"]["text"]
+    svc.delete(study["id"])
+    assert seed_protocols(svc, marker) == 0  # a deleted template does not come back
+    # «створи протокол робота» fills the template instead of failing on the taken name
+    tools = {t.name: t for t in protocol_tools(svc)}
+    out = asyncio.run(tools["protocol_create"].fn(name="Робота", apps=["Telegram"]))
+    assert "створено" in out and len([s for s in svc.list() if s["name"] == "Робота"]) == 1
+    assert [n["type"] for n in svc.match_chat("протокол робота")[0]["nodes"]][1] == "tool:open_app"

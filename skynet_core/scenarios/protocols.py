@@ -46,8 +46,10 @@ def match_protocol(service: ScenarioService, text: str) -> tuple[dict[str, Any],
 
 
 def build_protocol(name: str, apps: list[str] | None = None, sites: list[str] | None = None,
-                   phrases: list[str] | None = None, pause: float = 2.0) -> dict[str, Any]:
-    """A straight chain: start -> open each app -> open each site -> a short "done" result."""
+                   phrases: list[str] | None = None, pause: float = 2.0, close: list[str] | None = None,
+                   volume: int | None = None, message: str = "") -> dict[str, Any]:
+    """A straight chain: start -> close distracting programs -> volume -> open each app -> open each site ->
+    a short reply (the person's own words, e.g. «Фокус увімкнено, Discord закрито, лофі грає»)."""
     nodes: list[dict[str, Any]] = [{"id": "n0", "type": "start", "x": 80, "y": 120, "params": {}}]
     edges: list[dict[str, Any]] = []
 
@@ -56,6 +58,11 @@ def build_protocol(name: str, apps: list[str] | None = None, sites: list[str] | 
         nodes.append({"id": f"n{i}", "type": typ, "name": label[:40], "x": 80 + 240 * i, "y": 120, "params": params})
         edges.append({"id": f"e{i}", "from": f"n{i - 1}", "port": "out", "to": f"n{i}"})
 
+    for proc in [c.strip() for c in close or [] if c.strip()]:
+        exe = proc if proc.lower().endswith(".exe") else proc + ".exe"
+        add("tool:close_program", {"name": exe}, f"закрити {proc}")
+    if volume is not None:
+        add("tool:set_volume", {"percent": max(0, min(100, int(volume)))}, f"гучність {volume}%")
     for app in [a.strip() for a in apps or [] if a.strip()]:
         add("tool:open_app", {"query": app}, app)
         if pause > 0:
@@ -63,11 +70,45 @@ def build_protocol(name: str, apps: list[str] | None = None, sites: list[str] | 
     for site in [s.strip() for s in sites or [] if s.strip()]:
         add("tool:open_url", {"url": site if "://" in site else "https://" + site}, site)
     opened = ", ".join([*(apps or []), *(sites or [])]) or "нічого"
-    add("result", {"text": f"Протокол «{name}» виконано: {opened}."})
+    add("result", {"text": message or f"Протокол «{name}» виконано: {opened}."})
     title = name.strip()
     say = phrases or [f"протокол {_bare(title)}"]
     return {"name": title, "description": "Протокол: власний ланцюжок дій без ШІ", "nodes": nodes, "edges": edges,
             "triggers": {"phrases": say, "schedule": []}}
+
+
+# Ready protocols for a fresh install, in the spirit of "режим учёбы" from the Astra video. "Робота" needs the
+# person's own apps, so until they fill it in it only says how (protocol_create with the same name replaces it).
+TEMPLATES: list[tuple[dict[str, Any], bool]] = [
+    (build_protocol("Навчання", sites=["https://www.youtube.com/watch?v=jfKfPfyJRdk"], close=["Discord"], volume=30,
+                    phrases=["протокол навчання", "режим навчання"],
+                    message="Режим навчання: Discord закрито, гучність 30%, лофі грає. Успіхів!"), True),
+    (build_protocol("Гра", apps=["Steam"], volume=70, phrases=["протокол гра", "ігровий режим"],
+                    message="Ігровий режим: Steam відкрито, гучність 70%. Гарної гри!"), True),
+    (build_protocol("Робота", phrases=["протокол робота", "режим робота"],
+                    message="Протокол «Робота» ще порожній: додай свої робочі програми в редакторі сценаріїв "
+                            "або скажи «створи протокол робота: Telegram, VS Code…»."), True),
+]
+
+
+def seed_protocols(service: ScenarioService, marker: Any = None) -> int:
+    """Adds the ready protocols once (a marker file remembers it, so deleted ones do not come back)."""
+    if marker is not None and marker.exists():
+        return 0
+    added = 0
+    names = {s["name"].strip().lower() for s in service.list()}
+    for raw, enabled in TEMPLATES:
+        if raw["name"].lower() in names:
+            continue
+        try:
+            service.save({**raw, "enabled": enabled}, author="user")
+            added += 1
+        except Exception:  # noqa: BLE001 - a tool missing on this PC (no desktop control): skip that one
+            continue
+    if marker is not None:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("1", encoding="utf-8")
+    return added
 
 
 def protocol_tools(service: ScenarioService) -> list[Tool]:
@@ -83,11 +124,14 @@ def protocol_tools(service: ScenarioService) -> list[Tool]:
         return "Протоколи (запуск: «протокол <назва>», без моделі і безкоштовно):\n" + "\n".join(out)
 
     async def protocol_create(name: str, apps: list[str] | None = None, sites: list[str] | None = None,
-                              phrases: list[str] | None = None) -> str:
-        if not (apps or sites):
-            return "ПОМИЛКА: назви хоча б одну програму (apps) чи сайт (sites)."
+                              phrases: list[str] | None = None, close: list[str] | None = None,
+                              volume: int | None = None, message: str = "") -> str:
+        if not (apps or sites or close or volume is not None):
+            return "ПОМИЛКА: назви хоча б одну дію: програми (apps), сайти (sites), що закрити (close) чи гучність."
+        same = next((x for x in service.list() if _bare(x["name"]) == _bare(name)), None)  # fills the «Робота» template
         try:
-            item = service.save(build_protocol(name, apps, sites, phrases), author="user")
+            item = service.save(build_protocol(name, apps, sites, phrases, close=close, volume=volume, message=message),
+                                sid=same["id"] if same else None, author="user")
         except Exception as e:  # noqa: BLE001 - name taken, unknown tool
             return f"ПОМИЛКА: {getattr(e, 'message', e)}"
         say = ", ".join(item["triggers"]["phrases"])
@@ -101,6 +145,9 @@ def protocol_tools(service: ScenarioService) -> list[Tool]:
         Tool("protocol_create", "Створити протокол: ланцюжок, що відкриває програми й сайти за фразою «протокол <назва>» "
              "(наприклад «Робота»: Telegram, VS Code, сайт CRM). Працює потім без моделі. Створюй лише коли користувач просить.",
              {"type": "object", "properties": {"name": {"type": "string"}, "apps": arr, "sites": arr,
-                                               "phrases": {**arr, "description": "фрази запуску; типово «протокол <назва>»"}},
+                                               "phrases": {**arr, "description": "фрази запуску; типово «протокол <назва>»"},
+                                               "close": {**arr, "description": "що закрити спершу, напр. Discord"},
+                                               "volume": {"type": "integer", "description": "гучність 0-100"},
+                                               "message": {"type": "string", "description": "що сказати після запуску"}},
               "required": ["name"]}, protocol_create, "write", "protocols"),
     ]
