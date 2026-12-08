@@ -111,7 +111,7 @@
   }
 
   function access() {
-    return group("Самостійність", `<div class="s3-pad sk-ag" data-card="modesCard"><div data-modes></div></div>`)
+    return `<div data-s3sess></div>` + group("Самостійність", `<div class="s3-pad sk-ag" data-card="modesCard"><div data-modes></div></div>`)
       + group("Теки для файлів", `<div data-s3fold><div class="s3-empty">Завантажую…</div></div>`)
       + group("Завжди питає дозволу", ALWAYS.map(([n, t]) => row(n, `<span class="s3-tag">${t}</span>`)).join(""))
       + group("Дозволи інструментів", `<div class="s3-pad sk-ag" data-card="toolsCard"><div data-tools></div></div>`);
@@ -154,6 +154,11 @@
     box._st = st;
     box.innerHTML = st.folders.map((f, i) => row(esc(f.name), `<button class="s3-sw" data-s3fold-i="${i}" aria-pressed="${f.on}"></button>`, f.path)).join("") + '<div class="s3-msg" data-s3foldmsg></div>';
   }
+  async function sess(root) {
+    const box = root.querySelector("[data-s3sess]"); if (!box) return;
+    let st; try { st = await api("/agent/permissions"); } catch (_) { return; }
+    box.innerHTML = st.session ? group("", row("Дозволено до кінця сесії", `<button class="s3-btn dan" data-s3unsess>Скасувати</button>`, "Не питає про звичайні дії. Гроші й відправку питає завжди")) : "";
+  }
   function cards(root) {
     const C = window.SkAgentCards || {};
     root.querySelectorAll("[data-card]").forEach((el) => { const fn = C[el.dataset.card]; if (fn) { try { fn(el); } catch (e) { el.innerHTML = `<div class="s3-empty">${esc(e.message)}</div>`; } } else el.innerHTML = '<div class="s3-empty">Недоступно</div>'; });
@@ -165,7 +170,7 @@
     const title = TABS.find((t) => t[0] === tab)[1];
     root.innerHTML = `<div class="s3-w"><nav class="s3-nav">${TABS.map(([id, n, d]) => `<button data-s3tab="${id}" class="${id === tab ? "on" : ""}">${I(d)}<span>${n}</span></button>`).join("")}</nav>
       <div class="s3-main"><div class="s3-in"><h2>${title}</h2>${PAGES[tab]()}</div></div></div>`;
-    provs(root); mem(root); folders(root); cards(root);
+    provs(root); mem(root); folders(root); sess(root); cards(root);
   }
   const redraw = (root) => { const m = root.querySelector(".s3-main"), y = m ? m.scrollTop : 0; render(root); const m2 = root.querySelector(".s3-main"); if (m2) m2.scrollTop = y; };
 
@@ -193,6 +198,7 @@
         catch (err) { const m = root.querySelector("[data-s3foldmsg]"); if (m) m.textContent = err.message; }
         return;
       }
+      if ("s3unsess" in ds) { b.disabled = true; try { await api("/agent/trusted", { method: "DELETE" }); } catch (_) {} return sess(root); }
       if ("s3badd" in ds) { try { openBindEditor(null); } catch (_) {} return; }
       if (ds.s3bedit) { try { openBindEditor(ds.s3bedit); } catch (_) {} return; }
       if (ds.s3bdel) { try { const bs = bindDefaults(), i = bs.findIndex((x) => x.id === ds.s3bdel); if (i >= 0) bs.splice(i, 1); save(); syncBinds(false); } catch (_) {} return redraw(root); }

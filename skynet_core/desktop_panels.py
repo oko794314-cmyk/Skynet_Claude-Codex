@@ -279,7 +279,7 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             trusted = {"categories": sorted(t["categories"]), "tools": list(t.get("tools", [])), "paths": list(t.get("paths", [])),
                        "domains": list(t.get("domains", [])), "note": t.get("note", ""), "until": t["until"],
                        "seconds_left": int(t["until"] - time.time())}
-        return {"mode": mode, "trusted": trusted, "core": auto}
+        return {"mode": mode, "trusted": trusted, "core": auto, "session": box.session_ok}
 
     @router.get("/agent/permissions")
     async def permissions() -> dict[str, Any]:
@@ -297,6 +297,7 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         assert core in AUTONOMY_LEVELS
         view["mode"] = None
         full_box().trust = None
+        full_box().session_ok = False
         get_agent().tools.autonomy = core
         save_env("SKYNET_AUTONOMY", core)
         return perm_state()
@@ -383,6 +384,7 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     @router.delete("/agent/trusted")
     async def untrust() -> dict[str, Any]:
         full_box().trust = None
+        full_box().session_ok = False
         return perm_state()
 
     # ---------------- the agent's own tools (workshop) ----------------

@@ -161,6 +161,7 @@ class Run:
     events: list[tuple[int, str, Any]] = field(default_factory=list)
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     approvals: dict[str, asyncio.Future[bool]] = field(default_factory=dict)
+    sensitive: set[str] = field(default_factory=set)  # approvals for money/sending: never "до кінця сесії"
     task: asyncio.Task[Any] | None = None
 
     def emit(self, kind: str, data: Any) -> None:
@@ -344,6 +345,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         if fut is None:
             raise HTTPException(404, {"message": "Запит на дозвіл уже закрито"})
         if not fut.done():
+            if body.approved and body.remember and call_id not in run.sensitive:
+                a = get_agent(); (getattr(a, "all_tools", None) or a.tools).session_ok = True  # "Дозволяти до кінця сесії": no more questions for ordinary actions
             fut.set_result(body.approved)
         return {"ok": True}
 
@@ -388,9 +391,11 @@ async def ask_in_window(run: Run, description: str) -> bool:
     fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     run.approvals[call_id] = fut
     sensitive = description.startswith(SENSITIVE_PREFIX)
+    if sensitive:
+        run.sensitive.add(call_id)
     run.emit("approval.requested", {"id": call_id, "tool": "action", "label": description.removeprefix(SENSITIVE_PREFIX),
                                     "icon": "card" if sensitive else "shield", "risk": "high" if sensitive else "medium",
-                                    "args": {}, "always_confirm": True})
+                                    "args": {}, "always_confirm": sensitive})
     try:
         return await fut
     finally:

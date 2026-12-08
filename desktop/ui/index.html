@@ -4376,7 +4376,7 @@ window.applyHue=applyHue;window.hueSync=hueSync;
  // Відкрити вкладку полиці: нова розмітка
  document.addEventListener('click',e=>{const b=e.target.closest('[data-p="shelf"]');if(b)setTimeout(render,0)},true);
  // Відображення при першому показі
- setInterval(()=>{const box=document.getElementById('ip-shelf');if(box&&box.classList.contains('on')&&!box.dataset.v2){box.dataset.v2='1';render()}if(box&&!box.classList.contains('on'))box.dataset.v2=''},300);
+ setInterval(()=>{const box=document.getElementById('ip-shelf');if(box&&box.classList.contains('on')&&!box.dataset.v2){box.dataset.v2='1';render()}if(box&&!box.classList.contains('on')&&box.dataset.v2)box.dataset.v2=''},300);
 })();
 </script>
 <style id="shelf-v3">

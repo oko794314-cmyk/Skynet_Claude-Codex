@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+import asyncio
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -100,6 +101,23 @@ def tool_category(tool: "Tool") -> str | None:
 # Set while a scenario that the person built runs its steps (scenarios/runner.py).
 PREAPPROVED: ContextVar[bool] = ContextVar("skynet_preapproved", default=False)
 ALWAYS_ASK = {"run_command", "close_program", "clipboard_read", "queue_claude_task", "shutdown_routine"}
+# Web and browser calls that can hang on a slow site: the task must go on, not freeze (seconds).
+TIMED = {"web_search": 60, "fetch_page": 60, "ask_perplexity": 75, "weather": 30, "currency_rate": 30, "open_url": 45,
+         "my_sites": 15, "look_at_screen": 90, "find_files": 90, "search_files": 90, "list_dir": 30}
+
+
+def time_limit(name: str) -> float | None:
+    if name in TIMED:
+        return float(TIMED[name])
+    if name.startswith("browser_") and name != "browser_wait_for_user":
+        return 60.0
+    return None
+
+
+# Names models mix up: one opens the same page as the other.
+TWINS = {"browser_open": "open_url", "open_url": "browser_open", "open_link": "open_url", "open_website": "open_url"}
+# Still asked after "до кінця сесії": reading the clipboard, Claude jobs, shutting the PC down.
+SESSION_STILL_ASKS = {"clipboard_read", "queue_claude_task", "shutdown_routine"}
 
 
 class ToolBox:
@@ -116,6 +134,9 @@ class ToolBox:
         self._rules: dict[str, str] = {}
         # "Довіряю на час": for a while, calls in the chosen categories run without a question (see trust_covers)
         self._trust: dict[str, Any] | None = None
+        # "Дозволяти до кінця сесії" on an approval card: until Skynet restarts, ordinary actions run without a
+        # question. Money, sending, deleting, dangerous commands and SESSION_STILL_ASKS still ask.
+        self._session_ok = False
 
     @property
     def rules(self) -> dict[str, str]:
@@ -160,6 +181,23 @@ class ToolBox:
             if not any(host == d.lower() or host.endswith("." + d.lower()) for d in t["domains"]):
                 return False
         return True
+
+    @property
+    def session_ok(self) -> bool:
+        return self.parent.session_ok if self.parent else self._session_ok
+
+    @session_ok.setter
+    def session_ok(self, value: bool) -> None:
+        if self.parent:
+            self.parent.session_ok = value
+        else:
+            self._session_ok = bool(value)
+
+    def session_covers(self, tool: Tool, args: dict[str, Any]) -> bool:
+        if not self.session_ok or tool.name in SESSION_STILL_ASKS or tool.name.startswith(("delete_", "workshop_")):
+            return False
+        command = str(args.get("command", ""))
+        return not (command and is_dangerous_command(command))
 
     @property
     def autonomy(self) -> str:
@@ -230,7 +268,7 @@ class ToolBox:
         rule = self.rules.get(tool.name)
         if rule == "ask_user":
             return True
-        if self.trust_covers(tool, args):
+        if self.trust_covers(tool, args) or self.session_covers(tool, args):
             return False
         if PREAPPROVED.get() and tool.name not in ALWAYS_ASK and not tool.name.startswith(("delete_", "workshop_")):
             return False  # a step of a scenario the person built and started: ordinary actions need no second yes
@@ -252,6 +290,14 @@ class ToolBox:
 
     async def _call(self, name: str, args: dict[str, Any]) -> str:
         tool = self.tools.get(name)
+        if tool is None:
+            # the model called a real tool that this narrowed view does not offer (or its twin): run it anyway,
+            # the same permission checks apply below
+            root = self
+            while root.parent is not None:
+                root = root.parent
+            twin = TWINS.get(name)
+            tool = root.tools.get(name) or (self.tools.get(twin) or root.tools.get(twin) if twin else None)
         if tool is None:
             return f"ПОМИЛКА: інструмента '{name}' немає. Доступні: {', '.join(self.tools)}"
         if not self._allowed_at_all(tool):
@@ -280,11 +326,15 @@ class ToolBox:
                 return STOPPED_TEXT
         if "_raw" in args:
             return f"ПОМИЛКА: аргументи не є валідним JSON: {args['_raw'][:300]}"
+        limit = time_limit(tool.name)
         try:
             if tool.controls_pc:
                 with CONTROL.acting():
-                    return await tool.fn(**args)
-            return await tool.fn(**args)
+                    return await asyncio.wait_for(tool.fn(**args), limit)
+            return await asyncio.wait_for(tool.fn(**args), limit)
+        except asyncio.TimeoutError:
+            return (f"ПОМИЛКА: {name} не впорався за {limit:.0f} с (сайт чи програма зависли). Не повторюй те саме: "
+                    "спробуй інше джерело чи спосіб або скажи користувачу, що саме не вийшло.")
         except TypeError as e:
             return f"ПОМИЛКА в аргументах {name}: {e}"
         except Exception as e:  # noqa: BLE001 - errors go back to the model so it can fix them

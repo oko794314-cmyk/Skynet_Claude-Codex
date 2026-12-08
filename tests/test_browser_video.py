@@ -42,7 +42,7 @@ def test_seek_finds_the_video_inside_an_embedded_player():
     b, _ = make([FakeFrame(None, broken=True), player])
     out = asyncio.run(b.browser_video("seek", "1:05:30"))
     assert out == "OK: відео 01:05:30 з 01:59:00, грає."
-    assert player.calls[-1] == {"action": "seek", "seconds": 3930, "query": ""}
+    assert {"action": "seek", "seconds": 3930, "query": ""} in player.calls
 
 
 def test_status_and_errors():
@@ -95,3 +95,36 @@ def test_video_js_in_a_real_browser(tmp_path):
     found, seek = asyncio.run(go())
     assert "00:01:05: Софі піднімається на другий поверх" in found and "Кальцифер" not in found
     assert seek.startswith("OK: відео 00:01:05")
+
+
+def test_fullscreen_in_a_real_browser(tmp_path):
+    """«Увімкни фільм»: the player fills the screen, also when it sits in an iframe (skipped without a browser)."""
+    import pytest
+
+    pw = pytest.importorskip("playwright.async_api")
+    (tmp_path / "player.html").write_text('<html><body><div id="box" style="width:640px;height:360px">'
+                                          '<video style="width:100%;height:100%"></video></div></body></html>', encoding="utf-8")
+    (tmp_path / "site.html").write_text('<html><body><h1>Фільм</h1><iframe allow="fullscreen" allowfullscreen '
+                                        'src="player.html" width="700" height="400"></iframe></body></html>', encoding="utf-8")
+
+    async def go(name: str) -> tuple[str, str | None]:
+        async with pw.async_playwright() as p:
+            try:
+                browser = await p.chromium.launch()
+            except Exception:  # noqa: BLE001
+                pytest.skip("no browser for Playwright")
+            page = await browser.new_page()
+            await page.goto((tmp_path / name).as_uri())
+
+            async def factory():
+                return page
+
+            out = await Browser(tmp_path, tmp_path, page_factory=factory).browser_video("fullscreen")
+            fs = await page.evaluate("() => document.fullscreenElement && document.fullscreenElement.tagName")
+            await browser.close()
+            return out, fs
+
+    out, fs = asyncio.run(go("player.html"))
+    assert out.startswith("OK: відео") and "на весь екран" in out and fs == "DIV"  # the player box, with its controls
+    out, fs = asyncio.run(go("site.html"))
+    assert out.startswith("OK: відео") and fs == "IFRAME"

@@ -64,11 +64,12 @@ SYSTEM = """Ти Скайнет, автономний персональний �
   ту саму задачу з цим вибором, не починай пошук заново. Перед оплатою все одно окремий дозвіл.
 - «Не розумію», «зроби сам», «візьми керування»: не пояснюй далі, а зроби цю дію сам на ПК (вікна, кнопки, браузер),
   коротко кажучи, що робиш. Паролі й оплату все одно вводить користувач.
-- Дії на сайті (увімкнути й перемотати відео, натиснути, заповнити форму) роби у браузері Скайнета: browser_open,
-  browser_look, browser_video або субагент «browser». open_url лише показує сторінку, керувати нею він не дає.
+- Дії на сайті (увімкнути й перемотати відео, натиснути, заповнити форму) роби у браузері Скайнета: browser_open
+  (те саме, що open_url), browser_look, browser_click, browser_video або субагент «browser».
 - Фільми, серіали, мультфільми, аніме дивляться на кіносайтах, а не на YouTube (YouTube лише для трейлерів, кліпів
   чи якщо користувач сам його назвав). Спершу улюблений кіносайт користувача (my_sites) у браузері Скайнета:
-  знайди назву, увімкни, перемотай browser_video; на екран для цього не дивись. Файл на ПК (find_video) лише коли
+  знайди назву, відкрий сторінку, натисни перегляд і заверши browser_video action=fullscreen (вмикає і розгортає на
+  весь екран). «Відкрито» це ще не готово: готово, коли відео грає. На екран для цього не дивись. Файл на ПК (find_video) лише коли
   просять файл, «з компа» чи «зі скачаних». Якщо кіносайту в пам'яті немає, спитай, де він дивиться (легальні варіанти: Netflix, MEGOGO, Sweet.tv,
   Київстар ТБ), і збережи відповідь site_save. Піратські сайти сам не пропонуй.
 - Улюблені сайти: коли користувач називає сайт, яким користується (кіно, музика, новини, покупки), збережи site_save
@@ -105,6 +106,19 @@ RETRY = ("Перевірка показала, що задача ще не ви�
 # Several steps joined by "then", a list, or a long text: worth a written plan before acting.
 _COMPLEX = re.compile(r"\b(потім|після цього|а далі|а також|спочатку|по черзі|крок за кроком|then|after that)\b|\n\s*(\d+[.)]|-)",
                       re.IGNORECASE)
+
+
+OPENERS = {"open_url", "browser_open", "browser_click"}
+WATCH_PUSH = ("Відео на сторінці ще не знайдено. Подивись сторінку (browser_look), натисни кнопку перегляду чи плеєр "
+              "(«Дивитися», ▶, потрібну серію) через browser_click, а тоді browser_video action=fullscreen. Коротко.")
+_WATCH_RE = re.compile(r"фільм|серіал|мульт|аніме|сері[юяї]|сезон|кіно|відео|ютуб|youtube|кліп|трейлер", re.IGNORECASE)
+_WATCH_VERB = re.compile(r"увімкн|ввімкн|включ|запуст|постав|покажи|відкрий|хочу (по)?дивит|дивитис|подивит", re.IGNORECASE)
+_LOCAL_FILE = re.compile(r"файл|на (компі|пк|диску)|скачан|завантажен|\.(mp4|mkv|avi)\b|з папки|з теки", re.IGNORECASE)
+
+
+def wants_watch(task: str) -> bool:
+    t = task or ""
+    return bool(_WATCH_RE.search(t) and _WATCH_VERB.search(t) and not _LOCAL_FILE.search(t))
 
 
 def is_complex(task: str) -> bool:
@@ -354,7 +368,23 @@ class Agent:
     # ---------- act ----------
 
     async def _act(self, messages: list[dict[str, Any]], actions: list[dict[str, Any]]) -> str:
-        return await act_loop(self.llm, self.tools, messages, actions, self.cfg.max_steps, self.on_event)
+        return await act_loop(self.llm, getattr(self, "_box", None) or self.tools, messages, actions, self.cfg.max_steps,
+                              self.on_event)
+
+    def _route(self, task: str) -> str:
+        """Offers this task the tools it needs (a small prompt: the model answers faster and picks better).
+        Returns a line naming the rest, which still run when called by name."""
+        from . import local
+
+        self._box = None
+        names = list(self.tools.tools)
+        if len(names) <= local.CLOUD_MAX or os.environ.get("SKYNET_ALL_TOOLS") == "1":
+            return ""
+        previous = " ".join(str(m["content"]) for m in self.history[-2:] if m["role"] == "user")
+        picked = local.route_tools(task, names, previous)
+        self._box = self.tools.view(picked)
+        rest = [n for n in names if n not in picked]
+        return ("Інші інструменти (виклич за точною назвою, якщо справді треба): " + ", ".join(rest)) if rest else ""
 
     # ---------- whole turn ----------
 
@@ -373,6 +403,7 @@ class Agent:
                 self.on_event("answer", answer)
                 return RunResult(answer=answer, verified=False)
             finally:
+                self._box = None
                 SUB_ACTIONS.reset(sub_token)
                 DEADLINE.reset(token)
                 CONTROL.end_task()
@@ -404,8 +435,11 @@ class Agent:
         steps = plan["steps"]
         self.on_event("plan", steps)
         plan_text = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+        system = self._system()
+        if rest := self._route(task):
+            system = {"role": "system", "content": system["content"] + "\n\n" + rest}
         messages: list[dict[str, Any]] = [
-            self._system(), *self.history,
+            system, *self.history,
             {"role": "user", "content": f"{task}\n\n(Твій план:\n{plan_text})"},
         ]
         actions: list[dict[str, Any]] = []
@@ -415,6 +449,8 @@ class Agent:
         attempt = 0
         for attempt in range(1, self.cfg.max_retries + 2):
             answer = await self._act(messages, actions)
+            if attempt == 1:
+                answer = await self._finish_watch(task, messages, actions) or answer
             verdict = await self.check(task, steps, actions, answer)
             self.on_event("check", verdict)
             if verdict["done"]:
@@ -428,6 +464,32 @@ class Agent:
         self.on_event("answer", answer)
         self._remember(task, answer)
         return RunResult(answer=answer, plan=steps, actions=actions, attempts=attempt, verified=verified)
+
+    # ---------- "увімкни фільм": play it and fill the screen ----------
+
+    async def _finish_watch(self, task: str, messages: list[dict[str, Any]], actions: list[dict[str, Any]]) -> str | None:
+        """The model often stops at "відкрито". When the person asked to watch something and a page is open, start the
+        video and make it full screen; if there is no video yet, one push to find the play button. Returns a new answer."""
+        if not wants_watch(task) or CONTROL.stopped:
+            return None
+        names = [str(a["tool"]).split(".")[-1] for a in actions]
+        ok = lambda a: not str(a["result"]).lstrip().startswith(("ПОМИЛКА", "ВІДМОВА", "ЗУПИНЕНО"))  # noqa: E731
+        opened = any(n in OPENERS and ok(a) for n, a in zip(names, actions))
+        done = any(n == "browser_video" and a["args"].get("action") == "fullscreen" and ok(a) for n, a in zip(names, actions))
+        if not opened or done:
+            return None
+        for push in range(2):
+            self.on_event("tool_call", {"name": "browser_video", "args": {"action": "fullscreen"}})
+            result = await self.tools.call("browser_video", {"action": "fullscreen"})
+            self.on_event("tool_result", {"name": "browser_video", "result": result})
+            actions.append({"tool": "browser_video", "args": {"action": "fullscreen"}, "result": result})
+            if result.startswith("OK"):
+                return f"Увімкнув на весь екран. {result.removeprefix('OK: ').strip()} Esc повертає звичайне вікно."
+            if "інструмента" in result or push or CONTROL.stopped:
+                return None
+            messages.append({"role": "user", "content": WATCH_PUSH})  # the player is behind a "Дивитися" button
+            await self._act(messages, actions)
+        return None
 
     # ---------- fast path (most tasks) ----------
 
@@ -446,7 +508,10 @@ class Agent:
         """One acting loop without a planner call; the checker only after real changes on the PC."""
         from .local import NUDGE, wants_action
 
-        messages: list[dict[str, Any]] = [self._system(), *self.history, {"role": "user", "content": task}]
+        system = self._system()
+        if rest := self._route(task):
+            system = {"role": "system", "content": system["content"] + "\n\n" + rest}
+        messages: list[dict[str, Any]] = [system, *self.history, {"role": "user", "content": task}]
         actions: list[dict[str, Any]] = []
         SUB_ACTIONS.set(actions)  # reset by run() when the turn ends
         answer = await self._act(messages, actions)
@@ -454,6 +519,7 @@ class Agent:
                 and "не можу" not in answer.lower()):
             messages.append({"role": "user", "content": NUDGE})  # it described instead of doing: one push to act
             answer = await self._act(messages, actions)
+        answer = await self._finish_watch(task, messages, actions) or answer
         verified = True
         attempt = 1
         if CONTROL.stopped or answer == STOPPED_TEXT:
@@ -519,6 +585,7 @@ class Agent:
         if not actions and local.wants_action(task) and not CONTROL.stopped and "не можу" not in answer.lower():
             messages.append({"role": "user", "content": local.NUDGE})
             answer = await go()
+        answer = await self._finish_watch(task, messages, actions) or answer
         verified = True
         if not actions and local.wants_action(task):
             verified = False
