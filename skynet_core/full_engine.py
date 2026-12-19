@@ -49,7 +49,7 @@ LABELS = {
     "window": ("Вікно", "window"), "list_windows": ("Дивлюсь вікна", "window"),
     "type_text": ("Друкую текст", "keyboard"), "type_here": ("Друкую текст", "keyboard"),
     "press_keys": ("Натискаю клавіші", "keyboard"), "screenshot": ("Дивлюсь на екран", "eye"),
-    "show_on_screen": ("Показую на екрані", "eye"), "ui_elements": ("Читаю кнопки вікна", "eye"), "огляд": ("Перевіряю екран", "eye"),
+    "show_on_screen": ("Показую на екрані", "eye"), "recall_place": ("Згадую, де це було", "eye"), "ui_elements": ("Читаю кнопки вікна", "eye"), "огляд": ("Перевіряю екран", "eye"),
     "click": ("Клікаю", "mouse"), "click_element": ("Клікаю", "mouse"), "click_sequence": ("Клікаю по черзі", "mouse"),
     "hover": ("Наводжу мишку", "mouse"), "drag": ("Перетягую", "mouse"), "scroll": ("Прокручую", "mouse"),
     "wait": ("Чекаю", "clock"), "find_files": ("Шукаю файли", "search"), "list_folder": ("Дивлюсь теку", "folder"),

@@ -257,6 +257,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         out: list[dict[str, Any]] = []
         if QWEN in _local_on() and qwen_entry():
             out.append(qwen_model())
+            if os.environ.get("SKYNET_UI_QWEN_ONLY", "1") != "0":
+                return out  # our own provider is the only one offered; others stay connected but hidden (SKYNET_UI_QWEN_ONLY=0 shows them)
         for p in PROVIDERS:
             if not is_connected(p):
                 continue

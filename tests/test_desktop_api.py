@@ -93,3 +93,17 @@ def test_run_streams_tools_and_waits_for_approval_card(cfg):
     assert ("message.delta", {"text": "записав"}) in events
     assert events[-1] == ("run.status", {"status": "completed"})
     assert (cfg.workspace / "w.txt").read_text(encoding="utf-8") == "так"
+
+
+def test_models_offer_only_qwen_when_connected(cfg, tmp_path, monkeypatch):
+    from skynet_core import desktop_api
+
+    monkeypatch.setenv("SKYNET_ENV_FILE", str(tmp_path / ".env"))
+    monkeypatch.setenv(desktop_api.LOCAL_ENV, "qwen,ollama")
+    monkeypatch.setattr(desktop_api, "qwen_entry", lambda: {"id": "qwen"})
+    monkeypatch.setattr(desktop_api, "qwen_model", lambda: {"id": "local/qwen4-35b", "provider": "qwen", "name": "Qwen"})
+    with TestClient(create_app(cfg, llm=ScriptedLLM([]), token="t")) as client:
+        h = {"Authorization": "Bearer t"}
+        assert [m["id"] for m in client.get("/models", headers=h).json()] == ["local/qwen4-35b"]
+        monkeypatch.setenv("SKYNET_UI_QWEN_ONLY", "0")
+        assert len(client.get("/models", headers=h).json()) > 1

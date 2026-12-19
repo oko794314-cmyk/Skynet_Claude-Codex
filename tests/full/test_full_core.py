@@ -229,7 +229,7 @@ def test_all_tool_schemas_are_valid_for_gemini():
 
 def test_system_prompt_is_small():
     p = agent_mod.system_prompt(config.load())
-    assert len(p) < 2700  # + dictated text (voice) and show_on_screen lines
+    assert len(p) < 3000  # + dictated text (voice) and show_on_screen lines
 
 
 def test_server_rejects_foreign_origin():
@@ -421,7 +421,7 @@ def test_tool_groups_keep_requests_small():
     core = agent_mod.tool_schemas(set())
     names = {t["name"] for t in core}
     assert "open_app" in names and "more_tools" in names and "browser_open" not in names and "make_presentation" not in names
-    assert len(json.dumps(core, ensure_ascii=False)) < 9000
+    assert len(json.dumps(core, ensure_ascii=False)) < 9700
     assert "office" in agent_mod.pick_groups("зроби презентацію про космос", [])
     hist = [{"role": "assistant", "calls": [{"name": "screenshot", "args": {}}]}]
     assert "mouse" in agent_mod.pick_groups("далі", hist)

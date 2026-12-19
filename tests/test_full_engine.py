@@ -329,3 +329,27 @@ def test_show_on_screen_targets_any_box_and_steps(monkeypatch):
     monkeypatch.setitem(screen._state, "elements", [{"kind": "кнопка", "name": "OK", "l": 1, "t": 2, "r": 3, "b": 4, "x": 2, "y": 3}])
     item, _ = screen._target({"n": 1}, "")
     assert (item["l"], item["b"]) == (1, 4)
+
+
+def test_preview_click_outlines_and_always_asks(monkeypatch):
+    from skynet.tools import base, screen
+
+    seen = []
+    monkeypatch.setattr(base, "SIGNAL", seen.append)
+    monkeypatch.setitem(screen._state, "elements", [{"kind": "кнопка", "name": "Зберегти файл", "l": 5, "t": 6, "r": 50, "b": 30, "x": 9, "y": 9}])
+    assert screen._danger_element({"name": "Зберегти файл", "preview": True}) == base.ALWAYS
+    assert seen and seen[0]["items"][0]["note"] == "натисну тут?" and seen[0]["items"][0]["l"] == 5
+    assert screen._danger_element({"name": "Зберегти файл"}) is None  # without preview a harmless click stays free
+
+
+def test_places_are_remembered_and_lessons_use_show_steps(monkeypatch, tmp_path):
+    monkeypatch.setenv("SKYNET_HOME", str(tmp_path))
+    from skynet import protocols
+    from skynet.tools import screen
+
+    screen._places.clear()
+    screen.remember_place({"name": "Формат", "kind": "кнопка", "l": 1, "t": 2, "r": 3, "b": 4}, "показав")
+    assert screen._places[-1]["name"] == "Формат" and screen._places[-1]["what"] == "показав"
+    # a mini-lesson is a protocol made of show_on_screen steps: it can be replayed by phrase
+    out = protocols.save_protocol("Урок формат", [{"tool": "show_on_screen", "args": {"box": [1, 2, 3, 4], "note": "тут"}}], ["покажи формат"])
+    assert "збережено" in out

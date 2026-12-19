@@ -43,6 +43,19 @@ MESSENGERS = re.compile(r"telegram|viber|whatsapp|discord|signal|messenger|slack
                         r"\bпошта\b|\bmail\b|instagram|facebook|tiktok|twitter|\bx\.com|thunderbird", re.I)
 
 
+_places: list[dict[str, Any]] = []  # where the agent clicked or showed things: «тіні минулих дій»
+
+
+def remember_place(it: dict[str, Any], what: str = "клік") -> None:
+    """Keeps a small ring of past places (name, window, box) so «де я це бачив?» can outline them again."""
+    try:
+        _places.append({"name": it.get("name", ""), "kind": it.get("kind", ""), "what": what, "at": time.time(),
+                        "l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "win": fg_window()[1][:60] if IS_WIN else ""})
+        del _places[:-200]
+    except Exception:  # noqa: BLE001 - memory of places must never break an action
+        pass
+
+
 def risky(name: str) -> bool:
     return bool(RISKY.search(name or ""))
 
@@ -509,6 +522,18 @@ def element_at(rx: int, ry: int) -> str:
     return ""
 
 
+_ghost = {"key": "", "at": 0.0}
+
+
+def _ghost_preview(it: dict[str, Any]) -> None:
+    """«Привид дії»: outline the target BEFORE the approval card, so the person sees what would be pressed."""
+    key = f"{it['l']},{it['t']},{it['r']},{it['b']}"
+    if _ghost["key"] == key and time.time() - _ghost["at"] < 5:
+        return
+    _ghost.update(key=key, at=time.time())
+    signal({"type": "highlight", "ms": 15000, "items": [{"l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "note": "натисну тут?"}]})
+
+
 def _danger_element(args: dict[str, Any]) -> str | None:
     items = _state["elements"]
     try:
@@ -521,6 +546,9 @@ def _danger_element(args: dict[str, Any]) -> str | None:
             it = items[hits[0]]
     except ToolError:
         return None
+    if args.get("preview"):
+        _ghost_preview(it)
+        return ALWAYS
     return ALWAYS if risky(it["name"]) else None
 
 
@@ -551,9 +579,10 @@ def _danger_type(args: dict[str, Any]) -> str | None:
 
 @tool("click_element", "Клікнути елемент з ui_elements/screenshot: за номером (n) або назвою (name).",
       {"name": {"type": "string", "description": "назва, напр. «OK»"},
-       "n": {"type": "integer"}, "button": {"type": "string", "enum": ["left", "right"]}, "double": {"type": "boolean"}},
+       "n": {"type": "integer"}, "button": {"type": "string", "enum": ["left", "right"]}, "double": {"type": "boolean"},
+       "preview": {"type": "boolean", "description": "спершу обвести і спитати людину"}},
       [], level=SESSION, timeout=10, danger=_danger_element)
-def click_element(n: int = 0, name: str = "", button: str = "left", double: bool = False) -> str:
+def click_element(n: int = 0, name: str = "", button: str = "left", double: bool = False, preview: bool = False) -> str:
     before_action()
     if not n and not name:
         raise ToolError("дай name або n")
@@ -564,6 +593,7 @@ def click_element(n: int = 0, name: str = "", button: str = "left", double: bool
         i, items = element_by_name(name)
     it = items[i]
     _mouse(it["x"], it["y"], button, double)
+    remember_place(it)
     sleep(0.35)
     return f"клікнув [{i + 1}] {it['kind']} «{it['name']}»"
 
@@ -609,11 +639,14 @@ def _target(spec: dict[str, Any], window: str) -> tuple[dict[str, Any], str]:
 
 
 @tool("show_on_screen", "Обвести маркером на екрані програму, кнопку (what, n) чи будь-яку область (box); steps: кілька по черзі; note: підпис. Не клікає. Після box звір скріном.",
-      {**_TARGET, "window": {"type": "string"}, "seconds": {"type": "integer", "minimum": 2, "maximum": 20},
-       "steps": {"type": "array", "items": {"type": "object", "properties": _TARGET}}},
+      {**_TARGET, "window": {"type": "string"}, "seconds": {"type": "integer", "minimum": 2, "maximum": 90},
+       "steps": {"type": "array", "items": {"type": "object", "properties": _TARGET}},
+       "style": {"type": "string", "enum": ["marker", "sticky", "trail"], "description": "sticky: записка що висить; trail: стежка між цілями"},
+       "speak": {"type": "boolean", "description": "озвучити підписи"}, "follow": {"type": "boolean", "description": "рамка йде за вікном"}},
       [], timeout=25, category="screen")
 def show_on_screen(what: str = "", window: str = "", seconds: int = 7, box: list | None = None, n: int = 0,
-                   note: str = "", steps: list | None = None) -> str:
+                   note: str = "", steps: list | None = None, style: str = "marker", speak: bool = False,
+                   follow: bool = False) -> str:
     if not IS_WIN:
         raise ToolError("працює лише на Windows")
     specs = [s for s in (steps or []) if isinstance(s, dict)][:8] or [{"what": what, "box": box, "n": n, "note": note}]
@@ -622,11 +655,66 @@ def show_on_screen(what: str = "", window: str = "", seconds: int = 7, box: list
         item, desc = _target(sp, window)
         items.append(item)
         names.append(desc)
+        remember_place(item | {"name": desc.split("«")[-1].strip("»") or desc, "kind": desc.split(" ")[0]}, "показав")
     ev: dict[str, Any] = {"type": "highlight", "ms": int(seconds) * 1000, "items": items}
+    if style in ("sticky", "trail"):
+        ev["style"] = style
+    if speak:
+        ev["speak"] = True
     signal(ev)
+    if follow:
+        _follow(specs, window, ev)
     if len(items) == 1:
         return f"обвів {names[0]}"
     return "обвів по черзі: " + "; ".join(f"{i + 1}) {d}" for i, d in enumerate(names))
+
+
+def _follow(specs: list[dict[str, Any]], window: str, ev: dict[str, Any]) -> None:
+    """The frame follows a program window if it is moved (checks a few times a second until the frame fades)."""
+    if len(specs) != 1 or specs[0].get("box") or specs[0].get("n"):
+        return
+    import threading
+
+    from . import windows as W
+
+    win = W.match_window(str(specs[0].get("what") or ""), W.windows()) if not window else None
+    if not win:
+        return
+    h = win[0]
+
+    def run() -> None:
+        last = W.window_rect(h)
+        end = time.time() + ev["ms"] / 1000
+        while time.time() < end:
+            time.sleep(0.35)
+            try:
+                now = W.window_rect(h)
+            except Exception:  # noqa: BLE001 - window closed
+                return
+            if now != last:
+                last = now
+                it = dict(ev["items"][0])
+                it.update(l=now[0], t=now[1], r=now[2], b=now[3])
+                signal({"type": "highlight_move", "items": [it]})
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+@tool("recall_place", "Де я це бачив/натискав раніше: обводить блідою «тінню» минулі місця за назвою (what), без what показує останні.",
+      {"what": {"type": "string"}}, [], timeout=15, category="screen")
+def recall_place(what: str = "") -> str:
+    if not IS_WIN:
+        raise ToolError("працює лише на Windows")
+    pool = _places[-60:]
+    if what:
+        hits = match_elements([{"name": p["name"], "kind": p["kind"]} for p in pool], what)
+        pool = [pool[i] for i in hits]
+    pool = pool[-5:]
+    if not pool:
+        raise ToolError("такого місця не пам'ятаю")
+    items = [{"l": p["l"], "t": p["t"], "r": p["r"], "b": p["b"], "note": f"{p['what']}: {p['name']}"[:40]} for p in pool]
+    signal({"type": "highlight", "ms": 9000, "style": "ghost", "items": items})
+    return "тіні минулих місць: " + "; ".join(f"«{p['name']}» у «{p['win']}»" for p in pool)
 
 
 @tool("click_sequence", "Клікнути кілька елементів з ui_elements підряд за назвами одним викликом (напр. кнопки калькулятора).",

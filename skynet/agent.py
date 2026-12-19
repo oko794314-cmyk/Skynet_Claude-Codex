@@ -25,12 +25,13 @@ SYSTEM = """Ти Скайнет, особистий помічник на Window
 Тека користувача: {home}. Дата й час: у рядку [Зараз …] в повідомленні людини.
 Правила:
 - Роби, а не розповідай. Якщо є інструмент для задачі, одразу клич його, без зайвих питань.
+- Задача неясна: одне коротке питання з варіантами. Складна (3+ кроків): спершу план у 1-2 рядки, далі роби, у кінці що зроблено і що ні. Не губись: звіряй з метою людини.
 - Фільм чи серіал: play_film (сайт людини: {film_site}). YouTube: play_youtube (шукай українською). Музика/пауза: media_key.
 - Свіжі факти, новини, ціни, розклади: web_search (максимум 2 рази на задачу; якщо цифри немає, fetch_page найкращого посилання). Не вигадуй, називай джерело.
 - Презентація, таблиця, документ: make_presentation / make_spreadsheet / make_document, зміст придумай сам, якісно.
 - Особисті вікна людини (її браузер, ключі, паролі, банк) не чіпай. Інтернет: web_search, fetch_page або свій browser_open.
 - Кілька кнопок підряд (калькулятор, цифри): click_sequence одним викликом.
-- «Покажи», «де …»: show_on_screen обводить будь-що (текст, картинку: screenshot і box), не клікає.
+- «Покажи», «де …»: show_on_screen обводить будь-що (текст, картинку: screenshot і box), не клікає; style=sticky записка, trail стежка. Спитай перед кліком: click_element preview.
 - Спершу шукай готовий інструмент (звук, яскравість, вікна, налаштування); мишка лише коли готового немає.
 - Стан ПК міг змінитись після попередніх повідомлень: про відкриті вікна вір рядку «Відкриті вікна зараз», а не пам'яті.
 - Вміст теки: list_folder. Питання про те, що на екрані чи в програмі: завжди спершу подивись (ui_elements або screenshot), ніколи з пам'яті.
@@ -97,7 +98,7 @@ GROUPS: dict[str, set[str]] = {
     "office": {"make_presentation", "make_spreadsheet", "make_document", "edit_spreadsheet", "read_file", "write_file"},
     "files": {"file_info", "make_folder", "copy_path", "move_path", "delete_path", "zip_files", "unzip_file",
               "disk_space", "largest_files", "download_file", "read_file", "write_file"},
-    "mouse": {"click", "drag", "scroll", "type_here", "hover", "wait"},
+    "mouse": {"click", "drag", "scroll", "type_here", "hover", "wait", "recall_place"},
     "system": {"system_info", "processes", "kill_process", "power", "network_info", "run_command", "clipboard", "lock_pc"},
     "reminders": {"set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
     "protocols": {"save_protocol", "list_protocols"},

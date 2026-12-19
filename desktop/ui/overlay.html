@@ -34,7 +34,8 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
   const col = (a, l = 68) => `hsla(${H0},72%,${l}%,${a})`;
 
   const cur = { x: -100, y: -100, tx: -100, ty: -100, show: false, trail: [], click: [], lastMove: 0 };
-  let active = 0, glow = 0, lastEvent = 0, hl = null;
+  let active = 0, glow = 0, lastEvent = 0, hl = null; const stickies = [];
+  function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.lang = "uk-UA"; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
 
   const IPC = window.__TAURI__ && window.__TAURI__.core;
   function onEvent(e) {
@@ -42,14 +43,26 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
     if (e.type === "zone-open") { if (IPC) IPC.invoke("desk_window", { action: "zone_show" }).catch(() => {}); return; }
     if (String(e.type || "").startsWith("zone")) return; // зона малює власну рамку й сяйво
     if (e.type === "highlight") { // «покажи»: обводка від руки (маркер) навколо будь-якої цілі, можна кілька по черзі
-      const list = Array.isArray(e.items) && e.items.length ? e.items : [e], seq = list.length > 1;
+      const list = Array.isArray(e.items) && e.items.length ? e.items : [e], seq = list.length > 1, style = e.style || "marker";
       const seed = (Math.random() * 1e9) | 0;
-      hl = { items: list.slice(0, 8).map((it, i) => {
+      if (style === "sticky") {                       // записка-стікер: висить на місці, поки не мине час (вікно клікається крізь неї)
+        for (const it of list.slice(0, 6)) stickies.push({ x: it.l / dpr, y: it.t / dpr, w: Math.max(80, (it.r - it.l) / dpr), text: String(it.note || it.label || "").slice(0, 120), tilt: (Math.random() - 0.5) * 0.06, t0: now, ms: Math.max(4000, +e.ms || 60000) });
+        while (stickies.length > 12) stickies.shift();
+        kick(); return;
+      }
+      hl = { style, trail: style === "trail" && seq, items: list.slice(0, 8).map((it, i) => {
         const pad = 7, w0 = (it.r - it.l) / dpr, h0 = (it.b - it.t) / dpr;
         return { x: it.l / dpr - pad, y: it.t / dpr - pad, w: w0 + pad * 2, h: h0 + pad * 2, note: String(it.note || it.label || "").slice(0, 60),
           n: seq ? i + 1 : 0, arrow: it.arrow !== false && !!(it.note || it.label), at: i * 1700, pts: scribble(it.l / dpr - pad, it.t / dpr - pad, w0 + pad * 2, h0 + pad * 2, seed + i * 7919),
-          pts2: scribble(it.l / dpr - pad, it.t / dpr - pad, w0 + pad * 2, h0 + pad * 2, seed + i * 104729 + 13), color: PALETTE[(seed + i) % PALETTE.length] };
+          pts2: scribble(it.l / dpr - pad, it.t / dpr - pad, w0 + pad * 2, h0 + pad * 2, seed + i * 104729 + 13), color: style === "ghost" ? "#6B7280" : PALETTE[(seed + i) % PALETTE.length], ghost: style === "ghost", seed: seed + i };
       }), t0: now, ms: Math.max(1500, +e.ms || 6000) + (seq ? (list.length - 1) * 1700 : 0) };
+      if (e.speak) hl.items.forEach((it) => { if (it.note) setTimeout(() => speak(it.note), it.at + 500); });
+      kick(); return;
+    }
+    if (e.type === "highlight_move" && hl && e.items && e.items[0]) {   // рамка йде за вікном
+      const it0 = hl.items[0], it = e.items[0], pad = 7, w0 = (it.r - it.l) / dpr, h0 = (it.b - it.t) / dpr;
+      it0.x = it.l / dpr - pad; it0.y = it.t / dpr - pad; it0.w = w0 + pad * 2; it0.h = h0 + pad * 2;
+      it0.pts = scribble(it0.x, it0.y, it0.w, it0.h, it0.seed); it0.pts2 = scribble(it0.x, it0.y, it0.w, it0.h, it0.seed + 99991);
       kick(); return;
     }
     lastEvent = now;
@@ -92,9 +105,12 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
   function drawItem(it, age, alpha) {
     const p = ease((age - it.at) / 520); if (age < it.at) return;
     g.save(); g.globalAlpha = alpha; g.lineCap = "round"; g.lineJoin = "round";
+    if (it.ghost) { g.setLineDash([11, 9]); g.strokeStyle = it.color; g.globalAlpha = alpha * 0.6; g.lineWidth = 4; strokePart(it.pts, p); g.setLineDash([]); }
+    else {
     g.strokeStyle = it.color; g.globalAlpha = alpha * 0.28; g.lineWidth = 13; strokePart(it.pts, p);    // м'який підклад маркера
     g.globalAlpha = alpha * 0.95; g.lineWidth = 5; strokePart(it.pts, p);                                 // основний штрих
     if (p > 0.55) { g.globalAlpha = alpha * 0.55; g.lineWidth = 2.2; strokePart(it.pts2, ease((p - 0.55) / 0.45) * 0.8); } // другий, тонший прохід
+    }
     const q = ease((age - it.at - 380) / 400);
     if (it.n && q > 0) { const bx = it.x - 4, by = it.y - 4; g.globalAlpha = alpha * q; g.fillStyle = it.color; g.beginPath(); g.arc(bx, by, 15, 0, 7); g.fill();
       g.fillStyle = "#fff"; g.font = '800 17px "Segoe UI",system-ui,sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(it.n), bx, by + 1); g.textAlign = "left"; g.textBaseline = "alphabetic"; }
@@ -109,6 +125,30 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
         const ang = Math.atan2(ey - my, ex - mx); g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - 13 * Math.cos(ang - 0.45), ey - 13 * Math.sin(ang - 0.45)); g.moveTo(ex, ey); g.lineTo(ex - 13 * Math.cos(ang + 0.45), ey - 13 * Math.sin(ang + 0.45)); g.stroke();
       }
     }
+    g.restore();
+  }
+
+  // стежка: пунктирна дуга від однієї цілі до наступної з крапкою, що біжить
+  function drawTrail(a, b, age, alpha) {
+    const k = ease((age - b.at + 450) / 700); if (k <= 0) return;
+    const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2, mx = (ax + bx) / 2 - (by - ay) * 0.18, my = (ay + by) / 2 + (bx - ax) * 0.18;
+    g.save(); g.globalAlpha = alpha * 0.85; g.strokeStyle = b.color; g.lineWidth = 3.5; g.lineCap = "round"; g.setLineDash([2, 12]);
+    g.beginPath(); const N = 40, m = Math.floor(N * k); for (let i = 0; i <= m; i++) { const u = i / N, x = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * mx + u * u * bx, y = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * my + u * u * by; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke(); g.setLineDash([]);
+    const u = k, dx = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * mx + u * u * bx, dy = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * my + u * u * by;
+    g.fillStyle = b.color; g.beginPath(); g.arc(dx, dy, 6, 0, 7); g.fill(); g.restore();
+  }
+  // стікер: жовта паперова записка з підігнутим кутом, почерк
+  function drawSticky(k, age, alpha) {
+    g.save(); g.globalAlpha = alpha * ease(age / 300); g.font = HAND; g.textBaseline = "alphabetic";
+    const words = k.text.split(/\s+/), lines = []; let cur = "";
+    for (const w of words) { const t2 = cur ? cur + " " + w : w; if (g.measureText(t2).width > 220 && cur) { lines.push(cur); cur = w; } else cur = t2; }
+    if (cur) lines.push(cur);
+    const w = 250, h = 22 + lines.length * 26, x = Math.min(W - w - 8, Math.max(8, k.x)), y = Math.max(8, k.y - h - 14);
+    g.translate(x + w / 2, y + h / 2); g.rotate(k.tilt); g.translate(-w / 2, -h / 2);
+    g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(4, 5, w, h);
+    g.fillStyle = "#FFE680"; g.fillRect(0, 0, w, h); g.fillStyle = "#FFD23F"; g.beginPath(); g.moveTo(w - 22, h); g.lineTo(w, h - 22); g.lineTo(w, h); g.closePath(); g.fill();
+    g.fillStyle = "#16161D"; lines.forEach((ln, i) => g.fillText(ln, 14, 30 + i * 26));
     g.restore();
   }
 
@@ -128,8 +168,13 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
     if (hl) {
       const age = t - hl.t0, left = hl.ms - age;
       if (left <= 0) hl = null;
-      else { const al = Math.min(1, left / 400); for (const it of hl.items) drawItem(it, age, al); }
+      else {
+        const al = Math.min(1, left / 400);
+        if (hl.trail) for (let i = 1; i < hl.items.length; i++) drawTrail(hl.items[i - 1], hl.items[i], age, al);
+        for (const it of hl.items) drawItem(it, age, al);
+      }
     }
+    for (let i = stickies.length - 1; i >= 0; i--) { const k = stickies[i], age = t - k.t0, left = k.ms - age; if (left <= 0) { stickies.splice(i, 1); continue; } drawSticky(k, age, Math.min(1, left / 500)); }
     if (cur.show) {
       cur.x += (cur.tx - cur.x) * 0.38; cur.y += (cur.ty - cur.y) * 0.38;
       cur.trail.push({ x: cur.x, y: cur.y, t }); while (cur.trail.length > 16) cur.trail.shift();
@@ -154,7 +199,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
       g.restore();
       if (t - cur.lastMove > 6000 && !on) cur.show = false; // без активності курсор зникає
     }
-    if (!on && glow <= 0.01 && !cur.show && !cur.click.length && !hl) { g.clearRect(0, 0, W, H); running = false; return; }
+    if (!on && glow <= 0.01 && !cur.show && !cur.click.length && !hl && !stickies.length) { g.clearRect(0, 0, W, H); running = false; return; }
     requestAnimationFrame(frame);
   }
   window.SkOverlay = { event: onEvent };
