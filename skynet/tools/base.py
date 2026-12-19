@@ -89,6 +89,20 @@ class ToolError(Exception):
     """A tool failed in a way the model should hear about in plain words."""
 
 
+# ---- Signals for the window's overlay (agent cursor, clicks, highlights). The host sets SIGNAL; nothing else changes.
+SIGNAL: Callable[[dict[str, Any]], None] | None = None
+
+
+def signal(event: dict[str, Any]) -> None:
+    """Tells the window's overlay what is happening on the screen. Never fails a tool."""
+    fn = SIGNAL
+    if fn is not None:
+        try:
+            fn(event)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 # ---- Stop: one flag every long tool checks, set by the Stop button, the hotkey or the mouse corner ----
 STOP = threading.Event()
 

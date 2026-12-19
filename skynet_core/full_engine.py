@@ -49,7 +49,7 @@ LABELS = {
     "window": ("Вікно", "window"), "list_windows": ("Дивлюсь вікна", "window"),
     "type_text": ("Друкую текст", "keyboard"), "type_here": ("Друкую текст", "keyboard"),
     "press_keys": ("Натискаю клавіші", "keyboard"), "screenshot": ("Дивлюсь на екран", "eye"),
-    "ui_elements": ("Читаю кнопки вікна", "eye"), "огляд": ("Перевіряю екран", "eye"),
+    "show_on_screen": ("Показую на екрані", "eye"), "ui_elements": ("Читаю кнопки вікна", "eye"), "огляд": ("Перевіряю екран", "eye"),
     "click": ("Клікаю", "mouse"), "click_element": ("Клікаю", "mouse"), "click_sequence": ("Клікаю по черзі", "mouse"),
     "hover": ("Наводжу мишку", "mouse"), "drag": ("Перетягую", "mouse"), "scroll": ("Прокручую", "mouse"),
     "wait": ("Чекаю", "clock"), "find_files": ("Шукаю файли", "search"), "list_folder": ("Дивлюсь теку", "folder"),
@@ -161,6 +161,11 @@ class Engine:
             from skynet.tools import pc, reminders, screen, sysinfo
 
             screen.dpi_aware()
+            from skynet.tools import base as tool_base
+
+            from .control import CONTROL
+
+            tool_base.SIGNAL = CONTROL.signal  # the agent's cursor, clicks and highlights reach the window's overlay
             loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
 
             async def fire(r: dict[str, Any]) -> None:

@@ -248,3 +248,64 @@ def test_save_protocol_asks_and_checks_arguments(monkeypatch, tmp_path):
     assert "збережено" in protocols.save_protocol("Тихо", [{"tool": "set_volume", "args": {"percent": "20"}}], ["тихо"])
     saved = next(p for p in protocols.load() if p["name"] == "Тихо")
     assert saved["steps"][0]["args"] == {"percent": 20}
+
+
+# ---- showing things on the screen ------------------------------------------------------
+
+def _item(name, kind="кнопка", l=10, t=10, r=110, b=40):
+    return {"name": name, "kind": kind, "x": (l + r) // 2, "y": (t + b) // 2, "value": "", "l": l, "r": r, "t": t, "b": b}
+
+
+def test_element_matching_is_forgiving():
+    from skynet.tools import screen
+
+    items = [_item("Зберегти як…"), _item("Форматування"), _item("Формат файлу", "текст"), _item("Save"), _item("Закрити")]
+    assert screen.match_elements(items, "форматування")[0] == 1
+    assert screen.match_elements(items, "кнопка форматування")[0] == 1       # shared stem, extra words
+    assert screen.match_elements(items, "зберегти")[0] == 0
+    assert screen.match_elements(items, "save")[0] == 3
+    assert screen.match_elements(items, "щось неіснуюче") == []
+    assert screen.match_elements(items, "формат")[0] == 1                      # a button before a caption
+
+
+def test_click_by_name_looks_again_when_the_list_is_stale(monkeypatch):
+    from skynet.tools import screen
+
+    screen._state["elements"] = [_item("Старе")]
+    seen = []
+
+    def fake_ui(window=""):
+        screen._state["elements"] = [_item("Нове"), _item("Зберегти", l=200, r=300)]
+        seen.append(1)
+        return ""
+
+    monkeypatch.setattr(screen, "_ui_elements", fake_ui)
+    i, items = screen.element_by_name("зберегти")
+    assert items[i]["name"] == "Зберегти" and seen == [1]
+    with pytest.raises(base.ToolError, match="немає елемента"):
+        screen.element_by_name("нема такого")
+
+
+def test_risky_name_asks_even_before_the_first_look(monkeypatch):
+    from skynet.tools import screen
+
+    screen._state["elements"] = []
+    t = base.REGISTRY["click_element"]
+    assert base.level_for(t, {"name": "Оплатити"}) == base.ALWAYS
+    assert base.level_for(t, {"name": "Зберегти"}) == base.SESSION
+
+
+def test_signals_reach_the_overlay_hook(monkeypatch):
+    got = []
+    monkeypatch.setattr(base, "SIGNAL", got.append)
+    base.signal({"type": "highlight", "l": 1, "t": 2, "r": 3, "b": 4})
+    assert got == [{"type": "highlight", "l": 1, "t": 2, "r": 3, "b": 4}]
+    monkeypatch.setattr(base, "SIGNAL", lambda e: 1 / 0)
+    base.signal({"type": "x"})  # a broken overlay never breaks a tool
+
+
+def test_show_on_screen_is_a_free_core_tool():
+    from skynet import agent as a
+
+    t = base.REGISTRY["show_on_screen"]
+    assert t.level == base.FREE and a.group_of("show_on_screen") == "core"

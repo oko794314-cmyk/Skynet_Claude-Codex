@@ -596,7 +596,7 @@ async def test_what_can_you_do_needs_no_model():
 def test_groups_send_new_tools_only_when_needed():
     core = {t["name"] for t in agent_mod.tool_schemas(set())}
     assert "calculate" in core and "delete_path" not in core and "run_command" not in core
-    assert len(json.dumps(agent_mod.tool_schemas(set()), ensure_ascii=False)) < 8000
+    assert len(json.dumps(agent_mod.tool_schemas(set()), ensure_ascii=False)) < 8300  # show_on_screen joined the core
     files_set = {t["name"] for t in agent_mod.tool_schemas({"files"})}
     assert {"delete_path", "read_file", "largest_files"} <= files_set
     for text, g in [("скопіюй фото на робочий стіл", "files"), ("що гальмує комп", "system"),

@@ -164,6 +164,19 @@ def is_junk(title: str, pname: str) -> bool:
     return title.strip().lower() in JUNK_TITLES or pname.lower() in JUNK_PROCS
 
 
+def window_rect(hwnd: int) -> tuple[int, int, int, int]:
+    """Screen rectangle (left, top, right, bottom) of a window, without the invisible resize border."""
+    _need_win()
+    r = wintypes.RECT()
+    try:  # DWMWA_EXTENDED_FRAME_BOUNDS: what the eye sees on Windows 10/11
+        if ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(r), ctypes.sizeof(r)) == 0:
+            return r.left, r.top, r.right, r.bottom
+    except Exception:  # noqa: BLE001
+        pass
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
 def match_window(name: str, wins: list[tuple[int, str, str]]) -> tuple[int, str, str] | None:
     want = spoken_to_app(name)
     keys = {want, want.translate(_TRANSLIT)}

@@ -229,7 +229,7 @@ def test_all_tool_schemas_are_valid_for_gemini():
 
 def test_system_prompt_is_small():
     p = agent_mod.system_prompt(config.load())
-    assert len(p) < 2600  # +1 line for dictated text (voice in the main window)
+    assert len(p) < 2700  # + dictated text (voice) and show_on_screen lines
 
 
 def test_server_rejects_foreign_origin():

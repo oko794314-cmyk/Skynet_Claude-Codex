@@ -21,7 +21,7 @@ import sys
 import time
 from typing import Any
 
-from .base import ALWAYS, FREE, SESSION, STOP, Context, Stopped, ToolError, check_stop, sleep, tool, section
+from .base import ALWAYS, FREE, SESSION, STOP, Context, Stopped, ToolError, check_stop, signal, sleep, tool, section
 
 section(__name__, "screen")
 
@@ -403,8 +403,10 @@ def _mouse(x: int, y: int, button: str = "left", double: bool = False) -> None:
 
     stop_if_corner()
     u = ctypes.windll.user32  # type: ignore[attr-defined]
+    signal({"type": "cursor", "x": x, "y": y})
     u.SetCursorPos(x, y)
     time.sleep(0.05)
+    signal({"type": "click", "x": x, "y": y})
     down, up = {"left": (0x02, 0x04), "right": (0x08, 0x10), "middle": (0x20, 0x40)}[button]
     for _ in range(2 if double else 1):
         u.mouse_event(down, 0, 0, 0, 0)
@@ -427,6 +429,69 @@ def find_element(items: list[dict[str, Any]], n: int = 0, name: str = "") -> int
     return n - 1
 
 
+def _words(s: str) -> set[str]:
+    return {w for w in re.split(r"[^\w]+", s.lower()) if len(w) > 1}
+
+
+def match_elements(items: list[dict[str, Any]], what: str) -> list[int]:
+    """Indexes of the elements that fit a spoken name, best first: exact, starts with, contains, then shared words
+    («кнопка форматування» finds «Форматування»; «save» finds «Save As»). Captions (text) come after buttons."""
+    want = what.lower().strip()
+    if not want:
+        return []
+    ww = _words(want)
+    scored: list[tuple[int, int]] = []
+    for i, it in enumerate(items):
+        name = it["name"].lower()
+        if not name:
+            continue
+        if name == want:
+            sc = 100
+        elif name.startswith(want):
+            sc = 80
+        elif want in name:
+            sc = 70
+        elif name in want and len(name) > 2:
+            sc = 60
+        else:
+            common = ww & _words(name)
+            # a word and its ending forms: «форматув» in «форматування»
+            stems = sum(1 for a in ww for b in _words(name) if len(a) > 4 and len(b) > 4 and (a[:5] == b[:5]))
+            sc = 40 + 10 * len(common) if common else (30 + 5 * stems if stems else 0)
+        if sc:
+            scored.append((sc - (5 if it["kind"] == "текст" else 0), i))
+    scored.sort(key=lambda p: -p[0])
+    return [i for _, i in scored]
+
+
+def fresh_items(window: str = "") -> list[dict[str, Any]]:
+    """The clickable elements of the window as they are right now (and remembered for click_element)."""
+    for attempt in range(2):
+        try:
+            _ui_elements(window)
+            break
+        except ToolError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            if "COMError" not in repr(e) or attempt:
+                raise
+            sleep(0.5)
+    return _state["elements"]
+
+
+def element_by_name(name: str) -> tuple[int, list[dict[str, Any]]]:
+    """Finds an element by name; when the last look does not have it (stale or never made), looks again once.
+    This saves the model a ui_elements round trip before almost every click."""
+    items = _state["elements"]
+    for pass_ in (0, 1):
+        hits = match_elements(items, name) if items else []
+        if hits:
+            return hits[0], items
+        if pass_ == 0:
+            items = fresh_items()
+    raise ToolError(f"немає елемента «{name}» у цьому вікні: глянь ui_elements і назви його точніше")
+
+
 def element_at(rx: int, ry: int) -> str:
     """Name of the element under a real screen point: from the last look, else UI Automation."""
     hits = [it for it in _state["elements"] if it["l"] <= rx <= it["r"] and it["t"] <= ry <= it["b"]]
@@ -445,15 +510,27 @@ def element_at(rx: int, ry: int) -> str:
 
 
 def _danger_element(args: dict[str, Any]) -> str | None:
+    items = _state["elements"]
     try:
-        it = _state["elements"][find_element(_state["elements"], int(args.get("n") or 0), str(args.get("name") or ""))]
+        if args.get("n"):
+            it = items[find_element(items, int(args["n"]), "")]
+        else:
+            hits = match_elements(items, str(args.get("name") or ""))
+            if not hits:
+                return ALWAYS if risky(str(args.get("name") or "")) else None  # not looked at yet: judge by the asked name
+            it = items[hits[0]]
     except ToolError:
         return None
     return ALWAYS if risky(it["name"]) else None
 
 
 def _danger_sequence(args: dict[str, Any]) -> str | None:
-    return ALWAYS if any(risky(str(n)) for n in args.get("names") or []) else None
+    items = _state["elements"]
+    for n in args.get("names") or []:
+        hits = match_elements(items, str(n))
+        if risky(str(n)) or (hits and risky(items[hits[0]]["name"])):
+            return ALWAYS
+    return None
 
 
 def _danger_point(args: dict[str, Any]) -> str | None:
@@ -480,12 +557,46 @@ def click_element(n: int = 0, name: str = "", button: str = "left", double: bool
     before_action()
     if not n and not name:
         raise ToolError("дай name або n")
-    items = _state["elements"]
-    i = find_element(items, n, name)
+    if n:
+        items = _state["elements"]
+        i = find_element(items, n, "")
+    else:
+        i, items = element_by_name(name)
     it = items[i]
     _mouse(it["x"], it["y"], button, double)
     sleep(0.35)
     return f"клікнув [{i + 1}] {it['kind']} «{it['name']}»"
+
+
+@tool("show_on_screen", "Обвести рамкою на екрані програму чи кнопку/поле (покажи Telegram, де кнопка Зберегти).",
+      {"what": {"type": "string"}, "window": {"type": "string"}, "seconds": {"type": "integer", "minimum": 2, "maximum": 20}},
+      ["what"], timeout=25, category="screen")
+def show_on_screen(what: str, window: str = "", seconds: int = 7) -> str:
+    if not IS_WIN:
+        raise ToolError("працює лише на Windows")
+    from . import windows as W
+
+    ms = int(seconds) * 1000
+    if not window:
+        win = W.match_window(what, W.windows())
+        if win:  # a program: bring it up and outline it
+            h, title, _ = win
+            if W.is_sensitive(title):
+                raise ToolError(f"«{title[:40]}» це особисте вікно, його не показую")
+            W.focus(h)
+            l, t, r, b = W.window_rect(h)
+            signal({"type": "highlight", "l": l, "t": t, "r": r, "b": b, "label": title[:40], "ms": ms})
+            return f"показав вікно «{title[:50]}»"
+    items = fresh_items(window)
+    hits = match_elements(items, what)
+    if not hits:
+        names = ", ".join(dict.fromkeys(it["name"] for it in items if it["name"] and it["kind"] != "текст"))[:500]
+        raise ToolError(f"не бачу «{what}» у цьому вікні. Є: {names or 'нічого схожого на кнопки'}. "
+                        "Назви інакше (мова програми) або зроби screenshot")
+    it = items[hits[0]]
+    signal({"type": "highlight", "l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "label": it["name"][:40], "ms": ms})
+    more = f" (ще схожі: {', '.join(items[i]['name'] for i in hits[1:4])})" if len(hits) > 1 else ""
+    return f"показав {it['kind']} «{it['name']}»{more}"
 
 
 @tool("click_sequence", "Клікнути кілька елементів з ui_elements підряд за назвами одним викликом (напр. кнопки калькулятора).",
@@ -493,11 +604,13 @@ def click_element(n: int = 0, name: str = "", button: str = "left", double: bool
       danger=_danger_sequence)
 def click_sequence(names: list) -> str:
     before_action()
-    items = _state["elements"]
+    items = _state["elements"] or fresh_items()
     done = []
     for name in names[:40]:
-        i = find_element(items, 0, str(name))
-        it = items[i]
+        hits = match_elements(items, str(name))
+        if not hits:
+            raise ToolError(f"немає елемента «{name}» (вже клікнув: {' → '.join(done) or 'нічого'})")
+        it = items[hits[0]]
         _mouse(it["x"], it["y"])
         sleep(0.25)
         done.append(it["name"])
@@ -521,7 +634,9 @@ def hover(x: float, y: float) -> str:
     before_action(lock=False)
     import ctypes
 
-    ctypes.windll.user32.SetCursorPos(*to_real(x, y))  # type: ignore[attr-defined]
+    px, py = to_real(x, y)
+    signal({"type": "cursor", "x": px, "y": py})
+    ctypes.windll.user32.SetCursorPos(px, py)  # type: ignore[attr-defined]
     sleep(0.5)
     return f"навів на ({int(x)}, {int(y)})"
 
@@ -535,6 +650,7 @@ def drag(x1: float, y1: float, x2: float, y2: float) -> str:
 
     u = ctypes.windll.user32  # type: ignore[attr-defined]
     a, b = to_real(x1, y1), to_real(x2, y2)
+    signal({"type": "cursor", "x": a[0], "y": a[1]})
     u.SetCursorPos(*a)
     u.mouse_event(0x02, 0, 0, 0, 0)
     try:
