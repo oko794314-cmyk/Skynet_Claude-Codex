@@ -10,6 +10,8 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
+rem нові залежності після оновлення коду (нове ядро чату, голос): тихо, лише чого бракує
+.venv\Scripts\python.exe -m pip install -q -e .[dev,voice,desktop,browser,office,agent] || (echo Не вдалося встановити залежності & pause & exit /b 1)
 where cargo >nul 2>nul || (echo Потрібен Rust: https://rustup.rs & pause & exit /b 1)
 
 pushd desktop\src-tauri

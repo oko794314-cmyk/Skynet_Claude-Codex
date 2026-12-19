@@ -66,7 +66,8 @@ class ChatOut(BaseModel):
 def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: str | None = None,
                ui_dir: Path | None = UI_DIR) -> FastAPI:
     cfg = cfg or Config.load()
-    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": [], "run": None}
+    # new_core: the chat goes through the new agent core (skynet package); tests that inject a model keep the classic one
+    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": [], "run": None, "new_core": llm is None}
     lock = asyncio.Lock()
     token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
 
@@ -121,9 +122,22 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                         logging.getLogger(__name__).exception("scenario tick failed")
 
             clock = asyncio.create_task(scenario_clock())
+            core_bg: list[asyncio.Task[Any]] = []
+            if llm is None:  # the new core behind the chat: reminders, Stop hotkey, program list warm-up
+                try:
+                    from . import full_engine
+
+                    eng = full_engine.get() if full_engine.enabled() else None
+                    core_bg = eng.start(asyncio.get_running_loop()) if eng else []
+                except Exception:  # noqa: BLE001 - the classic engine still answers
+                    import logging
+
+                    logging.getLogger(__name__).exception("new core background start failed")
             try:
                 yield
             finally:
+                for t in core_bg:
+                    t.cancel()
                 clock.cancel()
                 mcp_start.cancel()
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
@@ -157,7 +171,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     app.include_router(panels_router(lambda: app.state.agent, save_env))
     from .desktop_voice import voice_router
 
-    app.include_router(voice_router(lambda: app.state.agent, save_env))
+    app.include_router(voice_router(lambda: app.state.agent, save_env, token))
     from .desktop_messengers import messenger_router
 
     messengers, telegram = messenger_router(save_env)
@@ -179,8 +193,11 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     @app.get("/health")
     async def health() -> dict[str, Any]:
         agent = app.state.agent
+        from . import full_engine
+
         return {"ok": True, "version": __version__, "model": cfg.model, "autonomy": agent.tools.autonomy,
-                "tools": list(agent.tools.tools)}
+                "tools": list(agent.tools.tools),
+                "engine": "full" if full_engine.enabled() and full_engine._engine is not None else "classic"}
 
     @app.post("/chat", response_model=ChatOut)
     async def chat(body: ChatIn) -> ChatOut:
