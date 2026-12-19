@@ -1,0 +1,23 @@
+/* Neobrutalism chat (ChatGPT-like layout). Classic look: localStorage "sk-chat-style"="classic" -> body.sk-classic */
+html:not(.sk-classic) body{--neo-bg:#FFF4E0;--neo-ink:#141414;--neo-acc:#FFD166;--neo-sur:#FFFFFF}
+html:not(.sk-classic) body .chatwrap.chat-v7{background:var(--neo-bg)!important;color:var(--neo-ink)!important;font-family:Inter,"Segoe UI",system-ui,sans-serif!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .chead{background:var(--neo-bg)!important;border-bottom:3px solid var(--neo-ink)!important;color:var(--neo-ink)!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .cbody{background:transparent!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .msgs{max-width:820px;margin:0 auto!important;padding:20px 16px 12px!important;display:flex;flex-direction:column;gap:14px}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline{display:flex!important;width:100%;max-width:none!important;background:none!important;border:0!important;box-shadow:none!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline .m{color:var(--neo-ink)!important;font-size:15.5px!important;line-height:1.55!important;max-width:100%!important;backdrop-filter:none!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline.u{justify-content:flex-end!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline.u .m{background:var(--neo-acc)!important;border:3px solid var(--neo-ink)!important;border-radius:14px!important;box-shadow:4px 4px 0 var(--neo-ink)!important;padding:10px 14px!important;max-width:78%!important;width:auto!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline.b{justify-content:flex-start!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline.b .m{background:transparent!important;border:0!important;box-shadow:none!important;padding:2px 4px!important;width:100%!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .mline.b .m code,html:not(.sk-classic) body .chatwrap.chat-v7 .mline.b .m pre{background:var(--neo-sur)!important;color:var(--neo-ink)!important;border:2px solid var(--neo-ink)!important;border-radius:8px!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .agent-chip,html:not(.sk-classic) body .chatwrap.chat-v7 .agent-done,html:not(.sk-classic) body .chatwrap.chat-v7 .agent-appr{background:var(--neo-sur)!important;color:var(--neo-ink)!important;border:2.5px solid var(--neo-ink)!important;border-radius:10px!important;box-shadow:3px 3px 0 var(--neo-ink)!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .agent-appr button{background:var(--neo-acc)!important;color:var(--neo-ink)!important;border:2.5px solid var(--neo-ink)!important;border-radius:8px!important;box-shadow:2px 2px 0 var(--neo-ink)!important;font-weight:700}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp{background:transparent!important;max-width:820px;margin:0 auto!important;padding:8px 16px 16px!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp .sk-card{background:var(--neo-sur)!important;color:var(--neo-ink)!important;border:3px solid var(--neo-ink)!important;border-radius:16px!important;box-shadow:5px 5px 0 var(--neo-ink)!important;backdrop-filter:none!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp textarea{color:var(--neo-ink)!important;background:transparent!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp textarea::placeholder{color:#6b6458!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp button{color:var(--neo-ink)!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp .sk-chip,html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp .sk-plus{background:var(--neo-bg)!important;border:2px solid var(--neo-ink)!important;border-radius:8px!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp .sk-send,html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp button[type=submit]{background:var(--neo-acc)!important;border:2.5px solid var(--neo-ink)!important;border-radius:10px!important;box-shadow:2px 2px 0 var(--neo-ink)!important}
+html:not(.sk-classic) body .chatwrap.chat-v7 .sk-cmp button:active{transform:translate(2px,2px);box-shadow:none!important}

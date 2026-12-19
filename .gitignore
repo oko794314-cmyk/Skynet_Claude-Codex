@@ -9,3 +9,7 @@ mcp_servers.json
 # Tauri window
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# keys and tokens never go to git (Qwen tunnel token, llama-server key)
+*token*.txt
+*-key.txt

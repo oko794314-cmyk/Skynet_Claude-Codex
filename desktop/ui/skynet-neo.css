@@ -1,0 +1,57 @@
+/* Simple neobrutalism for the whole app. Classic look: localStorage "sk-chat-style"="classic". */
+html:not(.sk-classic){
+  --ink:#16161D!important;--mut:#4A4A5C!important;--line:#16161D!important;
+  --surf:#FFFFFF!important;--acc:#FFD166!important;
+  --bgt:#EEF0FF!important;--bgb:#E3E7FF!important;--m1:#EEF0FF!important;--m2:#E3E7FF!important;--m3:#D9DEFA!important;
+  --neo-ink:#16161D;--neo-yel:#FFF1A8;--neo-lil:#D9CCFF;--neo-mint:#C8F0DA;--neo-pch:#FFD6C2;--neo-soft:#F7F7FF;
+  --f:'Manrope','Inter','Segoe UI',system-ui,sans-serif;--r:16px
+}
+html:not(.sk-classic) body{background:#EEF0FF!important;color:var(--ink);font-weight:600}
+/* hide decorative backdrop and idle effects */
+html:not(.sk-classic) canvas#bg,html:not(.sk-classic) .mountains,html:not(.sk-classic) .bgart,html:not(.sk-classic) .bgwrap{display:none!important}
+/* windows */
+html:not(.sk-classic) .win{background:#fff!important;border:3px solid var(--neo-ink)!important;border-radius:18px!important;box-shadow:6px 6px 0 var(--neo-ink)!important;backdrop-filter:none!important;color:var(--ink)}
+html:not(.sk-classic) .win .tbar{background:var(--neo-yel)!important;border-bottom:3px solid var(--neo-ink)!important;color:var(--ink)}
+html:not(.sk-classic) .win.main .body,html:not(.sk-classic) .win .body{background:#fff!important;color:var(--ink)!important;backdrop-filter:none!important;border:0!important}
+/* dock */
+html:not(.sk-classic) .dock{background:#fff!important;border:3px solid var(--neo-ink)!important;border-radius:18px!important;box-shadow:5px 5px 0 var(--neo-ink)!important;backdrop-filter:none!important;opacity:1!important}
+html:not(.sk-classic) .ico{background:var(--neo-soft)!important;border:2.5px solid var(--neo-ink)!important;border-radius:12px!important;color:var(--ink)!important}
+html:not(.sk-classic) .ico:hover{background:var(--neo-yel)!important;transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--neo-ink)}
+html:not(.sk-classic) .ico svg{stroke:var(--neo-ink)}
+/* buttons, inputs, cards */
+html:not(.sk-classic) .btn,html:not(.sk-classic) .win .htab{background:#fff!important;color:var(--ink)!important;border:2.5px solid var(--neo-ink)!important;border-radius:12px!important;box-shadow:3px 3px 0 var(--neo-ink)!important;font-weight:800}
+html:not(.sk-classic) .btn:hover,html:not(.sk-classic) .win .htab:hover{background:var(--neo-yel)!important}
+html:not(.sk-classic) .btn:active,html:not(.sk-classic) .win .htab:active{transform:translate(3px,3px);box-shadow:none!important}
+html:not(.sk-classic) .btn.pri,html:not(.sk-classic) .btn.primary,html:not(.sk-classic) .btn.on{background:var(--neo-yel)!important}
+html:not(.sk-classic) input,html:not(.sk-classic) select,html:not(.sk-classic) textarea{color:var(--ink)!important;font-family:var(--f)}
+html:not(.sk-classic) input:not([type=checkbox]):not([type=radio]):not([type=range]),html:not(.sk-classic) select{background:#fff!important;border:2.5px solid var(--neo-ink)!important;border-radius:12px!important}
+html:not(.sk-classic) .card,html:not(.sk-classic) .skw,html:not(.sk-classic) #side,html:not(.sk-classic) #skChats{background:#fff!important;border:2.5px solid var(--neo-ink)!important;border-radius:16px!important;box-shadow:4px 4px 0 var(--neo-ink)!important;color:var(--ink)!important;backdrop-filter:none!important}
+html:not(.sk-classic) ::selection{background:var(--neo-yel);color:var(--neo-ink)}
+html:not(.sk-classic) :focus-visible{outline:3px solid #4B3BBF!important;outline-offset:2px}
+
+/* island on top, home, quick chips, side panels */
+html:not(.sk-classic) #notch .nmini,html:not(.sk-classic) #notch .nfull,html:not(.sk-classic) #notch .sh-full{background:var(--neo-yel)!important;color:var(--ink)!important;border:3px solid var(--neo-ink)!important;border-top:0!important;box-shadow:4px 4px 0 var(--neo-ink)!important;backdrop-filter:none!important}
+html:not(.sk-classic) #notch *{color:var(--ink)!important}
+html:not(.sk-classic) #home .start{background:#fff!important;border:3px solid var(--neo-ink)!important;border-radius:16px!important;box-shadow:5px 5px 0 var(--neo-ink)!important;backdrop-filter:none!important}
+html:not(.sk-classic) #home .start input{border:0!important;box-shadow:none!important;background:transparent!important}
+html:not(.sk-classic) #home .quick button,html:not(.sk-classic) #home .quick .chip{background:var(--neo-lil)!important;color:var(--ink)!important;border:2.5px solid var(--neo-ink)!important;border-radius:12px!important;box-shadow:3px 3px 0 var(--neo-ink)!important;font-weight:800}
+html:not(.sk-classic) #home .htop,html:not(.sk-classic) #home .htop *{color:var(--ink)}
+html:not(.sk-classic) .skw:nth-child(4n+1){background:var(--neo-mint)!important}
+html:not(.sk-classic) .skw:nth-child(4n+2){background:var(--neo-pch)!important}
+html:not(.sk-classic) .skw:nth-child(4n+3){background:var(--neo-lil)!important}
+html:not(.sk-classic) .skw:nth-child(4n+4){background:var(--neo-yel)!important}
+html:not(.sk-classic) .skw *{color:var(--ink)!important}
+html:not(.sk-classic) skynet-island{--surf:#FFF1A8!important;--ink:#16161D!important;--line:#16161D!important;--mut:#4A4A5C!important;filter:drop-shadow(3px 3px 0 #16161D)}
+/* settings, plugins, account, scenarios */
+html:not(.sk-classic) .s3-box,html:not(.sk-classic) .pcard2,html:not(.sk-classic) .acc-card,html:not(.sk-classic) .acc-sec,html:not(.sk-classic) .skl-c{background:#fff!important;border:2.5px solid var(--neo-ink)!important;border-radius:16px!important;box-shadow:4px 4px 0 var(--neo-ink)!important;color:var(--ink)!important}
+html:not(.sk-classic) .s3-row{border-color:var(--neo-ink)!important;background:transparent!important}
+html:not(.sk-classic) .s3-btn,html:not(.sk-classic) .uddb-btn,html:not(.sk-classic) .pbtn2,html:not(.sk-classic) .acc-b,html:not(.sk-classic) .btnS{background:#fff!important;color:var(--ink)!important;border:2.5px solid var(--neo-ink)!important;border-radius:12px!important;box-shadow:3px 3px 0 var(--neo-ink)!important;font-weight:800}
+html:not(.sk-classic) .s3-btn:hover,html:not(.sk-classic) .pbtn2:hover,html:not(.sk-classic) .acc-b:hover,html:not(.sk-classic) .btnS:hover{background:var(--neo-yel)!important}
+html:not(.sk-classic) .pcard2:nth-child(3n+1){background:var(--neo-mint)!important}
+html:not(.sk-classic) .pcard2:nth-child(3n+2){background:var(--neo-lil)!important}
+html:not(.sk-classic) .pcard2:nth-child(3n+3){background:var(--neo-pch)!important}
+html:not(.sk-classic) .pbtn2{background:#fff!important}
+html:not(.sk-classic) .acc-svc{border:2px solid var(--neo-ink)!important;border-radius:12px!important}
+html:not(.sk-classic) .win .tbar,html:not(.sk-classic) .win.main .tbar{background:var(--neo-yel)!important;border:0!important;border-bottom:3px solid var(--neo-ink)!important;border-radius:0!important}
+html:not(.sk-classic) .win.main{border-radius:0!important;border-width:0 0 0 0!important;box-shadow:none!important}
+html:not(.sk-classic) h1,html:not(.sk-classic) h2,html:not(.sk-classic) h3{font-weight:800}
