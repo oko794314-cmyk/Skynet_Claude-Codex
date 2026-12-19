@@ -43,7 +43,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
     if (String(e.type || "").startsWith("zone")) return; // зона малює власну рамку й сяйво
     if (e.type === "highlight") { // «покажи програму / де кнопка»: товста рамка з підписом на потрібному місці
       const pad = 6, x = e.l / dpr - pad, y = e.t / dpr - pad;
-      hl = { x, y, w: (e.r - e.l) / dpr + pad * 2, h: (e.b - e.t) / dpr + pad * 2, label: String(e.label || ""), t0: now, ms: Math.max(1500, +e.ms || 6000) };
+      hl = { x, y, w: (e.r - e.l) / dpr + pad * 2, h: (e.b - e.t) / dpr + pad * 2, label: "", t0: now, ms: Math.max(1500, +e.ms || 6000) };
       kick(); return;
     }
     lastEvent = now;
@@ -82,8 +82,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
         g.save(); g.globalAlpha = a;
         g.translate(x + w / 2, y + h / 2); g.scale(pulse, pulse); g.translate(-(x + w / 2), -(y + h / 2));
         const path = () => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, rr) : g.rect(x, y, w, h); };
-        path(); g.fillStyle = col(0.10, 70); g.fill();                       // м'яка заливка
-        g.lineJoin = "round"; g.lineWidth = 9; g.strokeStyle = "#16110d"; path(); g.stroke();   // чорний контур (необруталізм)
+                g.lineJoin = "round"; g.lineWidth = 9; g.strokeStyle = "#16110d"; path(); g.stroke();   // чорний контур (необруталізм)
         g.lineWidth = 5; g.strokeStyle = col(1, 62); path(); g.stroke();      // колір теми зверху
         if (hl.label) {                                                        // підпис-плашка з жорсткою тінню
           g.font = "700 13px system-ui,Segoe UI,sans-serif"; const tw = g.measureText(hl.label).width + 22, th = 26;

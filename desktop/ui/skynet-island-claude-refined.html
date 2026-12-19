@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="uk"><head><script>try{if(parent.localStorage.getItem("sk-chat-style")==="classic")document.documentElement.classList.add("sk-classic")}catch(e){}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Скайнет — острів</title>
 <style>
 :root{
@@ -1177,5 +1177,9 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
 #deskSat, #agendaSat, .sat-preview, .stage, .view[data-view="home"] :is(.hm-h, .hm-tasks) { display: none !important; }
 #mainSeg [data-v="tasks"] { order: 1; } #mainSeg [data-v="events"] { order: 2; }
 .view[data-view="home"] .hm-acts { grid-template-columns: repeat(3, 1fr) !important; }
+/* neobrutalism (as the main window); classic: localStorage sk-chat-style=classic */
+html:not(.sk-classic){--glass:#FFFFFF;--glass-2:#F7F7FF;--glass-3:#FFF1A8;--glass-4:#FFE680;--cream:#16161D;--cream-2:#2A2A36;--cream-3:#4A4A5C;--peach:#FFD166;--peach-2:#FFE08A;--peach-soft:rgba(255,209,102,.35);--ok:#2E9B5E;--danger:#D2452F;--line:#16161D;--island-top:#FFF1A8;--island-bot:#FFF1A8}
+html:not(.sk-classic) .island{border:3px solid #16161D;border-top:0;box-shadow:4px 4px 0 #16161D!important}
+html:not(.sk-classic) input,html:not(.sk-classic) textarea{border:2.5px solid #16161D;background:#fff;color:#16161D}
 </style>
 </body></html>
