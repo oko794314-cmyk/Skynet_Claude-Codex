@@ -497,7 +497,7 @@ def qwen_entry() -> dict[str, Any] | None:
         return None
     where = "через тунель" if llm.is_remote(base) else "на цьому ПК"
     return {"id": QWEN, "name": f"Qwen4 35B (локально, {where})", "connected": QWEN in _local_on(), "key_required": False,
-            "base_url": base, "free": True, "note": "llama.cpp на ноуті; токен потрібен лише для тунелю"}
+            "base_url": base, "free": True, "note": "llama.cpp на ноуті; через інтернет потрібен API-ключ провайдера"}
 
 
 def qwen_model() -> dict[str, Any]:
@@ -524,7 +524,7 @@ async def qwen_connect(body: ConnectIn) -> dict[str, Any]:
     if llm.is_remote(base) and not key:
         key = full_engine.qwen_settings()["key"] if llm.is_remote(full_engine.qwen_settings()["base"]) else ""
         if not key:
-            raise HTTPException(400, {"message": "Для тунелю потрібен токен (C:\\AI\\gateway-token.txt на ноуті)"})
+            raise HTTPException(400, {"message": "Потрібен API-ключ: на ноуті ярлик «Skynet - новий ключ» (або keys.py new pc-home)"})
     if not llm.is_remote(base) and not key:
         key = config.read_key_file(config.load().get("local_key_file") or "")
     ok, text = await full_engine.qwen_check(base, key)
