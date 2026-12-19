@@ -26,7 +26,9 @@ if ((Test-Path "$AI\qwen-remote-on.bat") -and -not (Test-Path "$AI\qwen-remote-o
 if ((Test-Path "$AI\qwen-remote-off.bat") -and -not (Test-Path "$AI\qwen-remote-off.bat.old")) { Copy-Item "$AI\qwen-remote-off.bat" "$AI\qwen-remote-off.bat.old" }
 [IO.File]::WriteAllText("$AI\qwen-remote-off.bat", "@echo off`r`ncall `"$dst\provider-off.bat`"`r`n")
 
-$pyw = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
+# "python" can be the Microsoft Store stub (WindowsApps): prefer the real install.
+$pyw = @("$env:LOCALAPPDATA\Python\bin\pythonw.exe") + @(Get-Command pythonw.exe -All -ErrorAction SilentlyContinue | ForEach-Object Source) |
+    Where-Object { $_ -and (Test-Path $_) -and $_ -notlike '*WindowsApps*' } | Select-Object -First 1
 if (-not $pyw) { throw 'pythonw.exe not found' }
 $sh = New-Object -ComObject WScript.Shell
 $startup = [Environment]::GetFolderPath('Startup')

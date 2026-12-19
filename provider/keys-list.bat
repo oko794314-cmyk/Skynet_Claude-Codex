@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
-python -I "%~dp0keys.py" list
+call "%~dp0find-python.bat"
+"%PY%" -I "%~dp0keys.py" list
 echo.
 pause

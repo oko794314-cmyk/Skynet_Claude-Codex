@@ -25,14 +25,14 @@ powershell -ExecutionPolicy Bypass -File provider\install.ps1 -Tunnel tailscale
 
 | Що | Як |
 |---|---|
-| Новий ключ | ярлик «Skynet - новий ключ» або `python keys.py new pc-home`. Ключ видно лише раз, він одразу в буфері обміну |
+| Новий ключ | ярлик «Skynet - новий ключ» або `keys.py new pc-home`. Ключ видно лише раз, він одразу в буфері обміну |
 | Ключ одразу у файл | `python keys.py new pc-home --save D:\skynet-home\qwen-token.txt` |
 | Список і витрати | `python keys.py list` (самих ключів не показує, лише початок) |
 | Відкликати | `python keys.py revoke pc-home`, діє одразу |
 | Ліміти | `python keys.py limits pc-home --rpm 60 --daily-tokens 1000000` (0 = без ліміту) |
 | Адреса | `python keys.py url` |
 
-Ліміти за замовчуванням: 30 запитів за хвилину, 2000 запитів і 400 000 токенів на день на ключ.
+Ліміти за замовчуванням: 30 запитів за хвилину і 5000 запитів на день на ключ, токени без ліміту (додай `--daily-tokens`, якщо треба).
 На ноуті зберігається лише SHA-256 ключа (`provider\keys.json`), витрати лежать у `provider\usage.json`.
 
 ## У Скайнеті

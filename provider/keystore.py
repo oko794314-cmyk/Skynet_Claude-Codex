@@ -28,7 +28,8 @@ USAGE_FILE = HOME / "usage.json"
 LEGACY_FILE = AI / "gateway-token.txt"
 LEGACY_NAME = "старий-токен"
 PREFIX = "sk-skynet-"
-DEFAULT_LIMITS = {"rpm": 30, "daily_requests": 2000, "daily_tokens": 400_000}
+# 0 = no limit. Tokens are not capped by default: one agent step with tools and a screenshot is ~3-5K tokens.
+DEFAULT_LIMITS = {"rpm": 30, "daily_requests": 5000, "daily_tokens": 0}
 NAME_RE = re.compile(r"^[\w.-]{1,40}$", re.U)
 
 

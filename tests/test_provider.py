@@ -65,6 +65,7 @@ def test_old_tunnel_token_works_until_revoked(prov):
 def test_limits_per_minute_and_per_day(prov):
     ks, _, _ = prov
     key = ks.new_key("phone", rpm=2, daily_tokens=100)
+    assert ks.DEFAULT_LIMITS["daily_tokens"] == 0  # tokens are not capped unless asked
     live = ks.Keys()
     assert live.check(key)[1] == "" and live.check(key)[1] == ""
     assert "за хвилину" in live.check(key)[1]
