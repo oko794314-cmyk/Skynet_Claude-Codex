@@ -217,6 +217,9 @@ class Gemini:
                 if code == 400 and "thinking" in msg and level_i < len(levels) - 1:
                     level_i += 1  # this model has no such thinking level: try the next one
                     continue
+                if code == 429 and "ліміт ключа" in str(e):  # the provider's daily/minute limit of this key
+                    m = re.search(r"ліміт ключа[^\"}]*", str(e))
+                    raise ModelError(f"{self.provider}: {m.group(0) if m else 'ліміт ключа'}") from None
                 if code in RETRY_STATUS and retries < 2:
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: модель перевантажена, пробую ще раз"}

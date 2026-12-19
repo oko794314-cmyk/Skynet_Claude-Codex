@@ -188,7 +188,16 @@ async def test_qwen_check_reports_wrong_token(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient",
                         lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401, json={})), **kw))
     ok, text = await full_engine.qwen_check("https://abc.trycloudflare.com/v1", "bad")
-    assert not ok and text == "Неправильний токен"
+    assert not ok and text == "Неправильний API-ключ"
+
+
+async def test_qwen_check_shows_the_providers_reason(monkeypatch):
+    real = httpx.AsyncClient
+    body = {"error": {"message": "цей API-ключ відкликано", "type": "invalid_api_key"}}
+    monkeypatch.setattr(httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401, json=body)), **kw))
+    ok, text = await full_engine.qwen_check("https://laptop.example.ts.net/v1", "sk-skynet-old")
+    assert not ok and text == "Цей API-ключ відкликано"
 
 
 def test_qwen_token_is_saved_only_in_app_data(monkeypatch, tmp_path):

@@ -135,8 +135,8 @@
         const meta = PROVS.find((p) => p.id === sel) || {};
         const row = k.closest(".svrow");
         if (row && !m.querySelector("#pvUrl")) row.insertAdjacentHTML("beforebegin", '<div class="svrow"><div class="lbl">Адреса</div><input class="fin" id="pvUrl" autocomplete="off" spellcheck="false"></div>');
-        const u = m.querySelector("#pvUrl"); if (u) { u.value = meta.hint || "http://127.0.0.1:8080/v1"; u.placeholder = "http://127.0.0.1:8080/v1 або https://….trycloudflare.com/v1"; }
-        k.placeholder = "Токен тунелю (для Qwen на цьому ПК не потрібен)";
+        const u = m.querySelector("#pvUrl"); if (u) { u.value = meta.hint || "http://127.0.0.1:8080/v1"; u.placeholder = "http://127.0.0.1:8080/v1 або адреса провайдера на ноуті …/v1"; }
+        k.placeholder = "API-ключ sk-skynet-… (ярлик «Skynet - новий ключ» на ноуті; для Qwen на цьому ПК не потрібен)";
       } else if (sel && k) {
         const meta = PROVS.find((p) => p.id === sel);
         if (meta && meta.keyless) { k.placeholder = "Ключ не потрібен — просто натисни «Перевірити»"; }

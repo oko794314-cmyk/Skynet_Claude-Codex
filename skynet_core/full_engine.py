@@ -339,9 +339,11 @@ async def qwen_check(base: str, key: str) -> tuple[bool, str]:
             return True, "Qwen зараз вимкнений: увімкнеться сам з першим повідомленням (до 1 хв)"
         return False, "Qwen не відповідає на цьому ПК: запусти Qwen ON (C:\\AI\\qwen-start.bat)"
     if r.status_code == 401:
-        return False, "Неправильний токен" if llm.is_remote(base) else "llama-server просить ключ: його немає в C:\\AI\\llama-key.txt"
+        if not llm.is_remote(base):
+            return False, "llama-server просить ключ: його немає в C:\\AI\\llama-key.txt"
+        return False, upper_first(gateway_error(r, "Неправильний API-ключ"))
     if r.status_code == 429:
-        return False, "Шлюз тимчасово заблокував запити (забагато спроб). Зачекай 15 хв"
+        return False, upper_first(gateway_error(r, "Провайдер тимчасово заблокував запити (забагато спроб). Зачекай 15 хв"))
     if r.status_code != 200:
         return False, f"Qwen відповів {r.status_code}"
     try:
@@ -349,6 +351,20 @@ async def qwen_check(base: str, key: str) -> tuple[bool, str]:
     except ValueError:
         state = None
     return True, "Qwen спить: прокинеться з першим повідомленням" if state == "sleeping" else "Qwen на зв'язку"
+
+
+def upper_first(s: str) -> str:
+    return s[:1].upper() + s[1:]
+
+
+def gateway_error(r: Any, default: str) -> str:
+    """The provider's own reason ({"error": "…"} or {"error": {"message": "…"}}): wrong / revoked key, a limit."""
+    try:
+        err = (r.json() or {}).get("error")
+    except ValueError:
+        return default
+    msg = err.get("message") if isinstance(err, dict) else err
+    return str(msg)[:200] if msg else default
 
 
 def qwen_save(base: str | None, key: str | None) -> None:
