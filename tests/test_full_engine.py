@@ -309,3 +309,23 @@ def test_show_on_screen_is_a_free_core_tool():
 
     t = base.REGISTRY["show_on_screen"]
     assert t.level == base.FREE and a.group_of("show_on_screen") == "core"
+
+
+def test_show_on_screen_targets_any_box_and_steps(monkeypatch):
+    from skynet.tools import screen
+
+    monkeypatch.setitem(screen._state, "size", (1000, 500))
+    monkeypatch.setitem(screen._state, "scale", 2.0)
+    monkeypatch.setitem(screen._state, "left", 100)
+    monkeypatch.setitem(screen._state, "top", 50)
+    monkeypatch.setitem(screen._state, "coord", "px")
+    item, desc = screen._target({"box": [300, 200, 100, 120], "note": "тут"}, "")
+    assert (item["l"], item["t"], item["r"], item["b"]) == (300, 290, 700, 450) and item["note"] == "тут" and desc == "область"
+    import pytest
+    with pytest.raises(screen.ToolError):
+        screen._target({"box": [1, 2, 3]}, "")
+    with pytest.raises(screen.ToolError):
+        screen._target({}, "")
+    monkeypatch.setitem(screen._state, "elements", [{"kind": "кнопка", "name": "OK", "l": 1, "t": 2, "r": 3, "b": 4, "x": 2, "y": 3}])
+    item, _ = screen._target({"n": 1}, "")
+    assert (item["l"], item["b"]) == (1, 4)

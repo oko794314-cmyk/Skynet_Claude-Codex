@@ -568,15 +568,27 @@ def click_element(n: int = 0, name: str = "", button: str = "left", double: bool
     return f"клікнув [{i + 1}] {it['kind']} «{it['name']}»"
 
 
-@tool("show_on_screen", "Обвести рамкою на екрані програму чи кнопку/поле (покажи Telegram, де кнопка Зберегти).",
-      {"what": {"type": "string"}, "window": {"type": "string"}, "seconds": {"type": "integer", "minimum": 2, "maximum": 20}},
-      ["what"], timeout=25, category="screen")
-def show_on_screen(what: str, window: str = "", seconds: int = 7) -> str:
-    if not IS_WIN:
-        raise ToolError("працює лише на Windows")
+_TARGET = {"what": {"type": "string"}, "box": {"type": "array", "items": {"type": "number"}, "description": "[x1,y1,x2,y2] зі screenshot"},
+           "n": {"type": "integer"}, "note": {"type": "string"}}
+
+
+def _target(spec: dict[str, Any], window: str) -> tuple[dict[str, Any], str]:
+    """One thing to outline: a program window, a named element, a mark number or any box of the last screenshot."""
+    note = str(spec.get("note") or "")[:60]
+    box, n, what = spec.get("box"), int(spec.get("n") or 0), str(spec.get("what") or "")
+    if box:
+        if not (isinstance(box, (list, tuple)) and len(box) == 4):
+            raise ToolError("box це [x1, y1, x2, y2] з останнього screenshot")
+        x1, y1 = to_real(min(box[0], box[2]), min(box[1], box[3]))
+        x2, y2 = to_real(max(box[0], box[2]), max(box[1], box[3]))
+        return {"l": x1, "t": y1, "r": x2, "b": y2, "note": note}, "область"
+    if n:
+        it = _state["elements"][find_element(_state["elements"], n, "")]
+        return {"l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "note": note}, f"{it['kind']} «{it['name']}»"
+    if not what:
+        raise ToolError("дай what, n або box")
     from . import windows as W
 
-    ms = int(seconds) * 1000
     if not window:
         win = W.match_window(what, W.windows())
         if win:  # a program: bring it up and outline it
@@ -585,18 +597,36 @@ def show_on_screen(what: str, window: str = "", seconds: int = 7) -> str:
                 raise ToolError(f"«{title[:40]}» це особисте вікно, його не показую")
             W.focus(h)
             l, t, r, b = W.window_rect(h)
-            signal({"type": "highlight", "l": l, "t": t, "r": r, "b": b, "label": title[:40], "ms": ms})
-            return f"показав вікно «{title[:50]}»"
+            return {"l": l, "t": t, "r": r, "b": b, "note": note}, f"вікно «{title[:50]}»"
     items = fresh_items(window)
     hits = match_elements(items, what)
     if not hits:
-        names = ", ".join(dict.fromkeys(it["name"] for it in items if it["name"] and it["kind"] != "текст"))[:500]
-        raise ToolError(f"не бачу «{what}» у цьому вікні. Є: {names or 'нічого схожого на кнопки'}. "
-                        "Назви інакше (мова програми) або зроби screenshot")
+        names = ", ".join(dict.fromkeys(it["name"] for it in items if it["name"] and it["kind"] != "текст"))[:400]
+        raise ToolError(f"не бачу «{what}» серед елементів. Є: {names or 'нічого схожого'}. Для тексту, картинки чи області: "
+                        "зроби screenshot і дай box=[x1,y1,x2,y2]")
     it = items[hits[0]]
-    signal({"type": "highlight", "l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "label": it["name"][:40], "ms": ms})
-    more = f" (ще схожі: {', '.join(items[i]['name'] for i in hits[1:4])})" if len(hits) > 1 else ""
-    return f"показав {it['kind']} «{it['name']}»{more}"
+    return {"l": it["l"], "t": it["t"], "r": it["r"], "b": it["b"], "note": note or ""}, f"{it['kind']} «{it['name']}»"
+
+
+@tool("show_on_screen", "Обвести маркером на екрані програму, кнопку (what, n) чи будь-яку область (box); steps: кілька по черзі; note: підпис. Не клікає. Після box звір скріном.",
+      {**_TARGET, "window": {"type": "string"}, "seconds": {"type": "integer", "minimum": 2, "maximum": 20},
+       "steps": {"type": "array", "items": {"type": "object", "properties": _TARGET}}},
+      [], timeout=25, category="screen")
+def show_on_screen(what: str = "", window: str = "", seconds: int = 7, box: list | None = None, n: int = 0,
+                   note: str = "", steps: list | None = None) -> str:
+    if not IS_WIN:
+        raise ToolError("працює лише на Windows")
+    specs = [s for s in (steps or []) if isinstance(s, dict)][:8] or [{"what": what, "box": box, "n": n, "note": note}]
+    items, names = [], []
+    for sp in specs:
+        item, desc = _target(sp, window)
+        items.append(item)
+        names.append(desc)
+    ev: dict[str, Any] = {"type": "highlight", "ms": int(seconds) * 1000, "items": items}
+    signal(ev)
+    if len(items) == 1:
+        return f"обвів {names[0]}"
+    return "обвів по черзі: " + "; ".join(f"{i + 1}) {d}" for i, d in enumerate(names))
 
 
 @tool("click_sequence", "Клікнути кілька елементів з ui_elements підряд за назвами одним викликом (напр. кнопки калькулятора).",
