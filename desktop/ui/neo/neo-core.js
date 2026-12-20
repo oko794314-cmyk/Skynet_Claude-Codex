@@ -261,12 +261,13 @@
     { id: "home", label: "Головна", icon: "home" },
     { id: "chat", label: "Чат", icon: "chat" },
     { id: "tasks", label: "Задачі", icon: "tasks" },
+    { id: "notes", label: "Нотатки", icon: "note", opt: true },
     { id: "protocols", label: "Протоколи", icon: "proto", opt: true },
     { id: "chill", label: "Chill", icon: "chill", opt: true },
     { id: "settings", label: "Налаштування", icon: "wand" },
     { id: "account", label: "Акаунт", icon: "account", hidden: true },
   ];
-  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look" }; // старі адреси → вкладки Налаштувань
+  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look", plugins: "plugins" }; // старі адреси → вкладки Налаштувань
   const TAB_M = ["home", "chat", "tasks", "account"];
   const render = {};
   let cur = "", cleanup = null;

@@ -269,24 +269,8 @@
       catch (e) { toast(e.message); }
     },
   };
-  const PCOL = ["var(--butter)", "var(--lilac)", "var(--mint)", "var(--sky)", "var(--peach)", "var(--pink)"];
-  render.protocols = async (view) => {
-    view.innerHTML = `<div class="row" style="margin-bottom:16px;flex-wrap:wrap"><div class="muted grow" style="flex:1;min-width:220px;font-size:14px">Протоколи: твої ланцюжки дій без ШІ. Безкоштовно і миттєво. Запуск кнопкою, фразою або клавішею.</div>
-      <a class="btn y" href="../index.html?classic=1#nodes">${icon("plus")}Новий протокол</a></div><div class="grid g3" id="pg"><div class="empty">Завантажую…</div></div>`;
-    const list = await Protos.load();
-    const pg = $("#pg"); if (!pg) return;
-    pg.innerHTML = list.length ? list.map((p, i) => `<article class="card proto ${p.running ? "running" : ""}" style="transform:rotate(${[-1, .8, -.5, 1.2][i % 4]}deg)">
-      <div class="top-row"><span class="ic-box" style="background:${PCOL[i % PCOL.length]}">${icon(["bolt", "proto", "star", "wand"][i % 4])}</span><h3>${esc(p.name)}</h3>${p.running ? '<span class="badge" style="background:#fff">іде</span>' : ""}</div>
-      ${p.description ? `<div class="muted">${esc(p.description)}</div>` : ""}
-      <div class="steps-mini">${(p.nodes || []).filter((n) => n.name || n.type).slice(0, 5).map((n) => `<span class="chip" style="height:26px;font-size:12px">${esc(n.name || String(n.type).replace(/^tool:/, ""))}</span>`).join("")}</div>
-      ${(p.triggers && p.triggers.phrases && p.triggers.phrases[0]) ? `<div class="say">«${esc(p.triggers.phrases[0])}»</div>` : ""}
-      <div class="act"><button class="btn sm dark" data-run="${esc(p.id)}">${icon("play")}Запустити</button>${(p.triggers && p.triggers.hotkeys && p.triggers.hotkeys[0]) ? `<span class="kbd" style="align-self:center">${esc(p.triggers.hotkeys[0])}</span>` : ""}</div>
-    </article>`).join("") : `<div class="empty" style="grid-column:1/-1">Ще немає протоколів. Створи перший: наприклад «Робота» відкриє всі робочі програми.</div>`;
-    $$("[data-run]", pg).forEach((b) => b.addEventListener("click", () => Protos.run(b.dataset.run)));
-  };
-
   /* ================= НАЛАШТУВАННЯ ================= */
-  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"]];
+  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"], ["plugins", "Плагіни", "plug"]];
   render.settings = (view) => {
     const tab = Neo.setTab || LS.get("setTab", "look"); Neo.setTab = null; LS.set("setTab", tab);
     view.innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<button class="opt" role="tab" aria-pressed="${id === tab}" data-tab="${id}">${l}</button>`).join("")}</div><div id="tabBody"></div>`;

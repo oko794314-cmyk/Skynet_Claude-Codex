@@ -503,3 +503,54 @@ body.dark .chk{background:#4A4A60}
   .macts{opacity:1}
   .mimgs img{width:96px;height:96px}
 }
+
+/* ===== Нотатки ===== */
+.notes{display:grid;grid-template-columns:270px 1fr;gap:16px;height:100%;min-height:0}
+.nb-side{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:0;overflow:hidden}
+.nb-side .search,.chatside .search{display:flex;align-items:center;gap:8px;border:var(--b);border-radius:12px;padding:0 10px;background:var(--paper);height:40px;min-width:0}
+.nb-side .search input{border:0;background:none;outline:none;font:700 14px var(--body);color:var(--ink);width:100%;min-width:0}
+.nb-side .search .i{width:18px;height:18px;flex-shrink:0}
+.nb-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px 4px 6px 2px}
+.nb{display:flex;align-items:stretch;gap:0;text-align:left;border:var(--b);border-radius:12px;background:var(--paper);color:var(--ink);cursor:pointer;padding:0;overflow:hidden;font:inherit;transition:transform .12s}
+.nb:hover{transform:translateX(3px)}
+.nb-tab{width:12px;background:var(--tab);border-right:var(--b);flex-shrink:0}
+.nb-txt{display:flex;flex-direction:column;gap:2px;padding:9px 12px;min-width:0}
+.nb-txt b{font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb-txt small{font-size:12px;color:var(--ink2);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb.on{background:var(--butter);box-shadow:3px 3px 0 var(--shc);color:#16161D}.nb.on small{color:#3E3E50}
+.paper{display:flex;flex-direction:column;padding:0;overflow:hidden;min-height:0}
+.paper-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:var(--b);background:var(--soft)}
+.paper-t{font:800 18px var(--head);border:0;background:none;color:var(--ink);min-width:0;flex:1 1 200px;outline:none;padding:4px 6px;border-radius:8px}
+.paper-t:focus{background:var(--paper)}
+.paper .saved{font-size:12px}
+.paper .tools{display:flex;gap:6px;padding:8px 12px;border-bottom:2px dashed var(--line);flex-wrap:wrap}
+.tb{min-width:36px;height:34px;border:2px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:800 14px var(--body);display:inline-grid;place-items:center;cursor:pointer;padding:0 8px}
+.tb .i{width:16px;height:16px}.tb:hover{background:var(--butter);color:#16161D}
+.paper-body{flex:1;overflow:auto;padding:18px 26px 40px;outline:none;font:600 16px/32px var(--body);background-image:repeating-linear-gradient(transparent 0 31px,color-mix(in srgb,var(--line) 14%,transparent) 31px 32px);background-attachment:local;color:var(--ink)}
+.paper-body:empty::before{content:"Пиши тут… Галочки, списки й заголовки на панелі вгорі.";color:var(--ink2)}
+.paper-body h3{font:800 20px/32px var(--head);margin:0}
+.paper-body ul,.paper-body ol{margin:0;padding-left:24px}
+.paper-body input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-align:-3px;margin-right:6px}
+.show-m{display:none}
+@media (max-width:760px){
+  .notes{grid-template-columns:1fr}
+  .notes .paper{display:none}.notes.open .paper{display:flex}.notes.open .nb-side{display:none}
+  .show-m{display:inline-flex}
+  .paper-body{padding:14px 16px 30px}
+}
+
+/* ===== Протоколи й плагіни ===== */
+.proto.off{opacity:.72}
+.proto .top-row .toggle{margin-left:auto}
+.proto .trig{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.proto .trig .say{padding:3px 8px}
+.btn.r,.btn.ico.r{background:var(--peach)}
+.plug{display:flex;flex-direction:column;gap:10px;min-height:170px}
+.plug .top-row{display:flex;align-items:center;gap:10px}
+.plug h3{font-size:16px;font-weight:800;flex:1;min-width:0}
+.plug .steps-mini{display:flex;flex-wrap:wrap;gap:6px}
+.plug .chip .i{width:13px;height:13px}
+.plug .act{margin-top:auto;display:flex;gap:8px}
+.plug.ghost{background:var(--soft);border-style:dashed}
+/* редактор вузлів класичного вікна: темна «майстерня» з акцентами нового вигляду */
+.skn{--ink:#F4F2FF;--line:#ffffff2a;--mut:#A9A7BE;--acc:var(--accent,#FFE45C);--surf:#1E1E29;font-family:var(--body),system-ui,sans-serif}
