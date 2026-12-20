@@ -153,9 +153,12 @@ def show(r: dict) -> str:
 
 
 def main() -> None:
-    from skynet import config, trace
+    try:
+        from skynet import config, trace
 
-    cfg = config.load()
+        cfg, out_dir = config.load(), trace.folder()
+    except ImportError:  # copied alone onto the laptop that serves Qwen: no Skynet package there
+        cfg, out_dir = {"local_key_file": r"C:\AI\llama-key.txt"}, Path(__file__).resolve().parent
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=cfg.get("local_base", "http://127.0.0.1:8080/v1"))
     ap.add_argument("--key", default="")
@@ -165,7 +168,7 @@ def main() -> None:
     key = a.key or cfg.get("local_key") or read_key(cfg.get("local_key_file", ""))
     p = Probe(a.base, key, a.model)
     res = run(p, [int(x) for x in a.sizes.split(",")])
-    path = trace.folder() / f"probe-{datetime.now():%Y%m%d-%H%M}.json"
+    path = out_dir / f"probe-{datetime.now():%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(res, ensure_ascii=False, indent=1), "utf-8")
     print("\n" + show(res) + f"\n\nЗбережено: {path}")
 
