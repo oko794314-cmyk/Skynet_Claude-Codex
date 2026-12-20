@@ -5,11 +5,11 @@
 
   /* ================= ГОЛОВНА ================= */
   const NOTE_DEF = {
-    today: { x: 0, y: 26, r: -2, w: 270, h: 200 },
-    wallet: { x: 300, y: 10, r: 2, w: 260, h: 180 },
-    protos: { x: 590, y: 30, r: -1, w: 270, h: 210 },
-    status: { x: 40, y: 250, r: 1.5, w: 280, h: 170 },
-    pro: { x: 350, y: 230, r: -2.5, w: 260, h: 190 },
+    today: { x: 0, y: 24, r: -1.5, w: 280, h: 190 },
+    protos: { x: 310, y: 14, r: 1, w: 280, h: 190 },
+    wallet: { x: 620, y: 28, r: -1, w: 250, h: 170 },
+    status: { x: 0, y: 250, r: 1, w: 280, h: 170 },
+    pro: { x: 310, y: 250, r: -1.5, w: 280, h: 170 },
   };
   const DIAL = [{ id: "chat", label: "Чат" }, { id: "tasks", label: "Задачі" }, { id: "protocols", label: "Протоколи" }, { id: "chill", label: "Chill" }];
 
@@ -19,7 +19,6 @@
     view.innerHTML = `
       <div class="hello">
         <section class="card" style="position:relative;overflow:hidden">
-          <span class="sticker" style="right:22px;top:18px">v2 · neo</span>
           <h2 class="hi">${hi}, ${esc(Profile.s.name)}!</h2>
           <div class="muted" style="font-size:15px">Скажи або напиши, що зробити. Я покажу кожен крок.</div>
           <form class="ask" id="ask">
@@ -28,10 +27,10 @@
             <button class="btn dark" type="submit">${icon("send")}<span class="hide-m">Поїхали</span></button>
           </form>
           <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-            ${["Що ти вмієш?", "Запусти робочий протокол", "Знайди сеанси в кіно"].map((t) => `<button class="chip" data-q="${esc(t)}">${esc(t)}</button>`).join("")}
+            ${["Що ти вмієш?", "Запусти робочий протокол"].map((t) => `<button class="chip" data-q="${esc(t)}">${esc(t)}</button>`).join("")}
           </div>
         </section>
-        <div class="dial-wrap">
+        ${Neo.Look.s.dial ? `<div class="dial-wrap">
           <div class="dial" id="dial">
             <div class="dial-tick"></div>
             <div class="dial-ring" id="ring" tabindex="0" role="slider" aria-label="Обери режим: крути кільце" aria-valuetext="Чат">
@@ -40,11 +39,11 @@
             <button class="dial-core" id="dialGo" aria-label="Відкрити режим"><span><span style="font:800 10px var(--body);opacity:.75">ВІДКРИТИ</span><br><span id="dialName" style="font-size:15px">Чат</span></span></button>
           </div>
           <div class="muted">Покрути кільце</div>
-        </div>
+        </div>` : ""}
       </div>
       <div class="board" id="board">
-        <span class="board-hint">Дошка · тягни, крути, розтягуй</span>
-        <div class="board-tools"><button class="btn sm" id="tidy">Впорядкувати</button></div>
+        <span class="board-hint">Тягни, крути, розтягуй</span>
+        <div class="board-tools"><a class="btn sm" href="#look">${icon("wand")}Віджети</a><button class="btn sm" id="tidy">Впорядкувати</button></div>
       </div>`;
     const ask = $("#ask", view);
     ask.addEventListener("submit", (e) => { e.preventDefault(); const t = $("#askIn", view).value.trim(); if (t) { Neo.Chat.pending = t; go("chat"); } });
@@ -84,12 +83,12 @@
       { id: "status", title: "Агент", ico: "brain", bg: "var(--sky)" },
       { id: "pro", title: "Скайнет Pro", ico: "crown", bg: "var(--pink)" },
     ];
-    notes.forEach((n) => {
+    notes.filter((n) => Neo.Look.s.widgets[n.id]).forEach((n) => {
       const g = { ...NOTE_DEF[n.id], ...(saved[n.id] || {}) };
       const el = document.createElement("article");
       el.className = "note"; el.dataset.id = n.id;
       el.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;min-height:${g.h}px;transform:rotate(${g.r}deg)`;
-      el.innerHTML = `<div class="note-h" style="background:${n.bg};border:2px solid var(--ink)"><span class="ic-box" style="width:30px;height:30px;border-width:2px;background:#fff">${icon(n.ico)}</span><b>${esc(n.title)}</b><span class="grip">${icon("grip")}</span></div>
+      el.innerHTML = `<div class="note-h" style="background:${n.bg};border:2px solid var(--line)"><span class="ic-box" style="width:30px;height:30px;border-width:2px;background:#fff">${icon(n.ico)}</span><b>${esc(n.title)}</b><span class="grip">${icon("grip")}</span></div>
         <div class="note-body" data-body></div>
         <button class="rot" aria-label="Повернути" data-drag>${icon("rotate")}</button><button class="rsz" aria-label="Змінити розмір" data-drag>${icon("resize")}</button>`;
       board.appendChild(el);
@@ -112,7 +111,8 @@
         onMove(e, s) { g.w = Math.max(200, Math.min(520, w0 + s.dx)); g.h = Math.max(130, Math.min(420, h0 + s.dy)); el.style.width = g.w + "px"; el.style.minHeight = g.h + "px"; },
         onEnd() { el.classList.remove("drag"); store(); } });
     });
-    const fit = () => { const h = Math.max(470, ...$$(".note", board).map((n) => n.offsetTop + n.offsetHeight + 30)); board.style.minHeight = h + "px"; };
+    if (!$(".note", board)) board.insertAdjacentHTML("beforeend", `<div class="empty" style="margin:40px">Дошка порожня. Увімкни віджети в Налаштуваннях.</div>`);
+    const fit = () => { const h = Math.max(260, ...$$(".note", board).map((n) => n.offsetTop + n.offsetHeight + 30)); board.style.minHeight = h + "px"; };
     fit();
     $("#tidy").addEventListener("click", () => { LS.set("board", {}); render.home($("#view")); toast("Дошку впорядковано"); });
   }
@@ -128,7 +128,7 @@
     } else if (id === "status") {
       const paint = () => { body.innerHTML = `<div class="row"><span class="badge" style="background:${B.online ? "var(--mint)" : "var(--peach)"}">${B.online ? "на зв'язку" : "демо"}</span><span class="muted">${esc(B.note)}</span></div>
         <div class="muted">Модель</div><b>${esc(Models.name(Models.current()))}</b>
-        <div class="row" style="margin-top:auto"><a class="btn sm" href="#screen">${icon("screen")}Екран</a><a class="btn sm" href="#models">${icon("models")}Моделі</a></div>`; };
+        <div class="row" style="margin-top:auto"><a class="btn sm" href="#models">${icon("models")}Модель</a></div>`; };
       paint(); Neo.onConn(() => { if (body.isConnected) paint(); });
     } else if (id === "today") {
       body.innerHTML = `<div class="muted">Завантажую…</div>`;
@@ -302,7 +302,7 @@
         <button class="btn y" type="submit">${icon("plus")}Додати</button>
       </form>
       <div class="kanban" id="kb"></div>
-      <p class="muted" style="margin-top:14px">Тягни картку в «Готово», щоб закрити задачу. Задача з часом стає нагадуванням. +2 токени за кожну виконану.</p>`;
+      <p class="muted" style="margin-top:14px">Тягни картку в «Готово». +2 токени за кожну.</p>`;
     $("#addT", view).addEventListener("submit", async (e) => {
       e.preventDefault(); const t = $("#tTitle", view).value.trim(); if (!t) return;
       try { await Tasks.add(t, $("#tDate", view).value, $("#tTime", view).value); $("#tTitle", view).value = ""; paintKanban(); } catch (err) { toast(err.message); }
@@ -407,13 +407,68 @@
     $$("[data-run]", pg).forEach((b) => b.addEventListener("click", () => Protos.run(b.dataset.run)));
   };
 
+  /* ================= НАЛАШТУВАННЯ ================= */
+  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"]];
+  render.settings = (view) => {
+    const tab = Neo.setTab || LS.get("setTab", "look"); Neo.setTab = null; LS.set("setTab", tab);
+    view.innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<button class="opt" role="tab" aria-pressed="${id === tab}" data-tab="${id}">${l}</button>`).join("")}</div><div id="tabBody"></div>`;
+    $$("[data-tab]", view).forEach((b) => b.addEventListener("click", () => { Neo.setTab = b.dataset.tab; render.settings(view); }));
+    const body = $("#tabBody", view);
+    return (render[tab] || render.look)(body);
+  };
+
+  const SW = { accent: ["#FFF1A8", "#C8F0DA", "#FFC8E1", "#BFE3FF", "#FFD6C2", "#D9CCFF", "#B8F06A", "#FFB86B"], bg: ["#EEF0FF", "#FFF6E6", "#E8F8EF", "#FFEFF5", "#EAF5FF", "#F3F3F3"] };
+  const PRESETS = [
+    { name: "Лимонад", accent: "#FFF1A8", accent2: "#D9CCFF", bg: "#EEF0FF", pattern: "dots", theme: "light", corners: "round", shadow: "hard" },
+    { name: "Бабл-гам", accent: "#FFC8E1", accent2: "#BFE3FF", bg: "#FFEFF5", pattern: "blobs", theme: "light", corners: "round", shadow: "big" },
+    { name: "Мʼята", accent: "#C8F0DA", accent2: "#FFD6C2", bg: "#E8F8EF", pattern: "grid", theme: "light", corners: "sharp", shadow: "hard" },
+    { name: "Ніч", accent: "#B8F06A", accent2: "#D9CCFF", bg: "#EEF0FF", pattern: "dots", theme: "dark", corners: "round", shadow: "hard" },
+    { name: "Тиша", accent: "#FFD6C2", accent2: "#FFF1A8", bg: "#F3F3F3", pattern: "plain", theme: "light", corners: "round", shadow: "none" },
+  ];
+  render.look = (el) => {
+    const L = Neo.Look, s = L.s;
+    const opts = (k, list) => `<div class="opts">${list.map(([v, t]) => `<button class="opt" data-k="${k}" data-v="${v}" aria-pressed="${String(s[k]) === String(v)}">${t}</button>`).join("")}</div>`;
+    const sw = (k, list) => `<div class="opts">${list.map((c) => `<button class="swatch" style="background:${c}" data-k="${k}" data-v="${c}" aria-pressed="${s[k] === c}" aria-label="${c}"></button>`).join("")}</div>`;
+    const tg = (label, on, attr) => `<div class="set-row" style="padding:8px 0"><b style="flex:1">${label}</b><button class="toggle" aria-pressed="${!!on}" ${attr}></button></div>`;
+    el.innerHTML = `<div class="grid g2" style="align-items:start">
+      <section class="card set-sec"><h2>${icon("wand")}Стиль</h2>
+        <div class="set-row"><b>Готові теми</b><div class="opts">${PRESETS.map((p, i) => `<button class="opt" data-pre="${i}" style="background:${p.accent};color:#16161D">${p.name}</button>`).join("")}</div></div>
+        <div class="set-row"><b>Тема</b>${opts("theme", [["light", "Світла"], ["dark", "Темна"]])}</div>
+        <div class="set-row"><b>Акцент</b>${sw("accent", SW.accent)}</div>
+        <div class="set-row"><b>Другий колір</b>${sw("accent2", SW.accent)}</div>
+        <div class="set-row"><b>Тло</b>${sw("bg", SW.bg)}</div>
+        <div class="set-row"><b>Візерунок</b>${opts("pattern", [["dots", "Крапки"], ["grid", "Клітинка"], ["stripes", "Смужки"], ["blobs", "Плями"], ["plain", "Чисте"]])}</div>
+        <div class="set-row"><b>Розмір</b>${opts("size", [["0.9", "Менший"], ["1", "Звичайний"], ["1.1", "Більший"]])}</div>
+        <div class="set-row"><b>Кути</b>${opts("corners", [["round", "Круглі"], ["sharp", "Гострі"]])}</div>
+        <div class="set-row"><b>Тіні</b>${opts("shadow", [["hard", "Різкі"], ["big", "Великі"], ["none", "Без"]])}</div>
+        <div class="set-row"><b>Рамки</b>${opts("border", [["bold", "Товсті"], ["thin", "Тонкі"]])}</div>
+      </section>
+      <div class="col" style="gap:16px">
+        <section class="card set-sec"><h2>${icon("home")}Головна</h2>
+          ${tg("Кільце режимів", s.dial, 'data-dial')}
+          ${[["today", "Сьогодні"], ["protos", "Протоколи"], ["wallet", "Токени"], ["status", "Агент"], ["pro", "Скайнет Pro"]].map(([k, t]) => tg("Віджет «" + t + "»", s.widgets[k], `data-w="${k}"`)).join("")}
+        </section>
+        <section class="card set-sec"><h2>${icon("grip")}Меню</h2>
+          ${[["protocols", "Протоколи"], ["chill", "Chill"]].map(([k, t]) => tg("Показувати «" + t + "»", !s.hide[k], `data-h="${k}"`)).join("")}
+        </section>
+        <div class="row" style="flex-wrap:wrap"><button class="btn sm p" id="lookReset">Скинути вигляд</button><a class="btn sm" href="../index.html?classic=1">Класичний вигляд</a></div>
+      </div></div>`;
+    $$("[data-pre]", el).forEach((b) => b.addEventListener("click", () => { const p = PRESETS[+b.dataset.pre]; Object.keys(p).forEach((k) => { if (k !== "name") s[k] = p[k]; }); L.set("theme", p.theme); render.look(el); toast("Тема «" + p.name + "»"); }));
+    $$("[data-k]", el).forEach((b) => b.addEventListener("click", () => { const k = b.dataset.k; L.set(k, k === "size" ? +b.dataset.v : b.dataset.v); render.look(el); }));
+    const flip = (b) => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); return on; };
+    $("[data-dial]", el).addEventListener("click", (e) => L.set("dial", flip(e.currentTarget)));
+    $$("[data-w]", el).forEach((b) => b.addEventListener("click", () => { const w = { ...s.widgets, [b.dataset.w]: flip(b) }; L.set("widgets", w); }));
+    $$("[data-h]", el).forEach((b) => b.addEventListener("click", () => { const h = { ...s.hide, [b.dataset.h]: !flip(b) }; L.set("hide", h); }));
+    $("#lookReset", el).addEventListener("click", () => { L.reset(); render.look(el); toast("Вигляд скинуто"); });
+  };
+
   /* ================= МОДЕЛІ Й ТОКЕНИ ================= */
   render.models = async (view) => {
     view.innerHTML = `<div class="grid g2" style="align-items:start">
       <section class="card"><h2>${icon("brain")}Модель для чату</h2><div class="list" id="ml"><div class="empty">Завантажую…</div></div>
         <div class="row muted" style="margin-top:12px;flex-wrap:wrap;gap:8px"><span class="mult free">×0</span> свій Qwen безкоштовно <span class="mult">×1</span> звичайні <span class="mult x5">×5</span> найсильніші</div></section>
       <div class="col" style="gap:16px">
-        <section class="card"><h2>${icon("chart")}Витрати<a class="more" href="#account">Уся аналітика</a></h2><div id="mini"></div></section>
+        <section class="card"><h2>${icon("chart")}Витрати<a class="more" href="#account">Більше</a></h2><div id="mini"></div></section>
         <section class="card"><h2>${icon("key")}Провайдери</h2><div class="list" id="pl"><div class="empty">Завантажую…</div></div></section>
       </div></div>`;
     paintModels();
@@ -426,7 +481,7 @@
     pl.innerHTML = provs.map((p) => `<div class="prov"><div class="prov-h"><span class="ic-box" style="width:34px;height:34px;background:${p.connected ? "var(--mint)" : "var(--soft)"}">${icon(p.connected ? "check" : "key")}</span><b>${esc(p.name || p.id)}</b>
       ${p.connected ? `<button class="btn sm" data-off="${esc(p.id)}">Відключити</button>` : `<button class="btn sm y" data-on="${esc(p.id)}">Підключити</button>`}</div></div>`).join("");
     $$("[data-on]", pl).forEach((b) => b.addEventListener("click", () => connectProv(provs.find((p) => p.id === b.dataset.on))));
-    $$("[data-off]", pl).forEach((b) => b.addEventListener("click", async () => { try { await api("/providers/" + encodeURIComponent(b.dataset.off), { method: "DELETE" }); await Models.load(); render.models(view); } catch (e) { toast(e.message); } }));
+    $$("[data-off]", pl).forEach((b) => b.addEventListener("click", async () => { try { await api("/providers/" + encodeURIComponent(b.dataset.off), { method: "DELETE" }); await Models.load(); go("models"); } catch (e) { toast(e.message); } }));
   };
   async function paintModels() {
     const ml = $("#ml"); if (!ml) return;
@@ -443,7 +498,7 @@
       $("#pgo", m).addEventListener("click", async (e) => {
         const body = { api_key: $("#pk", m).value.trim() }; if ($("#pu", m)) body.base_url = $("#pu", m).value.trim();
         e.target.disabled = true; e.target.textContent = "Перевіряю…";
-        try { await api("/providers/" + encodeURIComponent(p.id), { method: "PUT", body: JSON.stringify(body) }); close(); toast("Підключено"); await Models.load(); render.models($("#view")); }
+        try { await api("/providers/" + encodeURIComponent(p.id), { method: "PUT", body: JSON.stringify(body) }); close(); toast("Підключено"); await Models.load(); go("models"); }
         catch (err) { toast(err.message); e.target.disabled = false; e.target.textContent = "Перевірити й підключити"; }
       });
     });

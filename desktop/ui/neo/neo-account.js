@@ -78,11 +78,7 @@
         <div class="col" style="gap:4px;min-width:0">
           <div class="row" style="flex-wrap:wrap;gap:8px"><h2>${esc(Profile.s.name)}</h2><span class="badge" style="background:${pro ? "var(--butter)" : "var(--soft)"}">${icon(pro ? "crown" : "star")}${pro ? esc(Wallet.s.plan.toUpperCase()) : "FREE"}</span></div>
           <button class="uname" id="unameBtn">@${esc(Profile.s.user)} ${icon("edit")}</button>
-          <div class="stats">
-            <div class="stat"><b>${fmt(done)}</b><span>задач</span></div>
-            <div class="stat"><b>${fmt((Neo.Protos.list || []).length || 0)}</b><span>протоколів</span></div>
-            <div class="stat"><b>${fmt(days)}</b><span>днів зі Скайнетом</span></div>
-          </div>
+          <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm ${pro ? "" : "dark"}" id="plansBtn">${icon("crown")}${pro ? "Мій тариф" : "Тарифи"}</button><a class="btn sm" href="#look">${icon("wand")}Вигляд</a></div>
           <div class="xp"><div class="row" style="justify-content:space-between"><b style="font:800 13px var(--head)">Рівень ${lvl.n}</b><span class="muted">ще ${fmt(lvl.left)} XP до ${lvl.n + 1}</span></div><div class="xp-bar"><i style="width:${lvl.pct}%"></i></div></div>
         </div>
       </section>
@@ -111,36 +107,21 @@
       </section>
     </div>
 
-    <section class="card" style="margin-top:18px;padding-bottom:8px"><h2>${icon("bolt")}Новини Скайнета<span class="muted" style="margin-left:auto;font:700 12px var(--body)">гортай</span></h2>
+    <section class="card" style="margin-top:18px;padding-bottom:8px"><h2>${icon("bolt")}Новини Скайнета</h2>
       <div class="news" id="news">${NEWS.map((n, i) => `<article class="promo" style="background:${n.bg}"><span class="badge" style="background:#fff;align-self:flex-start">${esc(n.tag)}</span><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p><button class="btn sm dark" data-act="${n.act}">${esc(n.cta)}</button><svg class="art" viewBox="0 0 24 24" fill="#fff" stroke="#16161D" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="${artPath(n.art)}"/></svg></article>`).join("")}</div>
     </section>
 
-    <div class="acc" style="margin-top:18px">
-      <section class="card"><h2>${icon("chart")}Витрати токенів<span class="badge" id="smp" hidden style="margin-left:auto;background:var(--soft)">приклад</span></h2><div id="an"><div class="empty">Рахую…</div></div></section>
-      <section class="card"><h2>${icon("clock")}Остання активність</h2><div class="list" id="txl"></div></section>
-    </div>
-
-    <section class="card" style="margin-top:18px"><h2>${icon("crown")}Тарифи</h2>
-      <div class="plans">${PLANS.map((p) => `<div class="plan ${p.hot ? "hot" : ""}" style="background:${p.bg}">${p.hot ? '<span class="sticker" style="right:-8px;top:-14px">ХІТ</span>' : ""}
-        <b style="font:800 20px var(--head)">${p.name}</b><div class="price">${p.price} <small>${p.per}</small></div>
-        <ul>${p.feats.map((f) => `<li>${icon("check")}<span>${esc(f)}</span></li>`).join("")}</ul>
-        ${(Wallet.s.plan || "free") === p.id ? `<button class="btn" disabled>Твій тариф</button>` : `<button class="btn ${p.hot ? "dark" : ""}" data-plan="${p.id}">${p.id === "free" ? "Повернутись" : "Обрати " + p.name}</button>`}</div>`).join("")}</div>
-      <div class="muted" style="margin-top:12px">Ціни попередні. Оплата ще не підключена: це макет.</div>
-    </section>
-
-    <section class="card" style="margin-top:18px"><h2>${icon("out")}Інше</h2><div class="row" style="flex-wrap:wrap"><a class="btn sm" href="../index.html?classic=1">Класичний вигляд</a><button class="btn sm p" id="resetW">Скинути симуляцію токенів</button></div></section>`;
+    <section class="card" style="margin-top:18px"><h2>${icon("chart")}Витрати токенів<span class="badge" id="smp" hidden style="margin-left:auto;background:var(--soft)">приклад</span></h2><div id="an"><div class="empty">Рахую…</div></div></section>`;
 
     $("#avaBtn").addEventListener("click", avatarModal);
     $("#unameBtn").addEventListener("click", nameModal);
     $("#topup").addEventListener("click", topupModal);
     $("#earn").addEventListener("click", earnModal);
-    $("#hist").addEventListener("click", () => $("#txl").scrollIntoView({ behavior: "smooth", block: "center" }));
-    $("#resetW").addEventListener("click", () => { localStorage.removeItem("neo.wallet"); Wallet.s = null; Wallet.init(); render.account(view); toast("Симуляцію скинуто: 500 токенів"); });
-    $$("[data-plan]").forEach((b) => b.addEventListener("click", () => planModal(b.dataset.plan)));
+    $("#hist").addEventListener("click", histModal);
+    $("#plansBtn").addEventListener("click", plansModal);
     $$("[data-act]").forEach((b) => b.addEventListener("click", () => { const a = b.dataset.act; if (a === "pro" || a === "ultra") planModal(a); else if (a === "topup") topupModal(); else if (a === "earn") earnModal(); else location.hash = a; }));
     setupCard($("#c3d"), $("#c3in"));
     setupNews($("#news"));
-    paintTx();
     analytics();
   };
 
@@ -167,6 +148,13 @@
     addEventListener("pointerup", () => { if (!down) return; down = false; box.classList.remove("drag"); });
     box.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   }
+  function histModal() { modal("Історія токенів", `<div class="list" id="txl"></div>`, () => paintTx()); }
+  function plansModal() {
+    modal("Тарифи", `<div class="plans" style="grid-template-columns:1fr">${PLANS.map((p) => `<div class="plan" style="background:${p.bg};transform:none"><div class="row" style="justify-content:space-between"><b style="font:800 18px var(--head)">${p.name}</b><div class="price" style="font-size:22px">${p.price} <small>${p.per}</small></div></div>
+      <ul>${p.feats.slice(0, 3).map((f) => `<li>${icon("check")}<span>${esc(f)}</span></li>`).join("")}</ul>
+      ${(Wallet.s.plan || "free") === p.id ? `<button class="btn sm" disabled>Твій тариф</button>` : `<button class="btn sm ${p.hot ? "dark" : ""}" data-plan="${p.id}">${p.id === "free" ? "Повернутись" : "Обрати " + p.name}</button>`}</div>`).join("")}</div>
+      <div class="muted">Ціни попередні. Оплата ще не підключена.</div>`, (m, close) => { $$("[data-plan]", m).forEach((b) => b.addEventListener("click", () => { close(); planModal(b.dataset.plan); })); });
+  }
   function paintTx() {
     const l = $("#txl"); if (!l) return;
     l.innerHTML = Wallet.s.tx.slice(0, 8).map((t) => `<div class="tx"><span class="ic-box" style="width:32px;height:32px;border-width:2px;background:${t.amt > 0 ? "var(--mint)" : "var(--lilac)"}">${icon(t.amt > 0 ? "plus" : "chat")}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.label)}<span class="muted" style="display:block">${new Date(t.at).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span><span class="amt ${t.amt > 0 ? "plus" : "minus"}">${t.amt > 0 ? "+" : "−"}${fmt(Math.abs(t.amt))}</span></div>`).join("") || `<div class="empty">Поки порожньо</div>`;
@@ -176,9 +164,9 @@
     $("#smp").hidden = !u.sample;
     const week = u.days.slice(-7).reduce((n, x) => n + x.v, 0), avg = week / 7;
     const left = avg ? Math.floor(Wallet.balance / avg) : 0;
-    el.innerHTML = `<div class="kpis"><div class="kpi"><b>${fmt(week)}</b><span>за тиждень</span></div><div class="kpi"><b>${fmt(avg)}</b><span>в середньому/день</span></div><div class="kpi" style="background:${left < 7 ? "var(--peach)" : "var(--mint)"}"><b>${left ? "~" + fmt(left) : "∞"}</b><span>днів вистачить</span></div></div>
-      ${barsHtml(u.days)}
-      <div class="row" style="margin-top:16px;gap:18px;flex-wrap:wrap">${donut(u.models)}<div class="legend" style="flex:1;min-width:160px">${u.models.slice(0, 6).map((m, i) => `<div class="row" style="gap:8px"><span class="sw" style="background:${MCOL[i % MCOL.length]}"></span><span style="flex:1;font-weight:750">${esc(m.name)}</span><b>${fmt(m.v)}</b></div>`).join("")}</div></div>
+    el.innerHTML = `<div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><b>${fmt(week)}</b><span>за тиждень</span></div><div class="kpi" style="background:${left < 7 ? "var(--peach)" : "var(--mint)"}"><b>${left ? "~" + fmt(left) : "∞"}</b><span>днів вистачить</span></div></div>
+      <div class="row" style="gap:22px;align-items:flex-end;flex-wrap:wrap"><div style="flex:2;min-width:260px">${barsHtml(u.days)}</div>
+      <div class="row" style="flex:1;min-width:240px;gap:14px">${donut(u.models)}<div class="legend" style="flex:1;min-width:120px">${u.models.slice(0, 6).map((m, i) => `<div class="row" style="gap:8px"><span class="sw" style="background:${MCOL[i % MCOL.length]}"></span><span style="flex:1;font-weight:750">${esc(m.name)}</span><b>${fmt(m.v)}</b></div>`).join("")}</div></div></div>
       ${left && left < 7 ? `<div class="approve" style="margin-top:14px;flex-direction:row;align-items:center"><span style="flex:1;font-weight:800">Токенів вистачить лише на ${left} дн. Pro дає 25 000 щомісяця.</span><button class="btn sm dark" data-goPro>Pro</button></div>` : ""}`;
     const g = $("[data-goPro]", el); if (g) g.addEventListener("click", () => planModal("pro"));
   }

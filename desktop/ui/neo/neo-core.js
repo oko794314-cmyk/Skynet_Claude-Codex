@@ -83,7 +83,7 @@
   }
   function setConn(status, note) {
     B.status = status; B.note = note; B.online = status === "ok";
-    const c = $("#conn"); if (c) c.innerHTML = `<span class="dot ${status}"></span><span>${esc(note)}</span>`;
+    const c = $("#conn"); if (c) { c.className = "dot " + status; c.title = note; }
     B.listeners.forEach((f) => { try { f(); } catch (_) {} });
   }
   function raw(path, opts = {}) {
@@ -221,18 +221,41 @@
   }
   const avatarHtml = () => Profile.s.img ? `<img src="${esc(Profile.s.img)}" alt="">` : avatarSvg(Profile.s.ava || 0);
 
+
+  /* ---------- вигляд: кастомізація (зберігається на цьому пристрої) ---------- */
+  const LOOK0 = { accent: "#FFF1A8", accent2: "#D9CCFF", bg: "#EEF0FF", pattern: "dots", theme: "light", size: 1, corners: "round", shadow: "hard", border: "bold",
+    widgets: { today: true, protos: true, wallet: true, status: false, pro: false }, dial: true, hide: {} };
+  const Look = {
+    s: { ...LOOK0, ...LS.get("look", {}) },
+    set(k, v) { this.s[k] = v; LS.set("look", this.s); this.apply(); },
+    reset() { this.s = JSON.parse(JSON.stringify(LOOK0)); LS.set("look", this.s); this.apply(); },
+    apply() {
+      const s = this.s, b = document.body, r = document.documentElement.style;
+      s.widgets = { ...LOOK0.widgets, ...(s.widgets || {}) }; s.hide = s.hide || {};
+      r.setProperty("--accent", s.accent); r.setProperty("--accent2", s.accent2);
+      if (s.theme !== "dark") r.setProperty("--bg", s.bg); else r.removeProperty("--bg");
+      b.style.setProperty("--zoom", s.size);
+      b.className = s.pattern === "dots" ? "dots" : "bg-" + s.pattern;
+      if (s.theme === "dark") b.classList.add("dark");
+      if (s.corners === "sharp") b.classList.add("sharp");
+      if (s.shadow === "none") b.classList.add("sh-none"); if (s.shadow === "big") b.classList.add("sh-big");
+      if (s.border === "thin") b.classList.add("thin");
+      const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = s.theme === "dark" ? "#1E1E29" : s.bg;
+      paintSide();
+    },
+  };
+
   /* ---------- маршрути ---------- */
   const PAGES = [
     { id: "home", label: "Головна", icon: "home" },
     { id: "chat", label: "Чат", icon: "chat" },
     { id: "tasks", label: "Задачі", icon: "tasks" },
-    { id: "screen", label: "Екран і миша", icon: "screen" },
-    { id: "protocols", label: "Протоколи", icon: "proto" },
-    { id: "models", label: "Моделі й токени", icon: "models" },
-    { id: "access", label: "Доступи", icon: "access" },
-    { id: "chill", label: "Chill", icon: "chill" },
+    { id: "protocols", label: "Протоколи", icon: "proto", opt: true },
+    { id: "chill", label: "Chill", icon: "chill", opt: true },
+    { id: "settings", label: "Налаштування", icon: "wand" },
     { id: "account", label: "Акаунт", icon: "account", hidden: true },
   ];
+  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look" }; // старі адреси → вкладки Налаштувань
   const TAB_M = ["home", "chat", "tasks", "account"];
   const render = {};
   let cur = "", cleanup = null;
@@ -240,6 +263,7 @@
   function route() {
     let id = (location.hash.replace(/^#/, "").split(/[&?]/)[0]) || "home";
     if (id === "more") { moreSheet(); return; }
+    if (ALIAS[id]) { Neo.setTab = ALIAS[id]; id = "settings"; }
     if (!PAGES.some((p) => p.id === id)) id = "home";
     const sheet = $(".sheet"); if (sheet) sheet.remove();
     if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
@@ -254,12 +278,12 @@
   function moreSheet() {
     if ($(".sheet")) { $(".sheet").remove(); history.back(); return; }
     const s = document.createElement("div"); s.className = "sheet";
-    s.innerHTML = PAGES.filter((p) => !TAB_M.includes(p.id)).map((p) => `<a href="#${p.id}">${icon(p.icon)}${esc(p.label)}</a>`).join("");
+    s.innerHTML = PAGES.filter((p) => !TAB_M.includes(p.id) && !(p.opt && Look.s.hide[p.id])).map((p) => `<a href="#${p.id}">${icon(p.icon)}${esc(p.label)}</a>`).join("");
     document.body.appendChild(s);
   }
   function paintSide() {
     const nav = $("#nav");
-    if (nav) nav.innerHTML = PAGES.filter((p) => !p.hidden).map((p) => `<a class="nav ${cur === p.id ? "on" : ""}" href="#${p.id}" ${cur === p.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span>${esc(p.label)}</span>${p.id === "screen" && Neo.controlling ? '<span class="tag">керує</span>' : ""}</a>`).join("");
+    if (nav) nav.innerHTML = PAGES.filter((p) => !p.hidden && !(p.opt && Look.s.hide[p.id])).map((p) => `<a class="nav ${cur === p.id ? "on" : ""}" href="#${p.id}" ${cur === p.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span>${esc(p.label)}</span>${p.id === "settings" && Neo.controlling ? '<span class="tag">керує</span>' : ""}</a>`).join("");
     const me = $("#meChip");
     if (me && Profile.s) me.innerHTML = `<span class="ava">${avatarHtml()}</span><span style="min-width:0"><b>${esc(Profile.s.name)}</b><small>@${esc(Profile.s.user)} · ${Wallet.s && Wallet.s.plan === "pro" ? "Pro" : "Free"}</small></span>`;
     const tb = $("#tabbar");
@@ -267,7 +291,6 @@
   }
   function paintTop() {
     const t = $("#tokPill"); if (t && Wallet.s) t.innerHTML = `${icon("coin")}<span>${fmt(Wallet.balance)}</span>`;
-    const m = $("#modelPill"); if (m) m.innerHTML = `${icon("models")}<span>${esc(Models.name(Models.current()))}</span>`;
     if (Profile.s) paintSide();
   }
 
@@ -288,12 +311,12 @@
   }
 
   window.Neo = {
-    $, $$, esc, fmt, icon, today, LS, api, events, ready, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES,
+    $, $$, esc, fmt, icon, today, LS, api, events, ready, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES, Look,
     controlling: false, run: null, stopAgent, paintStop, paintTop, paintSide,
     get page() { return cur; },
     onConn(f) { B.listeners.push(f); },
     start() {
-      Wallet.init(); Profile.init(); paintTop();
+      Wallet.init(); Profile.init(); Look.apply(); paintTop();
       $("#stopPill").addEventListener("click", stopAgent);
       document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.altKey && (e.key === "s" || e.key === "S" || e.code === "KeyS")) { e.preventDefault(); stopAgent(); } });
       addEventListener("hashchange", route);
