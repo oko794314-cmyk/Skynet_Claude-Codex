@@ -74,15 +74,42 @@ def dpi_aware() -> None:
                 pass
 
 
-def grab_image(max_w: int = MAX_W):
-    """PIL image of the primary screen: (image, scale to real pixels, left, top)."""
+def crop_box(win: tuple[int, int, int, int], mon: dict[str, int], min_side: int = 200,
+             max_share: float = 0.8) -> dict[str, int] | None:
+    """The part of the screen to send when only the active window matters: the window clipped to the monitor.
+    None (= whole screen) when the window is nearly full-screen anyway, too small to be the real work area, or off
+    the screen. Qwen reads about one token per 32x32 pixels, so a 500x700 Calculator is ~350 tokens instead of ~1000."""
+    l, t, r, b = win
+    ml, mt = mon["left"], mon["top"]
+    mr, mb = ml + mon["width"], mt + mon["height"]
+    l, t, r, b = max(l, ml), max(t, mt), min(r, mr), min(b, mb)
+    w, h = r - l, b - t
+    if w < min_side or h < min_side:
+        return None
+    if w * h > max_share * mon["width"] * mon["height"]:
+        return None
+    return {"left": l, "top": t, "width": w, "height": h}
+
+
+def grab_image(max_w: int = MAX_W, window_only: bool = False):
+    """PIL image of the primary screen, or of the active window only: (image, scale to real pixels, left, top)."""
     import mss
     from PIL import Image
 
     with mss.mss() as sct:
         mon = sct.monitors[1]
+        area = None
+        if window_only and IS_WIN:
+            try:
+                from .windows import window_rect
+
+                area = crop_box(window_rect(fg_window()[0]), mon)
+            except Exception:  # noqa: BLE001  no rectangle: the whole screen
+                area = None
+        mon = area or mon
         raw = sct.grab(mon)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+    _state["cropped"] = area is not None
     hidden = mask_secrets(img, mon["left"], mon["top"])
     scale = 1.0
     if img.width > max_w:
@@ -386,12 +413,17 @@ def observe(marks: bool = True, local: bool = False) -> dict:
             raise
         except Exception:  # noqa: BLE001  marks are a help, never a reason to fail the look
             items = []
-    img, scale, left, top = grab_image(MAX_W_LOCAL if local else MAX_W)
+    if local:  # the own Qwen: fewer pixels (Sky 1.0 / local settings), only the active window when it is small
+        img, scale, left, top = grab_image(int(_state.get("local_width") or MAX_W_LOCAL),
+                                           _state.get("local_crop") == "window")
+    else:
+        img, scale, left, top = grab_image(MAX_W)
     marked = draw_marks(img, items, scale, left, top) if items else []
     _state.update(scale=scale, size=img.size, left=left, top=top, elements=items)
     remember_window()
     title = title or _state.get("title", "")
-    text = f"скрін {img.width}x{img.height}, вікно «{title}»."
+    text = (f"скрін лише активного вікна «{title}», {img.width}x{img.height}." if _state.get("cropped")
+            else f"скрін {img.width}x{img.height}, вікно «{title}».")
     if _state.get("hidden"):
         text += f" Закрито чорним особисті вікна ({len(_state['hidden'])}): не намагайся їх читати."
     if marked:

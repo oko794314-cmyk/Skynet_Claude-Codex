@@ -74,6 +74,19 @@ def summarize(recs: list[dict]) -> dict:
         }
         if drafted:
             out["local"]["draft_accept_pct"] = round(100 * sum(m.get("draft_n_accepted", 0) for m in calls) / drafted)
+    every = [m for r in recs for m in r.get("model", [])]
+    sky_calls = [m for m in every if str(m.get("model", "")).startswith("hands/")]
+    if sky_calls:  # Sky 1.0: how often the small Qwen was enough, and why the big one took over
+        brain = [m for m in every if str(m.get("model", "")).startswith("local/")]
+        why: dict[str, int] = {}
+        for m in brain:
+            why[m.get("why") or "без Sky"] = why.get(m.get("why") or "без Sky", 0) + 1
+        out["sky"] = {"hands": len(sky_calls), "brain": len(brain),
+                      "hands_pct": round(100 * len(sky_calls) / ((len(sky_calls) + len(brain)) or 1)),
+                      "dropped": sum(1 for m in sky_calls if m.get("dropped")),
+                      "hands_median_s": round(med([m.get("ms", 0) / 1000 for m in sky_calls]), 1),
+                      "brain_median_s": round(med([m.get("ms", 0) / 1000 for m in brain]), 1), "why": why}
+    out["thinking_calls"] = sum(1 for m in every if m.get("thinking") in ("medium", "high"))
     worst = sorted(recs, key=lambda r: r.get("ms", 0), reverse=True)[:5]
     out["slowest"] = [{"s": round(r.get("ms", 0) / 1000, 1), "text": r.get("text", ""), "steps": len(r.get("steps", [])),
                        "model_calls": len(r.get("model", []))} for r in worst]
@@ -98,6 +111,11 @@ def show(s: dict) -> str:
                   f"без картинки: {L['prefill_s_text_median']} с"]
         if "draft_accept_pct" in L:
             lines.append(f"  спекуляція: прийнято {L['draft_accept_pct']}% вгаданих токенів")
+    if s.get("sky"):
+        k = s["sky"]
+        lines += ["", f"Sky 1.0: малий Qwen {k['hands']} викл. ({k['hands_pct']}%, медіана {k['hands_median_s']} с), "
+                      f"великий {k['brain']} (медіана {k['brain_median_s']} с), відкинуто відповідей малого: {k['dropped']}",
+                  "  чому великий: " + ", ".join(f"{w} {n}" for w, n in sorted(k["why"].items(), key=lambda kv: -kv[1]))]
     lines += ["", "Найдовші:"] + [f"  {x['s']:>6.1f} с  {x['model_calls']} викл. моделі, {x['steps']} кроків  «{x['text']}»"
                                    for x in s["slowest"]]
     return "\n".join(lines)

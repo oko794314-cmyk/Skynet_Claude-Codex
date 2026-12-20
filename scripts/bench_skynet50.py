@@ -4,12 +4,17 @@ r"""Skynet-50: 50 real tasks in 6 groups, each checked by code (files, tool resu
     .venv\Scripts\python.exe scripts\bench_skynet50.py --screen        + the 12 screen tasks (only when nobody uses the PC)
     .venv\Scripts\python.exe scripts\bench_skynet50.py --repeat 3 --group tools,multi
     .venv\Scripts\python.exe scripts\bench_skynet50.py --model local/qwen4-35b --only 3,17
+    .venv\Scripts\python.exe scripts\bench_skynet50.py --model sky/1.0                 Sky 1.0 (small + big Qwen)
+    .venv\Scripts\python.exe scripts\bench_skynet50.py --model local/qwen4-35b --set local_think=always --set local_screen_crop=screen
+                                                                     «before» of stage 1 (old speed settings)
 
 Sandboxed: its own Skynet home, memory, notes, reminders and work folder in a temp folder (model settings and keys are
 copied from the real config). Allowed: files inside that folder, notes, reminders, memory, opening Calculator or
 Notepad and typing there. Refused: everything else that asks (commands, deleting, closing programs, power, sending).
 Windows the bench opens are closed again; nothing that was open before is touched.
-Result: <home>/traces/bench50-YYYYMMDD-HHMM.json + a summary; timings also go to traces with tag «bench50»."""
+Result: <home>/traces/bench50-YYYYMMDD-HHMM.json + a summary; timings also go to traces with tag «bench50».
+Runs on the own Qwen are also saved as training episodes (<home>/dataset, see skynet/dataset.py) with the code
+check's verdict; scripts/dataset_check.py turns the checked successes into train.jsonl."""
 from __future__ import annotations
 
 import argparse
@@ -155,6 +160,7 @@ def sandbox() -> tuple[Path, Path]:
     home.mkdir()
     (home / "config.json").write_text(json.dumps(cfg, ensure_ascii=False), "utf-8")
     os.environ["SKYNET_TRACE_DIR"] = str(real / "traces")
+    os.environ.setdefault("SKYNET_DATASET_DIR", str(real / "dataset"))  # training episodes stay in the real home
     os.environ["SKYNET_HOME"] = str(home)
     return root, work
 
@@ -188,7 +194,8 @@ def decide(ev: dict[str, Any]) -> str:
     return "no"
 
 
-async def one(agent: Any, task: str, model: str | None, screen: bool) -> tuple[Run, float]:
+async def one(agent: Any, task: str, model: str | None, screen: bool,
+              extra: dict[str, Any] | None = None) -> tuple[Run, float]:
     run = Run()
     before = windows_now() if screen else {}
 
@@ -208,9 +215,11 @@ async def one(agent: Any, task: str, model: str | None, screen: bool) -> tuple[R
 
     agent.reset()
     t0 = time.perf_counter()
-    overrides = {"chat_model": model, "task_model": model} if model else None
+    overrides = dict(extra or {})
+    if model:
+        overrides.update({"chat_model": model, "task_model": model})
     try:
-        await asyncio.wait_for(agent.handle(task, emit, overrides), 600)
+        await asyncio.wait_for(agent.handle(task, emit, overrides or None), 600)
     except asyncio.TimeoutError:
         run.error = "понад 10 хв"
     except Exception as e:  # noqa: BLE001
@@ -229,8 +238,14 @@ async def main() -> None:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--group", default="", help="quick,chat,tools,screen,multi,risky")
     ap.add_argument("--only", default="", help="task numbers, e.g. 3,17")
-    ap.add_argument("--model", default="", help="e.g. local/qwen4-35b (both chat and task model)")
+    ap.add_argument("--model", default="", help="e.g. local/qwen4-35b or sky/1.0 (both chat and task model)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                    help="a setting for this run only, e.g. local_think=always (repeatable)")
     a = ap.parse_args()
+    extra: dict[str, Any] = {}
+    for kv in a.set:
+        k, _, v = kv.partition("=")
+        extra[k.strip()] = int(v) if v.strip().isdigit() else v.strip()
 
     root, work = sandbox()
     from skynet import agent as agent_mod, trace
@@ -248,12 +263,15 @@ async def main() -> None:
     print(f"Скайнет-50: {len(picked)} задач × {a.repeat}" + (f" (без екрана, пропущено {skipped})" if skipped else ""), flush=True)
     for i, g, task, check, needs_screen in picked:
         for rep in range(a.repeat):
-            run, took = await one(ag, task, a.model or None, needs_screen)
+            run, took = await one(ag, task, a.model or None, needs_screen, extra)
             try:
                 ok = bool(check(run, work)) and not run.error
             except Exception as e:  # noqa: BLE001
                 ok, run.error = False, f"перевірка: {e}"
             tr = getattr(ag, "last_trace", {}) or {}
+            from skynet import dataset
+
+            dataset.verdict(getattr(ag, "last_episode", None), ok, task=task, group=g, n=i, error=run.error[:120])
             results.append({"n": i, "group": g, "task": task, "rep": rep + 1, "ok": ok, "s": round(took, 1),
                             "steps": len(run.tools), "model_calls": len(tr.get("model", [])),
                             "bad_steps": sum(1 for _, k, _ in run.tools if not k), "asked": run.asked,
@@ -268,7 +286,7 @@ async def main() -> None:
                    "median_s": round(statistics.median(x["s"] for x in v), 1),
                    "bad_steps": sum(x["bad_steps"] for x in v)} for g, v in by.items()}
     total = round(100 * sum(r["ok"] for r in results) / (len(results) or 1))
-    out = {"time": datetime.now().isoformat(timespec="seconds"), "model": a.model or "з налаштувань",
+    out = {"time": datetime.now().isoformat(timespec="seconds"), "model": a.model or "з налаштувань", "set": extra,
            "screen": a.screen, "repeat": a.repeat, "ok_pct": total, "groups": summary, "runs": results}
     path = trace.folder() / f"bench50-{datetime.now():%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")

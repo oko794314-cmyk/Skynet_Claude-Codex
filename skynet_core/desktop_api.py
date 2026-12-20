@@ -257,6 +257,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         out: list[dict[str, Any]] = []
         if QWEN in _local_on() and qwen_entry():
             out.append(qwen_model())
+            out.append(sky_model())  # the own model; without the small Qwen on this PC it is the big Qwen alone
             if os.environ.get("SKYNET_UI_QWEN_ONLY", "1") != "0":
                 return out  # our own provider is the only one offered; others stay connected but hidden (SKYNET_UI_QWEN_ONLY=0 shows them)
         for p in PROVIDERS:
@@ -498,6 +499,14 @@ def qwen_entry() -> dict[str, Any] | None:
     where = "через тунель" if llm.is_remote(base) else "на цьому ПК"
     return {"id": QWEN, "name": f"Qwen4 35B (локально, {where})", "connected": QWEN in _local_on(), "key_required": False,
             "base_url": base, "free": True, "note": "llama.cpp на ноуті; через інтернет потрібен API-ключ провайдера"}
+
+
+def sky_model() -> dict[str, Any]:
+    """Sky 1.0: small Qwen «hands» on this PC for routine steps, the big Qwen for plans and failures."""
+    from . import full_engine
+
+    return {"id": full_engine.SKY_MODEL, "provider": QWEN, "name": "Sky 1.0", "context_window": 16384,
+            "reasoning": False, "reasoning_levels": [], "tool_calling": True, "vision": True}
 
 
 def qwen_model() -> dict[str, Any]:

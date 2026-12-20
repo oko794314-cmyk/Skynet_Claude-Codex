@@ -25,7 +25,21 @@ import httpx
 from .tools.base import ToolError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
-PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base")}
+PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base"),
+             "hands": ("sky_hands_key", "sky_hands_base")}
+# Own Qwen servers (llama.cpp): no cloud key needed, thinking switch, prompt cache, started on demand.
+OWN = {"local", "hands"}
+# Sky 1.0: Svat's own model = small Qwen "hands" + big Qwen "brain"; the agent picks one of them for every step.
+SKY = "sky/1.0"
+
+
+def is_sky(name: str) -> bool:
+    return (name or "").strip().lower() in (SKY, "sky", "sky 1.0", "sky-1.0")
+
+
+def is_own(name: str) -> bool:
+    """True for models that run on Svat's own machines (the only ones whose answers may become training data)."""
+    return is_sky(name) or split_model(name)[0] in OWN
 # Thinking levels that switch on the local model's reasoning; anything else (minimal, low, none) keeps it off.
 LOCAL_THINKING = {"medium", "high"}
 # The local server holds this many tokens (qwen-start: -c 16384); history is folded into a summary at COMPACT_SHARE.
@@ -315,7 +329,7 @@ async def start_local(base: str, script: str, wait: float = 180, key: str = "") 
 class OpenAICompat:
     def __init__(self, provider: str, key: str, base: str, timeout: float = 40, start: str = ""):
         self.provider, self.key, self.base, self.timeout = provider, key, base.rstrip("/"), timeout
-        self.local = provider == "local"
+        self.local = provider in OWN
         self.start = start
 
     async def stream(self, model: str, thinking: str | None, system: str, history: list[dict[str, Any]],
@@ -331,12 +345,16 @@ class OpenAICompat:
             think = (thinking or "") in LOCAL_THINKING
             body["chat_template_kwargs"] = {"enable_thinking": think}
             body["max_tokens"] = 4096 if think else 2048  # a looping answer cannot eat the whole context
+            # Reuse the computed prompt from the last call (system prompt + tools + older turns): only the new part
+            # is prefilled. llama-server does it by default; said explicitly so a gateway or an old build keeps it.
+            body["cache_prompt"] = True
             if is_remote(self.base):
                 pass  # through the tunnel: the gateway wakes a sleeping model and reports it as status events
             elif not await local_up(self.base, key=self.key):
                 yield {"type": "retry", "reason": "запускаю локальну модель Qwen (до 1 хв)"}
                 if not await start_local(self.base, self.start, key=self.key):
-                    raise ModelError("локальна модель не запустилась: перевір C:\\AI\\qwen-start.bat і логи в C:\\AI\\logs")
+                    raise ModelError(f"локальна модель не запустилась: перевір {self.start or 'скрипт запуску'} "
+                                     "і логи в C:\\AI\\logs")
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         retries = 0
         n_images = count_images(body["messages"])
@@ -637,9 +655,10 @@ class Router:
                 self._cache[provider] = Gemini(self.cfg.get("gemini_key", ""), t)
             else:
                 key_f, base_f = PROVIDERS[provider]
-                if provider == "local":
+                if provider in OWN:
+                    start = self.cfg.get("sky_hands_start" if provider == "hands" else "local_start", "")
                     self._cache[provider] = OpenAICompat(provider, self.cfg.get(key_f, ""), self.cfg.get(base_f, ""),
-                                                         self.cfg.get("local_timeout", 300), self.cfg.get("local_start", ""))
+                                                         self.cfg.get("local_timeout", 300), start)
                 else:
                     self._cache[provider] = OpenAICompat(provider, self.cfg.get(key_f, ""), self.cfg.get(base_f, ""), t)
         return self._cache[provider]
