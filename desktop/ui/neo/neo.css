@@ -434,3 +434,72 @@ body.dark :is(.me-chip small,.kpi[style] span,.li[style*="--mint"] .muted,.model
 body.dark .uname{color:#C2B8FF}
 body.dark .badge{color:#16161D}
 body.dark .chk{background:#4A4A60}
+
+/* ===== Чат v3: список чатів, розмітка, вкладення, вибір моделі ===== */
+.toast-a{margin-left:12px;background:var(--butter);color:#16161D;border:2px solid #16161D;border-radius:9px;padding:3px 10px;font:800 13px var(--body);cursor:pointer}
+.chatwrap{display:grid;grid-template-columns:250px 1fr;gap:16px;height:100%;min-height:0}
+.chatwrap.noside{grid-template-columns:1fr}.chatwrap.noside .chatside{display:none}
+.chatside{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:0;overflow:hidden}
+.chatside .search{display:flex;align-items:center;gap:8px;border:var(--b);border-radius:12px;padding:0 10px;background:var(--paper);height:40px}
+.chatside .search input{border:0;background:none;outline:none;font:700 14px var(--body);color:var(--ink);width:100%}
+.chatside .search .i{width:18px;height:18px;flex-shrink:0}
+.chatlist{flex:1;overflow:auto;display:flex;flex-direction:column;gap:4px;margin:0 -4px;padding:0 4px}
+.mgroup{font:800 11px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);padding:10px 6px 4px}
+.citem{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:2px solid transparent;border-radius:10px;padding:8px 10px;background:none;color:var(--ink);cursor:pointer;font:750 14px var(--body)}
+.citem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.citem small{font-size:11px;color:var(--ink2);font-weight:700}
+.citem:hover{border-color:var(--line)}.citem.on{background:var(--butter);border-color:var(--line);box-shadow:2px 2px 0 var(--shc);color:#16161D}
+.citem.on small{color:#3E3E50}
+.chat{position:relative}
+.chat-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:var(--b);background:var(--soft)}
+.chat-t{font:800 16px var(--head);background:none;border:0;color:var(--ink);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%;padding:4px 6px;border-radius:8px}
+.chat-t:hover{background:var(--paper)}
+.mpick{position:relative}
+.mpick #mName{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:300px;max-height:380px;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
+.mitem{display:flex;align-items:center;gap:8px;border:2px solid transparent;border-radius:10px;padding:8px 10px;background:none;color:var(--ink);cursor:pointer;font:750 14px var(--body);text-align:left;text-decoration:none}
+.mitem:hover{border-color:var(--line)}.mitem.on{background:var(--mint);border-color:var(--line);color:#16161D}
+.mitem .i{width:18px;height:18px}
+.bub.md{white-space:normal}
+.bub.md p{margin:0 0 8px}.bub.md p:last-child{margin-bottom:0}
+.bub.md h4{font:800 16px var(--head);margin:10px 0 6px}
+.bub.md ul,.bub.md ol{margin:4px 0 8px;padding-left:22px}.bub.md li{margin:2px 0}
+.bub.md blockquote{margin:6px 0;padding:4px 12px;border-left:4px solid var(--lilac)}
+.bub.md a{color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--accent)}
+.bub code{font:600 13px ui-monospace,Consolas,monospace;background:var(--soft);border:1.5px solid var(--line);border-radius:6px;padding:1px 5px}
+.code{border:var(--b);border-radius:12px;overflow:hidden;margin:8px 0;background:#1E1E29}
+.code-h{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:#2A2A38;color:#E8E6F5;font:800 12px var(--body)}
+.code-copy{display:inline-flex;align-items:center;gap:5px;background:none;border:1.5px solid #6B6A80;color:#E8E6F5;border-radius:8px;padding:3px 8px;cursor:pointer;font:800 12px var(--body)}
+.code-copy .i{width:14px;height:14px}
+.code pre{margin:0;padding:12px;overflow:auto;max-height:420px}
+.code pre code{background:none;border:0;padding:0;color:#F4F2FF;font-size:13px;white-space:pre}
+.macts{display:inline-flex;gap:2px;opacity:0;transition:opacity .15s}
+.msg:hover .macts,.macts:focus-within{opacity:1}
+.macts button{background:none;border:0;color:var(--ink2);cursor:pointer;padding:3px;border-radius:6px;display:inline-flex}
+.macts button:hover{color:var(--ink);background:var(--soft)}.macts button.ok{color:#1F9D57}
+.macts .i{width:16px;height:16px}
+.step.bad{background:var(--peach)}
+.mimgs{display:flex;flex-wrap:wrap;gap:8px}
+.mimgs img{width:120px;height:120px;object-fit:cover;border:var(--b);border-radius:12px;cursor:zoom-in;box-shadow:3px 3px 0 var(--shc)}
+.atts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px 0;background:var(--soft);border-top:var(--b)}
+.atts+.composer{border-top:0}
+.att{display:inline-flex;align-items:center;gap:8px;border:var(--b);border-radius:12px;background:var(--paper);padding:5px 8px 5px 5px;max-width:240px}
+.att img,.att-ic{width:38px;height:38px;border-radius:8px;object-fit:cover;flex-shrink:0;display:grid;place-items:center;background:var(--sky);border:1.5px solid var(--line)}
+.att-ic .i{width:18px;height:18px;color:#16161D}
+.att-n{display:flex;flex-direction:column;font:750 13px var(--body);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att-n small{font-size:11px;color:var(--ink2)}
+.att-x{background:none;border:0;cursor:pointer;color:var(--ink2);padding:2px;display:inline-flex}.att-x .i{width:16px;height:16px}
+.dropzone{position:absolute;inset:0;display:none;place-items:center;align-content:center;gap:10px;background:color-mix(in srgb,var(--butter) 88%,transparent);border:3px dashed var(--line);border-radius:inherit;font:800 20px var(--head);color:#16161D;z-index:20;pointer-events:none}
+.dropzone .i{width:40px;height:40px}
+.chat.dropping .dropzone{display:grid}
+@media (max-width:760px){
+  .chatwrap{grid-template-columns:1fr;gap:0}
+  .chatside{position:fixed;left:10px;right:10px;top:70px;bottom:92px;z-index:40;display:none}
+  .chatside.open{display:flex}
+  .chatwrap.noside .chatside.open{display:flex}
+  .chat-t{display:none}
+  .mpick #mName{max-width:44vw}
+  .mmenu{width:min(300px,86vw)}
+  .macts{opacity:1}
+  .mimgs img{width:96px;height:96px}
+}

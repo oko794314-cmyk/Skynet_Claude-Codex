@@ -51,6 +51,15 @@
     coin: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9.5c0-1.4 1.3-2 3-2s3 .8 3 2-1.3 1.7-3 2-3 .8-3 2 1.3 2 3 2 3-.6 3-2M12 6v1.5M12 16.5V18",
     shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
     wand: "M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10M18 13l1 1M12 8l1 1",
+    clip: "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7",
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    redo: "M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5",
+    sound: "M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11",
+    list: "M4 6h16M4 12h16M4 18h10",
+    note: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+    plug: "M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4",
+    file: "M6 3h8l5 5v13H6zM14 3v5h5",
+    down: "M6 9l6 6 6-6",
   };
   const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.star}"/></svg>`;
 
@@ -170,9 +179,11 @@
 
   /* ---------- тост і модальне вікно ---------- */
   let toastT = 0;
-  function toast(text) {
+  function toast(text, action) {
     let t = $(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
-    t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600);
+    t.textContent = text; t.hidden = false; clearTimeout(toastT);
+    if (action) { const b = document.createElement("button"); b.className = "toast-a"; b.textContent = action.label; b.addEventListener("click", () => { t.hidden = true; action.fn(); }); t.appendChild(b); }
+    toastT = setTimeout(() => { t.hidden = true; }, action ? 5000 : 2600);
   }
   function modal(title, html, onMount) {
     const bg = document.createElement("div"); bg.className = "modal-bg";
@@ -311,7 +322,7 @@
   }
 
   window.Neo = {
-    $, $$, esc, fmt, icon, today, LS, api, events, ready, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES, Look,
+    $, $$, esc, fmt, icon, today, LS, api, raw, events, ready, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES, Look,
     controlling: false, run: null, stopAgent, paintStop, paintTop, paintSide,
     get page() { return cur; },
     onConn(f) { B.listeners.push(f); },
