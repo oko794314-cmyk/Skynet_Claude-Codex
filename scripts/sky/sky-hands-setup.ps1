@@ -2,8 +2,10 @@
 #  1. llama.cpp with CUDA into C:\AI\llama.cpp (skipped when it is already there)
 #  2. start scripts into C:\AI (Skynet's setting sky_hands_start points to C:\AI\sky-hands-start.bat)
 #  3. first start: downloads the model, waits for /health, asks one test question and prints the speed
+# -Dir D:\AI puts llama.cpp, the model and the scripts there (then set sky_hands_start to D:\AI\sky-hands-start.bat).
+param([string]$Dir = "C:\AI")
 $ErrorActionPreference = "Stop"
-$ai = "C:\AI"
+$ai = $Dir
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 New-Item -ItemType Directory -Force $ai, (Join-Path $ai "logs") | Out-Null
 $lc = Join-Path $ai "llama.cpp"
@@ -33,7 +35,7 @@ for ($i = 0; $i -lt 300; $i++) {
     Start-Sleep 2
     try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:8081/health").StatusCode -eq 200) { $ok = $true; break } } catch {}
 }
-if (-not $ok) { Write-Host "Не запустився за 10 хв. Дивись C:\AI\logs\sky-hands.log"; exit 1 }
+if (-not $ok) { Write-Host "Не запустився за 10 хв. Дивись $ai\logs\sky-hands.log"; exit 1 }
 $body = @{ model = "qwen3.5-4b"; messages = @(@{ role = "user"; content = "Скажи одним словом: столиця України?" });
            max_tokens = 20; chat_template_kwargs = @{ enable_thinking = $false } } | ConvertTo-Json -Depth 5
 $t = Measure-Command { $r = Invoke-RestMethod -Method Post -ContentType "application/json; charset=utf-8" `
