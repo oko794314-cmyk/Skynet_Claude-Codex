@@ -2,6 +2,11 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script>/* Новий необруталістичний інтерфейс (neo/) — за замовчуванням. ?classic=1 лишає класичний, ?neo=1 повертає новий. Окремі вікна (?win=) завжди класичні. */
+(function(){try{var q=new URLSearchParams(location.search);if(q.has("neo"))localStorage.removeItem("neo.ui");if(q.has("classic"))localStorage.setItem("neo.ui","classic");
+if(!q.has("win")&&localStorage.getItem("neo.ui")!=="classic"){location.replace("neo/index.html"+location.hash);return;}
+if(!q.has("win"))addEventListener("DOMContentLoaded",function(){var b=document.createElement("a");b.href="index.html?neo=1";b.textContent="Новий вигляд";b.style.cssText="position:fixed;left:12px;bottom:12px;z-index:99999;padding:8px 14px;border:2.5px solid #16161D;border-radius:12px;background:#FFF1A8;color:#16161D;font:800 13px system-ui;text-decoration:none;box-shadow:3px 3px 0 #16161D";document.body.appendChild(b);});}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скайнет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
