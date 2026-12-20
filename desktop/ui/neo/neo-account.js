@@ -111,7 +111,8 @@
       <div class="news" id="news">${NEWS.map((n, i) => `<article class="promo" style="background:${n.bg}"><span class="badge" style="background:#fff;align-self:flex-start">${esc(n.tag)}</span><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p><button class="btn sm dark" data-act="${n.act}">${esc(n.cta)}</button><svg class="art" viewBox="0 0 24 24" fill="#fff" stroke="#16161D" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="${artPath(n.art)}"/></svg></article>`).join("")}</div>
     </section>
 
-    <section class="card" style="margin-top:18px"><h2>${icon("chart")}Витрати токенів<span class="badge" id="smp" hidden style="margin-left:auto;background:var(--soft)">приклад</span></h2><div id="an"><div class="empty">Рахую…</div></div></section>`;
+    <section class="card" style="margin-top:18px"><h2>${icon("chart")}Витрати токенів<span class="badge" id="smp" hidden style="margin-left:auto;background:var(--soft)">приклад</span></h2><div id="an"><div class="empty">Рахую…</div></div></section>
+    <section class="card" style="margin-top:18px"><h2>${icon("key")}Мої сервіси ШІ<a class="more" href="#models">Керувати</a></h2><div class="grid g3" id="svc"><div class="empty">Завантажую…</div></div></section>`;
 
     $("#avaBtn").addEventListener("click", avatarModal);
     $("#unameBtn").addEventListener("click", nameModal);
@@ -123,7 +124,18 @@
     setupCard($("#c3d"), $("#c3in"));
     setupNews($("#news"));
     analytics();
+    services();
   };
+
+  /* справжні підключення з ядра: які провайдери підключені, тариф і баланс, якщо сервіс їх віддає */
+  async function services() {
+    const box = $("#svc"); if (!box) return;
+    if (!(await Neo.ready)) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">Видно, коли Скайнет запущено на ПК.</div>`; return; }
+    let list = []; try { list = await api("/account/services"); } catch (e) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`; return; }
+    const on = list.filter((x) => x.connected), off = list.filter((x) => !x.connected);
+    box.innerHTML = (on.length ? on : []).map((x) => `<div class="li" style="background:var(--mint)"><span class="ic-box" style="background:#fff">${icon("check")}</span><span class="grow" style="min-width:0"><b style="display:block">${esc(x.name)}</b><span class="muted">${esc([x.plan, x.balance != null ? "баланс " + x.balance : "", x.detail, x.error].filter(Boolean).join(" · ") || "підключено")}</span></span></div>`).join("")
+      + (on.length ? "" : `<div class="empty" style="grid-column:1/-1">Ще жодного: підключи Qwen або ключ у «Моделі». Доступні: ${off.slice(0, 6).map((x) => esc(x.name.split(" (")[0])).join(", ")}.</div>`);
+  }
 
   function artPath(n) {
     return { bolt: "M13 2L4 14h7l-1 8 9-12h-7z", coin: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", crown: "M2 8l5 4.5L12 4l5 8.5L22 8l-2.5 12h-15z", proto: "M3 3h7v7H3zM14 3h7v7h-7zM8.5 14h7v7h-7z", gift: "M2 8h20v5H2zM4 13h16v9H4z" }[n];

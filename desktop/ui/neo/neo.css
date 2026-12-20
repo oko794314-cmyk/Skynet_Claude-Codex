@@ -507,9 +507,9 @@ body.dark .chk{background:#4A4A60}
 /* ===== Нотатки ===== */
 .notes{display:grid;grid-template-columns:270px 1fr;gap:16px;height:100%;min-height:0}
 .nb-side{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:0;overflow:hidden}
-.nb-side .search,.chatside .search{display:flex;align-items:center;gap:8px;border:var(--b);border-radius:12px;padding:0 10px;background:var(--paper);height:40px;min-width:0}
-.nb-side .search input{border:0;background:none;outline:none;font:700 14px var(--body);color:var(--ink);width:100%;min-width:0}
-.nb-side .search .i{width:18px;height:18px;flex-shrink:0}
+.search{display:flex;align-items:center;gap:8px;border:var(--b);border-radius:12px;padding:0 10px;background:var(--paper);height:40px;min-width:0}
+.search input{border:0;background:none;outline:none;font:700 14px var(--body);color:var(--ink);width:100%;min-width:0}
+.search .i{width:18px;height:18px;flex-shrink:0}
 .nb-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px 4px 6px 2px}
 .nb{display:flex;align-items:stretch;gap:0;text-align:left;border:var(--b);border-radius:12px;background:var(--paper);color:var(--ink);cursor:pointer;padding:0;overflow:hidden;font:inherit;transition:transform .12s}
 .nb:hover{transform:translateX(3px)}
@@ -544,7 +544,7 @@ body.dark .chk{background:#4A4A60}
 .proto .top-row .toggle{margin-left:auto}
 .proto .trig{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .proto .trig .say{padding:3px 8px}
-.btn.r,.btn.ico.r{background:var(--peach)}
+.btn.ico.r{background:var(--peach);color:#16161D}
 .plug{display:flex;flex-direction:column;gap:10px;min-height:170px}
 .plug .top-row{display:flex;align-items:center;gap:10px}
 .plug h3{font-size:16px;font-weight:800;flex:1;min-width:0}
@@ -554,3 +554,18 @@ body.dark .chk{background:#4A4A60}
 .plug.ghost{background:var(--soft);border-style:dashed}
 /* редактор вузлів класичного вікна: темна «майстерня» з акцентами нового вигляду */
 .skn{--ink:#F4F2FF;--line:#ffffff2a;--mut:#A9A7BE;--acc:var(--accent,#FFE45C);--surf:#1E1E29;font-family:var(--body),system-ui,sans-serif}
+
+/* ===== Налаштування: агент, доступи ===== */
+.tools-grid{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;padding-right:4px}
+.tool{display:flex;align-items:center;gap:12px;border:var(--b);border-radius:12px;padding:10px 12px;background:var(--paper)}
+.tool b{display:block;font-weight:800}
+.tool .muted{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool .rule{display:flex;gap:6px;flex-shrink:0}
+.tool .risk{width:86px;text-align:right;font-size:12px;flex-shrink:0}
+.opt.sm{height:30px;padding:0 10px;font-size:13px;border-width:2px}
+.badge .i{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.trust{margin-top:16px}.trust.on{background:var(--mint);color:#16161D}
+.card h2 .grow{flex:1}
+@media (max-width:760px){.tool{flex-wrap:wrap}.tool .risk{display:none}.tool .rule{width:100%}}
+.grid>*{min-width:0}
+@media (max-width:760px){.tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 0 14px;padding:2px 2px 8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs .opt{flex-shrink:0}}

@@ -270,7 +270,7 @@
     },
   };
   /* ================= НАЛАШТУВАННЯ ================= */
-  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"], ["plugins", "Плагіни", "plug"]];
+  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["agent", "Агент", "brain"], ["voice", "Голос", "mic"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"], ["integrations", "Інтеграції", "globe"], ["plugins", "Плагіни", "plug"]];
   render.settings = (view) => {
     const tab = Neo.setTab || LS.get("setTab", "look"); Neo.setTab = null; LS.set("setTab", tab);
     view.innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<button class="opt" role="tab" aria-pressed="${id === tab}" data-tab="${id}">${l}</button>`).join("")}</div><div id="tabBody"></div>`;
@@ -366,38 +366,4 @@
     });
   }
 
-  /* ================= ДОСТУПИ ================= */
-  render.access = async (view) => {
-    const MODES = [
-      { id: "ask", title: "Питати завжди", ico: "hand", bg: "var(--butter)", txt: "Перед кожною дією на ПК питаю дозволу." },
-      { id: "smart", title: "Розумно", ico: "brain", bg: "var(--lilac)", txt: "Прості дії роблю сам, ризиковані питаю." },
-      { id: "trusted", title: "Довіряю", ico: "star", bg: "var(--mint)", txt: "На час і для вибраних речей: без питань." },
-    ];
-    view.innerHTML = `<div class="grid g3" id="modes"></div>
-      <div class="grid g2" style="margin-top:16px;align-items:start">
-        <section class="card"><h2>${icon("lock")}Завжди питаю</h2><div class="list">${["Оплата й покупки", "Надіслати повідомлення людям", "Видалити файли", "Вхід в акаунти"].map((t) => `<div class="li" style="background:var(--paper)"><span class="ic-box" style="background:var(--peach)">${icon("lock")}</span><b class="grow">${t}</b><span class="badge" style="background:var(--peach)">завжди</span></div>`).join("")}</div>
-          <div class="muted" style="margin-top:10px">Ці правила не вимикаються навіть у режимі «Довіряю».</div></section>
-        <section class="card"><h2>${icon("folder")}Папки й захист</h2><div class="list" id="fl"></div></section>
-      </div>`;
-    let st = { mode: "ask" };
-    try { st = await api("/agent/permissions"); } catch (_) { st = { mode: LS.get("demoMode", "smart") }; }
-    const paint = () => {
-      const box = $("#modes"); if (!box) return;
-      box.innerHTML = MODES.map((m) => `<button class="mode ${st.mode === m.id ? "on" : ""}" data-mode="${m.id}" aria-pressed="${st.mode === m.id}"><span class="ic-box" style="background:${m.bg}">${icon(m.ico)}</span><b>${m.title}</b><span class="muted">${m.txt}</span>${st.mode === m.id ? `<span class="badge on-mark" style="background:#fff">${icon("check")}зараз</span>` : ""}</button>`).join("");
-      $$("[data-mode]", box).forEach((b) => b.addEventListener("click", async () => {
-        const mode = b.dataset.mode;
-        if (mode === "trusted" && B.online) { toast("«Довіряю» налаштовується з обмеженнями: відкриваю повну форму"); location.href = "../index.html?classic=1"; return; }
-        try { st = await api("/agent/permissions", { method: "PUT", body: JSON.stringify({ mode }) }); } catch (e) { if (B.online) { toast(e.message); return; } st = { mode }; LS.set("demoMode", mode); }
-        paint(); toast("Режим: " + MODES.find((x) => x.id === mode).title);
-      }));
-    };
-    paint();
-    let folders = [];
-    try { const f = await api("/agent/folders"); folders = Array.isArray(f) ? f : (f && (f.folders || f.items)) || []; } catch (_) { folders = ["Документи", "Завантаження", "Робочий стіл"]; }
-    const sec = LS.get("sec", { qr: true, newdev: true, mask: true });
-    const fl = $("#fl"); if (!fl) return;
-    fl.innerHTML = folders.slice(0, 6).map((f) => `<div class="li" style="background:var(--paper)"><span class="ic-box" style="background:var(--sky)">${icon("folder")}</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:750">${esc(typeof f === "string" ? f : f.path || f.name || JSON.stringify(f))}</span></div>`).join("")
-      + [["qr", "Skynet Defense: вхід через QR"], ["newdev", "Сповіщати про нові пристрої"], ["mask", "Зафарбовувати секрети на скріншотах"]].map(([k, t]) => `<div class="li"><b class="grow">${t}</b><button class="toggle" aria-pressed="${!!sec[k]}" aria-label="${t}" data-sec="${k}"></button></div>`).join("");
-    $$("[data-sec]", fl).forEach((b) => b.addEventListener("click", () => { const k = b.dataset.sec; if (k === "mask" && sec.mask) { toast("Секрети ховаються завжди: це не вимикається"); return; } sec[k] = !sec[k]; LS.set("sec", sec); b.setAttribute("aria-pressed", sec[k]); }));
-  };
 })();

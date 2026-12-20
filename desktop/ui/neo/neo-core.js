@@ -267,7 +267,7 @@
     { id: "settings", label: "Налаштування", icon: "wand" },
     { id: "account", label: "Акаунт", icon: "account", hidden: true },
   ];
-  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look", plugins: "plugins" }; // старі адреси → вкладки Налаштувань
+  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look", plugins: "plugins", agent: "agent", voice: "voice", integrations: "integrations" }; // старі адреси → вкладки Налаштувань
   const TAB_M = ["home", "chat", "tasks", "account"];
   const render = {};
   let cur = "", cleanup = null;
