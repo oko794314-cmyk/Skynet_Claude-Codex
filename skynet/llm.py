@@ -339,8 +339,11 @@ class OpenAICompat:
                     raise ModelError("локальна модель не запустилась: перевір C:\\AI\\qwen-start.bat і логи в C:\\AI\\logs")
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         retries = 0
+        n_images = count_images(body["messages"])
         while True:
             turn = Turn(model=f"{self.provider}/{model}")
+            if n_images:
+                turn.usage["images"] = n_images
             calls: dict[int, dict[str, Any]] = {}
             got_any = False
             try:
@@ -369,8 +372,10 @@ class OpenAICompat:
                                     raise ModelError(f"{self.provider}: {str(ev['error'].get('message', ''))[:200]}")
                                 if ev.get("usage"):
                                     u = ev["usage"]
-                                    turn.usage = {"in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0),
-                                                  "think": (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0}
+                                    turn.usage.update({"in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0),
+                                                       "think": (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0})
+                                if isinstance(ev.get("timings"), dict):
+                                    turn.usage.update(llama_timings(ev["timings"]))
                                 for ch in ev.get("choices") or []:
                                     d = ch.get("delta") or {}
                                     if d.get("content"):
@@ -428,6 +433,32 @@ class OpenAICompat:
                     raise ModelError(f"немає зв'язку з {self.provider}: {str(e)[:150]}") from None
                 retries += 1
                 await asyncio.sleep(1)
+
+
+def llama_timings(t: dict[str, Any]) -> dict[str, Any]:
+    """llama-server's own split of one answer: prompt tokens computed (prompt_n) and taken from cache (cache_n),
+    prefill and decode time. Prefill of screenshots is the suspected bottleneck of the local model (plan stage 0)."""
+    out: dict[str, Any] = {}
+    for k in ("cache_n", "prompt_n", "predicted_n"):
+        if isinstance(t.get(k), (int, float)):
+            out[k] = int(t[k])
+    for k in ("prompt_ms", "predicted_ms"):
+        if isinstance(t.get(k), (int, float)):
+            out[k] = round(float(t[k]), 1)
+    # speculative decoding (draft model or MTP), when the server runs it
+    for k in ("draft_n", "draft_n_accepted"):
+        if isinstance(t.get(k), (int, float)):
+            out[k] = int(t[k])
+    return out
+
+
+def count_images(messages: list[dict[str, Any]]) -> int:
+    n = 0
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):
+            n += sum(1 for part in c if isinstance(part, dict) and part.get("type") == "image_url")
+    return n
 
 
 def gateway_note(st: dict[str, Any]) -> str:
