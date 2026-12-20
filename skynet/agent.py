@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 
-from . import catalog, config, health, llm, memory, protocols, trace, vault  # noqa: F401  catalog registers «capabilities»
+from . import catalog, config, dataset, health, llm, memory, protocols, sky, trace, vault  # noqa: F401  catalog registers «capabilities»
 from .tools import base
 
 # Importing the modules registers their tools.
@@ -59,7 +59,9 @@ COMPUTER = """
 - «Готово» лише тоді, коли результат видно на екрані."""
 
 
-def system_prompt(cfg: dict[str, Any], groups: set[str] | None = None) -> str:
+def system_prompt(cfg: dict[str, Any], groups: set[str] | None = None, local: bool = False) -> str:
+    """local: the own Qwen gets the screen rules every time, so the prompt does not change when a task starts using
+    the mouse and llama-server can reuse the computed prompt from the previous call (prompt cache)."""
     f = memory.facts()
     facts = ("Що відомо про людину:\n" + "\n".join(f"- {x}" for x in f)) if f else ""
     from pathlib import Path
@@ -69,7 +71,7 @@ def system_prompt(cfg: dict[str, Any], groups: set[str] | None = None) -> str:
     persona = str(cfg.get("persona") or "").strip()
     if persona:  # «Поведінка» from the main window's settings: how to talk, never above the rules
         text += "\nЯк спілкуватись (налаштування людини, правила вище важливіші):\n" + persona[:1500]
-    return text + COMPUTER if groups and "mouse" in groups else text
+    return text + COMPUTER if local or (groups and "mouse" in groups) else text
 
 
 async def open_windows_note() -> str:
@@ -154,10 +156,25 @@ def pick_groups(text: str, history: list[dict[str, Any]]) -> set[str]:
 
 
 def tool_schemas(groups: set[str]) -> list[dict[str, Any]]:
+    """Core tools first, then each added group in a fixed order: when a task adds a group, the tools sent before stay
+    the same text in the same place, so the local model's prompt cache still covers them."""
     wanted = set().union(*(GROUPS[g] for g in groups if g in GROUPS)) if groups else set()
-    return [t.schema() for t in base.REGISTRY.values()
-            if t.category != "internal" and (group_of(t.name) == "core" or t.name in wanted)
-            or t.name == "more_tools"]
+    picked = [t for t in base.REGISTRY.values()
+              if t.category != "internal" and (group_of(t.name) == "core" or t.name in wanted) or t.name == "more_tools"]
+    order = {g: i + 1 for i, g in enumerate(GROUPS)}
+    picked.sort(key=lambda t: 0 if t.name == "more_tools" or group_of(t.name) == "core" else order[group_of(t.name)])
+    return [t.schema() for t in picked]
+
+
+def local_level(cfg: dict[str, Any], level: str | None, step: int, history: list[dict[str, Any]]) -> str | None:
+    """Thinking of the own Qwen on screen tasks. Benchmark 2026-12-16: without thinking it misjudged windows and
+    invented coordinates, so it thinks where that matters: the plan (first step) and right after a failed step.
+    Routine steps (click the next button, read the result) go without it: thinking is most of the decode time."""
+    mode = str(cfg.get("local_think", "plan"))
+    think = cfg.get("local_screen_thinking") or "medium"
+    if mode == "always" or (mode == "plan" and (sky.first_step(history) or sky.last_failed(history))):
+        return think
+    return None if (level or "") in llm.LOCAL_THINKING else level
 
 
 @base.tool("more_tools", "Додати групу інструментів: "
@@ -199,6 +216,9 @@ class Agent:
         self.busy = asyncio.Lock()
         self._wait_ms = 0
         self.trace_tag = ""  # bench runs mark their records so the report can tell them from normal use
+        self.rec = dataset.Recorder({"dataset": "off"})  # training episodes of the own Qwen (skynet/dataset.py)
+        self.last_episode = None
+        self.pilot: sky.Pilot | None = None
 
     # ---- permissions ---------------------------------------------------------
 
@@ -386,6 +406,8 @@ class Agent:
             if overrides:
                 cfg.update({k: v for k, v in overrides.items() if v is not None})
             tr = trace.Trace(text, self.trace_tag)
+            self.rec = dataset.Recorder(cfg, self.trace_tag)
+            self.last_episode = None
             emit = tr.wrap(emit)
             ctx = base.Context(cfg=cfg, emit=emit)
             base.STOP.clear()
@@ -412,6 +434,7 @@ class Agent:
                 tr.finish(self.answer_text, self.finished)
                 self.last_trace = tr.rec
                 tr.save(cfg)
+                self.last_episode = self.rec.save(self.answer_text, self.finished)
 
     async def _handle(self, text: str, cfg: dict[str, Any], ctx: base.Context, emit: Emit) -> None:
         proto = protocols.match(text)
@@ -456,10 +479,16 @@ class Agent:
         from .tools import screen as screen_mod
 
         screen_mod._state["coord"] = cfg.get("coord_mode", "pixels")
+        screen_mod._state["local_width"] = int(cfg.get("local_screen_width") or screen_mod.MAX_W_LOCAL)
+        screen_mod._state["local_crop"] = str(cfg.get("local_screen_crop") or "screen")
+        self.episode_start = len(self.history)
         self.history.append({"role": "user", "text": text + note})
+        self.rec.user(text + note)
         model = self.model_factory(cfg)
         groups = pick_groups(text, self.history)
         name, level = cfg["chat_model"], cfg.get("chat_thinking") or None
+        pilot = sky.Pilot(cfg) if llm.is_sky(name) or llm.is_sky(cfg.get("task_model", "")) else None
+        self.pilot = pilot
         heavy = False
         switched = False
         seen: dict[str, int] = {}
@@ -478,17 +507,20 @@ class Agent:
                 self.answer_text = msg
                 await emit({"type": "text", "text": msg})
                 return
+            why = ""
+            if pilot:
+                name, level, why = pilot.choose(step, text, groups, self.history)
+                if why:
+                    await emit({"type": "note", "text": f"Sky 1.0: великий Qwen ({why})"})
             if llm.split_model(name)[0] == "local":
                 alt = await health.before_local(cfg, emit)
                 if alt:
                     name, level = alt, cfg.get("task_thinking") or None
-            local = llm.split_model(name)[0] == "local"
+            local = llm.split_model(name)[0] in llm.OWN
             ctx.extra["local"] = local
-            system = system_prompt(cfg, groups)
-            if local and "mouse" in groups and (level or "") not in ("medium", "high"):
-                # Benchmark 2026-12-16: without thinking the local Qwen misjudged windows and invented coordinates;
-                # thinking «medium» fixed checking the screen. Chat and simple tasks keep it off (speed).
-                level = cfg.get("local_screen_thinking") or "medium"
+            system = system_prompt(cfg, groups, local)
+            if local and not pilot and "mouse" in groups:
+                level = local_level(cfg, level, step, self.history)
             if local:
                 await self._fit_local(model, name, system, tool_schemas(groups), emit)
             await emit({"type": "model", "model": name, "thinking": level})
@@ -512,6 +544,10 @@ class Agent:
             except llm.ModelError as e:
                 # Free keys have a separate limit per model: the other model usually still answers.
                 msg = str(e)
+                if pilot and name == pilot.hands and pilot.hands_ok:
+                    pilot.hands_down(msg)  # the small model is off or broken: the big one carries on
+                    await emit({"type": "note", "text": f"Sky 1.0: малий Qwen недоступний ({msg[:60]}), працює великий"})
+                    continue
                 if llm.CONTEXT_OVERFLOW in msg and not overflow_retry:
                     overflow_retry = True  # the estimate was too low: fold harder and ask once more
                     await self._fit_local(model, name, system, tool_schemas(groups), emit, share=0.4)
@@ -522,7 +558,7 @@ class Agent:
                     await emit({"type": "note", "text": f"{msg[:80]}. Спробую ще раз через {wait_s} с"})
                     await asyncio.sleep(wait_s)
                     continue
-                if not switched and ("overloaded" in msg or "немає моделі" in msg):
+                if not switched and not pilot and ("overloaded" in msg or "немає моделі" in msg):
                     switched = True
                     other = (cfg["task_model"], cfg.get("task_thinking")) if name == cfg["chat_model"] else \
                         (cfg["chat_model"], cfg.get("chat_thinking"))
@@ -532,14 +568,22 @@ class Agent:
                         continue
                 raise
             assert turn is not None
+            if pilot and name == pilot.hands:
+                dropped = pilot.reject(turn, {t["name"] for t in tool_schemas(groups)})
+                if dropped:
+                    await emit({"type": "model_done", "model": name, "ms": int((time.perf_counter() - t0) * 1000),
+                                "first_ms": 0, "usage": turn.usage, "calls": [c["name"] for c in turn.calls],
+                                "dropped": dropped})
+                    continue
             provider = llm.split_model(name)[0]
             for c in turn.calls:
                 c["id"] = c.get("id") or llm.make_call_id()
             self.history.append({"role": "assistant", "text": turn.text, "calls": turn.calls,
                                  "raw": turn.raw, "provider": provider})
+            self.rec.assistant(turn, name, system, tool_schemas(groups), level, why)
             await emit({"type": "model_done", "model": name, "ms": int((time.perf_counter() - t0) * 1000),
                         "first_ms": int(((first or time.perf_counter()) - t0) * 1000), "usage": turn.usage,
-                        "calls": [c["name"] for c in turn.calls]})
+                        "calls": [c["name"] for c in turn.calls], "thinking": level, "why": why})
             if not turn.calls:
                 self.answer_text = turn.text
                 failed = self._last_failure()
@@ -586,9 +630,10 @@ class Agent:
             await self._auto_look(turn.calls, results, cfg, local, emit)
             if any(r.get("image") for r in results):
                 self._drop_old_images()
+            self.rec.tool(results)
             self.history.append({"role": "tool", "results": results})
             self.save_checkpoint(text, open_=True)
-            if heavy and name == cfg["chat_model"]:
+            if heavy and name == cfg["chat_model"] and not pilot:
                 name, level = cfg["task_model"], cfg.get("task_thinking") or None
         self.finished = False
         self.answer_text = f"Зупинився після {max_steps} кроків. Скажи «продовжуй», і я продовжу з цього місця."

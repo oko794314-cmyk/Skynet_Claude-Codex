@@ -23,6 +23,24 @@ DEFAULTS: dict[str, Any] = {
     "local_key_file": r"C:\AI\llama-key.txt",
     "local_start": r"C:\AI\qwen-start.bat",
     "local_timeout": 300,
+    # Sky 1.0 (Svat's own model, model name "sky/1.0"): a small Qwen "hands" model does the routine steps
+    # (click, type, read the result) and hands over to the big Qwen "brain" (local_base) for plans, failures and
+    # anything it cannot do. The hands server runs on the PC (GTX 1650): scripts/sky/sky-hands-start.bat.
+    "sky_hands_base": "http://127.0.0.1:8081/v1",
+    "sky_hands_key": "",
+    "sky_hands_model": "qwen3.5-4b",
+    "sky_hands_start": r"C:\AI\sky-hands-start.bat",
+    "sky_brain_model": "qwen4-35b",
+    # Speed (own-model plan, stage 1). local_think: "plan" = the local model thinks only when it plans a screen task
+    # and right after a failed step; "always" = every screen step (old behaviour); "off".
+    "local_think": "plan",
+    # Screenshots for the local model: width in pixels, and "window" = only the active window when it is not
+    # full-screen (fewer image tokens: Qwen reads ~32x32 px per token), "screen" = the whole screen.
+    "local_screen_width": 1024,
+    "local_screen_crop": "window",
+    # Training data for a future LoRA (stage 3): full episodes of the own Qwen models only, never cloud models.
+    # "bench" = only Skynet-50 runs (checked by code), "all" = normal use too, "off".
+    "dataset": "bench",
     # Fast model for chat and one-step actions, stronger one for multi-step tasks.
     # A name like "coarena/claude-haiku-5-5" uses Coarena instead of Google.
     # Measured on Svat's PC (2026-12-08, «привіт» with all tools): 3.5-flash-lite minimal 0.7 s,
@@ -122,7 +140,7 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
 def public(cfg: dict[str, Any]) -> dict[str, Any]:
     """Settings safe to show in the UI: keys are masked."""
     out = dict(cfg)
-    for k in ("gemini_key", "perplexity_key", "coarena_key", "local_key"):
+    for k in ("gemini_key", "perplexity_key", "coarena_key", "local_key", "sky_hands_key"):
         v = out.get(k) or ""
         out[k] = ("…" + v[-4:]) if v else ""
     return out

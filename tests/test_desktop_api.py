@@ -104,6 +104,6 @@ def test_models_offer_only_qwen_when_connected(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(desktop_api, "qwen_model", lambda: {"id": "local/qwen4-35b", "provider": "qwen", "name": "Qwen"})
     with TestClient(create_app(cfg, llm=ScriptedLLM([]), token="t")) as client:
         h = {"Authorization": "Bearer t"}
-        assert [m["id"] for m in client.get("/models", headers=h).json()] == ["local/qwen4-35b"]
+        assert [m["id"] for m in client.get("/models", headers=h).json()] == ["local/qwen4-35b", "sky/1.0"]
         monkeypatch.setenv("SKYNET_UI_QWEN_ONLY", "0")
         assert len(client.get("/models", headers=h).json()) > 1

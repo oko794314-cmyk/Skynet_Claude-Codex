@@ -56,6 +56,9 @@ class Trace:
             m = {"model": ev.get("model"), "ms": ev.get("ms"), "first_ms": ev.get("first_ms"),
                  "calls": ev.get("calls") or []}
             m.update(ev.get("usage") or {})
+            for k2 in ("thinking", "why", "dropped"):  # Sky 1.0: which Qwen and why; local thinking on/off
+                if ev.get(k2):
+                    m[k2] = ev[k2]
             r["model"].append(m)
         elif k == "step_done":
             if ev.get("tool") == "огляд":

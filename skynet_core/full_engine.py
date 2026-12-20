@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 QWEN_PROVIDER = "qwen"
 QWEN_MODEL = "local/qwen4-35b"
+SKY_MODEL = "sky/1.0"
 
 # Window provider id -> OpenAI-compatible base URL (the key comes from the provider's env var).
 OPENAI_BASES = {
@@ -100,7 +101,7 @@ def route(model: str) -> dict[str, Any] | None:
     if not enabled() or "/" not in model:
         return None
     prov, name = model.split("/", 1)
-    if prov == "local":
+    if prov in ("local", "sky"):  # sky/1.0: Svat's own model (small Qwen hands + big Qwen brain)
         return {"chat_model": model, "task_model": model}
     if prov == "gemini":
         out: dict[str, Any] = {"chat_model": name, "task_model": name}
