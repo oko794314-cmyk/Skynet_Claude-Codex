@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 
-from . import catalog, config, health, llm, memory, protocols, vault  # noqa: F401  catalog registers «capabilities»
+from . import catalog, config, health, llm, memory, protocols, trace, vault  # noqa: F401  catalog registers «capabilities»
 from .tools import base
 
 # Importing the modules registers their tools.
@@ -197,6 +197,8 @@ class Agent:
         self.session_allowed = False
         self.pending: dict[str, asyncio.Future] = {}
         self.busy = asyncio.Lock()
+        self._wait_ms = 0
+        self.trace_tag = ""  # bench runs mark their records so the report can tell them from normal use
 
     # ---- permissions ---------------------------------------------------------
 
@@ -220,6 +222,13 @@ class Agent:
         if answer == "session" and level == base.SESSION:
             self.session_allowed = True
         return answer in ("once", "session")
+
+    async def _timed_permit(self, t: base.Tool, args: dict[str, Any], emit: Emit, level: str) -> bool:
+        w0 = time.perf_counter()
+        try:
+            return await self.permit(t, args, emit, level)
+        finally:
+            self._wait_ms = int((time.perf_counter() - w0) * 1000) if level != base.FREE else 0
 
     def answer(self, aid: str, decision: str) -> bool:
         fut = self.pending.get(aid)
@@ -247,9 +256,10 @@ class Agent:
                 level = base.level_for(t, clean)
             except base.ToolError as e:
                 out, ok = f"помилка: {e}", False
+        self._wait_ms = 0
         if t is None or clean is None:
             pass
-        elif not (trusted and level != base.ALWAYS) and not await self.permit(t, clean, emit, level):
+        elif not (trusted and level != base.ALWAYS) and not await self._timed_permit(t, clean, emit, level):
             out, ok = "людина не дозволила", False
         else:
             try:
@@ -263,6 +273,8 @@ class Agent:
         if isinstance(out, str) and out.startswith("помилка: зупинено"):
             base.STOP.set()
         ev = {"type": "step_done", "id": sid, "tool": name, "ok": ok, "ms": int((time.perf_counter() - t0) * 1000)}
+        if self._wait_ms:
+            ev["wait_ms"], self._wait_ms = self._wait_ms, 0  # time the person took to answer the card, not the tool
         if isinstance(out, dict) and out.get("image"):
             import base64
 
@@ -373,6 +385,8 @@ class Agent:
             cfg = config.load()
             if overrides:
                 cfg.update({k: v for k, v in overrides.items() if v is not None})
+            tr = trace.Trace(text, self.trace_tag)
+            emit = tr.wrap(emit)
             ctx = base.Context(cfg=cfg, emit=emit)
             base.STOP.clear()
             self.answer_text, self.used_tools, self.finished = "", [], True
@@ -395,6 +409,9 @@ class Agent:
                 except Exception:  # noqa: BLE001  the journal never breaks a task
                     pass
                 await emit({"type": "end", "ms": int((time.perf_counter() - started) * 1000)})
+                tr.finish(self.answer_text, self.finished)
+                self.last_trace = tr.rec
+                tr.save(cfg)
 
     async def _handle(self, text: str, cfg: dict[str, Any], ctx: base.Context, emit: Emit) -> None:
         proto = protocols.match(text)
@@ -607,9 +624,10 @@ class Agent:
         sid = uuid.uuid4().hex[:8]
         await emit({"type": "step", "id": sid, "tool": "огляд", "args": {"як": mode}})
         t0 = time.perf_counter()
-        ev: dict[str, Any] = {"type": "step_done", "id": sid, "tool": "огляд", "ok": True}
+        ev: dict[str, Any] = {"type": "step_done", "id": sid, "tool": "огляд", "ok": True, "mode": mode}
         try:
             await asyncio.wait_for(asyncio.to_thread(screen.settle), 4)
+            ev["settle_ms"] = int((time.perf_counter() - t0) * 1000)
             if mode == "image":
                 obs = await asyncio.wait_for(asyncio.to_thread(screen.observe, True, local), 15)
                 r["image"] = obs["image"]
@@ -624,6 +642,8 @@ class Agent:
             raise
         except Exception as e:  # noqa: BLE001
             seen, ev["ok"] = f"не вдалось: {short(e, 120)}", False
+        if "settle_ms" in ev:
+            ev["capture_ms"] = int((time.perf_counter() - t0) * 1000) - ev["settle_ms"]
         if len(seen) > 2500:
             seen = seen[:2500] + "…"
         r["output"] = f"{r['output']}\n[Після дії подивився] {seen}"
