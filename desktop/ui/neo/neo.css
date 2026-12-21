@@ -337,7 +337,9 @@ button.chip:hover{background:var(--accent)}
 @media (max-width:1180px){
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .acc{grid-template-columns:1fr}
-  .dial-wrap{display:none}
+  .hello{flex-wrap:wrap;justify-content:center}
+  .hello .card{flex:1 1 100%}
+  .dial-wrap{order:2}
 }
 @media (max-width:900px){
   .g3,.plans,.kanban{grid-template-columns:1fr}
@@ -663,4 +665,41 @@ body.dark .chk{background:#4A4A60}
 }
 @media (prefers-reduced-motion:reduce){
   .view>*,.grid>*,.msg,.modal,.toast,.sheet a,.tabbar a.on{animation:none!important}
+}
+
+/* ===== Телефон v5: менше всього, кільце на головній, віджети свайпом ===== */
+@media (max-width:760px){
+  .app{padding:10px 10px 0}
+  .main{gap:8px}
+  .top h1{font-size:22px}
+  .view{padding:2px 0 92px}
+  .card{padding:14px;border-radius:20px}
+  .card h2{font-size:16px;margin-bottom:10px}
+  .grid{gap:12px}
+  .btn{min-height:44px}.btn.sm{min-height:38px}
+  .opt{height:40px;padding:0 14px}
+  .li{padding:11px 13px}
+  .tabbar{left:12px;right:12px;bottom:10px;height:62px;border-radius:20px;padding:6px}
+  .tabbar a svg{width:22px;height:22px}
+  .toast{bottom:84px}
+  .msgs{padding:12px 12px;gap:14px}
+  .bub{padding:11px 15px}
+  .nb{min-height:56px}.nb-txt{padding:9px 12px}
+  .modal{padding:20px 16px 26px}
+  /* головна */
+  .hello{gap:6px;flex-direction:column}
+  .hello .card{padding:16px}
+  .hello h2.hi{font-size:22px;margin-bottom:10px}
+  .hello .chip,.hello .row{display:none}
+  .ask .field{height:50px}
+  .dial-wrap{display:flex;width:100%;order:2;padding:22px 0 6px}
+  .dial{width:236px;height:236px}
+  .dial-wrap .muted{font-size:13px}
+  .board{display:flex;flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:10px 0 0;padding:4px 0 12px;scrollbar-width:none}
+  .board::-webkit-scrollbar{display:none}
+  .board .note{flex:0 0 82%;scroll-snap-align:center;min-height:170px;padding:14px}
+}
+@media (max-width:760px){
+  .dial-lab{width:80px;margin-left:-40px;font-size:11px;white-space:nowrap;padding:0}
+  .suggest .chip:nth-child(n+3){display:none}
 }
