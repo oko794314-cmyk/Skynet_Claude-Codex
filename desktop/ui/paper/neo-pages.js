@@ -408,7 +408,8 @@
   }
   function connectProv(p) {
     modal("Підключити " + (p.name || p.id), `<label class="muted" for="pk">${p.key_required === false ? "Ключ потрібен лише для тунелю ноута" : "API-ключ"}</label><input class="field" id="pk" type="password" autocomplete="off" placeholder="${p.id === "qwen" ? "sk-skynet-…" : "вставь ключ"}">
-      ${p.id === "qwen" ? `<label class="muted" for="pu">Адреса</label><input class="field" id="pu" value="http://127.0.0.1:8080/v1">` : ""}
+      ${p.id === "qwen" ? `<label class="muted" for="pu">Адреса</label><input class="field" id="pu" value="${esc(p.base_url || "http://127.0.0.1:8080/v1")}">
+      <div class="muted" style="font-size:12.5px;line-height:1.45">На ноуті, де працює Qwen: адреса <b>http://127.0.0.1:8080/v1</b>, ключ не потрібен.<br>З іншого ПК: адреса з ноута (ярлик провайдера або <b>keys.py url</b>, з /v1 в кінці) і ключ <b>sk-skynet-…</b> з ярлика «Skynet - новий ключ».</div>` : ""}
       <div class="muted">Ключ зберігається тільки на цьому ПК.</div><button class="btn dark" id="pgo">Перевірити й підключити</button>`, (m, close) => {
       $("#pgo", m).addEventListener("click", async (e) => {
         const body = { api_key: $("#pk", m).value.trim() }; if ($("#pu", m)) body.base_url = $("#pu", m).value.trim();

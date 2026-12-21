@@ -204,10 +204,10 @@
     const list = Models.list.length ? Models.list : (cur ? [{ id: cur, name: Models.name(cur), provider: "ядро" }] : []);
     const groups = {}; list.forEach((m) => { (groups[m.provider || "інше"] = groups[m.provider || "інше"] || []).push(m); });
     const menu = document.createElement("div"); menu.className = "mmenu card"; menu.setAttribute("role", "menu");
-    menu.innerHTML = (list.length ? Object.keys(groups).map((g) => `<div class="mgroup">${esc(g)}</div>` + groups[g].slice(0, 30).map((m) => {
+    menu.innerHTML = (list.length ? Object.keys(groups).map((g) => `<div class="mgroup">${esc(g === "qwen" ? "Свій Qwen" : g)}</div>` + groups[g].slice(0, 30).map((m) => {
       const x = Models.mult(m.id);
       return `<button role="menuitemradio" aria-checked="${m.id === cur}" class="mitem ${m.id === cur ? "on" : ""}" data-m="${esc(m.id)}"><span class="grow">${esc(m.name || m.id)}</span><span class="badge" style="background:${x === 0 ? "var(--mint)" : x > 1 ? "var(--peach)" : "var(--sky)"}">${x === 0 ? "free" : "×" + x}</span></button>`;
-    }).join("")).join("") : `<div class="muted" style="padding:8px">Моделей ще немає.</div>`)
+    }).join("")).join("") : `<div class="muted" style="padding:8px">Моделей ще немає: підключи свій Qwen.</div>`)
       + `<a class="mitem" href="#models">${icon("key")}<span class="grow">Підключити або змінити…</span></a>`;
     host.appendChild(menu);
     $$("[data-m]", menu).forEach((b) => b.addEventListener("click", () => { Models.choose(b.dataset.m); menu.remove(); paintHead(); toast("Модель: " + Models.name(b.dataset.m)); }));
