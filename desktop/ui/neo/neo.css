@@ -569,3 +569,98 @@ body.dark .chk{background:#4A4A60}
 @media (max-width:760px){.tool{flex-wrap:wrap}.tool .risk{display:none}.tool .rule{width:100%}}
 .grid>*{min-width:0}
 @media (max-width:760px){.tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 0 14px;padding:2px 2px 8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs .opt{flex-shrink:0}}
+
+/* ===== Телефон v4: більше повітря, зручні дотики, приємні анімації ===== */
+@keyframes nIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes nPop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+@keyframes nSheet{from{opacity:0;transform:translateY(26px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes nMsg{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+/* анімації є скрізь, але вимикаються для тих, хто просить менше руху (є нижче) */
+.view>*{animation:nIn .32s cubic-bezier(.2,.8,.2,1) both}
+.view>*:nth-child(2){animation-delay:.04s}.view>*:nth-child(3){animation-delay:.08s}.view>*:nth-child(4){animation-delay:.12s}.view>*:nth-child(n+5){animation-delay:.16s}
+.grid>*{animation:nIn .34s cubic-bezier(.2,.8,.2,1) both}
+.grid>*:nth-child(2){animation-delay:.05s}.grid>*:nth-child(3){animation-delay:.1s}.grid>*:nth-child(n+4){animation-delay:.14s}
+.msg{animation:nMsg .26s cubic-bezier(.2,.8,.2,1) both}
+.modal{animation:nSheet .26s cubic-bezier(.2,.8,.2,1) both}
+.toast:not([hidden]){animation:nSheet .22s ease both}
+.btn,.chip,.opt,.nb,.citem,.mode,.model,.li,.tb{transition:transform .12s ease,box-shadow .12s ease,background-color .15s ease}
+.btn:active,.opt:active,.chip:active,.tb:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--shc)}
+.mode:active,.model:active,.nb:active,.citem:active{transform:scale(.98)}
+.toggle::after{transition:transform .2s cubic-bezier(.3,1.4,.5,1)}
+.nav,.tabbar a{transition:background-color .15s ease,transform .15s ease}
+.tabbar a.on{animation:nPop .3s ease both}
+.tabbar a:active{transform:scale(.92)}
+.sheet a{animation:nIn .28s cubic-bezier(.2,.8,.2,1) both}
+.sheet a:nth-child(2){animation-delay:.04s}.sheet a:nth-child(3){animation-delay:.08s}.sheet a:nth-child(4){animation-delay:.12s}.sheet a:nth-child(5){animation-delay:.16s}
+@media (hover:hover) and (pointer:fine){.card.proto:hover,.plug:hover{transform:translateY(-3px);transition:transform .15s}}
+
+@media (max-width:760px){
+  body{font-size:16px}
+  .app{padding:14px 14px 0}
+  .main{gap:14px}
+  .top{padding:0 2px}
+  .top h1{font-size:24px}
+  .view{padding:2px 2px 118px}
+  .card{padding:20px;border-radius:22px}
+  .card.chat,.card.paper{padding:0}
+  .card.nb-side{padding:14px}
+  .card.chatside{padding:14px}
+  .chat-h{gap:6px}
+  .mpick #mName{max-width:36vw}
+  .composer .field{min-width:0}
+  .card h2{font-size:18px;margin-bottom:14px}
+  .grid{gap:16px}
+  .btn{min-height:48px}.btn.sm{min-height:42px;padding:0 14px}
+  .btn.ico{min-width:48px}
+  .opt{height:44px;padding:0 16px}
+  .chip{height:40px;padding:0 16px;font-size:14px}
+  .field{height:52px;font-size:16px}
+  .li{padding:14px 16px;gap:14px}
+  .tabbar{left:16px;right:16px;bottom:14px;height:72px;border-radius:24px;padding:8px;gap:4px}
+  .tabbar a{border-radius:16px;font-size:11px;gap:3px}
+  .toast{bottom:104px}
+  /* головна: менше метушні, більше повітря */
+  .hello{padding:22px 20px}
+  .hello h2.hi{font-size:28px;margin-bottom:6px}
+  .ask{gap:12px}.ask .field{height:56px}
+  .hello .chip{margin:4px 6px 0 0}
+  .board{gap:18px;margin-top:18px}
+  .note{padding:18px}
+  /* чат */
+  .chat{min-height:0}
+  .chat-h{padding:12px 14px}
+  .msgs{padding:18px 16px;gap:18px}
+  .bub{padding:14px 18px;border-radius:20px;font-size:16px}
+  .composer{padding:12px;gap:10px}
+  .composer .field{min-height:52px}
+  .composer .btn{height:52px}.composer>.btn.ico{width:52px}
+  /* задачі */
+  .addtask{gap:12px}
+  .lane{padding:16px}
+  .task{padding:16px;gap:14px}
+  /* нотатки: рядки списку не обрізаються */
+  .nb{min-height:64px}
+  .nb-txt{padding:12px 14px;gap:4px}
+  .nb-txt b{font-size:16px}
+  .nb-list{gap:12px;padding:4px 4px 10px 2px}
+  .paper-h{padding:12px 14px}.paper-t{font-size:20px}
+  .paper-body{font-size:17px}
+  /* акаунт */
+  .profile{padding:24px 20px;gap:16px}
+  .profile .ava{width:104px;height:104px}
+  .wallet{gap:14px}
+  .card3d{height:220px}
+  .news{gap:14px}
+  .kpis{gap:10px}
+  /* налаштування */
+  .set-row{flex-direction:column;align-items:flex-start;gap:10px;padding:16px 0}
+  .set-row>b{min-width:0}
+  .opts{gap:10px}
+  .mode{padding:18px}
+  .proto,.plug{gap:14px}
+  .modal-bg{display:flex;align-items:flex-end;padding:0}
+  .modal{width:100%;border-radius:26px 26px 0 0;border-bottom:0;max-height:88vh;padding:24px 20px 32px}
+}
+@media (prefers-reduced-motion:reduce){
+  .view>*,.grid>*,.msg,.modal,.toast,.sheet a,.tabbar a.on{animation:none!important}
+}

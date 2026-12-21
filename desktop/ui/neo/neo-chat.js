@@ -151,7 +151,7 @@
           <button type="button" class="btn ico l" id="clipBtn" aria-label="Додати файл або фото" title="Файл або фото">${icon("clip")}</button>
           <button type="button" class="btn ico m mic" id="mic" aria-label="Голос" title="Голос">${icon("mic")}</button>
           <label class="sr" for="draft">Повідомлення</label>
-          <textarea class="field" id="draft" rows="1" placeholder="${matchMedia("(max-width:760px)").matches ? "Повідомлення…" : "Напиши, скажи або встав фото…"}"></textarea>
+          <textarea class="field" id="draft" rows="1" placeholder="${matchMedia("(max-width:760px)").matches ? "Напиши…" : "Напиши, скажи або встав фото…"}"></textarea>
           <button class="btn dark" type="submit" id="sendBtn">${icon("send")}<span class="hide-m">Надіслати</span></button>
         </form>
         <div class="dropzone" id="drop">${icon("clip")}Кидай сюди файли чи фото</div>
