@@ -60,6 +60,11 @@
     plug: "M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4",
     file: "M6 3h8l5 5v13H6zM14 3v5h5",
     down: "M6 9l6 6 6-6",
+    music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+    qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v6h-6v-2M14 18h2",
+    phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
+    shop: "M4 8h16l-1 12H5zM8 8a4 4 0 0 1 8 0",
+    swap: "M7 4l-4 4 4 4M3 8h14M17 20l4-4-4-4M21 16H7",
   };
   const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.star}"/></svg>`;
 
@@ -266,8 +271,9 @@
     { id: "chill", label: "Chill", icon: "chill", opt: true },
     { id: "settings", label: "Налаштування", icon: "wand" },
     { id: "account", label: "Акаунт", icon: "account", hidden: true },
+    { id: "market", label: "Маркет", icon: "shop", hidden: true },
   ];
-  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look", plugins: "plugins", agent: "agent", voice: "voice", integrations: "integrations" }; // старі адреси → вкладки Налаштувань
+  const ALIAS = { screen: "screen", models: "models", access: "access", look: "look", plugins: "plugins", agent: "agent", voice: "voice", integrations: "integrations", defense: "defense" }; // старі адреси → вкладки Налаштувань
   const TAB_M = ["home", "chat", "tasks", "account"];
   const render = {};
   let cur = "", cleanup = null;

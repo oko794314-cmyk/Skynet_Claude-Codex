@@ -321,7 +321,8 @@
     }
     if (!model) { ai.role = "ai err"; ai.text = "Спершу підключи модель: Налаштування → Моделі."; ai.cost = 0; return finish(); }
     const hist = c.msgs.slice(0, -1).filter((m) => m.text).slice(-30);
-    const messages = hist.map((m, i) => ({ role: m.role === "me" ? "user" : "assistant", content: m.send || m.text, images: i === hist.length - 1 ? packed.images : [] }));
+    const persona = (LS.get("persona", "") || "").trim();
+    const messages = (persona ? [{ role: "system", content: persona.slice(0, 1800), images: [] }] : []).concat(hist.map((m, i) => ({ role: m.role === "me" ? "user" : "assistant", content: m.send || m.text, images: i === hist.length - 1 ? packed.images : [] })));
     try {
       const run = await api("/runs", { method: "POST", body: JSON.stringify({ model, messages, tools: true }) });
       const runId = run.id; Neo.run = runId; Neo.paintStop();

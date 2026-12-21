@@ -90,7 +90,7 @@
               <span class="wave"></span><span class="wave2"></span>
               <div class="row" style="justify-content:space-between"><b style="font:900 17px var(--head)">SKYNET${pro ? " PRO" : " CARD"}</b><span class="chipc"></span></div>
               <div><div style="font-size:12px;font-weight:850;letter-spacing:.08em">БАЛАНС ТОКЕНІВ</div><div class="bal" id="bal">${fmt(Wallet.balance)}</div></div>
-              <div class="row" style="justify-content:space-between"><span class="num">SKY •••• ${String(4800 + (Profile.s.user.length * 37) % 199).padStart(4, "0")}</span><b style="font:800 14px var(--head);text-transform:uppercase">${esc(Profile.s.user)}</b></div>
+              <div class="row" style="justify-content:space-between"><span class="num">SKY •••• ${Neo.Market ? Neo.Market.cardNumber().slice(-4) : "0000"}</span><b style="font:800 14px var(--head);text-transform:uppercase">${esc(Profile.s.user)}</b></div>
             </div>
             <div class="bank back">
               <div class="stripe"></div>
@@ -103,6 +103,9 @@
           <button class="btn y" id="topup">${icon("plus")}Поповнити</button>
           <button class="btn m" id="earn">${icon("gift")}Заробити</button>
           <button class="btn l" id="hist">${icon("clock")}Історія</button>
+          <button class="btn" id="xfer">${icon("swap")}Переказ</button>
+          <button class="btn" id="promoBtn">${icon("gift")}Промокод</button>
+          <a class="btn s" href="#market">${icon("shop")}Маркет</a>
         </div>
       </section>
     </div>
@@ -119,6 +122,8 @@
     $("#topup").addEventListener("click", topupModal);
     $("#earn").addEventListener("click", earnModal);
     $("#hist").addEventListener("click", histModal);
+    $("#xfer").addEventListener("click", () => Neo.Market.transfer());
+    $("#promoBtn").addEventListener("click", () => Neo.Market.promo());
     $("#plansBtn").addEventListener("click", plansModal);
     $$("[data-act]").forEach((b) => b.addEventListener("click", () => { const a = b.dataset.act; if (a === "pro" || a === "ultra") planModal(a); else if (a === "topup") topupModal(); else if (a === "earn") earnModal(); else location.hash = a; }));
     setupCard($("#c3d"), $("#c3in"));

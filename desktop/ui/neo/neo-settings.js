@@ -10,8 +10,21 @@
   /* ================= АГЕНТ ================= */
   const RULE = { allow: ["Сам", "var(--mint)"], ask_user: ["Питати", "var(--butter)"], deny: ["Ніколи", "var(--peach)"] };
   const RISK = { read_only: "лише читає", low: "дрібне", medium: "змінює", high: "ризиковане", critical: "критичне" };
+  const TONES = [
+    ["Коротко й по ділу", "Відповідай максимально коротко, без вступів і зайвих пояснень. Спершу результат."],
+    ["Друг", "Говори на «ти», по-дружньому, з легким гумором, але без зайвої балаканини."],
+    ["Суворий помічник", "Говори стримано й чітко, як дисциплінований асистент. Без жартів і емодзі."],
+    ["Вчитель", "Пояснюй просто й крок за кроком, наводь приклади, питай, чи все зрозуміло."],
+    ["Джарвіс", "Звертайся ввічливо й трохи іронічно, як вишуканий дворецький-ШІ. Називай мене «шефе»."],
+  ];
   render.agent = async (el) => {
-    el.innerHTML = `<div class="grid g2" style="align-items:start">
+    el.innerHTML = `<section class="card persona" style="margin-bottom:16px"><h2>${icon("chat")}Як я з тобою говорю</h2>
+        <div class="muted" style="margin-bottom:10px">Напиши своїми словами, який у мене характер. Я додам це до кожної розмови. Правила безпеки важливіші за цей текст.</div>
+        <div class="opts" id="tones" style="margin-bottom:12px">${TONES.map(([n], i) => `<button class="chip" data-tone="${i}">${esc(n)}</button>`).join("")}</div>
+        <label class="sr" for="persona">Характер агента</label>
+        <textarea class="field" id="persona" rows="4" maxlength="1500" placeholder="Напр.: Говори на ти, жартуй мало, відповідай українською. Перед важливою дією нагадуй, що саме збираєшся зробити.">${esc(LS.get("persona", ""))}</textarea>
+        <div class="row" style="margin-top:10px;justify-content:space-between"><span class="muted" id="pcnt"></span><span class="muted" id="psaved"></span></div></section>
+      <div class="grid g2" style="align-items:start">
       <section class="card"><h2>${icon("brain")}Що я про тебе пам'ятаю</h2><div class="list" id="facts"><div class="empty">Завантажую…</div></div>
         <div class="muted" style="margin-top:10px">Скажи в чаті «запам'ятай…», і факт з'явиться тут. Зайве видаляй.</div></section>
       <section class="card"><h2>${icon("clock")}Що я робив</h2><div class="list" id="journal"><div class="empty">Завантажую…</div></div></section>
@@ -19,6 +32,10 @@
         <div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap"><label class="search grow" style="max-width:340px"><span class="sr">Пошук уміння</span>${icon("search")}<input id="tq" placeholder="Пошук уміння"></label>
           <div class="opts" id="tf"><button class="opt" aria-pressed="true" data-tf="">Усі</button><button class="opt" aria-pressed="false" data-tf="ask_user">Питаю</button><button class="opt" aria-pressed="false" data-tf="deny">Заборонені</button></div></div>
         <div class="tools-grid" id="tools"><div class="empty">Завантажую…</div></div></section></div>`;
+    const pa = $("#persona", el), cnt = () => { $("#pcnt", el).textContent = pa.value.length + " / 1500"; };
+    let pt = 0; cnt();
+    pa.addEventListener("input", () => { cnt(); clearTimeout(pt); pt = setTimeout(() => { LS.set("persona", pa.value); $("#psaved", el).textContent = "збережено"; }, 400); });
+    $$("[data-tone]", el).forEach((b) => b.addEventListener("click", () => { pa.value = TONES[+b.dataset.tone][1]; pa.dispatchEvent(new Event("input")); }));
     if (!(await Neo.ready)) { ["facts", "journal", "tools"].forEach((id) => offline($("#" + id, el), "Пам'ять і вміння")); return; }
     const paintFacts = async () => {
       const box = $("#facts", el); if (!box) return;
@@ -64,7 +81,7 @@
         <div class="set-row"><b>Одразу надсилати</b><button class="toggle" id="vAuto" aria-pressed="${auto}" aria-label="Надсилати після диктовки"></button></div>
         <div class="set-row"><b>Розпізнавання</b><div class="opts" id="eng"><span class="muted">Завантажую…</span></div></div>
         <div class="set-row"><b>Перевірка</b><button class="btn sm" id="eTest">${icon("check")}Перевірити</button><span class="muted" id="eRes"></span></div></section>
-      <section class="card" style="grid-column:1/-1"><h2>${icon("globe")}Хмарне розпізнавання</h2><div class="muted" style="margin-bottom:10px">Groq розпізнає українську найкраще і швидко. Ключ лишається на цьому ПК.</div><div class="grid g2" id="cloud"></div></section></div>`;
+      <section class="card" style="grid-column:1/-1"><h2>${icon("globe")}Хмарне розпізнавання</h2><div class="muted" style="margin-bottom:10px">Groq швидкий і добре знає українську. Mistral, Fireworks і Deepgram: запасні варіанти. Ключ лишається на цьому ПК.</div><div class="grid g2" id="cloud"></div></section></div>`;
     $$("[data-voice]", el).forEach((b) => b.addEventListener("click", () => { LS.set("voice", b.dataset.voice); $$("[data-voice]", el).forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
     $$("[data-lang]", el).forEach((b) => b.addEventListener("click", async () => {
       LS.set("sttLang", b.dataset.lang); $$("[data-lang]", el).forEach((x) => x.setAttribute("aria-pressed", x === b));

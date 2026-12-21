@@ -45,6 +45,11 @@ CLOUD = {
              "SKYNET_GROQ_STT_MODEL"),
     "openai": ("OpenAI", "OPENAI_API_KEY", "https://api.openai.com/v1/audio/transcriptions", "gpt-4o-mini-transcribe",
                "SKYNET_OPENAI_STT_MODEL"),
+    "mistral": ("Mistral", "MISTRAL_API_KEY", "https://api.mistral.ai/v1/audio/transcriptions", "voxtral-mini-latest",
+                "SKYNET_MISTRAL_STT_MODEL"),
+    "fireworks": ("Fireworks", "FIREWORKS_API_KEY", "https://api.fireworks.ai/inference/v1/audio/transcriptions", "whisper-v3-turbo",
+                  "SKYNET_FIREWORKS_STT_MODEL"),
+    "deepgram": ("Deepgram", "DEEPGRAM_API_KEY", "https://api.deepgram.com/v1/listen", "nova-3", "SKYNET_DEEPGRAM_STT_MODEL"),
 }
 
 
@@ -142,6 +147,18 @@ async def cloud_transcribe(pid: str, audio: np.ndarray | bytes, language: str | 
     if not key:
         raise RuntimeError(f"немає ключа {title}")
     data = audio if isinstance(audio, bytes) else wav_bytes(audio)
+    if pid == "deepgram":  # not OpenAI-shaped: raw audio body, «Token» auth, text nested in results
+        params = {"model": os.environ.get(override) or model, "smart_format": "true", "language": language or "multi"}
+        async with httpx.AsyncClient(timeout=timeout) as http:
+            r = await http.post(url, params=params, headers={"Authorization": f"Token {key}", "Content-Type": "audio/wav"}, content=data)
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"ключ {title} не підходить ({r.status_code})")
+        if r.status_code != 200:
+            raise RuntimeError(f"{title} {r.status_code}: {r.text[:160]}")
+        try:
+            return str(r.json()["results"]["channels"][0]["alternatives"][0]["transcript"]).strip()
+        except (KeyError, IndexError, TypeError):
+            return ""
     form = {"model": os.environ.get(override) or model, "response_format": "json", "temperature": "0", "prompt": PROMPT}
     if language:
         form["language"] = language

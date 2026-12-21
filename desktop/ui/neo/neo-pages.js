@@ -270,7 +270,7 @@
     },
   };
   /* ================= НАЛАШТУВАННЯ ================= */
-  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["agent", "Агент", "brain"], ["voice", "Голос", "mic"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"], ["integrations", "Інтеграції", "globe"], ["plugins", "Плагіни", "plug"]];
+  const TABS = [["look", "Вигляд", "wand"], ["models", "Моделі", "models"], ["agent", "Агент", "brain"], ["voice", "Голос", "mic"], ["access", "Доступи", "access"], ["screen", "Екран і миша", "screen"], ["defense", "Захист", "lock"], ["integrations", "Інтеграції", "globe"], ["plugins", "Плагіни", "plug"]];
   render.settings = (view) => {
     const tab = Neo.setTab || LS.get("setTab", "look"); Neo.setTab = null; LS.set("setTab", tab);
     view.innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<button class="opt" role="tab" aria-pressed="${id === tab}" data-tab="${id}">${l}</button>`).join("")}</div><div id="tabBody"></div>`;
@@ -300,10 +300,6 @@
         <div class="set-row"><b>Другий колір</b>${sw("accent2", SW.accent)}</div>
         <div class="set-row"><b>Тло</b>${sw("bg", SW.bg)}</div>
         <div class="set-row"><b>Візерунок</b>${opts("pattern", [["dots", "Крапки"], ["grid", "Клітинка"], ["stripes", "Смужки"], ["blobs", "Плями"], ["plain", "Чисте"]])}</div>
-        <div class="set-row"><b>Розмір</b>${opts("size", [["0.9", "Менший"], ["1", "Звичайний"], ["1.1", "Більший"]])}</div>
-        <div class="set-row"><b>Кути</b>${opts("corners", [["round", "Круглі"], ["sharp", "Гострі"]])}</div>
-        <div class="set-row"><b>Тіні</b>${opts("shadow", [["hard", "Різкі"], ["big", "Великі"], ["none", "Без"]])}</div>
-        <div class="set-row"><b>Рамки</b>${opts("border", [["bold", "Товсті"], ["thin", "Тонкі"]])}</div>
       </section>
       <div class="col" style="gap:16px">
         <section class="card set-sec"><h2>${icon("home")}Головна</h2>
