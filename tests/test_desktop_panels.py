@@ -139,3 +139,36 @@ def test_telegram_claim_code(monkeypatch, tmp_path):
     assert bot.claim(77, "/start 4821") and bot.users == {77}
     assert not bot.claim(88, "/start 4821")  # the code works once
     assert "TELEGRAM_ALLOWED_USERS=77" in (tmp_path / ".env").read_text(encoding="utf-8")
+
+
+def test_task_moves_to_another_day(cfg, tmp_path):
+    today = date.today().isoformat()
+    later = date.fromordinal(date.today().toordinal() + 1).isoformat()
+    with make(cfg, tmp_path) as c:
+        todo = c.post("/tasks", json={"title": "Купити хліб", "date": today}).json()
+        timed = c.post("/tasks", json={"title": "Дзвінок", "date": today, "time": "23:58"}).json()
+        assert c.patch(f"/tasks/{todo['id']}", json={"date": later}).json()["schedule"]["start"] == later
+        moved = c.patch(f"/tasks/{timed['id']}", json={"date": later}).json()
+        assert moved["schedule"]["start"] == later and moved["schedule"]["time"] == "23:58"
+        assert c.patch(f"/tasks/{todo['id']}", json={"date": "завтра"}).status_code == 400
+
+
+def test_notes_api_shares_the_agent_folder(cfg, tmp_path):
+    cfg.notes_dir = tmp_path / "notes"
+    with make(cfg, tmp_path) as c:
+        assert c.get("/notes").json()["notes"] == []
+        n = c.post("/notes/file", json={"title": "План", "folder": "Ідеї", "text": "# Скайнет\n- [ ] голос"}).json()
+        assert n["path"] == "Ідеї/План.md" and (cfg.notes_dir / "Ідеї" / "План.md").is_file()
+        assert c.get("/notes/file", params={"path": n["path"]}).json()["text"].startswith("# Скайнет")
+        assert c.put("/notes/file", json={"path": n["path"], "text": "нове"}).status_code == 200
+        assert (cfg.notes_dir / "Ідеї" / "План.md").read_text(encoding="utf-8") == "нове"
+        r = c.post("/notes/file/rename", json={"path": n["path"], "title": "План 2"}).json()
+        assert r["path"] == "Ідеї/План 2.md"
+        t = c.delete("/notes/file", params={"path": r["path"]}).json()
+        assert t["trash"].startswith("_Кошик/") and c.get("/notes").json()["notes"] == []
+        assert c.post("/notes/file/restore", json={"trash": t["trash"], "path": r["path"]}).status_code == 200
+        assert c.post("/notes/folder", json={"name": "Справи"}).json()["name"] == "Справи"
+        listing = c.get("/notes").json()
+        assert {f["name"] for f in listing["folders"]} == {"", "Ідеї", "Справи"}
+        assert c.get("/notes/file", params={"path": "../secret.md"}).status_code == 400
+        assert c.put("/notes/file", json={"path": "../../x.md", "text": "x"}).status_code == 400

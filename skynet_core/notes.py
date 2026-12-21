@@ -58,6 +58,119 @@ class Notes:
             f.write(content)
         return p
 
+    # ---------- the window's notebook (desktop/ui/paper): the person's own edits ----------
+    # The agent never overwrites or deletes; the person may edit their note in the window, and «delete» there moves
+    # the file to the «_Кошик» folder inside the notes folder, so nothing is lost.
+
+    TRASH = "_Кошик"
+
+    def _inside(self, rel: str) -> Path:
+        """A path the window sent, checked to stay inside the notes folder and to be a .md file."""
+        root = self.root.resolve()
+        p = (root / str(rel).replace("\\", "/").lstrip("/")).resolve()
+        if root not in p.parents or p.suffix.lower() != ".md":
+            raise ValueError("Такої нотатки немає")
+        return p
+
+    def _meta(self, p: Path, preview: bool = True) -> dict[str, Any]:
+        root = self.root.resolve()
+        rel = p.resolve().relative_to(root)
+        out: dict[str, Any] = {"path": rel.as_posix(), "folder": rel.parent.as_posix() if rel.parent != Path(".") else "",
+                               "title": p.stem, "updated": int(p.stat().st_mtime * 1000)}
+        if preview:
+            text = p.read_text(encoding="utf-8", errors="replace")[:600]
+            lines = [re.sub(r"^[#>*\-\s\[\]x]+", "", ln).strip() for ln in text.splitlines()]
+            out["preview"] = re.sub(r"[*_~`]+", "", " ".join(ln for ln in lines if ln))[:160]
+        return out
+
+    def listing(self) -> dict[str, Any]:
+        """Folders (the root is «») and notes, newest first."""
+        root = self.root
+        if not root.is_dir():
+            return {"root": str(root), "folders": [{"name": "", "count": 0, "updated": 0}], "notes": []}
+        folders: dict[str, dict[str, Any]] = {"": {"name": "", "count": 0, "updated": 0}}
+        for d in sorted(root.rglob("*")):
+            rel = d.relative_to(root)
+            if d.is_dir() and not any(part.startswith(".") or part == self.TRASH for part in rel.parts):
+                folders.setdefault(rel.as_posix(), {"name": rel.as_posix(), "count": 0, "updated": 0})
+        notes = []
+        for p in root.rglob("*.md"):
+            rel = p.relative_to(root)
+            if any(part.startswith(".") or part == self.TRASH for part in rel.parts):
+                continue
+            m = self._meta(p)
+            f = folders.setdefault(m["folder"], {"name": m["folder"], "count": 0, "updated": 0})
+            f["count"] += 1
+            f["updated"] = max(f["updated"], m["updated"])
+            notes.append(m)
+        notes.sort(key=lambda n: -n["updated"])
+        return {"root": str(root), "folders": list(folders.values()), "notes": notes[:1000]}
+
+    def read_note(self, rel: str) -> dict[str, Any]:
+        p = self._inside(rel)
+        if not p.is_file():
+            raise ValueError("Такої нотатки немає")
+        return {**self._meta(p, preview=False), "text": p.read_text(encoding="utf-8", errors="replace")}
+
+    def save_note(self, rel: str, text: str) -> dict[str, Any]:
+        p = self._inside(rel)
+        if not p.is_file():
+            raise ValueError("Такої нотатки немає")
+        p.write_text(text, encoding="utf-8")
+        return self._meta(p)
+
+    def create_note(self, title: str, text: str = "", folder: str = "") -> dict[str, Any]:
+        return self._meta(self.write(title, text, folder))
+
+    def rename_note(self, rel: str, title: str) -> dict[str, Any]:
+        p = self._inside(rel)
+        if not p.is_file():
+            raise ValueError("Такої нотатки немає")
+        new = p.with_name(safe_name(title).removesuffix(".md") + ".md")
+        if new != p:
+            if new.exists():
+                raise FileExistsError("Нотатка з такою назвою вже є")
+            p.rename(new)
+        return self._meta(new)
+
+    def trash_note(self, rel: str) -> dict[str, Any]:
+        p = self._inside(rel)
+        if not p.is_file():
+            raise ValueError("Такої нотатки немає")
+        bin_dir = self.root / self.TRASH
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        dest = bin_dir / p.name
+        if dest.exists():
+            dest = dest.with_name(f"{p.stem} ({datetime.now().strftime('%Y-%m-%d %H-%M-%S')}).md")
+        p.rename(dest)
+        return {"ok": True, "trash": dest.relative_to(self.root).as_posix()}
+
+    def restore_note(self, trash_rel: str, rel: str) -> dict[str, Any]:
+        src, dest = self._inside(trash_rel), self._inside(rel)
+        if not src.is_file() or dest.exists():
+            raise ValueError("Не вдалося повернути")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dest)
+        return self._meta(dest)
+
+    def make_folder(self, name: str) -> dict[str, Any]:
+        parts = [safe_name(x) for x in re.split(r"[\\/]", name or "") if x.strip()]
+        if not parts or parts[0] == self.TRASH:
+            raise ValueError("Назва теки порожня")
+        d = self.root.joinpath(*parts)
+        d.mkdir(parents=True, exist_ok=True)
+        return {"name": d.relative_to(self.root).as_posix(), "count": 0, "updated": 0}
+
+    def rename_folder(self, name: str, new: str) -> dict[str, Any]:
+        old = self.root.joinpath(*[safe_name(x) for x in re.split(r"[\\/]", name) if x.strip()])
+        if old == self.root or not old.is_dir():
+            raise ValueError("Такої теки немає")
+        target = old.with_name(safe_name(new))
+        if target.exists():
+            raise FileExistsError("Тека з такою назвою вже є")
+        old.rename(target)
+        return {"name": target.relative_to(self.root).as_posix()}
+
     # ---------- tools ----------
 
     async def note_write(self, title: str, content: str, folder: str = "") -> str:

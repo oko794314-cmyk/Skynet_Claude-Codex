@@ -51,6 +51,33 @@ class TaskIn(BaseModel):
 class TaskPatch(BaseModel):
     done: bool | None = None
     title: str | None = None
+    date: str | None = None  # move the task to another day (a reminder keeps its time)
+
+
+class NoteNew(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    folder: str = ""
+    text: str = ""
+
+
+class NoteSave(BaseModel):
+    path: str
+    text: str = Field(max_length=2_000_000)
+
+
+class NoteRename(BaseModel):
+    path: str
+    title: str = Field(min_length=1, max_length=120)
+
+
+class NoteRestore(BaseModel):
+    trash: str
+    path: str
+
+
+class FolderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    new: str | None = Field(default=None, max_length=120)
 
 
 class ModeIn(BaseModel):
@@ -198,10 +225,78 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             s.execute(f"UPDATE {table} SET done = ? WHERE id = ?", (int(body.done), n))
         if body.title:
             s.execute(f"UPDATE {table} SET {'text' if kind == 'r' else 'title'} = ? WHERE id = ?", (body.title, n))
+        if body.date:
+            try:
+                day = date.fromisoformat(body.date).isoformat()
+            except ValueError:
+                raise HTTPException(400, {"message": "Дата у форматі РРРР-ММ-ДД"}) from None
+            if kind == "r":
+                cur = s.query("SELECT due FROM reminders WHERE id = ?", (n,))
+                if cur:  # same time of day on the new date
+                    s.execute("UPDATE reminders SET due = ? WHERE id = ?", (day + str(cur[0]["due"])[10:], n))
+            else:
+                s.execute("UPDATE ui_tasks SET day = ? WHERE id = ?", (day, n))
         rows = s.query(f"SELECT * FROM {table} WHERE id = ?", (n,))
         if not rows:
             raise HTTPException(404, {"message": "Такої задачі немає"})
         return reminder_json(rows[0]) if kind == "r" else todo_json(rows[0])
+
+    # ---------------- notes: the same Markdown folder the agent writes to (note_write / notes_list) ----------------
+
+    def notebook() -> Any:
+        from .notes import Notes
+
+        root = getattr(get_agent().cfg, "notes_dir", None)
+        if root is None:
+            raise HTTPException(400, {"message": "Тека нотаток не задана (SKYNET_NOTES_DIR)"})
+        return Notes(root)
+
+    def notes_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except FileExistsError as e:
+            raise HTTPException(409, {"message": str(e)}) from None
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, {"message": str(e) or "Не вдалося"}) from None
+
+    @router.get("/notes")
+    async def notes_list() -> dict[str, Any]:
+        return notes_call(lambda: notebook().listing())
+
+    @router.get("/notes/file")
+    async def note_get(path: str) -> dict[str, Any]:
+        return notes_call(lambda: notebook().read_note(path))
+
+    @router.post("/notes/file", status_code=201)
+    async def note_new(body: NoteNew) -> dict[str, Any]:
+        return notes_call(lambda: notebook().create_note(body.title, body.text, body.folder))
+
+    @router.put("/notes/file")
+    async def note_save(body: NoteSave) -> dict[str, Any]:
+        return notes_call(lambda: notebook().save_note(body.path, body.text))
+
+    @router.post("/notes/file/rename")
+    async def note_rename(body: NoteRename) -> dict[str, Any]:
+        return notes_call(lambda: notebook().rename_note(body.path, body.title))
+
+    @router.delete("/notes/file")
+    async def note_trash(path: str) -> dict[str, Any]:
+        """Moves the note to «_Кошик» inside the notes folder; nothing is deleted."""
+        return notes_call(lambda: notebook().trash_note(path))
+
+    @router.post("/notes/file/restore")
+    async def note_restore(body: NoteRestore) -> dict[str, Any]:
+        return notes_call(lambda: notebook().restore_note(body.trash, body.path))
+
+    @router.post("/notes/folder", status_code=201)
+    async def folder_new(body: FolderIn) -> dict[str, Any]:
+        return notes_call(lambda: notebook().make_folder(body.name))
+
+    @router.post("/notes/folder/rename")
+    async def folder_rename(body: FolderIn) -> dict[str, Any]:
+        if not body.new:
+            raise HTTPException(400, {"message": "Нова назва порожня"})
+        return notes_call(lambda: notebook().rename_folder(body.name, body.new or ""))
 
     @router.delete("/tasks/{task_id}", status_code=204)
     async def delete_task(task_id: str) -> Response:

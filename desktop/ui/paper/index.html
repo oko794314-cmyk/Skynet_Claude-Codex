@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F3F1EA">
+<title>Скайнет · папір</title>
+<meta name="claude:search" content="Клікабельний макет інтерфейсу ПК-асистента Скайнет у чистому паперовому стилі з легким необруталізмом: окреме компонування для ПК і телефона, чат, задачі, нотатки, протоколи, налаштування, акаунт.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%231F1E1B'/%3E%3Ctext x='16' y='22' font-size='17' font-family='Georgia' font-weight='700' text-anchor='middle' fill='%23FFF6EE'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/lora-cyrillic-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="neo.css">
+<link rel="stylesheet" href="paper.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Розділи">
+    <a class="logo" href="#home"><span class="logo-mark">S</span><b>Скайнет</b><span class="dot wait" id="conn" title="Підключаюсь…"></span></a>
+    <button class="side-find" id="findSide" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"/></svg><span>Пошук і дії</span><kbd>Ctrl K</kbd></button>
+    <nav id="nav" class="col" style="gap:2px"></nav>
+    <div class="side-sp"></div>
+    <a class="me-chip" href="#account" id="meChip"></a>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <h1 id="title">Скайнет</h1>
+      <button class="pill ico find-m" id="findBtn" type="button" aria-label="Пошук і дії"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"/></svg></button>
+      <a class="pill tok" href="#account" id="tokPill"></a>
+      <a class="me-top" href="#account" id="meTop" aria-label="Акаунт"></a>
+      <button class="pill stop" id="stopPill" hidden>Стоп</button>
+    </header>
+    <main class="view" id="view" tabindex="-1"></main>
+  </div>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Розділи"></nav>
+<script>
+  /* у рамці телефона (перегляд з ПК) ховаємо перемикач, щоб не було рамки в рамці */
+  if (new URLSearchParams(location.search).get("frame") === "phone") document.body.classList.add("in-frame");
+</script>
+<script src="neo-core.js"></script>
+<script src="neo-pages.js"></script>
+<script src="neo-chat.js"></script>
+<script src="neo-tools.js"></script>
+<script src="neo-settings.js"></script>
+<script src="neo-market.js"></script>
+<script src="neo-account.js"></script>
+<script src="neo-chill.js"></script>
+<script src="palette.js"></script>
+  <script src="components.js"></script>
+<script src="preview.js"></script>
+<script>Neo.start();</script>
+<script src="sidebar.js"></script>
+<script src="motion.js"></script>
+</body>
+</html>
