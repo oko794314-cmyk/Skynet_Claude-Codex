@@ -178,4 +178,13 @@
     greet();
   };
   start(20);
+  /* у доку заливається лише та сторінка, що зараз на екрані; інші відкриті мають тільки крапку */
+  function markCurrent() {
+    let cur = "";
+    try { const w = WINS.find((x) => x.main), el = document.querySelector(".win.main"); if (w && el && el.style.display !== "none") cur = (tabById(w.active) || {}).app || ""; } catch (_) {}
+    document.querySelectorAll("#dock .ico").forEach((b) => { if ((b.dataset.id === cur) !== b.hasAttribute("data-cur")) b.toggleAttribute("data-cur", b.dataset.id === cur); });
+  }
+  let marking = 0;
+  new MutationObserver(() => { if (!marking) marking = requestAnimationFrame(() => { marking = 0; markCurrent(); }); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+  markCurrent();
 })();

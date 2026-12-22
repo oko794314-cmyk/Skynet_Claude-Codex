@@ -52,6 +52,7 @@
     const path = "M" + ridge.map(([x, y]) => `${x * 10} ${y * 3}`).join("L");
     el.innerHTML = `<header><h1>${hello}</h1><p>${esc(text)}</p></header><button class="lv-btn p" data-say>Розкажи вголос</button>
       <div class="lv-ridge"><svg viewBox="0 0 1000 300" preserveAspectRatio="none"><path d="${path}L1000 300L0 300Z" fill="rgba(240,180,134,.14)"/><path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+      ${[9, 12, 15, 18, 21].map((t) => `<time style="left:${((t - 6) / 18) * 100}%">${t}:00</time>`).join("")}<i class="lv-now" title="Зараз" style="left:${Math.min(98, Math.max(2, ((new Date().getHours() + new Date().getMinutes() / 60 - 6) / 18) * 100))}%"></i>
       ${timed.slice(0, 6).map((t, i) => { const m = +t.at.slice(11, 13) + +t.at.slice(14, 16) / 60, x = Math.min(94, Math.max(6, ((m - 6) / 18) * 100)); return `<div class="lv-pin" style="left:${x}%;top:${yAt(x)}%;--up:${i % 2 ? 96 : 54}px"><b>${t.at.slice(11, 16)}</b><span>${esc(t.title)}</span></div>`; }).join("")}</div>
       <div class="lv-row">${todo.filter((t) => !t.at).slice(0, 3).map((t) => `<div class="lv-card">${esc(t.title)}</div>`).join("")}</div>`;
     el.querySelector("[data-say]").onclick = async (e) => {
