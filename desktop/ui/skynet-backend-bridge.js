@@ -243,7 +243,7 @@
       else if (ev.type === "error") err = ev.data.message;
       else if (ev.type === "run.status") {
         if (ev.data.status === "failed") throw new Error(err || (ev.data.error && ev.data.error.message) || "Модель не відповіла");
-        if (ev.data.status === "cancelled") throw new Error("Скасовано");
+        if (ev.data.status === "cancelled") throw Object.assign(new Error("Зупинено"), { stopped: true });
         if (ev.data.status === "completed") { if (agent) agent.done(); if (window.SkVoice) window.SkVoice.feed(full, true, run.id); return full; }
       }
     }

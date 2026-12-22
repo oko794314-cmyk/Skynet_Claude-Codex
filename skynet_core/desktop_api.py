@@ -24,7 +24,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import CORE_DIR
-from .control import CONTROL
+from .control import CONTROL, STOPPED_TEXT
 from .desktop_media import add_media_routes
 from .providers import BY_ID, PROVIDERS, Provider, expand, has_key
 from .tools.base import SENSITIVE_PREFIX
@@ -288,8 +288,10 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                 agent.on_event = on_event(run)
                 run.emit("agent.status", {"label": "Думаю", "icon": "spark"})
                 result = await agent.run(task)
-                run.emit("message.delta", {"text": result.answer})
-                run.emit("message.completed", {"text": result.answer, "finish_reason": "stop"})
+                # STOPPED_TEXT is an order for the model, never something to show the person
+                answer = "Зупинено" if result.answer == STOPPED_TEXT else result.answer
+                run.emit("message.delta", {"text": answer})
+                run.emit("message.completed", {"text": answer, "finish_reason": "stop"})
                 run.status = "completed"
             except asyncio.CancelledError:
                 run.status = "cancelled"
