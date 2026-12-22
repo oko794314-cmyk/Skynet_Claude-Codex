@@ -60,9 +60,13 @@ def plan_of(row: sqlite3.Row) -> str:
 
 
 class Economy:
-    def __init__(self, data_dir: Path) -> None:
-        data_dir.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(data_dir / "economy.db"), check_same_thread=False)
+    def __init__(self, data_dir: Path | None) -> None:
+        if data_dir is None:  # no data folder (tests): keep the economy in memory
+            target = ":memory:"
+        else:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            target = str(data_dir / "economy.db")
+        self.db = sqlite3.connect(target, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         with self.lock:
