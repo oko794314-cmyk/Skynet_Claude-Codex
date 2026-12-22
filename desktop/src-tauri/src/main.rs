@@ -188,6 +188,10 @@ async fn desk_window(
     h: Option<u32>,
     rects: Option<Vec<[i32; 4]>>,
 )-> Result<(), String> {
+    // маскот і гірлянда (окремий процес «--decor»): налаштування, рух і показ їхніх вікон
+    if action.starts_with("decor_") || action == "pet_move" {
+        return decor::command(&app, &window, &action, name, x, y, rects);
+    }
     // острівець на столі та фокус на головне вікно — окремо від керування винесеними вікнами
     match action.as_str() {
         "island_hit" | "toast_hit" => {
@@ -385,8 +389,13 @@ async fn desk_window(
 }
 
 fn free_port()-> std::io::Result<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
+    // Сталий порт: сторінка живе на http://127.0.0.1:<порт>, і з новим портом браузер щоразу «забував» усе збережене
+    // (тему, віджети, покупки). Якщо порт зайнятий — беремо будь-який вільний, як раніше.
+    let l = TcpListener::bind(("127.0.0.1", UI_PORT)).or_else(|_| TcpListener::bind("127.0.0.1:0"))?;
+    Ok(l.local_addr()?.port())
 }
+
+const UI_PORT: u16 = 47615;
 
 fn new_token() -> String {
     let mut bytes = [0u8; 32];
@@ -524,9 +533,33 @@ fn watch_island(handle: tauri::AppHandle) {
     }
     std::thread::spawn(move || {
         let mut ignoring: HashMap<&'static str, Option<bool>> = HashMap::new();
+        let (mut tick, mut game, mut seen) = (0u32, false, (i32::MIN, i32::MIN));
         loop {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64)] {
+            tick = tick.wrapping_add(1);
+            if let Some(w) = handle.get_webview_window("island").filter(|w| w.is_visible().unwrap_or(false)) {
+                // очі острівця стежать за курсором, поки він неподалік (до ~500 px від верхньої середини)
+                if tick % 3 == 0 {
+                    if let (Ok(c), Ok(o), Ok(size)) = (w.cursor_position(), w.outer_position(), w.outer_size()) {
+                        let k = w.scale_factor().unwrap_or(1.0);
+                        let (x, y) = (((c.x as i32 - o.x) as f64 / k) as i32, ((c.y as i32 - o.y) as f64 / k) as i32);
+                        let mid = (size.width as f64 / k / 2.0) as i32;
+                        if (x - mid).abs() < 500 && y < 420 && (x, y) != seen {
+                            seen = (x, y);
+                            let _ = w.eval(&format!("window.__skLook&&window.__skLook({x},{y})"));
+                        }
+                    }
+                }
+                // раз на секунду: чи не на весь екран щось (гра, відео)
+                if tick % 33 == 0 {
+                    let now = fullscreen_in_front();
+                    if now != game || tick % 330 == 0 {
+                        game = now;
+                        let _ = w.eval(if now { "window.__skGame&&window.__skGame(true)" } else { "window.__skGame&&window.__skGame(false)" });
+                    }
+                }
+            }
+            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), ("pet", 4.0_f64), ("garland", 3.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
                     ignoring.insert(label, None);
@@ -557,6 +590,46 @@ fn watch_island(handle: tauri::AppHandle) {
             }
         }
     });
+}
+
+/// Чи займає активне вікно весь монітор (гра, відео на весь екран). Робочий стіл не рахується.
+#[cfg(windows)]
+fn fullscreen_in_front() -> bool {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Rect { l: i32, t: i32, r: i32, b: i32 }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Info { size: u32, monitor: Rect, work: Rect, flags: u32 }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+        fn GetWindowRect(h: isize, r: *mut Rect) -> i32;
+        fn MonitorFromWindow(h: isize, flags: u32) -> isize;
+        fn GetMonitorInfoW(m: isize, info: *mut Info) -> i32;
+        fn GetClassNameW(h: isize, name: *mut u16, max: i32) -> i32;
+    }
+    unsafe {
+        let h = GetForegroundWindow();
+        if h == 0 {
+            return false;
+        }
+        let mut name = [0u16; 64];
+        let n = GetClassNameW(h, name.as_mut_ptr(), 64).max(0) as usize;
+        if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW") {
+            return false;
+        }
+        let (mut r, mut i) = (Rect::default(), Info { size: std::mem::size_of::<Info>() as u32, ..Default::default() });
+        if GetWindowRect(h, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(h, 2), &mut i) == 0 {
+            return false;
+        }
+        let m = i.monitor;
+        r.l <= m.l && r.t <= m.t && r.r >= m.r && r.b >= m.b
+    }
+}
+#[cfg(not(windows))]
+fn fullscreen_in_front() -> bool {
+    false
 }
 
 /// Службові вікна поверх екрана (оверлей курсора, зона) не потрапляють у знімки екрана, які робить агент:
@@ -682,6 +755,10 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--decor") {
+        return decor::run();
+    }
+    decor::start_if_wanted();
     let token = new_token();
     let (url, child, error) = match free_port() {
         Ok(port) => match spawn_backend(port, &token) {
@@ -757,3 +834,5 @@ fn main() {
         }
     });
 }
+
+mod decor;

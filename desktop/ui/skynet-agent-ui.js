@@ -52,13 +52,18 @@
 .agent-done .ad-h .cv{width:10px;height:10px;opacity:.55;transition:transform .25s cubic-bezier(.22,1,.36,1)}.agent-done.open .ad-h .cv{transform:rotate(90deg)}
 .agent-done .ad-b{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),opacity .2s}.agent-done.open .ad-b{grid-template-rows:1fr;opacity:1}
 .agent-done .ad-b>div{overflow:hidden;min-height:0}.agent-done .ad-b pre{margin:4px 0 2px;padding:7px 9px;border-radius:8px;background:color-mix(in srgb,var(--ink) 7%,transparent);font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto;color:var(--ink)}.agent-done .ad-b pre.out{opacity:.7}
-.agent-done svg{width:12px;height:12px;flex:none}.agent-done .vf{font-style:normal;font-size:10.5px;opacity:.7}.agent-done .st{display:grid;place-items:center;font-style:normal;color:var(--acc,#e7b38a);opacity:.85}.agent-done .st svg{width:11px;height:11px}.agent-done.bad .st{color:#e8836f}
+.agent-done svg{width:12px;height:12px;flex:none}.agent-done .vf{font-style:normal;font-size:10.5px;opacity:.7}.agent-done .st{display:grid;place-items:center;font-style:normal;color:var(--acc,#e7b38a);opacity:.85}.agent-done .st svg{width:11px;height:11px}.agent-done.bad .st{color:#e8836f}.agent-done.refused .st{color:#e6c46e}.agent-done.unknown .st{color:var(--mut)}
 .agent-appr{align-self:flex-start;max-width:min(420px,92%);display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--acc,#e7b38a) 40%,var(--line));background:color-mix(in srgb,var(--ink) 5%,transparent);animation:agIn .28s ease both}
 .agent-appr .hd{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
 .agent-appr .hd .ico{color:var(--acc,#e7b38a);display:grid;place-items:center}
 .agent-appr .rk{font-size:11px;color:var(--mut)}
 .agent-appr .ask-q{font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto}
 .agent-appr pre{margin:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--ink) 7%,transparent);font:11.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto}
+.agent-appr:has(.ap-l){max-width:min(600px,96%);width:100%}.ap-s{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--mut)}.ap-s b{color:var(--ink)}
+.ap-l>i{display:block;font-style:normal;font-size:12px;color:var(--mut);margin-bottom:5px}.ap-l>div{max-height:min(320px,42vh);overflow:auto;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}
+.agent-plan{position:relative;align-self:flex-start;max-width:min(560px,96%);display:grid;gap:9px;padding:6px 2px;font-size:13.5px;animation:agIn .24s ease both}.agent-plan>div{display:flex;gap:11px;align-items:flex-start;color:var(--mut);position:relative}.agent-plan>div>i{flex:none;width:18px;height:18px;margin-top:1px;border-radius:50%;border:1.6px solid color-mix(in srgb,var(--ink) 28%,transparent);background:var(--surf,#15120f);display:grid;place-items:center;transition:background .3s,border-color .3s}
+.agent-plan .d,.agent-plan .c{color:var(--ink)}.agent-plan .d>i{background:var(--acc,#e7b38a);border-color:var(--acc,#e7b38a);color:#1a1410}.agent-plan .d svg{width:11px;height:11px;stroke-width:3}.agent-plan .c{font-weight:600}.agent-plan .c>i{border:5.5px solid var(--acc,#e7b38a)}.agent-plan .x span{text-decoration:line-through}
+.agent-plan .pl-line{position:absolute;left:10.2px;top:16px;bottom:16px;width:1.6px;background:linear-gradient(var(--acc,#e7b38a),var(--acc,#e7b38a)) 0 0/100% calc(var(--p)*100%) no-repeat,color-mix(in srgb,var(--ink) 16%,transparent)}
 .agent-appr .bt{display:flex;gap:6px;flex-wrap:wrap}
 .agent-appr button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;transition:background .15s,border-color .15s}
 .agent-appr button:hover{border-color:color-mix(in srgb,var(--acc,#e7b38a) 55%,transparent)}
@@ -70,6 +75,7 @@
   document.head.append(css);
 
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  /* довгі списки (наприклад, пачка повідомлень) лишаємо багаторядковими, решту в один рядок */
   const argsText = (a) => Object.entries(a || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
 
   /* Запити дозволу дублюються в острівець на робочому столі (island.html): їх можна прийняти, не відкриваючи вікно.
@@ -78,12 +84,28 @@
   const pending = (window.__skIslandPending = window.__skIslandPending || new Map());
   const islandAsk = (d, runId) => {
     if (!ibc) return;
-    const ask = d.tool === "ask_user", kind = ask ? ((d.args && d.args.kind) === "confirm" ? "confirm" : "ask") : "tool";
+    const wait = d.tool === "wait_for_user", ask = d.tool === "ask_user", kind = wait ? "wait" : ask ? ((d.args && d.args.kind) === "confirm" ? "confirm" : "ask") : "tool";
     const m = { type: "approval", id: d.id, runId, kind, label: d.label || "", risk: RISK[d.risk] || d.risk || "", always: !!d.always_confirm,
-      question: ask ? String((d.args && d.args.question) || "") : "", args: ask ? "" : argsText(d.args).slice(0, 220) };
+      question: wait ? Object.values(d.args || {}).join("\n") : ask ? String((d.args && d.args.question) || "") : "", args: ask || wait ? "" : argsText(d.args).slice(0, d.tool === "message_batch" ? 6000 : 220) };
     pending.set(d.id, m); try { ibc.postMessage(m); } catch (_) {}
   };
   const islandDone = (id) => { pending.delete(id); try { ibc && ibc.postMessage({ type: "approval-done", id }); } catch (_) {} };
+
+  function argsBox(a) { // короткі поля рядком, довгий текст окремою прокручуваною областю
+    const es = Object.entries(a || {}).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]), long = es.filter((x) => x[1].length > 180 || /\n/.test(x[1])), s = es.filter((x) => !long.includes(x));
+    if (!long.length) return `<pre>${esc(argsText(a))}</pre>`;
+    return (s.length ? `<div class="ap-s">${s.map((x) => `<span>${esc(x[0])}: <b>${esc(x[1])}</b></span>`).join("")}</div>` : "") + long.map((x) => `<div class="ap-l"><i>${esc(x[0])}</i><div tabindex="0">${esc(x[1])}</div></div>`).join("");
+  }
+
+  /* План дій: один список, що оновлюється на місці, а не новий рядок на кожен крок */
+  let planEl = null;
+  function plan(d, place) {
+    const p = Array.isArray(d.plan) ? d.plan : null; if (!p || !p.length) return;
+    window.SkPlan = p; if (!planEl || !planEl.isConnected) { planEl = document.createElement("div"); planEl.className = "agent-plan"; place(planEl); }
+    const cur = p.findIndex((x) => x.state === "todo"), n = p.filter((x) => x.state === "done").length;
+    planEl.innerHTML = `<i class="pl-line" style="--p:${p.length > 1 ? Math.min(1, n / (p.length - 1)) : n}"></i>` + p.map((x, i) => `<div class="${x.state === "done" ? "d" : x.state === "dropped" ? "x" : i === cur ? "c" : ""}"><i>${x.state === "done" ? ICONS.check : ""}</i><span>${esc(x.text)}</span></div>`).join("");
+  }
+  const planEnd = () => { window.SkPlan = null; planEl = null; };
 
   /* make(tid, setStatus) → handler(ev) для aiChat; у ev — {type, data, runId} */
   function make(tid, setStatus) {
@@ -108,7 +130,12 @@
     const drop = () => { chip?.remove(); chip = null; };
     const approval = (d, runId) => {
       const el = document.createElement("div"); el.className = "agent-appr";
-      if (d.tool === "ask_user") { // агент просить людину: пройти капчу / увійти / підтвердити повідомлення
+      if (d.tool === "wait_for_user") { // увійти, зареєструватися тощо: агент чекає, поки людина зробить це сама
+        const v = Object.values(d.args || {});
+        el.innerHTML = `<div class="hd"><span class="ico">${icon("bell")}</span><span>Тепер твоя черга</span></div>
+          <div class="ask-q">${esc(v[0] || "")}</div>${v[1] ? `<div class="rk">Далі: ${esc(v[1])}</div>` : ""}
+          <div class="bt"><button class="go" data-a="yes">Готово</button><button data-a="no">Пропустити</button></div>`;
+      } else if (d.tool === "ask_user") { // агент просить людину: пройти капчу / увійти / підтвердити повідомлення
         const confirm = (d.args && d.args.kind) === "confirm";
         el.innerHTML = `<div class="hd"><span class="ico">${icon("bell")}</span><span>${confirm ? "Підтверди перед надсиланням" : "Потрібна твоя дія"}</span></div>
           <div class="ask-q">${esc((d.args && d.args.question) || "")}</div>
@@ -116,7 +143,7 @@
       } else
       el.innerHTML = `<div class="hd"><span class="ico">${icon(d.icon)}</span><span>${esc(d.label)}</span></div>
         <div class="rk">${esc(RISK[d.risk] || d.risk)} · дозволити?</div>
-        ${Object.keys(d.args || {}).length ? `<pre>${esc(argsText(d.args))}</pre>` : ""}
+        ${Object.keys(d.args || {}).length ? argsBox(d.args) : ""}
         <div class="bt"><button class="go" data-a="yes">Дозволити</button>${d.always_confirm ? "" : '<button data-a="sess">Дозволяти до кінця сесії</button>'}<button data-a="no">Відхилити</button></div>`;
       el.addEventListener("click", async (e) => {
         const b = e.target.closest("[data-a]"); if (!b) return;
@@ -132,12 +159,12 @@
     return {
       handle(ev) {
         const d = ev.data || {};
-        if (ev.type === "agent.status") { draw(d.label, d.icon); setStatus && setStatus(d.label.toLowerCase() + "…"); }
+        if (ev.type === "agent.status") { plan(d, place); draw(d.label, d.icon); setStatus && setStatus(d.label.toLowerCase() + "…"); }
         else if (ev.type === "tool.started") { draw(d.label, d.icon); setStatus && setStatus(d.label.toLowerCase() + "…"); }
         else if (ev.type === "tool.finished") {
-          const line = document.createElement("div"); line.className = "agent-done" + (d.ok ? "" : " bad");
+          const line = document.createElement("div"), st = d.status || (d.ok ? "success" : "error"); line.className = "agent-done " + st + (st === "error" ? " bad" : "");
           const cmd = argsText(d.args), out = (d.summary || "").trim();
-          line.innerHTML = `<button class="ad-h" type="button">${icon(d.icon)}<span>${esc(d.label)}</span><i class="st" title="${d.verified === true ? "Результат перевірено" : d.verified === false ? "Перевірка не підтвердила результат" : ""}">${d.ok ? ICONS.check : ICONS.x}</i>${d.verified === true ? '<em class="vf">перевірено</em>' : ""}<svg class="cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button><div class="ad-b"><div>${cmd ? `<pre>${esc(cmd)}</pre>` : ""}${out ? `<pre class="out">${esc(out)}</pre>` : ""}</div></div>`;
+          line.innerHTML = `<button class="ad-h" type="button">${icon(d.icon)}<span>${esc(d.label)}</span><i class="st" title="${d.verified === true ? "Результат перевірено" : d.verified === false ? "Перевірка не підтвердила результат" : ""}">${st === "success" ? ICONS.check : st === "error" ? ICONS.x : st === "refused" ? "⊘" : "?"}</i>${st === "success" ? "" : `<em class="vf">${st === "error" ? "не виконано" : st === "refused" ? "не дозволено" : "невідомо"}</em>`}${d.verified === true ? '<em class="vf">перевірено</em>' : ""}<svg class="cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button><div class="ad-b"><div>${cmd ? `<pre>${esc(cmd)}</pre>` : ""}${out ? `<pre class="out">${esc(out)}</pre>` : ""}</div></div>`;
           line.querySelector(".ad-h").addEventListener("click", () => line.classList.toggle("open")); // розгортається лише цей пункт
           drop(); place(line);
           (d.attachments || []).forEach((a) => { if (window.SkFiles && a) place(window.SkFiles.card(a)); });
@@ -145,7 +172,7 @@
         else if (ev.type === "approval.requested") { approvals.get(d.id)?.remove(); approvals.set(d.id, approval(d, ev.runId)); setStatus && setStatus("чекаю на твій дозвіл…"); }
         else if (ev.type === "approval.resolved") { approvals.get(d.id)?.remove(); approvals.delete(d.id); islandDone(d.id); }
       },
-      done: drop,
+      done: () => { drop(); planEnd(); },
     };
   }
   window.SkAgentUI = { make, icon, ICONS };

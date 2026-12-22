@@ -41,7 +41,7 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
 </head>
 <body>
 <span id="wx"><i id="wxT">—</i><i id="wxD"></i></span>
-<iframe id="f" src="skynet-island-claude-refined.html?embedded=1" title="Skynet Island"></iframe>
+<iframe id="f" src="nova-island.html" title="Skynet Island"></iframe>
 <div id="pdot" hidden></div>
 <script>
 /* Острівець Skynet на робочому столі Windows: окреме вікно Tauri («island») поверх усіх програм.
@@ -91,12 +91,15 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
     if (m.type === "skynet-media-control") mediaCtl(m.action);
     else if (m.type === "skynet-task-action" && bc) bc.postMessage({ type: "island-to-main", msg: m }); // задачі живуть у головному вікні
     else if ((m.type === "skynet-tasks-hello" || m.type === "skynet-activity-hello") && bc) bc.postMessage({ type: "hello" });
+    else if (m.type === "skynet-island-note" && bc) bc.postMessage({ type: "note", kind: "alert", title: m.title || "", text: m.text || "", id: "isl:" + Date.now() }); // таймер острівця: картка внизу праворуч
     else if (m.type === "skynet-island-act") { // швидкі дії з «Головної»: виконує головне вікно
       if (m.action === "focus") desk("focus_main");
-      else if (bc) { bc.postMessage({ type: "act", action: m.action }); if (m.action !== "stop") desk("focus_main"); }
+      else if (bc) { bc.postMessage({ type: "act", action: m.action, text: m.text }); if (m.action !== "stop") desk("focus_main"); }
     }
   });
   // оболонка повідомляє, що курсор зайшов на острівець або вийшов (поза ним вікно наскрізне і браузер подій миші не бачить)
+  window.__skLook = (x, y) => { try { const r = f.getBoundingClientRect(); f.contentWindow.__skLook && f.contentWindow.__skLook(x - r.left, y - r.top); } catch (_) {} };
+  window.__skGame = (on) => { try { f.contentWindow.__skGame && f.contentWindow.__skGame(on); } catch (_) {} };
   window.__skIn = () => { hurry(); try { f.contentWindow.__skIn && f.contentWindow.__skIn(); } catch (_) {} };
   window.__skOut = () => { hurry(); try { f.contentWindow.__skOut && f.contentWindow.__skOut(); } catch (_) {} };
 

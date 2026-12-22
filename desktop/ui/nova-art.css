@@ -1,0 +1,44 @@
+/* Рухи малюнків Nova. Усе коротке й лише від дії; нескінченне тут тільки те, що людина сама увімкнула (лава-лампа). */
+.nv-pet{overflow:visible}.nv-pet .shut{display:none}
+.nv-pet:is(.sleep,.blink,.happy) .eye{display:none}.nv-pet:is(.sleep,.blink,.happy) .shut{display:block}
+.nv-pet.happy .shut{transform:scaleY(-1);transform-box:fill-box;transform-origin:50% 50%}
+.nv-pet .leg,.nv-pet .bod,.nv-pet .head,.nv-pet .tail{transition:transform .5s cubic-bezier(.3,1.3,.5,1)}
+.nv-pet.walk .leg{animation:npLeg .5s ease-in-out infinite alternate}.nv-pet.walk .l2,.nv-pet.walk .l3{animation-direction:alternate-reverse}
+.nv-pet.walk .bod{animation:npBob .25s ease-in-out infinite alternate}.nv-pet.walk .head{animation:npBob .25s ease-in-out infinite alternate-reverse}
+.nv-pet.walk .tail{animation:npTail .5s ease-in-out infinite alternate}
+.nv-pet.run .leg{animation-duration:.2s}.nv-pet.run .bod,.nv-pet.run .head{animation-duration:.1s}
+.nv-pet.pt-duck.walk{animation:npWad .5s ease-in-out infinite alternate;transform-origin:50% 95%}
+@keyframes npLeg{from{transform:rotate(-20deg)}to{transform:rotate(20deg)}}
+@keyframes npBob{from{transform:translateY(0)}to{transform:translateY(-1.8px)}}
+@keyframes npTail{from{transform:rotate(-7deg)}to{transform:rotate(8deg)}}
+@keyframes npWad{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+.nv-pet.sleep .leg{transform:translateY(16px) scaleY(.3)}.nv-pet.sleep .bod{transform:translateY(12px)}
+.nv-pet.sleep .head{transform:translate(-6px,24px) rotate(7deg)}.nv-pet.sleep .tail{transform:translateY(15px) rotate(-62deg)}
+.nv-pet.pt-hedgehog.sleep .bod{transform:translateY(5px)}.nv-pet.pt-hedgehog.sleep .leg{transform:translateY(10px) scaleY(.3)}.nv-pet.pt-hedgehog.sleep .head{transform:translate(-10px,9px) scale(.9)}
+.nv-pet.pt-duck.sleep .head{transform:translate(-10px,22px) rotate(-10deg)}.nv-pet.pt-duck.sleep .tail{transform:translateY(12px)}
+.nv-pet.happy .tail{animation:npTail .18s ease-in-out 8 alternate}
+.nv-pet.hop{animation:npHop .5s cubic-bezier(.3,.7,.4,1)}@keyframes npHop{40%{transform:translateY(-16px)}}
+.nv-pet.eat .head{animation:npEat .32s ease-in-out 6 alternate}@keyframes npEat{to{transform:rotate(17deg) translateY(7px)}}
+
+.nv-plant{overflow:visible}.nv-plant .grow{transition:transform 1.4s cubic-bezier(.2,1.2,.4,1),filter .8s}
+.nv-plant.dry .grow{filter:saturate(.45) sepia(.25) brightness(.88)}.nv-plant.dry .stalk,.nv-plant.dry .turn{transform:rotate(9deg)}
+.nv-plant.sway{animation:npSway .9s ease-in-out;transform-origin:50% 100%}@keyframes npSway{25%{transform:rotate(2.6deg)}60%{transform:rotate(-2deg)}}
+.nv-plant.sway .stalk{animation:npSway 1.1s ease-in-out calc(var(--i)*60ms)}
+.nv-plant .cup{transition:transform 1s}.night .nv-plant .cup{transform:scaleX(.66)}
+.nv-plant .turn{transition:transform .5s ease-out}
+.nv-plant.pl-moon .glow{opacity:.15;transition:opacity 1.2s}.night .nv-plant.pl-moon .glow,.nv-plant.pl-moon.lit .glow{opacity:1}
+
+.nv-sleeve{position:relative;display:block;aspect-ratio:1;width:100%}
+.nv-sleeve .nv-rec{position:absolute;right:-20%;top:5%;width:90%;height:auto;transition:transform .5s cubic-bezier(.2,.9,.3,1.1)}
+.nv-sleeve i{position:absolute;inset:0;border-radius:5px;background:radial-gradient(circle at 74% 26%,color-mix(in srgb,var(--a) 60%,#fff) 0 13%,transparent 13.6%),linear-gradient(172deg,var(--a) 0 58%,var(--b) 58.4%);box-shadow:0 10px 22px -12px #000;overflow:hidden}
+.nv-sleeve i::after{content:"";position:absolute;inset:60% 0 0;background:repeating-linear-gradient(0deg,transparent 0 7px,rgba(255,255,255,.09) 7px 8px)}
+.nv-sleeve b{position:absolute;left:9%;bottom:8%;right:9%;z-index:1;font:700 1em/1.1 "Bahnschrift","Segoe UI",sans-serif;color:#fff}
+
+.dc-garland .gl{opacity:0;transition:opacity .4s calc(var(--i)*35ms)}.dc-garland .gs{opacity:.4;transition:opacity .4s calc(var(--i)*35ms)}
+.dc-garland.lit .gl{opacity:.3}.dc-garland.lit .gs{opacity:1}
+.dc-lava .aura{transition:opacity 1s;filter:blur(14px)}.dc-lava.lit .aura{opacity:.28}
+.dc-lava.lit .lb{animation:lava 9s ease-in-out infinite alternate}.dc-lava.lit .b2{animation-duration:12s;animation-direction:alternate-reverse}.dc-lava.lit .b3{animation-duration:15s}
+@keyframes lava{from{transform:translateY(8px)}to{transform:translateY(-46px) scale(1.12)}}
+.dc-aquarium .fish{transition:transform 1.6s cubic-bezier(.3,.7,.3,1)}
+.nv-view{display:block;width:100%;height:100%}
+@media(prefers-reduced-motion:reduce){.nv-pet *,.nv-plant,.nv-plant *,.dc-lava .lb{animation:none!important}}

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Чіл-зона</title>
+<link rel="stylesheet" href="nova-art.css">
+<style>
+/* Чіл-зона Nova: одна кімната, усе робиться руками. Сцена 1200×680 у власних координатах і масштабується під вікно. */
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}
+body{--wall:#c9785a;--wall2:#b9694d;--floor:#8a5a3f;--floor2:#7a4d35;--wood:#6a4230;--wood2:#573425;--cream:#f3e4cd;background:var(--wall);font:500 14px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--cream);user-select:none;-webkit-user-select:none;transition:background 1s}
+.wall,.floor{position:absolute;left:0;right:0}.wall{top:0;bottom:0;background:var(--wall)}
+.wall::after{content:"";position:absolute;left:0;right:0;bottom:var(--fl);height:calc(130px*var(--k));background:repeating-linear-gradient(90deg,var(--wall2) 0 calc(58px*var(--k)),color-mix(in srgb,var(--wall2) 86%,#000) calc(58px*var(--k)) calc(60px*var(--k)));border-top:calc(7px*var(--k)) solid color-mix(in srgb,var(--wall2) 80%,#fff)}
+.floor{bottom:0;height:var(--fl);background:repeating-linear-gradient(0deg,var(--floor) 0 calc(28px*var(--k)),var(--floor2) calc(28px*var(--k)) calc(30px*var(--k)));border-top:calc(9px*var(--k)) solid #a5704f}
+#st{position:absolute;left:50%;bottom:0;width:1200px;height:680px;transform-origin:50% 100%;touch-action:none}
+#st>*{position:absolute}#st button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:3px solid #ffe2a8;outline-offset:3px;border-radius:8px}
+.drag{cursor:grab;touch-action:none}.drag.on{cursor:grabbing;z-index:40!important;transition:none!important}
+
+/* вікно */
+#win{left:70px;top:54px;width:480px;height:318px;border:13px solid var(--cream);border-radius:10px;background:#223;box-shadow:0 14px 0 -6px #0003;overflow:hidden}
+#win::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:9px;margin-left:-4px;background:var(--cream)}
+#st #cur,#st #cur2{top:36px;z-index:4;width:58px;height:330px;background:repeating-linear-gradient(90deg,#efd3ae 0 14px,#e2c195 14px 28px);border-radius:0 0 12px 12px;transition:width .7s cubic-bezier(.2,.9,.3,1);cursor:ew-resize!important}#cur{left:30px}#cur2{right:584px}
+.shut #st #cur,.shut #st #cur2{width:293px}#rod{left:22px;top:26px;width:560px;height:11px;border-radius:9px;background:var(--wood)}
+#sill{left:44px;top:372px;width:532px;height:20px;border-radius:6px;background:var(--cream);box-shadow:0 11px 0 -3px #d8c4a5}
+.pl{width:104px;height:139px;top:236px;z-index:3}.pl svg{width:100%;height:100%}.pl .bar{position:absolute;left:32px;right:32px;bottom:12px;height:5px;border-radius:9px;background:#0004;overflow:hidden}.pl .bar i{display:block;height:100%;width:100%;background:#9ad7f0;transform-origin:0 50%;transition:transform .4s}
+.gap{width:58px;height:44px;top:328px;border-radius:5px 5px 14px 14px;border:2.5px dashed #fff6!important;font-size:22px!important;color:#fff9!important;transition:background .2s}.gap:hover{background:#fff2!important}
+#gar{left:30px;top:-6px;width:590px;height:102px;z-index:6}#gar svg{width:100%;height:100%}
+
+/* лампа */
+#lamp{left:592px;top:-40px;width:130px;height:220px;z-index:5}#lamp svg{width:100%;height:100%;overflow:visible}#lamp .bulb{fill:#776a58;transition:fill .3s}.lit #lamp .bulb{fill:#ffe7a6}
+#cord{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}#lamp:active #cord{transform:translateY(12px)}
+#dark{left:-1200px;top:-900px;width:3600px;height:1600px;z-index:30;pointer-events:none;opacity:0;transition:opacity .9s;background:radial-gradient(ellipse 900px 640px at 1857px 1180px,#0a0c2600 0,#0a0c2640 55%,#0a0c26b0 100%)}
+.night #dark{opacity:.62}.night:not(.lit) #dark{opacity:1;background:radial-gradient(ellipse 620px 480px at 1510px 1110px,#0a0c2666 0,#0a0c26b8 100%)}
+
+/* вода */
+#stand{left:598px;top:360px;width:124px;height:240px;z-index:3}#can{left:592px;top:492px;width:118px;height:100px;z-index:8;transition:left .45s cubic-bezier(.3,.9,.3,1.1),top .45s cubic-bezier(.3,.9,.3,1.1)}
+#can svg{width:100%;height:100%;overflow:visible;transition:transform .25s;transform-origin:70% 60%}#can.tilt svg{transform:rotate(-34deg)}
+#jet{left:654px;top:478px;width:5px;height:0;background:#bfe6f5;border-radius:4px;z-index:7;transition:height .15s}#jet.on{height:58px}
+#rain{width:64px;height:120px;z-index:39;pointer-events:none;display:none;background:repeating-linear-gradient(180deg,#c5e9f7 0 10px,transparent 10px 22px) 8px 0/4px 100% no-repeat,repeating-linear-gradient(180deg,transparent 0 8px,#c5e9f7 8px 18px,transparent 18px 22px) 26px 0/4px 100% no-repeat,repeating-linear-gradient(180deg,#c5e9f7 0 6px,transparent 6px 22px) 44px 0/4px 100% no-repeat;animation:rain .28s linear infinite}#rain.on{display:block}@keyframes rain{to{background-position:8px 22px,26px 22px,44px 22px}}
+
+/* комод і програвач */
+#cab{left:744px;top:388px;width:430px;height:220px;z-index:2}#cab svg{width:100%;height:100%}
+#deck{left:760px;top:196px;width:214px;height:196px;border-radius:18px;background:linear-gradient(160deg,#8a5a40,#6d4330);box-shadow:inset 0 0 0 5px #0002,0 8px 0 -2px #4c2d20;z-index:3}
+#plate{position:absolute;left:14px;top:14px;width:158px;height:158px;border-radius:50%;background:radial-gradient(circle,#c9b8a4 0 4px,#3a2c25 4.5px 72px,#241a16 73px)}
+#disc{position:absolute;left:18px;top:18px;width:150px;height:150px;border-radius:50%;display:none}#disc.on{display:block}#disc svg{width:100%;height:100%}#disc.spin svg{animation:spin 1.8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+#arm{position:absolute;right:22px;top:16px;width:14px;height:120px;transform-origin:7px 14px;transform:rotate(-4deg);transition:transform .8s cubic-bezier(.4,0,.2,1);pointer-events:none}#arm.on{transform:rotate(27deg)}
+#arm::before{content:"";position:absolute;left:-6px;top:1px;width:26px;height:26px;border-radius:50%;background:#d9cab4}#arm::after{content:"";position:absolute;left:4px;top:14px;width:6px;height:100px;border-radius:5px;background:linear-gradient(#efe2cd 82%,#e08a5b 82%)}
+#knob{position:absolute;right:11px;bottom:14px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f3e4cd,#c9b08f);box-shadow:0 3px 0 #4c2d20;cursor:ns-resize;touch-action:none}#knob::after{content:"";position:absolute;left:18px;top:5px;width:4px;height:12px;border-radius:3px;background:#6d4330;transform-origin:2px 15px;transform:rotate(calc(var(--v)*270deg - 135deg))}
+.rec{width:82px;height:82px;top:492px;z-index:4;transition:left .4s cubic-bezier(.3,.9,.3,1.1),top .4s cubic-bezier(.3,.9,.3,1.1);font-size:11px}.rec .nv-sleeve{transition:transform .3s cubic-bezier(.3,1.5,.5,1)}.rec:not(.on):hover .nv-sleeve{transform:translateY(-12px) rotate(-3deg)}.rec.out .nv-rec,.rec.on .nv-rec{display:none}.rec.on .nv-sleeve{transform:rotate(-5deg)}.rec.air .nv-rec{display:block;transform:translateX(26px)}
+.rec:not(:hover) .nv-rec{transform:translateX(-14px)}
+#lava{left:984px;top:254px;width:67px;height:136px;z-index:3}#aqua{left:1032px;top:290px;width:146px;height:100px;z-index:3}#lava svg,#aqua svg{width:100%;height:100%}#lava+#aqua{left:1046px}
+
+/* підлога */
+#rug{left:330px;top:606px;width:420px;height:58px;border-radius:50%;background:radial-gradient(ellipse,#d9a566 0 30%,#c4644d 31% 52%,#e8cfa6 53% 60%,#9c4a42 61%);z-index:1}
+#pet{left:0;top:530px;width:132px;height:96px;z-index:12;cursor:grab;transition:transform 0s linear}#pet>span{display:block;width:100%;height:100%}#pet.l>span{transform:scaleX(-1)}#pet svg{width:100%;height:100%}#pet.held{z-index:41}
+#bub{z-index:42;padding:7px 12px;border-radius:14px 14px 14px 4px;background:#fffaf0;color:#33241b;font-size:13px;white-space:nowrap;opacity:0;transform:translateY(6px) scale(.9);transform-origin:0 100%;transition:opacity .2s,transform .3s cubic-bezier(.3,1.5,.5,1);pointer-events:none}#bub.on{opacity:1;transform:none}
+#bowl{left:92px;top:600px;width:112px;height:50px;z-index:6}#bowl svg{width:100%;height:100%}#bowl input{position:absolute;left:14px;top:24px;width:84px;border:0;background:none;text-align:center;color:#fff3e0;font:700 13px "Segoe UI",sans-serif;outline-offset:0;user-select:text;-webkit-user-select:text}#bowl input::placeholder{color:#fff9}
+#jar{left:8px;top:548px;width:70px;height:92px;z-index:6}#jar svg{width:100%;height:100%}#bis{width:36px;height:30px;z-index:41;pointer-events:none;display:none}#bis.on{display:block}
+#ball{left:0;top:0;width:38px;height:38px;border-radius:50%;z-index:13;background:conic-gradient(#e8655a 0 25%,#f7e3c1 0 50%,#4f8f9c 0 75%,#f7e3c1 0)}
+.puff{z-index:43;pointer-events:none;font-size:20px;animation:puff 1.1s ease-out forwards}@keyframes puff{0%{transform:scale(.4);opacity:0}25%{opacity:1}100%{transform:translate(var(--dx,0),-64px) scale(1);opacity:0}}
+.puff svg{width:20px;height:20px;display:block}.coin{padding:4px 11px;border-radius:20px;background:#ffd98a;color:#4b2f12;font:700 14px "Bahnschrift","Segoe UI",sans-serif}
+#hint{position:absolute;left:50%;top:14px;transform:translate(-50%,-60px);z-index:60;padding:9px 16px;border-radius:14px;background:#2a1c15e6;font-size:13.5px;transition:transform .45s cubic-bezier(.3,1.3,.5,1);pointer-events:none;text-align:center}#hint.on{transform:translate(-50%,0)}
+.hid *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){#disc.spin svg,#rain{animation:none}*{transition-duration:.01s!important}}
+</style></head>
+<body>
+<div class="wall"></div><div class="floor"></div>
+<div id="st">
+  <div id="win"></div><i id="rod"></i><button id="cur" aria-label="Штори"></button><button id="cur2" aria-label="Штори" tabindex="-1"></button><i id="sill"></i>
+  <button id="gar" aria-label="Гірлянда" hidden></button>
+  <button id="lamp" aria-label="Світло"><svg viewBox="0 0 130 220"><path d="M65 0v86" stroke="#4d3025" stroke-width="4"/><path d="M30 134c4-32 18-48 35-48s31 16 35 48z" fill="#3f6e6a"/><path d="M82 90c10 8 16 24 18 44H84z" fill="#335a57"/><path class="bulb" d="M46 134h38a19 17 0 0 1-38 0z"/><g id="cord"><path d="M92 134v52" stroke="#f3e4cd" stroke-width="2.4"/><circle cx="92" cy="192" r="7" fill="#e08a5b"/></g></svg></button>
+  <button id="stand" aria-label="Набрати воду в лійку"><svg viewBox="0 0 124 240" width="124" height="240"><path d="M22 22h80q8 0 8 10v72q0 12-12 12H26q-12 0-12-12V32q0-10 8-10z" fill="#d5edf3" opacity=".55"/><path d="M14 52q24-8 48 0t48 0v52q0 12-12 12H26q-12 0-12-12z" fill="#79c2da" opacity=".85"/><rect x="36" y="8" width="52" height="15" rx="6" fill="#6a4230"/><path d="M26 34v60" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".6"/><path d="M54 104h14v12h-6v6h-8z" fill="#d9a566"/><path class="tap" d="M50 98h22" stroke="#e08a5b" stroke-width="7" stroke-linecap="round"/><path d="M6 116h34v8H6zM78 116h40v8H78z" fill="#6a4230"/><path d="M12 120v118M112 120v118" stroke="#6a4230" stroke-width="9" stroke-linecap="round"/><rect x="4" y="226" width="116" height="11" rx="4" fill="#7d503a"/></svg></button><i id="jet"></i>
+  <div id="can" class="drag" role="button" tabindex="0" aria-label="Лійка: потягни до рослини"></div><i id="rain"></i>
+  <div id="cab"><svg viewBox="0 0 430 220"><path d="M30 190l-8 30M400 190l8 30" stroke="#4c2d20" stroke-width="12" stroke-linecap="round"/><rect width="430" height="196" rx="12" fill="#7d503a"/><rect x="14" y="16" width="402" height="58" rx="6" fill="#8d5c43"/><path d="M215 16v58" stroke="#6a4230" stroke-width="4"/><circle cx="196" cy="45" r="6" fill="#e8c48a"/><circle cx="234" cy="45" r="6" fill="#e8c48a"/><rect x="14" y="84" width="402" height="100" rx="6" fill="#3a231a"/></svg></div>
+  <div id="deck"><i id="plate"></i><div id="disc" class="drag" role="button" tabindex="0" aria-label="Зняти платівку"></div><i id="arm"></i><div id="knob" role="slider" tabindex="0" aria-label="Гучність" aria-valuemin="0" aria-valuemax="100"></div></div>
+  <button id="lava" aria-label="Лава-лампа" hidden></button><div id="aqua" hidden></div>
+  <i id="rug"></i>
+  <div id="jar" class="drag" role="button" tabindex="0" aria-label="Ласощі: потягни до тваринки"><svg viewBox="0 0 70 92"><path d="M8 26h54v52q0 12-12 12H20Q8 90 8 78z" fill="#d5edf3" opacity=".6"/><g fill="#c98a52"><circle cx="22" cy="76" r="9"/><circle cx="40" cy="78" r="9"/><circle cx="52" cy="70" r="8"/><circle cx="30" cy="62" r="9"/><circle cx="46" cy="56" r="8"/><circle cx="20" cy="54" r="7"/></g><rect x="4" y="12" width="62" height="15" rx="6" fill="#e08a5b"/><circle cx="35" cy="8" r="7" fill="#e08a5b"/></svg></div>
+  <div id="bowl"><svg viewBox="0 0 112 50"><ellipse class="feed" cx="56" cy="16" rx="36" ry="10" fill="#c98a52"/><path d="M8 14h96l8 36H0z" fill="#4f8f9c"/><path d="M8 14q48 13 96 0l1 5q-49 12-98 0z" fill="#3e7682"/></svg><input maxlength="12" placeholder="Ім’я" aria-label="Ім’я тваринки" spellcheck="false"></div>
+  <div id="pet" role="button" tabindex="0" aria-label="Тваринка: погладь"><span></span></div>
+  <div id="ball" class="drag" aria-label="М’ячик"></div>
+  <i id="bis"><svg viewBox="0 0 36 30" width="36" height="30"><path d="M8 4a6 6 0 0 1 7 5h6a6 6 0 1 1 9 6 6 6 0 1 1-9 6h-6a6 6 0 1 1-9-6A6 6 0 0 1 8 4z" fill="#c98a52"/></svg></i>
+  <div id="bub"></div>
+  <i id="dark"></i>
+</div>
+<div id="hint" role="status"></div>
+<script src="nova-store.js"></script><script src="nova-mascot.js"></script><script src="nova-art.js"></script><script src="nova-music.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s), S = NvStore, A = NvArt, st = $("#st"), B = document.body;
+  let up = null; try { if (parent !== window && parent.document) up = parent; } catch (_) {}
+  const M = (up && up.NvMusic) || NvMusic, calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => Date.now(), H = 36e5;
+  let k = 1, box = null;
+  function fit() { const w = innerWidth, h = innerHeight; k = Math.min(w / 1230, h / 680); st.style.transform = `translateX(-50%) scale(${k})`; B.style.setProperty("--k", k); B.style.setProperty("--fl", 96 * k + "px"); box = st.getBoundingClientRect(); }
+  addEventListener("resize", fit); fit();
+  const pos = (e) => { box = st.getBoundingClientRect(); return { x: (e.clientX - box.left) / k, y: (e.clientY - box.top) / k }; }; // сцена їздить між зонами
+  const el = (c, html, x, y) => { const e = document.createElement("i"); e.className = c; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; st.append(e); return e; };
+  const HEART = '<svg viewBox="0 0 20 20"><path d="M10 17C2 11 2 4 6 4c2 0 3 1 4 3 1-2 2-3 4-3 4 0 4 7-4 13z" fill="#ff8d86"/></svg>';
+  function puff(html, x, y, c = "") { const e = el("puff " + c, html, x, y); e.style.setProperty("--dx", (Math.random() * 40 - 20).toFixed(0) + "px"); setTimeout(() => e.remove(), 1100); }
+  function earn(key, a, n, x, y) { const got = S.reward(key, a, n); if (got) { puff("+" + got, x, y, "coin"); M.fx("coin"); } }
+
+  /* підказки: по одній, лише поки людина цього ще не робила */
+  const HINTS = [["rec", "Потягни платівку на програвач"], ["water", "Візьми лійку й нахили її над рослиною"], ["pet", "Погладь тваринку або кинь їй м’ячик"]];
+  let ht = 0; const done = (id) => { const r = S.room(); if ((r.did || {})[id]) return; S.setRoom({ did: { ...(r.did || {}), [id]: 1 } }); $("#hint").classList.remove("on"); tip(5000); };
+  function tip(d) { clearTimeout(ht); ht = setTimeout(() => { const n = HINTS.find((h) => !(S.room().did || {})[h[0]]); if (!n) return; $("#hint").textContent = n[1]; $("#hint").classList.add("on"); ht = setTimeout(() => $("#hint").classList.remove("on"), 9000); }, d); }
+
+  /* універсальне перетягування */
+  function drag(node, on) {
+    let d = null;
+    node.addEventListener("pointerdown", (e) => { if (e.button) return; const p = pos(e), c = on.start ? on.start(p, e) : {}; if (c === false) return; d = { p, m: 0, c: c || {} }; node.setPointerCapture(e.pointerId); node.classList.add("on"); });
+    node.addEventListener("pointermove", (e) => { if (!d) return; const p = pos(e); d.m = Math.max(d.m, Math.hypot(p.x - d.p.x, p.y - d.p.y)); on.move && on.move(p, d); });
+    const end = (e) => { if (!d) return; const x = d; d = null; node.classList.remove("on"); on.end && on.end(pos(e), x); };
+    node.addEventListener("pointerup", end); node.addEventListener("pointercancel", end);
+  }
+
+  /* ---------- вікно, час, світло ---------- */
+  function weather() { try { const v = up && up.eval ? up.eval("(ST.wxcache||{})[ST.wcity||'vas']") : null; return v ? v.d || "" : ""; } catch (_) { return ""; } }
+  let vs = "";
+  function sky() { const d = new Date(), h = d.getHours() + d.getMinutes() / 60, r = S.room(), w = weather(), key = [r.view, Math.floor(h * 6), w].join(); if (key === vs) return; vs = key; $("#win").innerHTML = A.view(r.view, h, w); B.classList.toggle("night", h < 7 || h >= 18); }
+  B.classList.toggle("lit", S.room().lamp !== 0); B.classList.toggle("shut", !!S.room().shut);
+  $("#lamp").onclick = () => { const v = B.classList.toggle("lit"); S.setRoom({ lamp: v ? 1 : 0 }); M.fx("click"); };
+  $("#cur").onclick = $("#cur2").onclick = () => S.setRoom({ shut: B.classList.toggle("shut") ? 1 : 0 });
+
+  /* ---------- рослини ---------- */
+  const DRY = (id) => (id === "pl-cactus" ? 120 : 40) * H;
+  const wet = (id, r = S.room()) => { const w = r.water[id]; return w ? clamp(w.v - (now() - w.t) / DRY(id), 0, 1) : 0.35; };
+  let spots = [];
+  function plants() {
+    document.querySelectorAll(".pl,.gap").forEach((e) => e.remove()); const r = S.room(); spots = [];
+    for (let i = 0; i < 4; i++) {
+      const x = 82 + i * 122, id = r.plants[i];
+      if (!id) { if (i !== r.plants.length) continue; const g = document.createElement("button"); g.className = "gap"; g.style.left = x + 23 + "px"; g.textContent = "+"; g.title = "Місце для нової рослини"; g.setAttribute("aria-label", "Місце для нової рослини"); g.onclick = () => shop("plant"); st.append(g); continue; }
+      const w = wet(id, r), e = document.createElement("div"); e.className = "pl"; e.style.left = x + "px"; e.title = S.byId(id).name; e.innerHTML = A.plant(id, r.grow[id] || 0, w < 0.18 ? "dry" : "") + `<span class="bar"><i style="transform:scaleX(${w})"></i></span>`;
+      e.onpointerenter = () => { const s = e.firstElementChild; s.classList.remove("sway"); void s.getBoundingClientRect(); s.classList.add("sway"); };
+      st.append(e); spots.push({ id, x: x + 52, e });
+    }
+  }
+  function shop(kind) { if (up && up.NvNav) { up.NvMarketAt = kind; up.NvNav.go("market"); up.dispatchEvent(new CustomEvent("nv-market", { detail: kind })); } }
+  let lookT = 0;
+  st.addEventListener("pointermove", (e) => { const t = performance.now(); if (t - lookT < 90) return; lookT = t; const p = pos(e); spots.forEach((s) => { if (s.id === "pl-sunflower") { const n = s.e.querySelector(".turn"); if (n) n.style.transform = `rotate(${clamp((p.x - s.x) / 22, -22, 22).toFixed(0)}deg)`; } }); });
+
+  /* ---------- лійка ---------- */
+  const can = $("#can"), rain = $("#rain"); let level = S.room().can, pour = 0;
+  function drawCan() { const y = 78 - level * 44; can.innerHTML = `<svg viewBox="0 0 118 100"><path d="M86 36c26-10 34 34 4 40" fill="none" stroke="#3f6e6a" stroke-width="8" stroke-linecap="round"/><path d="M42 66 14 30" stroke="#4c837e" stroke-width="10" stroke-linecap="round"/><path d="M4 32 24 18" stroke="#4c837e" stroke-width="9" stroke-linecap="round"/><path d="M38 28h52l5 56q0 7-7 7H40q-7 0-7-7z" fill="#cfe9ec" opacity=".6"/>${level > 0.02 ? `<path d="M36 ${y}h56l1 ${84 - y}q0 5-6 5H41q-6 0-6-5z" fill="#6fbcd6"/>` : ""}<path d="M34 24h60v9H34z" fill="#4c837e"/><path d="M44 42v36" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6"/></svg>`; }
+  const HOME = { x: 592, y: 492 };
+  function water(p) {
+    const s = spots.find((o) => Math.abs(p.x - 60 - o.x) < 54 && p.y < 330 && p.y > 40); can.classList.toggle("tilt", !!s);
+    if (s && level > 0) { rain.classList.add("on"); rain.style.left = p.x - 92 + "px"; rain.style.top = p.y + 4 + "px"; rain.style.height = Math.max(20, 340 - p.y) + "px"; } else rain.classList.remove("on");
+    return s;
+  }
+  let over = null;
+  function flow(on) { clearInterval(pour); pour = 0; if (on) pour = setInterval(() => {
+    if (!over || level <= 0) return; level = Math.max(0, level - 0.02); drawCan(); const r = S.room(), w = wet(over.id, r), v = Math.min(1, w + 0.055), g = r.grow[over.id] || 0; if (Math.random() < 0.25) M.fx("drip");
+    const last = (r.fed || {})[over.id] || 0, grew = w < 0.85 && v >= 0.85 && now() - last > 6 * H;
+    S.setRoom({ can: level, water: { ...r.water, [over.id]: { v, t: now() } }, ...(grew ? { grow: { ...r.grow, [over.id]: Math.min(1, g + 0.2) }, fed: { ...(r.fed || {}), [over.id]: now() } } : {}) });
+    const n = over.e.firstElementChild; n.classList.remove("dry"); over.e.querySelector(".bar i").style.transform = `scaleX(${v})`;
+    if (grew) { n.querySelector(".grow").style.transform = `scale(${(0.52 + 0.48 * Math.min(1, g + 0.2)).toFixed(3)})`; for (let i = 0; i < 4; i++) setTimeout(() => puff(HEART, over ? over.x : 300, 260), i * 140); }
+    if (v >= 0.98) { done("water"); earn("water", 15, "Полив рослин", over.x, 210); }
+    if (level <= 0) { rain.classList.remove("on"); say2("Лійка порожня. Постав її під кран."); }
+  }, 110); }
+  function say2(t) { const h = $("#hint"); h.textContent = t; h.classList.add("on"); clearTimeout(ht); ht = setTimeout(() => h.classList.remove("on"), 3500); }
+  drag(can, { start: (p) => { flow(true); return { dx: p.x - can.offsetLeft, dy: p.y - can.offsetTop }; }, move: (p, d) => { const x = p.x - d.c.dx, y = p.y - d.c.dy; can.style.left = x + "px"; can.style.top = y + "px"; over = water({ x: x + 78, y: y + 34 }); }, end: () => { flow(false); over = null; rain.classList.remove("on"); can.classList.remove("tilt"); can.style.left = HOME.x + "px"; can.style.top = HOME.y + "px"; } });
+  let tap = 0;
+  $("#stand").onclick = () => { if (tap || can.classList.contains("on")) return; if (level >= 0.98) return say2("Лійка вже повна"); $("#jet").classList.add("on"); tap = setInterval(() => { level = Math.min(1, level + 0.05); drawCan(); if (Math.random() < 0.4) M.fx("drip"); if (level >= 1) { clearInterval(tap); tap = 0; $("#jet").classList.remove("on"); S.setRoom({ can: 1 }); } }, 90); };
+  can.onkeydown = (e) => { if (e.key !== "Enter") return; const s = spots.slice().sort((a, b) => wet(a.id) - wet(b.id))[0]; if (!s) return; over = s; flow(true); setTimeout(() => { flow(false); over = null; }, 1800); };
+
+  /* ---------- програвач ---------- */
+  const disc = $("#disc"), arm = $("#arm"), deck = { x: 760, y: 196, r: 107 };
+  const mine = () => S.ITEMS.filter((i) => i.kind === "record" && S.wallet().owned.includes(i.id));
+  function records() {
+    document.querySelectorAll(".rec").forEach((e) => e.remove()); const l = mine(), stepX = l.length > 1 ? Math.min(92, 300 / (l.length - 1)) : 0;
+    l.forEach((it, i) => {
+      const e = document.createElement("div"); e.className = "rec drag"; e.dataset.id = it.id; e.tabIndex = 0; e.setAttribute("role", "button"); e.setAttribute("aria-label", "Платівка " + it.name); e.title = it.name; const x = 772 + i * stepX, y = 492; e.style.left = x + "px"; e.style.top = y + "px"; e.innerHTML = A.sleeve(it.tone, it.name); st.append(e);
+      drag(e, { start: (p) => { e.classList.add("air"); return { dx: p.x - e.offsetLeft, dy: p.y - e.offsetTop }; }, move: (p, d) => { e.style.left = p.x - d.c.dx + "px"; e.style.top = p.y - d.c.dy + "px"; },
+        end: (p, d) => { e.classList.remove("air"); e.style.left = x + "px"; e.style.top = y + "px"; if (d.m < 6 || (p.x > deck.x - 20 && p.x < deck.x + 230 && p.y > deck.y - 30 && p.y < deck.y + 220)) spin(it.id); } });
+      e.onkeydown = (ev) => { if (ev.key === "Enter") spin(it.id); };
+    }); deckPaint();
+  }
+  function spin(id) { if (M.id === id) return; M.stop(); disc.innerHTML = A.record(S.byId(id).tone); disc.classList.add("on"); disc.classList.remove("spin"); arm.classList.remove("on"); mark(id); setTimeout(() => { arm.classList.add("on"); disc.classList.add("spin"); }, 260); setTimeout(() => { M.fx("needle"); M.play(id); S.setRoom({ record: id }); done("rec"); earn("record", 10, "Платівка дня", 850, 200); if (!busy) act("dance"); }, 950); }
+  const mark = (id) => document.querySelectorAll(".rec").forEach((e) => e.classList.toggle("out", e.dataset.id === id));
+  function deckPaint() { const id = M.id; mark(id); if (id) { if (!disc.classList.contains("on") || disc.dataset.id !== id) disc.innerHTML = A.record(S.byId(id).tone); disc.dataset.id = id; disc.classList.add("on", "spin"); arm.classList.add("on"); } else { disc.classList.remove("on", "spin"); arm.classList.remove("on"); disc.dataset.id = ""; } const v = M.vol; $("#knob").style.setProperty("--v", v); $("#knob").setAttribute("aria-valuenow", Math.round(v * 100)); }
+  drag(disc, { start: (p) => ({ x: p.x, y: p.y }), move: (p, d) => { disc.style.transform = `translate(${p.x - d.c.x}px,${p.y - d.c.y}px)`; }, end: (p, d) => { disc.style.transform = ""; if (d.m < 6 || d.m > 90) { M.fx("needle"); M.stop(); S.setRoom({ record: "" }); } } });
+  disc.onkeydown = (e) => { if (e.key === "Enter") M.stop(); };
+  const offM = M.on((id) => { if (id || !arm.classList.contains("on")) deckPaint(); else { arm.classList.remove("on"); setTimeout(() => M.id || deckPaint(), 300); } }); addEventListener("pagehide", () => { offM(); if (M === window.NvMusic) M.stop(); });
+  drag($("#knob"), { start: (p) => ({ y: p.y, v: M.vol }), move: (p, d) => { M.setVol(d.c.v + (d.c.y - p.y) / 160); deckPaint(); } });
+  $("#knob").addEventListener("wheel", (e) => { e.preventDefault(); M.setVol(M.vol - Math.sign(e.deltaY) * 0.05); deckPaint(); }, { passive: false });
+  $("#knob").onkeydown = (e) => { const s = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (s) { M.setVol(M.vol + s * 0.05); deckPaint(); } };
+
+  /* ---------- декор ---------- */
+  function decor() {
+    const r = S.room(), put = (id, sel) => { const e = $(sel), on = r.decor.includes(id); e.hidden = !on; if (on && !e.firstChild) { e.innerHTML = A.decor(id); if ((r.on || {})[id]) e.firstChild.classList.add("lit"); } };
+    put("dc-garland", "#gar"); put("dc-lava", "#lava"); put("dc-aquarium", "#aqua");
+  }
+  const flip = (sel, id) => { $(sel).onclick = () => { const v = $(sel).firstChild.classList.toggle("lit"), r = S.room(); S.setRoom({ on: { ...(r.on || {}), [id]: v ? 1 : 0 } }); M.fx("click"); }; }; flip("#gar", "dc-garland"); flip("#lava", "dc-lava");
+  const FISH = [[90, 56], [140, 78], [72, 92]];
+  $("#aqua").addEventListener("pointermove", (e) => { const p = pos(e), t = performance.now(); if (t - (FISH.t || 0) < 160) return; FISH.t = t; const x = ((p.x - $("#aqua").offsetLeft) / 146) * 220, y = ((p.y - 290) / 100) * 150; $("#aqua").querySelectorAll(".fish").forEach((f, i) => { const dx = clamp(x - FISH[i][0] + (i - 1) * 26, -60, 90), dy = clamp(y - FISH[i][1] + (i - 1) * 14, -26, 24); f.style.transform = `translate(${dx}px,${dy}px)`; }); });
+
+  /* ---------- тваринка: рішення приймає таймер, рух робить CSS ---------- */
+  const pet = $("#pet"), body = pet.firstElementChild, FLOOR = 530; let px = 420, py = FLOOR, tm = 0, busy = false, dir = 1, mood = "";
+  const SPEED = { "pt-spark": 95, "pt-fox": 150, "pt-hedgehog": 55, "pt-duck": 70 };
+  const svg = () => body.firstElementChild, cls = (...c) => { const s = svg(); if (s) s.setAttribute("class", `nv-pet ${S.room().pet}${S.room().pet === "pt-spark" ? " msc" : ""} ${c.join(" ")}`); mood = c[0] || ""; };
+  const place = (x, y, sec = 0) => { pet.style.transition = sec ? `transform ${sec}s linear` : "none"; pet.style.transform = `translate(${x}px,${y - FLOOR}px)`; px = x; py = y; };
+  const real = () => { box = st.getBoundingClientRect(); const r = pet.getBoundingClientRect(); return (r.left - box.left) / k; };
+  function freeze() { clearTimeout(tm); const x = real(); place(x, py); void pet.offsetWidth; }
+  function walk(x, run, then) { freeze(); x = clamp(x, -20, 1080); const d = Math.abs(x - px); if (d < 6 || calm) { place(x, FLOOR); cls(); then && then(); return; } dir = x > px ? 1 : -1; pet.classList.toggle("l", dir < 0); const sec = d / ((SPEED[S.room().pet] || 90) * (run ? 2.6 : 1)); cls("walk", run ? "run" : ""); place(x, FLOOR, sec); tm = setTimeout(() => { place(x, FLOOR); cls(); then ? then() : later(); }, sec * 1000); }
+  const later = (a = 1800, b = 6000) => { clearTimeout(tm); tm = setTimeout(think, a + Math.random() * (b - a)); };
+  const food = () => { const r = S.room(); return clamp(r.food - (now() - (r.foodT || r.t)) / (30 * H), 0, 1); };
+  function think() {
+    if (document.hidden || busy) return later(); const n = Math.random(), h = new Date().getHours(), sleepy = h >= 23 || h < 6;
+    if (mood === "sleep" && n < 0.8) return later(6000, 14000);
+    if (food() < 0.2 && n < 0.45) return walk(196, false, () => { pet.classList.add("l"); say("Смачненького?"); later(5000, 9000); });
+    if (n < (sleepy ? 0.7 : 0.18)) return walk(440 + Math.random() * 100, false, () => { cls("sleep"); later(12000, 30000); });
+    if (n < 0.72) return walk(40 + Math.random() * 980);
+    if (n < 0.86) { cls("blink"); return void (tm = setTimeout(() => { cls(); later(); }, 170)); }
+    act("dance");
+  }
+  function act(a) { if (a === "dance" && mood !== "sleep") { cls("hop"); clearTimeout(tm); tm = setTimeout(() => { cls(); later(); }, 520); } }
+  let bt = 0; function say(t) { const b = $("#bub"); b.textContent = t; b.style.left = clamp(real() + 84, 0, 1040) + "px"; b.style.top = py - 40 + "px"; b.classList.add("on"); clearTimeout(bt); bt = setTimeout(() => b.classList.remove("on"), 2200); }
+  const VOICE = { "pt-spark": ["іскрить!", "хі-хі", "ще гладь"], "pt-fox": ["фир-фир", "грати!", "хі"], "pt-hedgehog": ["фух-фух", "ой!", "тепло"], "pt-duck": ["кря", "пі-пі", "ще!"] };
+  let rub = 0, rubX = 0, purrT = 0;
+  function stroke(p) { const d = Math.abs(p.x - rubX); rubX = p.x; if (d > 60) return; rub += d; if (rub < 70) return; rub = 0; if (mood !== "happy") { freeze(); cls("happy"); } clearTimeout(tm); tm = setTimeout(() => { cls(); busy = false; later(); }, 1500); puff(HEART, p.x - 10, p.y - 40);
+    if (now() - purrT > 1300) { purrT = now(); M.fx("purr"); if (Math.random() < 0.4) say(VOICE[S.room().pet][Math.floor(Math.random() * 3)]); } const r = S.room(); S.setRoom({ joy: Math.min(1, r.joy + 0.03) }); done("pet"); earn("pet", 10, "Ласка для друга", p.x, p.y - 60); }
+  pet.addEventListener("pointermove", (e) => { if (!e.buttons) stroke(pos(e)); });
+  drag(pet, { start: (p) => { freeze(); busy = true; return { dx: p.x - px, dy: p.y - py }; }, // підняти на руки, а гладити можна й без натискання
+    move: (p, d) => { if (d.m < 10) return; pet.classList.add("held"); cls("walk"); place(clamp(p.x - d.c.dx, -20, 1090), clamp(p.y - d.c.dy, 60, FLOOR)); },
+    end: (p, d) => { busy = false; pet.classList.remove("held"); if (d.m < 10) { if (S.room().pet === "pt-hedgehog") { cls("sleep"); say("ой!"); later(1800, 2600); } else { cls("hop"); say(VOICE[S.room().pet][Math.floor(Math.random() * 3)]); tm = setTimeout(() => { cls(); later(); }, 520); } return; } const fall = Math.sqrt((FLOOR - py) / 900); pet.style.transition = `transform ${fall}s cubic-bezier(.5,0,1,.6)`; pet.style.transform = `translate(${px}px,0)`; py = FLOOR; tm = setTimeout(() => { place(px, FLOOR); cls("hop"); M.fx("bounce"); tm = setTimeout(() => { cls(); later(); }, 520); }, fall * 1000); } });
+  pet.onkeydown = (e) => { if (e.key === "Enter") { rubX = px; for (let i = 0; i < 3; i++) { rub = 100; stroke({ x: px + 60, y: py + 30 }); } } };
+
+  /* ласощі */
+  const bis = $("#bis"), jar = $("#jar");
+  function eat(x) { busy = true; walk(x, true, () => { cls("eat"); M.fx("munch"); bis.classList.remove("on"); tm = setTimeout(() => { busy = false; const r = S.room(); S.setRoom({ food: Math.min(1, food() + 0.35), foodT: now() }); bowl(); cls("happy"); puff(HEART, px + 70, py - 10); earn("feed", 10, "Смаколик", px + 50, py - 30); tm = setTimeout(() => { cls(); later(); }, 1200); }, 2000); }); }
+  drag(jar, { start: (p) => { bis.classList.add("on"); bis.style.left = p.x - 18 + "px"; bis.style.top = p.y - 15 + "px"; }, move: (p) => { bis.style.left = p.x - 18 + "px"; bis.style.top = p.y - 15 + "px"; }, end: (p, d) => { if (d.m < 10) p = { x: 206, y: 600 }; bis.style.left = p.x - 18 + "px"; bis.style.top = "606px"; const left = p.x > px + 60; eat(p.x - (left ? 112 : 20)); } });
+  jar.onkeydown = (e) => { if (e.key === "Enter") eat(196); };
+  function bowl() { $("#bowl .feed").setAttribute("ry", (3 + food() * 9).toFixed(1)); }
+  const nm = $("#bowl input"); nm.value = S.room().petName || ""; nm.onchange = () => { S.setRoom({ petName: nm.value.trim() }); if (nm.value.trim()) say("Це я!"); }; nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); e.stopPropagation(); };
+
+  /* м'ячик: фізика рахується лише поки він котиться */
+  const ball = $("#ball"); let bx = 640, by = 604, vx = 0, vy = 0, raf = 0, rot = 0; const GY = 608; const bp = () => { ball.style.transform = `translate(${bx}px,${by}px) rotate(${rot}deg)`; }; by = GY; bp();
+  function roll() { let t = performance.now(); cancelAnimationFrame(raf); (function f(n) { const dt = Math.min(0.03, (n - t) / 1000); t = n; vy += 1500 * dt; bx += vx * dt; by += vy * dt; rot += vx * dt * 3; if (by > GY) { by = GY; if (vy > 160) M.fx("bounce"); vy = -vy * 0.55; if (Math.abs(vy) < 60) vy = 0; vx *= 0.86; } if (by >= GY && !vy) vx *= 1 - 1.4 * dt; if (bx < -10) { bx = -10; vx = -vx * 0.7; } if (bx > 1170) { bx = 1170; vx = -vx * 0.7; } if (by < 0) { by = 0; vy = Math.abs(vy) * 0.6; } bp(); if (Math.abs(vx) > 8 || vy || by < GY) raf = requestAnimationFrame(f); })(t); }
+  drag(ball, { start: (p) => { cancelAnimationFrame(raf); return { h: [[p.x, p.y, performance.now()]] }; }, move: (p, d) => { bx = p.x - 19; by = Math.min(GY, p.y - 19); bp(); d.c.h.push([p.x, p.y, performance.now()]); if (d.c.h.length > 5) d.c.h.shift(); },
+    end: (p, d) => { const a = d.c.h[0], t = Math.max(0.03, (performance.now() - a[2]) / 1000); vx = clamp((p.x - a[0]) / t, -1300, 1300); vy = clamp((p.y - a[1]) / t, -1100, 900); if (d.m < 8) { vx = 260 * (Math.random() < 0.5 ? -1 : 1); vy = -520; } roll(); clearTimeout(tm); busy = true; tm = setTimeout(chase, 420); } });
+  function chase(n = 0) { const side = bx > px + 60; walk(bx - (side ? 104 : -20), true, () => { if (Math.abs(bx - px - 50) > 110 && n < 3) return chase(n + 1); done("pet"); cls("hop"); vx = side ? 260 : -260; vy = -300; roll(); tm = setTimeout(() => { busy = false; cls("happy"); puff(HEART, px + 60, py); S.setRoom({ joy: Math.min(1, S.room().joy + 0.1) }); earn("ball", 10, "Гра з м’ячем", px + 50, py - 20); tm = setTimeout(() => { cls(); later(); }, 1100); }, 520); }); }
+
+  /* ---------- запуск і зміни з маркету ---------- */
+  let sig = "";
+  function all() { const r = S.room(), s = [r.plants, r.pet, r.decor, r.view, S.wallet().owned.length].join("|"); if (s === sig) return; const first = !sig, had = sig.split("|"); sig = s; plants(); decor(); vs = ""; sky(); if (first || +had[4] !== S.wallet().owned.length) records(); if (first || had[1] !== r.pet) { body.innerHTML = A.pet(r.pet); cls(); if (first) place(420, FLOOR); later(900, 2200); } }
+  S.on(all); all(); drawCan(); bowl();
+  setInterval(() => { if (!document.hidden) { sky(); bowl(); } }, 60e3); setInterval(() => { if (!document.hidden && !can.classList.contains("on")) plants(); }, 10 * 60e3);
+  document.addEventListener("visibilitychange", () => B.classList.toggle("hid", document.hidden));
+  tip(1500);
+})();
+</script><script src="nova-chill-nook.js"></script><script src="nova-chill-extra.js"></script>
+</body></html>

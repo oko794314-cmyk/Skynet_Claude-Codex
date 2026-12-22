@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script>try { if (localStorage.getItem("sk-chat-style") === null) localStorage.setItem("sk-chat-style", "classic"); } catch {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скайнет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -176,6 +177,10 @@ code.ic{font:12px ui-monospace,Menlo,monospace;background:color-mix(in srgb,var(
 .mline.u{align-self:flex-end;align-items:flex-end}
 .mline.b{align-self:flex-start;align-items:flex-start}
 .mline .m{max-width:100%}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+.fchip{display:inline-flex;align-items:center;gap:8px;max-width:240px;padding:6px 10px 6px 6px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:12.5px}
+.fchip i{display:grid;place-items:center;min-width:30px;height:30px;padding:0 3px;border-radius:8px;background:color-mix(in srgb,var(--acc) 24%,transparent);color:var(--ink);font:600 9.5px/1 ui-monospace,Consolas,monospace;font-style:normal;text-transform:uppercase}
+.fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mline .m.u{border-radius:14px 14px 4px 14px;background:color-mix(in srgb,var(--acc) 20%,transparent)}
 .mline .m.b{border-radius:4px 14px 14px 14px;background:color-mix(in srgb,var(--ink) 6%,transparent);border-left:2px solid color-mix(in srgb,var(--acc) 60%,transparent);padding-left:14px}
 .mline time{font-size:11px;color:var(--mut);padding:0 4px;opacity:0;transition:opacity var(--dur)}
@@ -1052,7 +1057,10 @@ textarea.fin{height:auto;padding:10px 14px;resize:vertical}
 @keyframes tabIn{from{opacity:0;transform:translateY(8px)}}
 </style>
 <style id="old-notch-off">#notch,#nmini,#nmodes{display:none!important}</style>
-<style id="skynet-layout-refinement">body:has(.win.full) #dock{left:12px!important;bottom:50%!important;transform:translateY(50%)!important;flex-direction:column;align-items:center;opacity:1}body:has(.win.full) .win.full{left:86px!important;width:calc(100% - 86px)!important}body:has(.win.full) skynet-island:not(:hover):not(:focus-within){opacity:.25;transform:translateY(-65%);transition:transform .25s,opacity .25s}#sideTrig{width:190px!important;height:48px!important}</style><style>#dayList,#dailyTasks{max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.daily-task{display:flex;gap:9px;align-items:center;padding:7px 0}.daily-task span{flex:1;overflow-wrap:anywhere}.daily-task button{border:0;background:transparent;color:var(--mut);cursor:pointer}.side-front-hills{position:fixed;left:14px;bottom:14px;width:340px;height:130px;z-index:31;pointer-events:none}.side-front-hills .l1{fill:var(--m1)}.side-front-hills .l2{fill:var(--m2)}</style><style>#sClose{display:none!important}</style><style>.side section,.daily-history{position:relative;z-index:3;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surf) 92%,transparent)}.side .side-h{position:relative;z-index:3}.daily-history summary{cursor:pointer;font-size:13px;color:var(--ink);font-weight:600}.daily-history .hist{max-height:160px;overflow:auto;margin-top:8px}.side .mlabel{position:relative;z-index:3}.side .in{margin-top:9px}#dailyTasks:empty:after{content:'Поки немає задач';font-size:12px;color:var(--mut)}</style><style id="settings-grouped-study">.set-page{display:grid!important;grid-template-columns:145px minmax(0,1fr);gap:18px;align-items:start;min-width:0;padding:18px!important}.set-page #setSeg{display:flex!important;flex-direction:column;align-items:stretch;gap:5px;padding:7px!important;margin:0!important;border-radius:15px;background:color-mix(in srgb,var(--ink) 4%,transparent)}.set-page #setSeg button{width:100%;text-align:left;justify-content:flex-start;border-radius:10px;padding:10px 12px;white-space:nowrap}.set-page #setSeg button.cur{background:color-mix(in srgb,var(--acc) 15%,var(--surf));border:1px solid var(--line)}.set-page [id^="spane-"]{min-width:0}.set-page .sg{padding:18px!important;margin-bottom:12px!important;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--ink) 3%,var(--surf))}.set-page .sg h4{margin:0 0 8px!important}.set-page .sg .sub{line-height:1.5}.set-page .setgrid{display:grid;gap:12px}.set-page input,.set-page textarea,.set-page select{max-width:100%;box-sizing:border-box}@container (max-width:500px){.set-page{grid-template-columns:1fr}.set-page #setSeg{flex-direction:row;overflow-x:auto}.set-page #setSeg button{width:auto;flex:none}}.body:has(.set-page){container-type:inline-size}</style></head>
+<style id="skynet-layout-refinement">body:has(.win.full) #dock{left:12px!important;bottom:50%!important;transform:translateY(50%)!important;flex-direction:column;align-items:center;opacity:1}body:has(.win.full) .win.full{left:86px!important;width:calc(100% - 86px)!important}body:has(.win.full) skynet-island:not(:hover):not(:focus-within){opacity:.25;transform:translateY(-65%);transition:transform .25s,opacity .25s}#sideTrig{width:190px!important;height:48px!important}</style><style>#dayList,#dailyTasks{max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.daily-task{display:flex;gap:9px;align-items:center;padding:7px 0}.daily-task span{flex:1;overflow-wrap:anywhere}.daily-task button{border:0;background:transparent;color:var(--mut);cursor:pointer}.side-front-hills{position:fixed;left:14px;bottom:14px;width:340px;height:130px;z-index:31;pointer-events:none}.side-front-hills .l1{fill:var(--m1)}.side-front-hills .l2{fill:var(--m2)}</style><style>#sClose{display:none!important}</style><style>.side section,.daily-history{position:relative;z-index:3;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surf) 92%,transparent)}.side .side-h{position:relative;z-index:3}.daily-history summary{cursor:pointer;font-size:13px;color:var(--ink);font-weight:600}.daily-history .hist{max-height:160px;overflow:auto;margin-top:8px}.side .mlabel{position:relative;z-index:3}.side .in{margin-top:9px}#dailyTasks:empty:after{content:'Поки немає задач';font-size:12px;color:var(--mut)}</style><style id="settings-grouped-study">.set-page{display:grid!important;grid-template-columns:145px minmax(0,1fr);gap:18px;align-items:start;min-width:0;padding:18px!important}.set-page #setSeg{display:flex!important;flex-direction:column;align-items:stretch;gap:5px;padding:7px!important;margin:0!important;border-radius:15px;background:color-mix(in srgb,var(--ink) 4%,transparent)}.set-page #setSeg button{width:100%;text-align:left;justify-content:flex-start;border-radius:10px;padding:10px 12px;white-space:nowrap}.set-page #setSeg button.cur{background:color-mix(in srgb,var(--acc) 15%,var(--surf));border:1px solid var(--line)}.set-page [id^="spane-"]{min-width:0}.set-page .sg{padding:18px!important;margin-bottom:12px!important;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--ink) 3%,var(--surf))}.set-page .sg h4{margin:0 0 8px!important}.set-page .sg .sub{line-height:1.5}.set-page .setgrid{display:grid;gap:12px}.set-page input,.set-page textarea,.set-page select{max-width:100%;box-sizing:border-box}@container (max-width:500px){.set-page{grid-template-columns:1fr}.set-page #setSeg{flex-direction:row;overflow-x:auto}.set-page #setSeg button{width:auto;flex:none}}.body:has(.set-page){container-type:inline-size}</style><style>html.nv-boot,html.nv-boot *,html.nv-boot *::before,html.nv-boot *::after{transition:none!important}</style>
+<script>/* під час запуску без переходів: інакше тема перефарбовується на очах, а шухляда «Сьогодні» проїжджає через екран */
+document.documentElement.classList.add("nv-boot");addEventListener("load",()=>setTimeout(()=>document.documentElement.classList.remove("nv-boot"),900));</script>
+</head>
 <body>
 <script>window.__chatWins=()=>[...new Set([...document.querySelectorAll('.chat-v7')].map(c=>c.closest('.win')).filter(Boolean))];</script>
 <div class="scene" aria-hidden="true"><svg class="wv" viewBox="0 0 1440 400" preserveAspectRatio="none"><path d="M0 200C240 120 480 280 720 200S1200 120 1440 210V400H0z"/><path d="M0 270C260 200 500 330 760 262S1220 210 1440 280V400H0z"/><path d="M0 335C300 290 560 370 840 330S1260 300 1440 345V400H0z"/></svg><svg class="mt" viewBox="0 0 1440 400" preserveAspectRatio="none"><path d="M0 220 220 90 400 200 640 40 900 210 1120 110 1440 230V400H0z"/><path d="M0 290 260 190 470 280 720 160 980 290 1230 200 1440 280V400H0z"/><path d="M0 350 300 290 600 345 900 295 1200 350 1440 310V400H0z"/></svg></div>
@@ -1164,7 +1172,7 @@ function renderDock(flipFrom){
     b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${ICONS[a.id]}"/></svg><span class="tip">${a.t}</span>`;dock.appendChild(b)});
   if(!reduce())dock.querySelectorAll('.ico:not(.ghost)').forEach(el=>{const o=old.get(el.dataset.id);if(!o)return;const n=el.getBoundingClientRect(),dx=o.left-n.left,dy=o.top-n.top;if(dx||dy)el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'})});
 }
-const iconRect=app=>{const el=$(`#dock [data-id="${app}"]:not(.ghost)`);return el?el.getBoundingClientRect():null};
+const iconRect=app=>{const el=$(`#dock [data-id="${app}"]:not(.ghost)`);if(!el)return null;const r=el.getBoundingClientRect();return el.classList.contains('nv-i')&&r.height<30?{left:r.left,top:r.top,width:52,height:52,right:r.left+52,bottom:r.top+52}:r};
 function flyToDock(srcEl,app){try{
  if(!srcEl||!srcEl.getBoundingClientRect||reduce())return;
  const r=srcEl.getBoundingClientRect();if(!r.width&&!r.height)return;
@@ -1325,19 +1333,26 @@ function mdRich(s){let e=esc2(String(s==null?'':s));
  e=e.replace(/\*\*([^*][^*]*)\*\*/g,'<b>$1</b>');
  e=e.replace(/`([^`\n]+)`/g,'<code class="ic">$1</code>');
  return e.split('\n').join('<br>');}
-function bubble(m,i){const r=m[0]==='u'?'u':'b';const ask=m[3]&&String(m[3]).startsWith('ask');const acts=r==='u'?`<span class="mact"><button data-cpmsg="${i}" title="Копіювати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button><button data-edmsg="${i}" title="Редагувати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button data-delete-message="${i}" title="Видалити"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></button></span>`:`<span class="mact"><button data-cpmsg="${i}" title="Копіювати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button><button data-regen="${i}" title="Згенерувати ще раз"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button data-delete-message="${i}" title="Видалити"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></button></span>`;return `<div class="mline ${r}"><div class="m ${r}">${mdRich(m[1])}</div>${ask?'<div class="ans"><button data-ans="yes">Так, дозволити</button><button data-ans="no">Ні</button></div>':''}${acts}<time>${hhmm(m[2]||Date.now())}</time></div>`}
+/* Вкладення в повідомленні людини: у тексті лишаються службові позначки для агента, а в чаті видно файлики. */
+const FILE_MARK=/\n*\[вкладено файл: ([^\]\n]+)\]|\n*\[зображення: ([^\]\n]+)\]|(?:^|\n\n)--- ([^\n]{1,160}\.[A-Za-z0-9_-]{1,12}) ---\n[\s\S]*?(?=\n\n--- [^\n]{1,160}\.[A-Za-z0-9_-]{1,12} ---\n|\n*\[вкладено файл: |\n*\[зображення: |$)/g;
+function userParts(s){const files=[];const text=String(s||'').replace(FILE_MARK,(m,path,imgs,inline)=>{if(path)files.push({n:path.split(/[\\/]/).pop(),p:path});else if(imgs)imgs.split(', ').forEach(n=>files.push({n,img:true}));else files.push({n:inline});return ''}).trim();return{text,files}}
+function userTitle(s){const p=userParts(s);return p.text||p.files.map(f=>f.n).join(', ')}
+function userBody(s){const p=userParts(s);if(!p.files.length)return mdRich(s);const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const chip=f=>`<span class="fchip" title="${e(f.p||f.n)}"><i>${e(f.img?'IMG':(f.n.includes('.')?f.n.split('.').pop():'файл').slice(0,4))}</i><span>${e(f.n)}</span></span>`;
+ return `<div class="fchips">${p.files.map(chip).join('')}</div>${p.text?mdRich(p.text):''}`}
+function bubble(m,i){const r=m[0]==='u'?'u':'b';const ask=m[3]&&String(m[3]).startsWith('ask');const acts=r==='u'?`<span class="mact"><button data-cpmsg="${i}" title="Копіювати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button><button data-edmsg="${i}" title="Редагувати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button data-delete-message="${i}" title="Видалити"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></button></span>`:`<span class="mact"><button data-cpmsg="${i}" title="Копіювати"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button><button data-regen="${i}" title="Згенерувати ще раз"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button data-delete-message="${i}" title="Видалити"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></button></span>`;return `<div class="mline ${r}"><div class="m ${r}">${r==='u'?userBody(m[1]):mdRich(m[1])}</div>${ask?'<div class="ans"><button data-ans="yes">Так, дозволити</button><button data-ans="no">Ні</button></div>':''}${acts}<time>${hhmm(m[2]||Date.now())}</time></div>`}
 /* ---------- Чати (як у Клода): сайдбар, збереження, контекст між чатами ---------- */
 function chatList(){ST.chats=(ST.chats||[]).filter(c=>c&&c.id);return ST.chats;}
 function chatById(id){return chatList().find(c=>c.id===id);}
 function ensureChatFor(t){
  let c=t.data.chatId&&chatById(t.data.chatId);
  if(!c){c={id:'c'+Date.now().toString(36)+Math.floor(Math.random()*99),t:'Новий чат',msgs:(t.data.msgs||[]).slice(),at:Date.now(),ctx:null};
-  if(!c.msgs.length){const h=(t.data.msgs||[]).find(m=>m[0]==='u');if(h)c.t=String(h[1]).slice(0,28);}
+  if(!c.msgs.length){const h=(t.data.msgs||[]).find(m=>m[0]==='u');if(h)c.t=userTitle(h[1]).slice(0,28);}
   ST.chats.unshift(c);t.data.chatId=c.id;save();}
  return c;
 }
 function persistChat(tid){try{const t=tabById(tid);if(!t||t.app!=='chat')return;const c=ensureChatFor(t);c.msgs=(t.data.msgs||[]).slice();c.at=Date.now();
- if(!c.t||c.t==='Новий чат'){const u=c.msgs.find(m=>m[0]==='u');if(u)c.t=String(u[1]).slice(0,28);}
+ if(!c.t||c.t==='Новий чат'){const u=c.msgs.find(m=>m[0]==='u');if(u)c.t=userTitle(u[1]).slice(0,28);}
  save();}catch(e){}}
 function openChatIn(tid,chatId){const t=tabById(tid);if(!t)return;const c=chatById(chatId);if(!c)return;t.data.chatId=c.id;t.data.msgs=(c.msgs||[]).slice();const w=winOfTab(tid);if(w)renderWin(w);}
 function newChatIn(tid,copyFrom){const t=tabById(tid);if(!t)return;const src=copyFrom&&chatById(copyFrom);
@@ -2142,27 +2157,117 @@ async function aiChat(pid,mid,key,hist,onDelta){
  const r=await fjson(base+'/chat/completions',{method:'POST',headers:hd,body:JSON.stringify({model:mid,temperature:tp,messages:[{role:'system',content:sys}].concat(msgs)})},90000);
  if(!r.ok)throw new Error(((r.j.error&&r.j.error.message)||('HTTP '+r.st)));
  const ch=r.j.choices&&r.j.choices[0];const txt=ch&&ch.message&&ch.message.content;if(!txt)throw new Error('Порожня відповідь');return String(txt).trim();}
-function sendChat(tid,text){const t=tabById(tid);if(!t)return;
- logCmd('Написав: '+text.slice(0,28));
-  t.data.msgs=t.data.msgs||[];t.data.msgs.push(['u',text,Date.now()]);
-  try{persistChat(tid);}catch(e){}
-  let w=winOfTab(tid);if(!w)return;
-  if(w.active!==tid){w.active=tid;}
-  renderWin(w);
-  const ms=w.el.querySelector('[data-msgs]');
-  if(ms){const d=document.createElement('div');d.className='typing';d.innerHTML='<i></i><i></i><i></i>';ms.appendChild(d);ms.scrollTop=ms.scrollHeight}
-  let responseStarted=false;let liveBubble=null;
-  const liveUpdate=(delta,full)=>{responseStarted=true;const ww=winOfTab(tid),box=ww&&ww.active===tid&&ww.el.querySelector('[data-msgs]');if(!box)return;if(!liveBubble||!liveBubble.isConnected){box.querySelector('.typing')?.remove();const line=document.createElement('div');line.className='mline b';liveBubble=document.createElement('div');liveBubble.className='m b';liveBubble.style.whiteSpace='pre-wrap';line.append(liveBubble);box.append(line);}liveBubble.textContent=full;box.scrollTop=box.scrollHeight;};
-  const setSt2=tx=>{try{const ww=winOfTab(tid);const s2=ww&&ww.el.querySelector('[data-status]');if(s2)s2.textContent=tx;}catch(e){}};
-  setSt2('аналізую…');
-  const agentUI=window.SkAgentUI?window.SkAgentUI.make(tid,setSt2):null;
-  setTimeout(async()=>{try{const t2=tabById(tid);if(!t2)return;const needs=false;if(needs){t2.data.msgs.push(['b','Це змінить систему. Дозволити?',Date.now(),'ask:'+text]);try{persistChat(tid);}catch(e){}}else{const am=ST.amodel,pv=am&&(ST.providers||{})[am.p];
-   const _cc=ensureChatForSafe(t2);let _hm=(t2.data.msgs||[]);
-   const _ref=detectCtxRef(text,_cc&&_cc.id);
-   if(_ref){_hm=((_ref.msgs||[]).slice(-8)).concat(_hm);setSt2('дивлюсь чат «'+String(_ref.t||'').slice(0,24)+'»…');}
-   if(pv&&pv.ok&&pv.key){try{setSt2('розмірковую…');const hist=_hm.map(m=>[m[0],m[1]]);const ans=await aiChat(am.p,am.m,pv.key,hist,liveUpdate,agentUI);const t3=tabById(tid);if(t3){t3.data.msgs.push(['b',ans,Date.now()]);try{persistChat(tid);}catch(e){}}}catch(err){let rescued=false;if(ST.fbOn!==false&&!responseStarted){try{const fb=connectedProvs().find(p=>p.id!==am.p&&(ST.providers[p.id].models||[]).length);if(fb){const fm=ST.providers[fb.id].models[0];const fmid=typeof fm==='string'?fm:(fm.id||fm.name);setSt2('розмірковую (запасний)…');const hist2=_hm.map(m=>[m[0],m[1]]);const ans2=await aiChat(fb.id,fmid,ST.providers[fb.id].key,hist2,liveUpdate);const t4=tabById(tid);if(t4){t4.data.msgs.push(['b',ans2+' (запасний: '+fb.n+')',Date.now()]);try{persistChat(tid);}catch(e){}}rescued=true;}}catch(e2){}}if(!rescued){const t3=tabById(tid);if(t3){if(responseStarted&&liveBubble?.textContent)t3.data.msgs.push(['b',liveBubble.textContent,Date.now()]);t3.data.msgs.push(['b','Помилка ШІ: '+((err&&err.message)||err),Date.now()]);}try{persistChat(tid);}catch(e){}}}}
-   else{t2.data.msgs.push(['b','Підключи провайдера й обери модель у чаті, щоб надіслати повідомлення.',Date.now()]);try{persistChat(tid);}catch(e){}}}
-    const w2=winOfTab(tid);if(w2){renderWin(w2);setSt2('запамʼятовую…');setTimeout(()=>{setSt2('готовий');},900);}}catch(err){try{const te=tabById(tid);if(te){te.data.msgs.push(['b','Щось пішло не так. Спробуй ще раз.',Date.now()]);try{persistChat(tid);}catch(e){}const we=winOfTab(tid);if(we)renderWin(we);}}catch(_){}}},30);
+function sendChat(tid, text) {
+  const tab = tabById(tid);
+  if (!tab) return;
+  logCmd('Написав: ' + text.slice(0, 28));
+  const question = ['u', text, Date.now()];
+  tab.data.msgs = tab.data.msgs || [];
+  tab.data.msgs.push(question);
+  persistChat(tid);
+  const chatId = tab.data.chatId;
+  const history = tab.data.msgs.map(m => [m[0], m[1]]);
+  const win = winOfTab(tid);
+  if (!win) return;
+  win.active = tid;
+  renderWin(win);
+  const messages = win.el.querySelector('[data-msgs]');
+  if (messages) {
+    const typing = document.createElement('div');
+    typing.className = 'typing';
+    typing.innerHTML = '<i></i><i></i><i></i>';
+    messages.appendChild(typing);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  // A chat can be reopened in a different tab while the model is answering.
+  const chatTab = () => TABS.find(t => t.app === 'chat' && t.data.chatId === chatId);
+  function activeWindow() {
+    const current = chatTab();
+    const owner = current && winOfTab(current.id);
+    return owner && owner.active === current.id ? owner : null;
+  }
+  function setStatus(text) {
+    const status = activeWindow()?.el.querySelector('[data-status]');
+    if (status) status.textContent = text;
+  }
+  function finish(...answers) {
+    const chat = chatById(chatId);
+    if (!chat) return;
+    const index = chat.msgs.findIndex(m => m === question ||
+      (m[0] === 'u' && m[1] === question[1] && m[2] === question[2]));
+    if (index < 0) return; // deleted or regenerated while waiting
+    chat.at = Date.now();
+    chat.msgs.splice(index + 1, 0, ...answers.map(answer => ['b', answer, chat.at]));
+    const current = chatTab();
+    if (current) current.data.msgs = chat.msgs.slice();
+    save();
+    const owner = activeWindow();
+    if (owner) {
+      renderWin(owner);
+      setStatus('запамʼятовую…');
+      setTimeout(() => setStatus('готовий'), 900);
+    }
+  }
+  let partial = '';
+  let liveBubble;
+  function liveUpdate(delta, full) {
+    partial = full;
+    const box = activeWindow()?.el.querySelector('[data-msgs]');
+    if (!box) return;
+    if (!liveBubble || !box.contains(liveBubble)) {
+      box.querySelector('.typing')?.remove();
+      const line = document.createElement('div');
+      line.className = 'mline b';
+      liveBubble = document.createElement('div');
+      liveBubble.className = 'm b';
+      liveBubble.style.whiteSpace = 'pre-wrap';
+      line.append(liveBubble);
+      box.append(line);
+    }
+    liveBubble.textContent = full;
+    box.scrollTop = box.scrollHeight;
+  }
+  setStatus('аналізую…');
+  const agentUI = window.SkAgentUI?.make(tid, setStatus);
+  const model = ST.amodel;
+  const provider = model && ST.providers?.[model.p];
+  setTimeout(async () => {
+    if (!chatById(chatId)) return;
+    if (!provider?.ok || !provider.key) {
+      finish('Підключи провайдера й обери модель у чаті, щоб надіслати повідомлення.');
+      return;
+    }
+    let answer;
+    try {
+      const ref = detectCtxRef(text, chatId);
+      if (ref) {
+        history.unshift(...(ref.msgs || []).slice(-8).map(m => [m[0], m[1]]));
+        setStatus('дивлюсь чат «' + String(ref.t || '').slice(0, 24) + '»…');
+      }
+      setStatus('розмірковую…');
+      answer = await aiChat(model.p, model.m, provider.key, history, liveUpdate, agentUI);
+    } catch (err) {
+      // With the agent backend the task is never rerun on another provider: tools may have acted, Stop means stop.
+      if (ST.fbOn !== false && !partial && !window.SkBackend) {
+        const fallback = connectedProvs().find(p => p.id !== model.p && ST.providers[p.id].models?.length);
+        if (fallback) {
+          const backup = ST.providers[fallback.id];
+          const first = backup.models[0];
+          setStatus('розмірковую (запасний)…');
+          try {
+            const reply = await aiChat(fallback.id, first.id || first.name || first, backup.key, history, liveUpdate);
+            answer = reply + ' (запасний: ' + fallback.n + ')';
+          } catch (_) { /* report the original error below */ }
+        }
+      }
+      if (answer === undefined) {
+        finish(...[partial, 'Помилка ШІ: ' + (err.message || err)].filter(Boolean));
+        return;
+      }
+    }
+    finish(answer);
+  }, 30);
 }
 
 
@@ -3601,7 +3706,7 @@ body.dock-away #dock{opacity:0!important;pointer-events:none!important}
    const t=tabById(tid);if(!t||t.app!=='chat')return;
    const c=ensureChatFor(t);
    c.msgs=(t.data.msgs||[]).slice();c.at=Date.now();
-   if(!c.t||c.t==='Новий чат'){const u=c.msgs.find(m=>m[0]==='u');if(u)c.t=String(u[1]).slice(0,28)}
+   if(!c.t||c.t==='Новий чат'){const u=c.msgs.find(m=>m[0]==='u');if(u)c.t=userTitle(u[1]).slice(0,28)}
    if(!chatById(c.id)&&c.msgs.length){ST.chats.unshift(c);t.data.chatId=c.id;t._pending=null}
    save();
   }catch(e){}
@@ -5743,7 +5848,7 @@ body{transition:background 1.4s var(--ease)}
 <script src="skynet-backend-bridge.js"></script><script src="skynet-tasks-sync.js"></script><script src="skynet-files.js"></script><script src="skynet-palette.js"></script><link rel="stylesheet" href="skynet-polish.css"><script src="skynet-polish.js"></script><script src="skynet-widgets.js"></script>
 <script src="skynet-update.js"></script><script src="skynet-activity.js"></script><script src="skynet-widgets-extra.js"></script><script src="skynet-widgets-more.js"></script>
 <script src="skynet-agent-settings.js"></script>
-<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"><link rel="stylesheet" href="skynet-perf.css"><script src="skynet-perf.js"></script><script src="skynet-settings-v3.js"></script><link rel="stylesheet" href="skynet-neo.css"><link rel="stylesheet" href="skynet-neo-chat.css"><script>try{if(localStorage.getItem("sk-chat-style")==="classic")document.documentElement.classList.add("sk-classic")}catch(e){}</script></html>
+<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"><link rel="stylesheet" href="skynet-perf.css"><script src="skynet-perf.js"></script><script src="skynet-settings-v3.js"></script><link rel="stylesheet" href="skynet-neo.css"><link rel="stylesheet" href="skynet-neo-chat.css"><link rel="stylesheet" href="nova-art.css"><link rel="stylesheet" href="nova.css"><link rel="stylesheet" href="nova-rooms.css"><script src="nova-store.js"></script><script src="nova-mascot.js"></script><script src="nova-decor.js"></script><script src="nova-art.js"></script><script src="nova-music.js"></script><script src="nova-widgets.js"></script><script src="nova-receipt.js"></script><script src="nova-rooms.js"></script><script src="nova-nav.js"></script><script src="nova-pro.js"></script><script src="nova-graph.js"></script><script src="nova-flair.js"></script><script src="nova-chat.js"></script><script src="nova-flow.js"></script><script src="nova-notes.js"></script><script src="nova-desks.js"></script><script src="nova-today.js"></script><script src="nova-nodes-look.js"></script><script src="nova-deco.js"></script><script>try{if(localStorage.getItem("sk-chat-style")==="classic")document.documentElement.classList.add("sk-classic")}catch(e){}</script></html>
 
 
 

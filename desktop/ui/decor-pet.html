@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>Іскрик</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none;font:13px "Segoe UI",sans-serif}
+#box{position:absolute;left:15px;bottom:0;width:120px;height:120px;cursor:grab}
+#box.drag{cursor:grabbing}
+#flip{width:120px;height:120px;transition:scale .15s,rotate .25s}
+.heart{position:absolute;pointer-events:none;color:#ff7d95;font-size:18px;animation:up 1s ease-out forwards}
+@keyframes up{to{translate:0 -38px;opacity:0;scale:1.4}}
+#menu{position:absolute;left:14px;top:2px;display:none;flex-direction:column;gap:1px;padding:4px;border-radius:14px;background:#1d1714f2;box-shadow:0 8px 20px #0007;width:110px}
+#menu button{border:0;border-radius:9px;padding:0 8px;line-height:15px;font-size:11.5px;background:none;color:#f7eddf;font:inherit;text-align:left;cursor:pointer}
+#menu button:hover{background:#ffffff18}
+</style></head><body>
+<div id="box"><div id="flip"></div></div>
+<div id="menu"><button data-m="wave">Привітайся</button><button data-m="dance">Потанцюй</button><button data-m="read">Почитай</button><button data-m="sleep">Поспи</button><button data-m="walk">Гуляти</button><button data-m="look">Інший колір</button><button data-m="shape">Крапля / людина</button><button data-m="hide">Сховатися</button></div>
+<script src="nova-mascot.js"></script>
+<script>
+/* 3D-аватар: фігурка з плавних об'ємів, яку малює WebGL (без моделей і бібліотек). */
+window.NvAvatar3d = (() => {
+  const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  const FS = `precision highp float;
+uniform vec2 res;uniform float blob,t,yaw,walk,sit,lie,wave,dance,air,blink;uniform vec2 eye;uniform vec3 top,hair,skin;
+mat2 R(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-r;}
+float ell(vec3 p,vec3 r){float k=length(p/r);return (k-1.)*min(min(r.x,r.y),r.z);}
+float sm(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+void add(inout vec2 o,float d,float m){if(d<o.x)o=vec2(d,m);}
+vec2 map(vec3 p){
+  p.y-=abs(sin(t*9.))*.05*walk+abs(sin(t*7.))*.11*dance+sin(t*2.)*.008;
+  p.y+=sit*.27;
+  p.xz=R(yaw+sin(t*3.5)*.5*dance)*p.xz;
+  p.xy=R(lie*1.5708)*(p.xy-vec2(0.,-.3*lie))+vec2(0.,-.3*lie);
+  vec2 o=vec2(9.,0.);
+  if(blob>.5){
+    vec3 b=p-vec3(0.,.02,0.);b.y/=1.-.05*sin(t*2.)-.1*sit;
+    add(o,ell(b,vec3(.46-.03*b.y,.45,.42))*.95,1.);
+    for(int i=0;i<2;i++){float s=i==0?-1.:1.;float a=sin(t*9.)*s*.8*walk+sin(t*7.+s)*.6*dance+air*.6*s;
+      add(o,ell(p-vec3(.19*s,-.46+max(0.,sin(a))*.11,.05+sin(a)*.16+sit*.2),vec3(.13,.09,.17)),1.);
+      float up=max(s>0.?wave:0.,max(air,dance*step(0.,sin(t*3.5)*s)));
+      add(o,ell(p-vec3((.47+.05*up)*s+(s>0.?sin(t*11.)*.05*wave:0.),-.1+.36*up+sin(t*9.)*s*.05*walk,.05),vec3(.085,.12,.085)),1.);
+      vec3 e=b;e.xz=R(-eye.x*.3*(1.-walk))*e.xz;e.yz=R(eye.y*.18)*e.yz;
+      add(o,cap(e,vec3(.14*s,.11-.055*(1.-blink),.405),vec3(.14*s,.11+.055*(1.-blink),.405),.048),6.);
+      add(o,length(e-vec3(.14*s+.015,.14,.455))-.016*(1.-blink),7.);}
+    add(o,length(p-vec3(sin(t*1.6)*.24,.62+sin(t*3.2)*.04,cos(t*1.6)*.12))-.075,1.);
+    return o;}
+  for(int i=0;i<2;i++){float s=i==0?-1.:1.;
+    float a=sin(t*9.)*s*.75*walk+sin(t*7.+s)*.25*dance+air*.5*s;
+    vec3 h=vec3(.13*s,-.36,0.);
+    vec3 k=h+vec3(.02*s,-.22*cos(a)*(1.-sit),.22*sin(a)+sit*.25);
+    vec3 f=k+vec3(0.,-.2+.06*max(0.,sin(t*9.+s*1.57))*walk,.1*sin(a)+sit*.05);
+    add(o,cap(p,h,k,.095),3.);add(o,cap(p,k,f,.082),3.);
+    add(o,ell(p-f-vec3(0.,-.04,.055),vec3(.105,.075,.16)),4.);
+    float b=-sin(t*9.)*s*.6*walk+sin(t*7.)*s*.9*dance;
+    vec3 sh=vec3(.23*s,.02,0.);
+    vec3 el=sh+vec3(.11*s,-.2,.2*sin(b)),ha=el+vec3(.02*s,-.18,.14*sin(b)+.03);
+    float up=max(s>0.?wave:0.,max(air,dance*step(0.,sin(t*3.5)*s)));
+    el=mix(el,sh+vec3(.2*s,.08,.02),up);
+    ha=mix(ha,el+vec3(.04*s+(s>0.?sin(t*11.)*.09*wave:0.),.22,.02),up);
+    add(o,sm(cap(p,sh,el,.075),cap(p,el,ha,.065),.03),1.);
+    add(o,length(p-ha)-.072,2.);}
+  float body=sm(cap(p,vec3(0.,-.27,0.),vec3(0.,.0,0.),.2),ell(p-vec3(0.,-.34,0.),vec3(.21,.13,.17)),.08);
+  add(o,body,1.);
+  add(o,ell(p-vec3(0.,.04,-.17),vec3(.17,.13,.11)),1.);
+  vec3 q=p-vec3(0.,.42,0.);q.xz=R(-eye.x*.35*(1.-walk))*q.xz;q.yz=R(eye.y*.2)*q.yz;
+  add(o,ell(q,vec3(.3,.29,.28)),2.);
+  float hr=ell(q-vec3(0.,.055,-.03),vec3(.325,.29,.31));
+  hr=max(hr,-ell(q-vec3(0.,-.06,.25),vec3(.27,.23,.2)));
+  hr=sm(hr,ell(q-vec3(.07,.24,.17),vec3(.17,.08,.13)),.06);
+  add(o,hr,5.);
+  for(int i=0;i<2;i++){float s=i==0?-1.:1.;
+    add(o,ell(q-vec3(.3*s,-.04,0.),vec3(.05,.07,.05)),2.);
+    add(o,ell(q-vec3(.105*s,-.015,.262),vec3(.04,.052*(1.-blink*.85),.025)),6.);
+    add(o,length(q-vec3(.105*s+.012,.005,.29))-.011*(1.-blink),7.);}
+  add(o,cap(q,vec3(-.035,-.135,.262),vec3(.035,-.135,.262),.011),8.);
+  return o;}
+vec3 nor(vec3 p){vec2 e=vec2(.002,0.);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
+void main(){
+  vec2 u=(gl_FragCoord.xy*2.-res)/res.y;
+  vec3 ro=vec3(0.,.22,4.2),rd=normalize(vec3(u*.95+vec2(0.,-.14),-4.)),p;float d=2.8,near=9.,m=0.;bool hit=false;
+  for(int i=0;i<64;i++){p=ro+rd*d;vec2 h=map(p);near=min(near,h.x);if(h.x<.002){hit=true;m=h.y;break;}d+=h.x*.9;if(d>6.)break;}
+  float px=3./res.y;
+  if(!hit){float a=(1.-smoothstep(0.,px,near))*.7;gl_FragColor=vec4(vec3(.06)*a,a);return;}
+  vec3 n=nor(p),l=normalize(vec3(-.5,.7,.6));
+  vec3 c=m<1.5?top:m<2.5?skin:m<3.5?vec3(.17,.19,.25):m<4.5?vec3(.93,.93,.95):m<5.5?hair:m<6.5?vec3(.07,.06,.08):m<7.5?vec3(1.):vec3(.55,.24,.24);
+  float dif=clamp(dot(n,l)*.6+.4,0.,1.),ao=clamp(map(p+n*.09).x/.09,0.,1.),rim=pow(1.-max(dot(n,-rd),0.),3.);
+  vec3 col=c*(.52+.72*dif*dif)*(.6+.4*ao)+vec3(.45,.55,.75)*rim*.4+pow(max(dot(reflect(rd,n),l),0.),18.)*.34;
+  gl_FragColor=vec4(col,1.);}`;
+  return (host) => {
+    const cv = document.createElement("canvas"), k = Math.min(2, devicePixelRatio || 1) * 1.25;
+    cv.width = cv.height = Math.round(120 * k); cv.style.cssText = "width:120px;height:120px;display:block";
+    const gl = cv.getContext("webgl", { premultipliedAlpha: true, antialias: false });
+    if (!gl) return null;
+    const pg = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); return null; } gl.attachShader(pg, s); }
+    gl.linkProgram(pg); if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) return null; gl.useProgram(pg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const at = gl.getAttribLocation(pg, "p"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, cv.width, cv.height);
+    const U = (n) => gl.getUniformLocation(pg, n), rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const names = ["blob", "res", "t", "yaw", "walk", "sit", "lie", "wave", "dance", "air", "blink", "eye", "top", "hair", "skin"], u = Object.fromEntries(names.map((n) => [n, U(n)]));
+    const cur = { yaw: 0, walk: 0, sit: 0, lie: 0, wave: 0, dance: 0, air: 0 };
+    let state = "idle", dir = 1, look = [0, 0], timer = 0, on = true, prev = performance.now(), blinkAt = prev + 2500;
+    host.replaceChildren(cv);
+    function frame() {
+      if (!on) return;
+      const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000); prev = now;
+      const goal = { yaw: state === "walk" ? -1.25 * dir : state === "climb" ? Math.PI : state === "sit" || state === "read" ? -0.45 : 0, walk: +(state === "walk" || state === "climb"), sit: +(state === "sit" || state === "read"), lie: +(state === "sleep"), wave: +(state === "wave" || state === "happy"), dance: +(state === "dance"), air: +(state === "held" || state === "fall") };
+      const f = 1 - Math.exp(-dt * 10);
+      for (const key in cur) { cur[key] += (goal[key] - cur[key]) * f; gl.uniform1f(u[key], cur[key]); }
+      if (now > blinkAt + 140) blinkAt = now + 2000 + Math.random() * 3500;
+      gl.uniform1f(u.blink, state === "sleep" || now > blinkAt ? 1 : 0);
+      gl.uniform1f(u.t, (now / 1000) % 600); gl.uniform2f(u.res, cv.width, cv.height); gl.uniform2f(u.eye, look[0], look[1]);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // у спокої малюємо рідше, щоб не гріти відеокарту
+      const busy = state === "walk" || state === "climb" || state === "fall" || state === "held" || state === "dance" || state === "wave" || state === "happy";
+      timer = setTimeout(() => requestAnimationFrame(frame), busy ? 16 : 70);
+    }
+    const api = {
+      set(s, d) { state = s; if (d) dir = d; },
+      look(x, y) { look = [Math.max(-1, Math.min(1, x / 90)), Math.max(-1, Math.min(1, y / 90))]; },
+      paint(c) { gl.uniform3fv(u.top, rgb(c.top)); gl.uniform3fv(u.hair, rgb(c.hair)); gl.uniform3fv(u.skin, rgb(c.skin)); },
+      shape(v) { gl.uniform1f(u.blob, v ? 1 : 0); },
+      stop() { on = false; clearTimeout(timer); },
+      start() { if (!on) { on = true; prev = performance.now(); frame(); } },
+    };
+    api.paint({ top: "#3d5a80", hair: "#4a3222", skin: "#f0bd98" }); frame();
+    return api;
+  };
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+  const T = window.__TAURI__, M = window.NvMascot, W = 150, H = 150;
+  const box = document.getElementById("box"), flip = document.getElementById("flip"), menu = document.getElementById("menu");
+  const cmd = (action, o = {}) => T ? T.core.invoke("desk_window", { action, ...o }).catch(() => {}) : Promise.resolve();
+  const scr = () => ({ l: screen.availLeft || 0, t: screen.availTop || 0, w: screen.availWidth, h: screen.availHeight });
+  const floorY = () => scr().t + scr().h - H + 6, maxX = () => scr().l + scr().w - W;
+  let cfg = null, el = null, on = false, state = "idle", x = 200, y = 0, vx = 0, vy = 0, goal = 0, dir = 1, plan = 0, raf = 0, last = 0, drag = null, sent = "";
+
+  const place = () => { const k = `${Math.round(x)},${Math.round(y)}`; if (k !== sent) { sent = k; cmd("pet_move", { x: Math.round(x), y: Math.round(y) }); } };
+  const LOOKS = [{ top: "#f0a574", hair: "#4a3222", skin: "#f0bd98" }, { top: "#86aee8", hair: "#2b2d33", skin: "#e2a77f" }, { top: "#ab86dd", hair: "#4a3222", skin: "#f0bd98" }, { top: "#79c9a0", hair: "#8a4a2b", skin: "#b57a55" }, { top: "#3d5a80", hair: "#4a3222", skin: "#f0bd98" }, { top: "#2b2d33", hair: "#17141a", skin: "#e2a77f" }, { top: "#8c3f4d", hair: "#c9a15a", skin: "#f6cdb0" }, { top: "#3f6b55", hair: "#8a4a2b", skin: "#b57a55" }, { top: "#d8d4cc", hair: "#3a3f55", skin: "#f0bd98" }];
+  let shape = localStorage.getItem("skynet.shape") !== "man", av = null, lookN = (+localStorage.getItem("skynet.avatar") || 0) % LOOKS.length;
+  function show(s, turn = 0) { state = s; flip.style.rotate = turn + "deg"; if (av) return av.set(s, dir); M.set(el, s); flip.style.scale = (s === "walk" && dir < 0 ? "-1 1" : "1 1"); }
+  function loop(t) {
+    const dt = Math.min(.05, (t - last) / 1000 || .016); last = t;
+    if (state === "walk") {
+      x += dir * 62 * dt;
+      if ((dir > 0 && x >= goal) || (dir < 0 && x <= goal)) { x = goal; place(); return (goal <= scr().l + 1 || goal >= maxX() - 1) && Math.random() < .7 ? climb() : idle(); }
+    } else if (state === "climb") {
+      y -= 46 * dt;
+      if (y <= goal) return jump();
+    } else if (state === "fall") {
+      vy += 1900 * dt; x += vx * dt; y += vy * dt;
+      if (x < scr().l) { x = scr().l; vx = -vx * .5; } if (x > maxX()) { x = maxX(); vx = -vx * .5; }
+      if (y >= floorY()) { y = floorY(); if (vy > 700) { vy = -vy * .28; vx *= .6; } else { place(); return land(); } }
+    } else { raf = 0; return; }
+    place(); raf = requestAnimationFrame(loop);
+  }
+  const go = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(loop); };
+  const later = (ms, f) => { clearTimeout(plan); plan = setTimeout(f, ms); };
+  const stop = () => { clearTimeout(plan); cancelAnimationFrame(raf); raf = 0; };
+
+  function idle() { show("idle"); later(2500 + Math.random() * 5000, think); }
+  function walk(to) { stop(); goal = to ?? (Math.random() < .22 ? (Math.random() < .5 ? scr().l : maxX()) : scr().l + Math.random() * (maxX() - scr().l)); y = floorY(); dir = goal >= x ? 1 : -1; show("walk"); go(); }
+  function climb() { stop(); const left = x < scr().l + 40; dir = 1; goal = floorY() - (120 + Math.random() * (scr().h * .5)); show("climb", left ? 90 : -90); go(); }
+  function jump() { stop(); vx = (x < scr().l + 40 ? 1 : -1) * (160 + Math.random() * 160); vy = -260; show("fall"); go(); }
+  function fall() { stop(); show("fall"); go(); }
+  function land() { stop(); show("land"); later(520, idle); }
+  function act(s, ms) { stop(); show(s); later(ms, idle); }
+  function think() {
+    if (!on || drag) return;
+    const r = Math.random(), calm = cfg && cfg.calm;
+    if (r < (calm ? .15 : .48)) walk(); else if (r < .6) act("sit", 6000 + Math.random() * 9000); else if (r < .78) act("wave", 1800); else if (r < .85) act("read", 9000 + Math.random() * 9000); else if (r < .91) act("dance", 3600); else if (r < .97) act("sleep", 15000 + Math.random() * 25000); else idle();
+  }
+
+  function hearts() { for (let i = 0; i < 3; i++) setTimeout(() => { const h = document.createElement("span"); h.className = "heart"; h.textContent = "♥"; h.style.left = 40 + Math.random() * 60 + "px"; h.style.top = 40 + Math.random() * 20 + "px"; document.body.append(h); setTimeout(() => h.remove(), 1000); }, i * 130); }
+  box.addEventListener("pointerdown", (e) => {
+    if (e.button) return; menu.style.display = "none"; box.setPointerCapture(e.pointerId);
+    drag = { dx: e.screenX - x, dy: e.screenY - y, sx: e.screenX, sy: e.screenY, px: e.screenX, py: e.screenY, t: performance.now(), moved: false };
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (av) av.look(e.clientX - 75, e.clientY - 80); else M.look(el, e.clientX - 75, e.clientY - 90);
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.screenX - drag.sx, e.screenY - drag.sy) < 6) return;
+    if (!drag.moved) { drag.moved = true; stop(); show("held"); box.classList.add("drag"); }
+    const now = performance.now(), dt = Math.max(8, now - drag.t) / 1000;
+    vx = (e.screenX - drag.px) / dt; vy = (e.screenY - drag.py) / dt; drag.px = e.screenX; drag.py = e.screenY; drag.t = now;
+    x = e.screenX - drag.dx; y = e.screenY - drag.dy; place();
+  });
+  const up = () => {
+    if (!drag) return; const moved = drag.moved, still = performance.now() - drag.t > 90; drag = null; box.classList.remove("drag");
+    if (!moved) { hearts(); return act("happy", 1500); }
+    if (still) { vx = 0; vy = 0; } vx = Math.max(-1100, Math.min(1100, vx)); vy = Math.max(-1100, Math.min(900, vy)); fall();
+  };
+  box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  addEventListener("contextmenu", (e) => { e.preventDefault(); menu.style.display = "flex"; stop(); show("idle"); hitRects(); later(5000, () => { menu.style.display = "none"; hitRects(); idle(); }); });
+  menu.addEventListener("click", (e) => {
+    const m = e.target.dataset.m; if (!m) return; menu.style.display = "none"; hitRects();
+    if (m === "wave") act("wave", 2200); else if (m === "sleep") act("sleep", 60000); else if (m === "walk") walk(); else if (m === "dance") act("dance", 6000); else if (m === "read") act("read", 20000);
+    else if (m === "shape") { shape = !shape; localStorage.setItem("skynet.shape", shape ? "blob" : "man"); if (av) av.shape(shape); act("happy", 1500); }
+    else if (m === "look") { lookN = (lookN + 1) % LOOKS.length; localStorage.setItem("skynet.avatar", lookN); if (av) av.paint(LOOKS[lookN]); act("wave", 2200); }
+    else { cfg.pet.on = false; cmd("decor_set", { name: JSON.stringify(cfg) }); }
+  });
+  function hitRects() {
+    const k = devicePixelRatio || 1, r = menu.style.display === "flex" ? [[0, 0, W, H]] : [[36, 40, 78, 110]];
+    cmd("decor_hit", { rects: r.map((a) => a.map((v) => Math.round(v * k))) });
+  }
+
+  window.__decor = (c) => {
+    cfg = c || {}; const p = cfg.pet || {};
+    if (!p.on) { on = false; stop(); if (av) av.stop(); cmd("decor_hide"); return; }
+    if (!av && !el) { av = window.NvAvatar3d(flip); if (av) { av.paint(LOOKS[lookN]); av.shape(shape); } }
+    if (av) av.start(); else if (!el) { flip.innerHTML = M.svg({ coat: p.coat, hat: p.hat }); el = flip.firstElementChild; M.set(el, state); }
+    if (!on) { on = true; x = scr().l + scr().w * (.2 + Math.random() * .6); y = scr().t - H / 2; vx = 0; vy = 0; sent = ""; place(); cmd("decor_show"); hitRects(); fall(); }
+  };
+  if (T) cmd("decor_ready"); else window.__decor({ pet: { on: true } });
+})();
+</script>
+</body></html>

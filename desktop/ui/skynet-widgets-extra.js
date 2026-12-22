@@ -316,7 +316,8 @@
     async function loadAgenda() {
       if (loadingAg) return; loadingAg = true;
       try {
-        const [rows, all] = await Promise.all([api("/tasks/agenda?day=" + ymd(new Date())), api("/tasks?done=true")]);
+        const wait = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000)); // backend мовчить: показуємо порожній план, а не вічні крапки
+        const [rows, all] = await Promise.race([wait, Promise.all([api("/tasks/agenda?day=" + ymd(new Date())), api("/tasks?done=true")])]);
         const doneIds = new Set(all.filter((t) => t.done).map((t) => t.id));
         agenda = rows.map((r) => ({ id: r.id, title: r.title, at: r.at, done: doneIds.has(r.id) }));
       } catch (_) { agenda = agenda || []; }

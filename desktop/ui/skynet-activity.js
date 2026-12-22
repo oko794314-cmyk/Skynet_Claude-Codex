@@ -40,7 +40,7 @@
       if (VOICE[ph]) return { kind: "voice", label: VOICE[ph] };
     } catch (_) {}
     const chip = document.querySelector(".agent-chip .lbl");
-    if (chip && chip.textContent.trim()) return { kind: "agent", label: short(chip.textContent.trim()) };
+    if (chip && chip.textContent.trim()) return { kind: "agent", label: short(chip.textContent.trim()), plan: window.SkPlan || null };
     // 2) щойно завершений таймер/фокус — коротко, щоб було помітно
     if (doneAct && doneAct.until > now) return { kind: doneAct.kind, label: doneAct.label, time: "", done: true };
     // 3) таймер, секундомір, фокус, відлік

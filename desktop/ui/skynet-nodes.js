@@ -279,12 +279,12 @@
     ns.forEach((n) => { const d = depth[n.id]; order[d] = (order[d] || 0) + 1; n.x = 60 + d * 290; n.y = 60 + (order[d] - 1) * 150; });
     renderNodes(); commit(); fit();
   }
-  function fit() {
+  function fit(readable) {
     const ns = S.cur.nodes; if (!ns.length) { S.view = { x: 60, y: 60, k: 1 }; applyView(); return; }
-    const c = cvEl().getBoundingClientRect(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const full = cvEl().getBoundingClientRect(), pal = palState(), left = pal.hidden || pal.min ? 0 : Math.min(pal.x + pal.w, full.width / 3), c = { width: full.width - left, height: full.height }; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; // граф не ховаємо під палітрою вузлів
     ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 220); y1 = Math.max(y1, n.y + 110); });
-    const k = Math.max(0.35, Math.min(1.1, Math.min((c.width - 80) / (x1 - x0), (c.height - 80) / (y1 - y0))));
-    S.view = { k, x: (c.width - (x1 - x0) * k) / 2 - x0 * k, y: (c.height - (y1 - y0) * k) / 2 - y0 * k }; applyView(); drawWires();
+    const k = Math.max(readable ? 0.7 : 0.35, Math.min(1.2, Math.min((c.width - 60) / (x1 - x0), (c.height - 80) / (y1 - y0)))); // дрібніше 70% вузли не прочитати: довгий ланцюг починаємо з лівого краю
+    S.view = { k, x: left + Math.max(30, (c.width - (x1 - x0) * k) / 2) - x0 * k, y: (c.height - (y1 - y0) * k) / 2 - y0 * k }; applyView(); drawWires();
   }
   function zoomAt(f, cx, cy) {
     const v = S.view, k = Math.max(0.3, Math.min(1.7, v.k * f)), r = k / v.k;
@@ -658,6 +658,7 @@
 
   /* ---------------- відкриття / закриття ---------------- */
   async function open(sc) {
+    if (window.SkGraph) return window.SkGraph.open(sc);
     build(); await loadCatalog();
     S.cur = sc ? clone(sc) : newScenario(); S.cur.triggers = S.cur.triggers || { phrases: [], schedule: [] }; S.cur.triggers.phrases = S.cur.triggers.phrases || []; S.cur.triggers.schedule = S.cur.triggers.schedule || []; S.cur.triggers.hotkeys = S.cur.triggers.hotkeys || [];
     S.sel = new Set(); S.selEdge = null; S.status = {}; S.finalText = ""; S.tab = "node"; S.dirty = !S.cur.id ? false : false; S.undo = []; S.redo = []; S.run = null; S.preview = [];
@@ -665,7 +666,7 @@
     root.classList.add("on"); S.undo.push(snapshot()); requestAnimationFrame(() => palApply(palState()));
     if (!S.list.length) { try { S.list = await api("/scenarios"); } catch (_) {} }
     renderPalette(); renderNodes(); renderPane(); paintTop(); setStatus(S.cur.id ? "Збережено" : "Новий сценарій");
-    const v = S.cur.view; if (v && v.k) { S.view = { x: v.x || 0, y: v.y || 0, k: v.k }; applyView(); drawWires(); } else requestAnimationFrame(() => fit());
+    const v = S.cur.view; if (v && v.k) { S.view = { x: v.x || 0, y: v.y || 0, k: v.k }; applyView(); drawWires(); } else requestAnimationFrame(() => fit(true));
     requestAnimationFrame(() => { drawWires(); drawMini(); });
   }
   async function close() {
@@ -707,7 +708,7 @@
     host.innerHTML = (hk ? `<div class="skl-h"><h4>Хоткеї <small style="color:var(--mut);font-weight:400">· сценарії, що запускаються клавішами по всьому Windows</small></h4><button class="btnS" data-new>+ Додати</button></div>` : `<div class="skl-h"><h4>Сценарії <small style="color:var(--mut);font-weight:400">· безкоштовні, без моделі</small></h4><button class="btnS" data-new>+ Новий</button></div>`) +
       (list.length ? list.map((s) => { const lr = s.last_run; return `<div class="skl-c" data-sid="${esc(s.id)}"><button class="skl-sw${s.enabled ? " on" : ""}" data-toggle title="Увімкнути/вимкнути тригери"></button><span class="dot ${s.running ? "run" : lr ? (lr.ok ? "ok" : "err") : ""}"></span><span class="ci"><b>${esc(s.name)}</b><small>${esc(trigText(s))} · ${(s.nodes || []).length} вузлів${lr ? " · " + (lr.ok ? "ок" : "помилка") : ""}</small></span><button class="skl-b" data-run title="Запустити">${ico("play", 14)}</button><button class="skl-b" data-del title="Видалити">${ico("stop", 14).replace("M6 6h12v12H6z", "M6 7h12M9 7V5h6v2M7 7l1 13h8l1-13")}</button></div>`; }).join("") : (hk ? `<div class="skl-e"><b style="display:block;color:var(--ink);margin-bottom:4px">Хоткеїв ще немає</b>Натисни «+ Додати»: обери клавіші (напр. Ctrl+Alt+1) і що вони роблять.</div>` : `<div class="skl-e"><b style="display:block;color:var(--ink);margin-bottom:4px">Сценаріїв ще немає</b>Зроби перший: вузли, що виконуються без моделі — за фразою в чаті чи за розкладом.</div>`));
     host.onclick = async (e) => {
-      if (e.target.closest("[data-new]")) { if (hk) { await loadCatalog(); return open(newHotkeyScenario()); } return newFromTemplate(); }
+      if (e.target.closest("[data-new]")) { if (hk) { await loadCatalog(); return open(newHotkeyScenario()); } return window.SkGraph ? window.SkGraph.open() : window.SkFlow ? window.SkFlow.open() : newFromTemplate(); }
       const card = e.target.closest("[data-sid]"); if (!card) return; const sid = card.dataset.sid, sc = list.find((x) => x.id === sid);
       if (e.target.closest("[data-toggle]")) { try { await api("/scenarios/" + sid, { method: "PATCH", body: JSON.stringify({ enabled: !sc.enabled }) }); } catch (er) { toast(er.message); } return mountList(host); }
       if (e.target.closest("[data-run]")) { try { await api(`/scenarios/${sid}/run`, { method: "POST", body: JSON.stringify({ text: "" }) }); toast("Запущено: " + sc.name); setTimeout(() => mountList(host), 1500); } catch (er) { toast(er.message); } return; }
@@ -735,5 +736,5 @@
     }
   }
   hook();
-  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; }, labels: TOOL_UA };
+  window.SkNodes = { palette: async () => { await loadCatalog(); return { defs: DEFS, cats: CAT.categories, quick: QUICK, portsOf, summary, hasIn }; }, open, close, refresh: refreshLists, catalog: async () => { await loadCatalog(); return DEFS; }, get state() { return S; }, labels: TOOL_UA };
 })();

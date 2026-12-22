@@ -1,0 +1,82 @@
+/* Skynet Nova: навігація зліва, головний екран, спільні деталі нових розділів. Підключається останнім. */
+body.nv{--nv-w:84px;--nv-top:14px;--nv-glass:color-mix(in srgb,var(--surf) 82%,transparent);--nv-soft:color-mix(in srgb,var(--ink) 6%,transparent);--nv-soft2:color-mix(in srgb,var(--ink) 11%,transparent);--nv-num:"Bahnschrift","DIN Alternate","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;--nv-e:cubic-bezier(.2,.85,.25,1);--nv-s:cubic-bezier(.3,1.5,.5,1)}
+html:not(.sk-desk-island) body.nv{--nv-top:54px}
+
+/* ---------- колонка розділів ---------- */
+#dock#dock#dock{position:fixed!important;left:12px!important;right:auto!important;top:12px!important;bottom:12px!important;width:64px;padding:8px 0!important;display:flex!important;flex-direction:column!important;align-items:stretch;gap:0!important;transform:none!important;opacity:1!important;pointer-events:auto!important;border-radius:24px!important;border:1px solid var(--line)!important;background:color-mix(in srgb,var(--surf) 88%,transparent)!important;box-shadow:0 18px 44px -26px #000;z-index:935!important;min-height:0;transition:none!important}
+.nv-g{display:flex;flex-direction:column;gap:2px;position:relative;z-index:1}.nv-sp{flex:1}
+.nv-i{position:relative;height:56px;margin:0 5px;padding:0;border:0;border-radius:18px;background:none;color:var(--mut);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:600 10.5px/1 var(--f,"Segoe UI",sans-serif);transition:color .18s;touch-action:none;-webkit-user-select:none;user-select:none}
+.nv-i svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s var(--nv-s);overflow:visible;pointer-events:none}
+.nv-i .a-dots{stroke-width:2.4}
+.nv-i:hover{color:var(--ink)}.nv-i:active svg,.nv-i:active .nv-ava{transform:scale(.88)}
+.nv-i.on{color:#22160e}.nv-i.lit{color:var(--acc)}
+.nv-i:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.nv-i.pop::after{content:"";position:absolute;right:8px;top:8px;width:9px;height:9px;border-radius:3px;border:1.6px solid var(--acc);background:var(--surf)}
+.nv-mark{position:absolute;left:5px;right:5px;top:8px;height:56px;border-radius:18px;background:var(--acc);box-shadow:0 8px 22px -10px var(--acc)}
+.nv-ava{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--nv-soft2) center/cover;color:var(--ink);font:700 12px/1 var(--f,"Segoe UI",sans-serif);transition:transform .3s var(--nv-s);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--acc) 60%,transparent)}
+.nv-i.on .nv-ava{background-color:#22160e;color:var(--acc)}.nv-bal{font-family:var(--nv-num);font-size:11.5px;font-variant-numeric:tabular-nums}
+.nv-bump .nv-ava{animation:nvBump .6s var(--nv-s)}@keyframes nvBump{40%{transform:scale(1.22) rotate(-8deg)}}
+/* один рух іконки при наведенні */
+.nv-i .a{transform-box:fill-box;transform-origin:50% 50%}
+.nv-i:hover .a-lift{animation:nvLift .5s var(--nv-e)}@keyframes nvLift{45%{transform:translateY(-2.6px)}}
+.nv-i:hover .a-door{animation:nvDoor .6s var(--nv-e)}@keyframes nvDoor{45%{transform:scaleX(.35)}}
+.nv-i:hover .a-line{stroke-dasharray:22;animation:nvDraw .7s var(--nv-e)}@keyframes nvDraw{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
+.nv-i:hover .a-steam{animation:nvSteam .9s ease-out}@keyframes nvSteam{0%{transform:translateY(2px);opacity:.2}60%{transform:translateY(-2px);opacity:1}100%{transform:none}}
+.nv-i:hover .a-slide{animation:nvSl .6s var(--nv-e)}.nv-i:hover .a-slide2{animation:nvSl .6s var(--nv-e) reverse}@keyframes nvSl{45%{transform:translateX(-5px)}}
+.nv-i:hover .a-dots path{animation:nvLift .45s var(--nv-e) both}.nv-i:hover .a-dots path:nth-child(2){animation-delay:.07s}.nv-i:hover .a-dots path:nth-child(3){animation-delay:.14s}
+@media(max-height:700px){.nv-i{height:49px;gap:4px;border-radius:16px}.nv-i svg{width:20px;height:20px}.nv-ava{width:24px;height:24px}}
+.nv-ghost{position:fixed;left:0;top:0;z-index:9990;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px 0 12px;border-radius:16px;background:var(--surf);border:1px solid color-mix(in srgb,var(--acc) 55%,transparent);color:var(--ink);box-shadow:0 20px 50px -18px #000;pointer-events:none;font-size:13px;white-space:nowrap}
+.nv-ghost svg{width:20px;height:20px;fill:none;stroke:var(--acc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.nv-ghost small{color:var(--mut)}.nv-ghost.no{opacity:.4}
+#nvMenu{position:fixed;z-index:9991;min-width:212px;padding:6px;border-radius:16px;background:var(--surf);border:1px solid var(--line);box-shadow:0 24px 60px -24px #000;opacity:0;pointer-events:none;transform:translateX(-8px) scale(.97);transform-origin:0 24px;transition:opacity .14s,transform .24s var(--nv-e)}
+#nvMenu.on{opacity:1;pointer-events:auto;transform:none}
+#nvMenu button{display:block;width:100%;height:36px;padding:0 12px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}#nvMenu button:hover{background:var(--nv-soft2)}
+
+/* старі сховані краї прибрано: усе є в колонці */
+body.nv #skRailZone,body.nv #skEdgeB#skEdgeB,body.nv #skEdgeL#skEdgeL,body.nv #skEdgeR#skEdgeR,body.nv .mark{display:none!important}
+body.nv #skRail#skRail#skRail{left:86px!important;border-left:1px solid var(--line)!important;border-radius:22px!important;transform:translate(-14px,-50%)!important;opacity:0!important;pointer-events:none!important;z-index:934;background:var(--surf);transition:transform .3s var(--nv-e),opacity .18s!important}
+body.nv.nv-tools #skRail#skRail#skRail{transform:translate(0,-50%)!important;opacity:1!important;pointer-events:auto!important}
+body.nv #skPop#skPop{left:154px;z-index:936}
+
+/* ---------- робоча область ---------- */
+body.nv.nv.nv.nv.nv .win.main{left:var(--nv-w)!important;top:0!important;width:calc(100% - var(--nv-w))!important;height:100%!important}
+body.nv .win.main.main>.tbar.tbar.tbar.tbar{display:none!important}
+body.nv.nv.nv .win.main.main>.body.body{margin:var(--nv-top) 12px 12px 6px!important;border-radius:24px!important;border:1px solid var(--line)!important;height:auto!important;flex:1 1 0!important;min-height:0}
+body.nv.nv.nv.nv.nv .win.full:not(.main){left:var(--nv-w)!important;width:calc(100% - var(--nv-w))!important}
+
+/* ---------- головний екран ---------- */
+body.nv #home#home{position:fixed;inset:0 0 0 var(--nv-w);padding:0!important;margin:0!important;display:block;width:auto;max-width:none;height:auto;min-height:0}
+body.nv #home .htop{display:none!important}
+.nv-hero{position:absolute;left:clamp(28px,4.4vw,96px);top:50%;transform:translateY(-54%);width:min(520px,calc(100% - 2*clamp(28px,4.4vw,96px)));pointer-events:none}
+@media(min-width:1000px){.nv-hero{width:clamp(400px,37vw,620px)}}
+@media(max-width:999px){.nv-hero{width:min(430px,56%)}}
+.nv-hero>*{pointer-events:auto}
+.nv-clock{display:flex;align-items:center;font-family:var(--nv-num);font-weight:600;font-size:clamp(92px,11.4vw,190px);line-height:.86;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:var(--ink);margin-left:-.05em;perspective:600px;user-select:none}
+.nv-d{position:relative;display:inline-block;width:.575em;height:.86em;text-align:center}.nv-d i{position:absolute;inset:0;font-style:normal}
+.nv-clock em{width:.11em;height:.42em;margin:0 .07em 0 .1em;display:block;background:radial-gradient(circle at 50% 14%,var(--acc) .05em,transparent .055em),radial-gradient(circle at 50% 86%,var(--acc) .05em,transparent .055em)}
+.nv-clock em~.nv-d{color:var(--acc)}
+.nv-line{display:flex;flex-wrap:wrap;gap:4px 16px;margin:20px 0 0;padding:0;border:0;background:none;color:var(--mut);font:500 14.5px/1.4 var(--f,"Segoe UI",sans-serif);text-align:left;cursor:pointer}
+.nv-line span:first-letter{text-transform:uppercase}.nv-line .nx{color:var(--ink)}.nv-line .nx i{display:inline-block;width:7px;height:7px;margin:0 8px 1px 0;border-radius:50%;background:var(--acc)}
+.nv-line:hover .nx{color:var(--acc)}
+.nv-hi{margin:34px 0 14px;font:600 26px/1.15 var(--f,"Segoe UI",sans-serif);letter-spacing:-.02em;color:var(--ink);text-wrap:balance}
+body.nv #home .nv-ask .start.start{position:static!important;transform:none!important;width:100%!important;height:60px;margin:0!important;padding:0 9px 0 20px;border-radius:20px!important;background:color-mix(in srgb,var(--surf) 92%,transparent)!important;border:1px solid var(--line)!important;box-shadow:0 22px 50px -34px #000!important;transition:border-color .2s,box-shadow .3s!important}
+body.nv #home .nv-ask .start:focus-within{border-color:color-mix(in srgb,var(--acc) 70%,transparent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 13%,transparent)!important}
+body.nv #home #ask{font-size:16px!important}
+body.nv #home #go{width:42px;height:42px!important;padding:0!important;border-radius:14px!important;font-size:17px;transition:transform .3s var(--nv-s)}body.nv #home #go:hover{transform:translateY(-2px)}body.nv #home #go:active{transform:scale(.92)}
+body.nv #home #quick{position:static!important;transform:none!important;display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0!important;width:auto!important;justify-content:flex-start!important}
+body.nv #home #quick button{height:36px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--surf) 60%,transparent);color:var(--ink);font:500 13px/1 var(--f,"Segoe UI",sans-serif);cursor:pointer;opacity:1!important;transition:background .18s,border-color .18s,transform .25s var(--nv-s)}
+body.nv #home #quick button:hover{border-color:color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 12%,var(--surf));transform:translateY(-1px)}
+.nv-more{margin-top:18px;padding:0;border:0;background:none;color:var(--mut);font:500 12.5px var(--f,"Segoe UI",sans-serif)}
+.skw.skw-off{display:none!important}
+#nvSky{position:absolute;inset:0}#nvSky svg{position:absolute;inset:0;width:100%;height:100%!important}#nvSky .cl{fill:color-mix(in srgb,var(--ink) 5%,transparent)}
+#nvSky b{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%}
+#nvSky .sun{background:color-mix(in srgb,var(--acc) 82%,#fff);box-shadow:0 0 90px 34px color-mix(in srgb,var(--acc) 32%,transparent)}
+#nvSky .moon{width:46px;height:46px;background:radial-gradient(circle at 68% 34%,transparent 0 17px,color-mix(in srgb,var(--ink) 90%,transparent) 18px);opacity:.85}
+.scene>svg{z-index:0}
+/* картки віджетів непрозорі: крізь них нічого не просвічує */
+body.nv #homeWidgets .skw-in{background:color-mix(in srgb,var(--surf) 96%,var(--ink) 2%)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.nv #skDeskTag{bottom:24px}
+/* ручка «Сьогодні» справа: з підписом, щоб було зрозуміло, що там */
+body.nv #skSideHandle#skSideHandle{width:26px!important;height:104px!important;opacity:1!important;border-radius:12px 0 0 12px!important;background:var(--sk-paper,#e9b98c)!important;display:grid;place-items:center;transition:transform .3s var(--nv-e)!important}
+body.nv #skSideHandle::after{content:"Сьогодні";writing-mode:vertical-rl;transform:rotate(180deg);color:#2b1d12;font:600 12px/1 var(--f,"Segoe UI",sans-serif)}
+body.nv:not(.nv-home) #skSideHandle#skSideHandle{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){.nv-i:hover .a,.nv-i:hover .a path{animation:none!important}}

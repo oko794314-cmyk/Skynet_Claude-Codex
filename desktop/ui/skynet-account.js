@@ -31,7 +31,7 @@
     try { dispatchEvent(new CustomEvent("sk-account", { detail: P })); } catch (_) {}
   }
   addEventListener("storage", (e) => { if (e.key === KEY) { P = load(); try { dispatchEvent(new CustomEvent("sk-account", { detail: P })); } catch (_) {} } });
-  window.SkAccount = { get: () => JSON.parse(JSON.stringify(P)), set: save };
+  window.SkAccount = { get: () => JSON.parse(JSON.stringify(P)), set: save, GRADS, readImage: (f) => readImage(f), toAvatar: (i) => toAvatar(i), toBanner: (i) => toBanner(i) };
 
   /* ---------- зображення ---------- */
   function readImage(file) {

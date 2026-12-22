@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>Острівець Skynet</title>
+<style>
+/* Острівець Nova: сам агент. Очі показують, що він робить; наведення розкриває одну картку без вкладок.
+   Контракт той самий, що й у попереднього острівця: елемент .island, __skIn/__skOut, повідомлення skynet-activity / -tasks / -media.
+   У спокої нічого не перемальовується: лише коротке кліпання раз на кілька секунд. */
+:root{--acc:var(--sk-acc,#efb486);--bg:var(--island-bot,#15110e);--bg2:var(--glass-2,#241d18);--bg3:var(--glass-3,#312821);--ink:#f7eddf;--mut:var(--cream-3,#a99b8a);--s:cubic-bezier(.25,1.25,.4,1);--num:"Bahnschrift","Segoe UI Variable Display","Segoe UI",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;font:500 13.5px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}[hidden]{display:none!important}
+.island{position:absolute;left:50%;top:0;translate:-50% 0;width:var(--w,190px);height:var(--h,44px);background:var(--bg);border-radius:0 0 22px 22px;overflow:hidden;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 11%,transparent),0 14px 30px -20px #000;transition:width .46s var(--s),height .46s var(--s),border-radius .3s}
+.island.open{border-radius:0 0 30px 30px}
+.island.drop{box-shadow:inset 0 0 0 2px var(--acc)}
+/* очі */
+.eyes{position:absolute;left:17px;top:13px;width:30px;height:18px;display:flex;gap:8px;align-items:center;justify-content:center;transform-origin:0 0;transition:transform .46s var(--s),left .46s var(--s),top .46s var(--s);z-index:2;translate:var(--lx,0) var(--ly,0)}
+.open .eyes{left:26px;top:28px;transform:scale(2)}
+.eyes i{display:block;width:9px;height:15px;border-radius:5px;background:var(--acc);transition:height .16s,width .2s,border-radius .2s,transform .25s var(--s)}
+.eyes.shut i{height:2.5px}.eyes.sleep i{height:2.5px;opacity:.7}.eyes.wide i{height:18px;width:11px}
+.eyes.happy i{height:9px;width:11px;border-radius:11px 11px 0 0;-webkit-mask:radial-gradient(circle at 50% 110%,transparent 4.6px,#000 5px);mask:radial-gradient(circle at 50% 110%,transparent 4.6px,#000 5px)}
+.eyes.think i{animation:th 1.5s ease-in-out infinite}.eyes.think i+i{animation-delay:.16s}@keyframes th{0%,100%{transform:translate(-2px,-2px);height:13px}50%{transform:translate(3px,-2px);height:9px}}
+.eyes.listen i{animation:ls .7s ease-in-out infinite alternate}@keyframes ls{to{height:19px}}
+.eyes.speak i{animation:sp .34s ease-in-out infinite alternate}@keyframes sp{to{height:11px}}
+/* рядок у згорнутому стані */
+.bar{position:absolute;inset:0 0 auto 0;height:44px;padding:0 18px 0 60px;display:flex;align-items:center;gap:10px;white-space:nowrap;transition:opacity .16s}.open .bar{opacity:0;pointer-events:none}
+.bar .t{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}.bar .n{font:600 16px/1 var(--num);font-variant-numeric:tabular-nums}.bar .w{color:var(--mut);font-size:12.5px;margin-left:auto}
+.bar .st{display:flex;gap:4px}.bar .st i{width:7px;height:7px;border-radius:50%;background:var(--bg3);transition:background .3s,width .3s var(--s)}.bar .st .d{background:var(--acc)}.bar .st .c{width:16px;border-radius:6px;background:color-mix(in srgb,var(--acc) 55%,var(--bg3))}
+.eq{display:flex;gap:2.5px;align-items:flex-end;height:15px}.eq i{width:3px;height:100%;border-radius:2px;background:var(--acc);transform-origin:50% 100%;animation:eq .8s ease-in-out infinite alternate}.eq i:nth-child(2){animation-duration:.55s}.eq i:nth-child(3){animation-duration:.68s}@keyframes eq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+.bar .cv{width:26px;height:26px;border-radius:8px;background:var(--bg3) center/cover;flex:none}
+/* розкрита картка */
+.panel{position:absolute;left:0;top:0;width:var(--pw,440px);padding:22px 22px 18px;opacity:0;pointer-events:none;transform:translateY(-8px);transition:opacity .16s,transform .4s var(--s)}
+.open .panel{opacity:1;pointer-events:auto;transform:none;transition-delay:.09s}
+.say{min-height:56px;padding-left:98px;padding-right:74px;display:flex;flex-direction:column;justify-content:center}.say b{font-size:17px;font-weight:650;line-height:1.25;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.say span{color:var(--mut);font-size:12.5px;margin-top:3px}
+.clk{position:absolute;right:20px;top:22px;padding:8px 12px 7px;border-radius:14px;background:var(--bg2);font:600 19px/1 var(--num);font-variant-numeric:tabular-nums;cursor:ns-resize;touch-action:none;text-align:center;transition:background .2s,color .2s}.clk small{display:block;margin-top:4px;font:500 10.5px/1 "Segoe UI",sans-serif;color:var(--mut)}.clk.pull,.clk.run{background:var(--acc);color:#23160d}.clk.pull small,.clk.run small{color:#23160dcc}
+.ask{display:flex;align-items:center;height:46px;margin-top:16px;border-radius:16px;background:var(--bg2);padding:0 6px 0 16px}.ask input{flex:1;min-width:0;border:0;background:none;outline:0;user-select:text;-webkit-user-select:text}.ask input::placeholder{color:var(--mut)}.ask:focus-within{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ask button{width:34px;height:34px;border-radius:12px;background:var(--acc);color:#23160d;font-size:16px}
+.list{margin-top:12px}.list:empty{display:none}.row{display:flex;align-items:center;gap:11px;width:100%;min-height:34px;text-align:left;border-radius:10px;padding:0 6px}.row:is(button):hover{background:var(--bg2)}.row time{font:600 13px/1 var(--num);color:var(--mut);width:40px}.row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .ck{width:19px;height:19px;flex:none;border-radius:7px;border:1.6px solid color-mix(in srgb,var(--ink) 32%,transparent);display:grid;place-items:center;transition:background .2s,border-color .2s}.row .ck svg{width:12px;height:12px;fill:none;stroke:#23160d;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset .3s}
+.row.done .ck{background:var(--acc);border-color:var(--acc)}.row.done .ck svg{stroke-dashoffset:0}.row.done span{color:var(--mut)}.row.now span{font-weight:650}.row.now .ck{border-color:var(--acc);box-shadow:inset 0 0 0 4px var(--bg),inset 0 0 0 9px var(--acc)}.row.dropped span{color:var(--mut);text-decoration:line-through}
+.np{display:flex;align-items:center;gap:12px;margin-top:12px;padding:9px;border-radius:17px;background:var(--bg2)}.np .cv{width:44px;height:44px;border-radius:12px;background:var(--bg3) center/cover;flex:none}.np p{margin:0;flex:1;min-width:0}.np b,.np p span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.np p span{color:var(--mut);font-size:12px}
+.np button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center}.np button:hover{background:var(--bg3)}.np button.m{background:var(--ink);color:#1b140f}.np svg{width:15px;height:15px;fill:currentColor}
+.ft{display:flex;gap:18px;margin-top:14px;color:var(--mut);font-size:13px}.ft button:hover{color:var(--ink)}.ft .stop{margin-left:auto;color:#ff9c8c}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;margin-top:16px}.cols .ask{margin-top:0}
+.side{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0;align-content:start}
+.tile{min-width:0}.tile{background:var(--bg2);border-radius:16px;padding:10px 12px}.tile h4{margin:0 0 7px;font-size:11.5px;font-weight:600;color:var(--mut);display:flex;justify-content:space-between}
+.wx{display:flex;align-items:center;gap:10px}.wx b{font:600 26px/1 var(--num)}.wx span{color:var(--mut);font-size:11.5px;line-height:1.3}
+.bat{height:6px;border-radius:6px;background:var(--bg3);margin-top:8px;overflow:hidden}.bat i{display:block;height:100%;background:var(--acc);transform-origin:0 50%}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chips button{background:var(--bg3);border-radius:10px;padding:5px 9px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform .2s var(--s),background .2s,color .2s}.chips button:hover{background:var(--acc);color:#23160d}.chips button:active{transform:scale(.9)}
+.chips .x{color:var(--mut)}.tile small{color:var(--mut);font-size:11.5px}
+.tabs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin-top:14px;padding:4px;border-radius:14px;background:var(--bg2)}
+.tabs i{position:absolute;top:4px;bottom:4px;left:4px;width:calc(25% - 2px);border-radius:11px;background:var(--bg3);transition:transform .4s var(--s)}.tabs button{position:relative;height:28px;font-size:12.5px;color:var(--mut)}.tabs button.on{color:var(--ink)}
+.pg{display:none;margin-top:12px}.pg.on{display:flex;flex-direction:column;gap:8px;animation:pgin .28s ease both}@keyframes pgin{from{opacity:0;translate:0 8px}}.pg .ask,.pg .list,.pg .np{margin-top:0}.none{margin:0;padding:14px;color:var(--mut);font-size:12.5px;text-align:center}
+#wave{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}#wave path{fill:var(--bg);stroke:var(--acc);stroke-width:2;filter:drop-shadow(0 4px 12px color-mix(in srgb,var(--acc) 50%,transparent))}
+@media(prefers-reduced-motion:reduce){.eyes i,.eq i{animation:none!important}.island,.eyes,.panel{transition-duration:.01s}}
+</style></head>
+<body>
+<svg id="wave" aria-hidden="true"><path/></svg>
+<div class="island" id="island">
+  <div class="eyes" id="eyes" aria-hidden="true"><i></i><i></i></div>
+  <div class="bar" id="bar" role="status"></div>
+  <div class="panel" id="panel">
+    <div class="say"><b id="say"></b><span id="sub"></span></div>
+    <div class="clk" id="clk" role="slider" tabindex="0" aria-label="Годинник. Потягни вниз, щоб поставити таймер" aria-valuemin="0" aria-valuemax="120"></div>
+    <nav class="tabs" role="tablist"><i></i><button role="tab" data-tab="main" class="on">Головне</button><button role="tab" data-tab="media">Музика</button><button role="tab" data-tab="quick">Швидке</button><button role="tab" data-tab="shelf">Полиця</button></nav>
+    <section class="pg on" data-pg="main">
+      <form class="ask" id="ask"><input placeholder="Скажи, що зробити" maxlength="2000" autocomplete="off" aria-label="Завдання для агента"><button aria-label="Надіслати">↑</button></form>
+      <div class="list" id="list"></div>
+    </section>
+    <section class="pg" data-pg="media"><div class="np" id="np" hidden></div><p class="none" id="noMedia">Зараз нічого не грає. Увімкни музику, і краї острівця затанцюють.</p></section>
+    <section class="pg" data-pg="quick">
+      <div class="tile" id="wxTile"></div>
+      <div class="tile"><h4>Таймер</h4><div class="chips" id="tchips"><button data-min="5">5 хв</button><button data-min="15">15 хв</button><button data-min="25">25 хв</button></div></div>
+      <div class="tile" id="scTile" hidden><h4>Сценарії</h4><div class="chips" id="scs"></div></div>
+    </section>
+    <section class="pg" data-pg="shelf"><div class="tile"><h4><span>Полиця</span><button id="clear" hidden class="x">очистити</button></h4><div class="chips" id="shelf"></div></div></section>
+    <div class="ft"><button data-act="chat">Відкрити чат</button><button data-act="note">Нотатка</button><button class="stop" data-act="stop" id="stop" hidden>Зупинити</button></div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id), isl = $("island"), eyes = $("eyes"), bar = $("bar"), panel = $("panel"), clk = $("clk"), esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])), pad = (n) => String(n).padStart(2, "0");
+  const up = (m) => { try { parent.postMessage(m, location.origin); } catch (_) {} }, calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let act = null, media = null, tasks = [], note = null, noteT = 0, open = false, over = false, lastBusy = Date.now(), flash = "";
+  const TK = "skynet.isl.timer"; let timer = null; try { timer = JSON.parse(localStorage.getItem(TK)); } catch (_) {} if (timer && timer.end < Date.now()) timer = null;
+
+  /* ---------- настрій ---------- */
+  function mood() {
+    let m = ""; const h = new Date().getHours();
+    if (flash) m = flash; else if (act && act.kind === "voice") m = /Чую/.test(act.label) ? "listen" : /Говорю/.test(act.label) ? "speak" : "think"; else if (act && act.kind === "agent") m = "think"; else if (act && act.done) m = "happy"; else if (note || game) m = "wide"; else if (!open && Date.now() - lastBusy > 180e3 && (h >= 22 || h < 7)) m = "sleep";
+    if (eyes.dataset.m !== m) { eyes.dataset.m = m; eyes.className = "eyes " + m; }
+  }
+  const blink = () => { if (!document.hidden && !calm && !eyes.dataset.m) { eyes.classList.add("shut"); setTimeout(() => eyes.classList.remove("shut"), 120); } setTimeout(blink, 3500 + Math.random() * 6000); }; setTimeout(blink, 2500);
+  const react = (m, ms) => { flash = m; mood(); setTimeout(() => { flash = ""; mood(); }, ms); };
+  function look(x, y) { const r = eyes.getBoundingClientRect(), dx = x - r.left - r.width / 2, dy = y - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 160) * (open ? 7 : 3); eyes.style.setProperty("--lx", (dx / d * k).toFixed(1) + "px"); eyes.style.setProperty("--ly", (dy / d * k).toFixed(1) + "px"); }
+  addEventListener("pointermove", (e) => look(e.clientX, e.clientY), { passive: true });
+
+  /* ---------- згорнутий рядок ---------- */
+  const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return pad(Math.floor(s / 60)) + ":" + pad(s % 60); };
+  const plan = () => (act && Array.isArray(act.plan) ? act.plan : []);
+  const steps = () => { const p = plan(); if (p.length < 2) return ""; const c = p.findIndex((x) => x.state === "todo"); return `<span class="st">${p.map((x, i) => `<i class="${x.state === "done" ? "d" : i === c ? "c" : ""}"></i>`).join("")}</span>`; };
+  let sig = "";
+  function paintBar() {
+    let h, w; const wx = (() => { try { const t = parent.document.getElementById("wxT"); return t ? t.textContent.trim() : ""; } catch (_) { return ""; } })(), d = new Date(), now = pad(d.getHours()) + ":" + pad(d.getMinutes());
+    if (note) { h = `<span class="t">${esc(note.title)}</span>`; w = 330; }
+    else if (act && act.label) { const st = steps(); h = `<span class="t">${esc(act.label)}</span>${st}${act.time ? `<span class="n">${esc(act.time)}</span>` : ""}`; w = st ? 380 : act.time ? 250 : 270; }
+    else if (timer) { h = `<span class="t">Таймер</span><span class="n">${mmss(timer.end - Date.now())}</span>`; w = 220; }
+    else if (media && media.playing) { h = `<span class="cv" ${media.cover ? `style="background-image:url('${esc(media.cover)}')"` : ""}></span><span class="t">${esc(media.title)}</span><span class="eq"><i></i><i></i><i></i></span>`; w = 270; }
+    else { h = `<span class="n">${now}</span>${/\d/.test(wx) ? `<span class="w">${esc(wx)}</span>` : ""}`; w = /\d/.test(wx) ? 176 : 142; }
+    if (h !== sig) { sig = h; const eq = bar.querySelector(".eq"); if (!(eq && /class="eq"/.test(h) && bar.dataset.k === (media && media.title))) bar.innerHTML = h; bar.dataset.k = media ? media.title : ""; }
+    if (!open) size(w, 44); isl.dataset.w = w;
+  }
+  const size = (w, h) => { const a = w + "px", b = h + "px"; if (isl.style.getPropertyValue("--w") !== a) isl.style.setProperty("--w", a); if (isl.style.getPropertyValue("--h") !== b) isl.style.setProperty("--h", b); };
+  const fit = () => { if (open) { const w = Math.min(440, innerWidth - 24); panel.style.setProperty("--pw", w + "px"); size(w, Math.min(innerHeight - 8, panel.offsetHeight)); } }; new ResizeObserver(fit).observe(panel);
+
+  /* ---------- картка ---------- */
+  const today = () => { const k = ymd(new Date()); return tasks.filter((t) => t.date === k).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); };
+  const CK = '<i class="ck"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>';
+  let ls = "", nps = "";
+  function paint() {
+    paintBar(); mood(); const t = today(), d = new Date(), m = d.getHours() * 60 + d.getMinutes(), left = t.filter((x) => !x.done), nx = left.find((x) => x.time && +x.time.slice(0, 2) * 60 + +x.time.slice(3, 5) >= m), p = plan();
+    let a, b = "";
+    if (note) { a = note.title; b = note.text || ""; } else if (act && act.kind === "agent") { a = act.label; b = p.length ? `${p.filter((x) => x.state === "done").length} з ${p.length} кроків готово` : "Працюю над цим"; } else if (act && act.label) { a = act.label + (act.time ? " " + act.time : ""); }
+    else if (nx) { const k = +nx.time.slice(0, 2) * 60 + +nx.time.slice(3, 5) - m; a = nx.title; b = k < 60 ? `через ${k} хв` : `о ${nx.time.slice(0, 5)}`; } else { a = left.length ? "Є незакінчені справи" : t.length ? "На сьогодні все зроблено" : "Вільний. Що робимо?"; b = left.length ? "" : t.length ? "Можна й відпочити" : ""; }
+    if ($("say").textContent !== a) $("say").textContent = a; if ($("sub").textContent !== b) $("sub").textContent = b;
+    $("stop").hidden = !(act && act.kind === "agent");
+    const cur = p.findIndex((x) => x.state === "todo"), h = p.length ? p.slice(0, 7).map((x, i) => `<div class="row ${x.state === "done" ? "done" : x.state === "dropped" ? "dropped" : i === cur ? "now" : ""}">${CK}<span title="${esc(x.text)}">${esc(x.text)}</span></div>`).join("") : t.slice(0, 5).map((x) => `<button class="row ${x.done ? "done" : ""}" data-t="${esc(x.id)}" aria-pressed="${!!x.done}">${CK}<span title="${esc(x.title)}">${esc(x.title)}</span>${x.time ? `<time>${esc(x.time.slice(0, 5))}</time>` : ""}</button>`).join("");
+    if (h !== ls) { ls = h; $("list").innerHTML = h; }
+    const n = media && media.title ? `<span class="cv" ${media.cover ? `style="background-image:url('${esc(media.cover)}')"` : ""}></span><p><b>${esc(media.title)}</b><span>${esc(media.artist || media.app || "")}</span></p><button data-m="prev" aria-label="Попередній"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button><button class="m" data-m="toggle" aria-label="Грати або пауза"><svg viewBox="0 0 24 24"><path d="${media.playing ? "M6 5h4.2v14H6zM13.8 5H18v14h-4.2z" : "M8 4.5l12 7.5-12 7.5z"}"/></svg></button><button data-m="next" aria-label="Наступний"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg></button>` : "";
+    if (n !== nps) { nps = n; $("np").innerHTML = n; $("np").hidden = !n; $("noMedia").hidden = !!n; }
+    clock();
+  }
+
+  /* ---------- бічні плитки: погода, заряд, сценарії, полиця ---------- */
+  let bat = null; try { navigator.getBattery && navigator.getBattery().then((b) => { bat = b; }); } catch (_) {}
+  const par = (id) => { try { const t = parent.document.getElementById(id); return t ? t.textContent.trim() : ""; } catch (_) { return ""; } };
+  let wxs = "";
+  function paintWx() {
+    const t = par("wxT"), d = new Date(), lvl = bat ? Math.round(bat.level * 100) : null;
+    const top = /\d/.test(t) ? `<div class="wx"><b>${esc(t)}</b><span>${esc(par("wxD")) || "надворі"}</span></div>` : `<div class="wx"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString("uk-UA", { weekday: "long" }))}<br>${esc(d.toLocaleDateString("uk-UA", { month: "long" }).replace(/^\d+\s*/, ""))}</span></div>`;
+    const h = top + (lvl != null ? `<div class="bat"><i style="transform:scaleX(${lvl / 100})"></i></div><small>${bat.charging ? "Заряджається" : "Заряд"} ${lvl}%</small>` : "");
+    if (h !== wxs) { wxs = h; $("wxTile").innerHTML = h; }
+  }
+  let scen = [], scAt = 0;
+  async function loadScen() {
+    if (Date.now() - scAt < 15000) return; scAt = Date.now();
+    try { scen = await parent.SkBackend.api("/scenarios"); } catch (_) { return; }
+    $("scTile").hidden = !scen.length;
+    $("scs").innerHTML = scen.slice(0, 4).map((x) => `<button type="button" data-sc="${esc(x.id)}" title="Запустити: ${esc(x.name)}">▸ ${esc(x.name)}</button>`).join("");
+  }
+  const SK = "skynet.isl.shelf"; let shelf = []; try { const v = JSON.parse(localStorage.getItem(SK) || "[]"); if (Array.isArray(v)) shelf = v.filter((x) => typeof x === "string"); } catch (_) {}
+  function paintShelf() {
+    $("shelf").innerHTML = shelf.map((x, i) => `<button type="button" data-sh="${i}" title="${esc(x.slice(0, 300))}">${esc(x.replace(/^https?:\/\/(www\.)?/, "").slice(0, 22))}</button>`).join("") || "<small>Перетягни сюди текст чи посилання. Торкни, щоб скопіювати.</small>";
+    $("clear").hidden = !shelf.length;
+  }
+  function stash(v) { v = String(v || "").trim().slice(0, 4000); if (!v) return; shelf = [v, ...shelf.filter((x) => x !== v)].slice(0, 6); try { localStorage.setItem(SK, JSON.stringify(shelf)); } catch (_) {} paintShelf(); react("happy", 900); fit(); }
+  isl.addEventListener("dragover", (e) => { e.preventDefault(); isl.classList.add("drop"); set(true); });
+  isl.addEventListener("dragleave", (e) => { if (!isl.contains(e.relatedTarget)) isl.classList.remove("drop"); });
+  isl.addEventListener("drop", (e) => { e.preventDefault(); isl.classList.remove("drop"); stash(e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")); });
+  addEventListener("paste", (e) => { if (e.target.matches && e.target.matches("input")) return; stash(e.clipboardData.getData("text/plain")); });
+  panel.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-min]"), sc = e.target.closest("[data-sc]"), sh = e.target.closest("[data-sh]");
+    if (t) start(+t.dataset.min);
+    if (sc) { const x = scen.find((y) => String(y.id) === sc.dataset.sc); parent.SkBackend.api("/scenarios/" + encodeURIComponent(sc.dataset.sc) + "/run", { method: "POST", body: "{}" }).then(() => say({ title: "Запустив сценарій", text: x ? x.name : "" }), (err) => say({ title: "Не вдалося запустити", text: (err && err.message) || "" })); }
+    if (sh) { const v = shelf[+sh.dataset.sh]; navigator.clipboard.writeText(v).then(() => { react("happy", 900); sh.textContent = "Скопійовано"; setTimeout(paintShelf, 900); }, () => say({ title: "Не вдалося скопіювати", text: v.slice(0, 60) })); }
+    if (e.target.id === "clear") { shelf = []; try { localStorage.removeItem(SK); } catch (_) {} paintShelf(); fit(); }
+  });
+  paintShelf();
+
+  /* ---------- розділи ---------- */
+  const TABS = ["main", "media", "quick", "shelf"];
+  panel.querySelector(".tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tab]"); if (!b) return;
+    panel.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+    panel.querySelectorAll("[data-pg]").forEach((x) => x.classList.toggle("on", x.dataset.pg === b.dataset.tab));
+    panel.querySelector(".tabs i").style.transform = `translateX(${TABS.indexOf(b.dataset.tab) * 100}%)`;
+  });
+
+  /* ---------- рідкі краї під музику (рух намальований, звук не аналізується) ---------- */
+  const wave = $("wave"), wp = wave.querySelector("path"); let amp = 0, waving = 0;
+  function drawWave(t) {
+    const playing = !!(media && media.playing) && !calm; amp += ((playing ? 1 : 0) - amp) * 0.08;
+    if (!playing && amp < 0.02) { waving = 0; wp.setAttribute("d", ""); return; }
+    const b = isl.getBoundingClientRect(), R = Math.min(24, b.height / 2), pts = [], k = t / 1000;
+    const beat = 0.55 + 0.45 * Math.abs(Math.sin(k * 3.9)) * Math.abs(Math.sin(k * 1.3 + 1));
+    const wob = (u) => amp * beat * (3 + 5 * Math.abs(Math.sin(u * 0.085 + k * 7) * Math.sin(u * 0.031 - k * 3.1)));
+    let u = 0;
+    for (let y = 0; y < b.height - R; y += 6, u += 6) pts.push([b.left - wob(u) * Math.min(1, y / 14), y]);
+    for (let a = 180; a >= 90; a -= 10, u += 4) { const c = Math.cos((a * Math.PI) / 180), q = Math.sin((a * Math.PI) / 180), o = R + wob(u); pts.push([b.left + R + c * o, b.bottom - R + q * o]); }
+    for (let x = b.left + R; x < b.right - R; x += 6, u += 6) pts.push([x, b.bottom + wob(u)]);
+    for (let a = 90; a >= 0; a -= 10, u += 4) { const c = Math.cos((a * Math.PI) / 180), q = Math.sin((a * Math.PI) / 180), o = R + wob(u); pts.push([b.right - R + c * o, b.bottom - R + q * o]); }
+    for (let y = b.height - R; y >= 0; y -= 6, u += 6) pts.push([b.right + wob(u) * Math.min(1, y / 14), y]);
+    wp.setAttribute("d", "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L") + "Z");
+    waving = requestAnimationFrame(drawWave);
+  }
+  const waveGo = () => { if (!waving && media && media.playing) waving = requestAnimationFrame(drawWave); };
+
+  /* ---------- курсор поряд і гра на весь екран (повідомляє оболонка) ---------- */
+  let game = false;
+  window.__skLook = (x, y) => { if (!game) look(x, y); };
+  window.__skGame = (on) => { game = !!on; if (game) { lastBusy = Date.now(); react("happy", 700); } else { eyes.style.removeProperty("--lx"); eyes.style.removeProperty("--ly"); } mood(); };
+  setInterval(() => { if (!game || open) return; eyes.style.setProperty("--lx", (Math.random() * 8 - 4).toFixed(1) + "px"); eyes.style.setProperty("--ly", (1 + Math.random() * 3).toFixed(1) + "px"); }, 900);
+
+  /* ---------- відкриття ---------- */
+  let hv = 0; const focusIn = () => panel.contains(document.activeElement) && document.activeElement.matches("input") && document.activeElement.value;
+  function set(on) { if (on === open) return; open = on; isl.classList.toggle("open", on); lastBusy = Date.now(); if (on) { loadScen(); paintWx(); paint(); fit(); } else { paintBar(); if (document.activeElement) document.activeElement.blur(); eyes.style.removeProperty("--lx"); eyes.style.removeProperty("--ly"); } mood(); }
+  const enter = () => { over = true; clearTimeout(hv); hv = setTimeout(() => set(true), 110); }, leave = () => { over = false; clearTimeout(hv); if (pull) return; hv = setTimeout(() => { if (!over && !focusIn()) set(false); }, 280); };
+  isl.addEventListener("pointerenter", enter); isl.addEventListener("pointerleave", leave); window.__skIn = enter; window.__skOut = leave;
+  isl.addEventListener("click", () => set(true)); addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+
+  /* ---------- годинник, що тягнеться в таймер ---------- */
+  let pull = null;
+  function clock(v) { const d = new Date(), run = timer && !v; clk.classList.toggle("run", !!run); clk.classList.toggle("pull", !!v); const h = v ? `${v} хв<small>відпусти</small>` : run ? `${mmss(timer.end - Date.now())}<small>торкни: стоп</small>` : `${pad(d.getHours())}:${pad(d.getMinutes())}<small>потягни вниз</small>`; if (clk.dataset.h !== h) { clk.dataset.h = h; clk.innerHTML = h; } clk.setAttribute("aria-valuenow", v || 0); }
+  function start(min) { timer = min ? { end: Date.now() + min * 6e4, min } : null; try { if (timer) localStorage.setItem(TK, JSON.stringify(timer)); else localStorage.removeItem(TK); } catch (_) {} paint(); if (min) react("happy", 900); }
+  const val = (dy) => { const k = Math.max(0, dy); return k < 8 ? 0 : k < 90 ? Math.max(1, Math.round(k / 6)) : Math.min(120, 15 + Math.round((k - 90) / 14) * 5); };
+  clk.addEventListener("pointerdown", (e) => { pull = { y: e.clientY, v: 0 }; clk.setPointerCapture(e.pointerId); }); clk.addEventListener("pointermove", (e) => { if (!pull) return; pull.v = val(e.clientY - pull.y); if (pull.v) clock(pull.v); });
+  const drop = () => { if (!pull) return; const v = pull.v; pull = null; if (v) start(v); else if (timer) start(0); clock(); if (!over) leave(); }; clk.addEventListener("pointerup", drop); clk.addEventListener("pointercancel", () => { pull = null; clock(); });
+  let kv = 0, kt = 0; clk.addEventListener("keydown", (e) => { const s = { ArrowDown: 5, ArrowUp: -5 }[e.key]; if (s) { e.preventDefault(); kv = Math.max(0, Math.min(120, kv + s)); clock(kv); clearTimeout(kt); kt = setTimeout(() => { kv = 0; clock(); }, 4000); } else if (e.key === "Enter") { if (kv) start(kv); else if (timer) start(0); kv = 0; } });
+  setInterval(() => {
+    if (timer && Date.now() >= timer.end) { const m = timer.min; start(0); say({ title: "Час вийшов", text: `Таймер на ${m} хв завершено` }); up({ type: "skynet-island-note", title: "Час вийшов", text: `Таймер на ${m} хв завершено` }); react("happy", 5000); return; }
+    if (open && !pull && !kv) paint(); else if (!open) { paintBar(); mood(); }
+  }, 1000);
+  function say(n) { note = n; clearTimeout(noteT); noteT = setTimeout(() => { note = null; paint(); }, 6000); lastBusy = Date.now(); paint(); }
+
+  /* ---------- дії ---------- */
+  $("ask").addEventListener("submit", (e) => { e.preventDefault(); const i = e.target.querySelector("input"), v = i.value.trim(); if (!v) return i.focus(); up({ type: "skynet-island-act", action: "ask", text: v }); i.value = ""; i.blur(); react("happy", 1100); });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-act]"), m = e.target.closest("[data-m]"), t = e.target.closest("[data-t]");
+    if (a) up({ type: "skynet-island-act", action: a.dataset.act }); if (m) up({ type: "skynet-media-control", action: m.dataset.m });
+    if (t) { const x = tasks.find((y) => String(y.id) === t.dataset.t); if (x) { x.done = !x.done; up({ type: "skynet-task-action", id: x.id, action: "toggle", done: x.done }); t.classList.toggle("done", x.done); t.setAttribute("aria-pressed", x.done); if (x.done) react("happy", 1300); ls = ""; } }
+  });
+
+  /* ---------- дані від вікна ---------- */
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data) return; const m = e.data;
+    if (m.type === "skynet-activity") { const was = act; act = m.act; if (act) lastBusy = Date.now(); if (was && was.kind === "agent" && !act) react("happy", 1800); paint(); }
+    else if (m.type === "skynet-tasks") { tasks = m.items || []; paint(); }
+    else if (m.type === "skynet-media") { const n = m.now, k = (x) => (x ? [x.title, x.playing, x.cover].join() : ""); if (k(n) !== k(media)) { media = n; paint(); waveGo(); } else media = n; }
+  });
+  let seq = 0, first = true;
+  async function poll() { try { const l = await parent.SkBackend.api("/notifications?after=" + seq); if (l.length) { seq = l[l.length - 1].seq; if (!first) { const n = l[l.length - 1]; say({ title: n.title || "Skynet", text: n.text || "" }); up({ type: "skynet-notify", note: n }); } } first = false; } catch (_) {} }
+  try { if (parent.SkBackend) parent.SkBackend.ready.then(() => { poll(); setInterval(poll, 4000); }, () => {}); } catch (_) {}
+  up({ type: "skynet-tasks-hello" }); up({ type: "skynet-activity-hello" }); paint();
+})();
+</script></body></html>

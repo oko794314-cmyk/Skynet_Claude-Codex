@@ -88,6 +88,7 @@
   else post({ t: "who" });
 
   /* додаток уже на столі — не відкриваємо дубль, а піднімаємо вікно */
+  window.SkPopout = { can: (app) => !!(IPC && OK[app]), out: (tid) => popOut(tid) }; // меню навігації
   const baseOpen = window.openApp;
   window.openApp = function (app, opts) {
     if (solo) { if (app === solo) return baseOpen.apply(this, arguments); say("Це відкривається в головному вікні"); return; }

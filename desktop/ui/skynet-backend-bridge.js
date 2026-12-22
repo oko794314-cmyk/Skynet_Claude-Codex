@@ -229,6 +229,17 @@
       return n;
     },
   };
+  // Назву нового чату придумує агент. Свою (перейменовану людиною) не чіпаємо: міняємо лише ту, що взята з тексту повідомлення.
+  function nameChat(history, title) {
+    try {
+      const t = String(title || "").trim().slice(0, 48), first = (history || []).find((h) => h && h[0] === "u" && h[1]); if (!t || !first) return;
+      const c = chatList().find((x) => { const u = (x.msgs || []).find((m) => m[0] === "u"); return u && u[1] === first[1]; });
+      if (!c || (c.t && c.t !== "Новий чат" && c.t !== userTitle(first[1]).slice(0, 28))) return;
+      c.t = t; save();
+      const paint = () => { if (window.SkBackend.run) return setTimeout(paint, 500); try { WINS.forEach((w) => { const tab = tabById(w.active); if (tab && tab.app === "chat") renderWin(w); }); } catch (_) {} };
+      setTimeout(paint, 600);
+    } catch (_) {}
+  }
   window.aiChat = async function (provider, model, _key, history, onDelta, agent) {
     if (!provider) throw new Error("Провайдер не вибрано");
     const messages = (history || []).filter((h) => h && h[1]).slice(-40).map((h) => ({ role: h[0] === "u" ? "user" : "assistant", content: String(h[1]) }));
@@ -249,6 +260,7 @@
       if (agent) { try { agent.handle({ type: ev.type, data: ev.data, runId: run.id }); } catch (_) {} }
       if (ev.type === "message.delta") { full += ev.data.text; if (agent) agent.done(); if (window.SkVoice) window.SkVoice.feed(full, false, run.id); if (typeof onDelta === "function") onDelta(ev.data.text, full); }
       else if (ev.type === "error") err = ev.data.message;
+      else if (ev.type === "chat.title") nameChat(history, ev.data.title);
       else if (ev.type === "run.status") {
         if (ev.data.status === "failed") throw new Error(err || (ev.data.error && ev.data.error.message) || "Модель не відповіла");
         if (ev.data.status === "cancelled") throw new Error("Скасовано");

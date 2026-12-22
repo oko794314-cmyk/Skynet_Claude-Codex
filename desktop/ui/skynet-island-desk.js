@@ -49,15 +49,16 @@
   const ACTIONS = {
     chat: () => openApp("chat"),
     note: () => openApp("notes"),
+    ask: (t) => { const i = document.querySelector("#ask"), b = document.querySelector("#go"); if (!t || !i || !b) return openApp("chat"); i.value = t; i.dispatchEvent(new Event("input", { bubbles: true })); b.click(); }, // завдання, написане в острівці
     set: () => openApp("set"),
     stop: () => window.SkBackend && window.SkBackend.cancelRun(),
   };
-  const act = (a) => { try { if (ACTIONS[a]) ACTIONS[a](); } catch (_) {} };
-  window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.type === "skynet-island-act") act(e.data.action); });
+  const act = (a, text) => { try { if (ACTIONS[a]) ACTIONS[a](text); } catch (_) {} };
+  window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.type === "skynet-island-act") act(e.data.action, e.data.text); else if (e.origin === location.origin && e.data && e.data.type === "skynet-island-note") { try { toast(e.data.title + ". " + (e.data.text || "")); } catch (_) {} window.SkIslandNote({ kind: "alert", title: e.data.title, text: e.data.text }); } });
   if (bc) {
     bc.onmessage = (e) => {
       const m = e.data || {};
-      if (m.type === "act") act(m.action);
+      if (m.type === "act") act(m.action, m.text);
       if (m.type === "hello") { // острівець чи вікно сповіщень (знову) відкрилось: віддаємо все, що воно пропустило
         push(true); cache.forEach((msg) => bc.postMessage({ type: "island-msg", msg }));
         try { (window.__skIslandPending || new Map()).forEach((p) => bc.postMessage(p)); } catch (_) {} // запити дозволу, що вже чекають

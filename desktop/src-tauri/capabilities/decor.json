@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "decor",
+  "description": "Вбудовані сторінки маскота й гірлянди: лише команда desk_window (рух, показ, налаштування прикрас).",
+  "windows": ["pet", "garland"],
+  "permissions": ["allow-desk-window"]
+}

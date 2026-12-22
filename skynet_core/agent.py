@@ -201,6 +201,10 @@ def tool_call_from_text(content: str, tools: ToolBox) -> ToolCall | None:
 
 
 MAX_RESULT = 12000  # characters of one tool result the model sees (a whole web page or log would drown it)
+SCREEN_LIMIT = "Зупинив повторні знімки екрана. Після двох оглядів без дії завдання лишилося невиконаним."
+SCREEN_ACTIONS = {"mouse_click", "ui_click", "press_keys", "type_text", "scroll", "mouse_move",
+                  "open_app", "focus_window", "window_action", "close_program", "open_url"}
+
 REPEAT_WARN = 3  # the same call with the same result this many times: tell the model to change course
 REPEAT_STOP = 5  # ... and this many times: stop the loop and summarise
 
@@ -221,6 +225,8 @@ async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]
                    max_steps: int, on_event: EventFn, prefix: str = "", max_result: int = MAX_RESULT) -> str:
     """Model calls tools until it answers in plain text (or the step limit runs out). Shared with subagents."""
     schemas = tools.schemas()
+    # Each capture has a new filename, so exact tool-result comparisons miss this loop.
+    captures = 0
     seen: dict[str, tuple[str, int]] = {}  # call signature -> (last result, how many times in a row it came back)
     for _ in range(max_steps):
         if CONTROL.stopped:
@@ -238,10 +244,19 @@ async def act_loop(llm: ChatModel, tools: ToolBox, messages: list[dict[str, Any]
         if not reply.tool_calls:
             return strip_think(reply.content)
         stuck = False
-        for call in reply.tool_calls:
+        for index, call in enumerate(reply.tool_calls):
+            if call.name in {"screenshot", "look_at_screen"}:
+                if captures >= 2:
+                    for pending in reply.tool_calls[index:]:
+                        messages.append({"role": "tool", "tool_call_id": pending.id, "name": pending.name,
+                                         "content": SCREEN_LIMIT})
+                    return SCREEN_LIMIT
+                captures += 1
             shown = tools.redact(call.name, call.arguments)  # card numbers and passwords never reach events or logs
             on_event("tool_call", {"name": prefix + call.name, "args": shown})
             result = await tools.call(call.name, call.arguments)
+            if call.name in SCREEN_ACTIONS and result.startswith("OK:"):
+                captures = 0
             on_event("tool_result", {"name": prefix + call.name, "result": result})
             actions.append({"tool": prefix + call.name, "args": shown, "result": result})
             shown_result = result
@@ -449,8 +464,12 @@ class Agent:
         attempt = 0
         for attempt in range(1, self.cfg.max_retries + 2):
             answer = await self._act(messages, actions)
+            if answer == SCREEN_LIMIT:
+                break
             if attempt == 1:
                 answer = await self._finish_watch(task, messages, actions) or answer
+                if answer == SCREEN_LIMIT:
+                    break
             verdict = await self.check(task, steps, actions, answer)
             self.on_event("check", verdict)
             if verdict["done"]:
@@ -488,7 +507,8 @@ class Agent:
             if "інструмента" in result or push or CONTROL.stopped:
                 return None
             messages.append({"role": "user", "content": WATCH_PUSH})  # the player is behind a "Дивитися" button
-            await self._act(messages, actions)
+            if await self._act(messages, actions) == SCREEN_LIMIT:
+                return SCREEN_LIMIT
         return None
 
     # ---------- fast path (most tasks) ----------
@@ -519,10 +539,11 @@ class Agent:
                 and "не можу" not in answer.lower()):
             messages.append({"role": "user", "content": NUDGE})  # it described instead of doing: one push to act
             answer = await self._act(messages, actions)
-        answer = await self._finish_watch(task, messages, actions) or answer
+        if answer != SCREEN_LIMIT:
+            answer = await self._finish_watch(task, messages, actions) or answer
         verified = True
         attempt = 1
-        if CONTROL.stopped or answer == STOPPED_TEXT:
+        if CONTROL.stopped or answer in (STOPPED_TEXT, SCREEN_LIMIT):
             verified = False
         elif self._changes_something(actions) and self.cfg.max_retries >= 0:
             verified = False
@@ -537,6 +558,8 @@ class Agent:
                 self.on_event("retry", {"attempt": attempt + 1, "problem": verdict["problem"]})
                 messages.append({"role": "user", "content": RETRY.format(problem=verdict["problem"])})
                 answer = await self._act(messages, actions)
+                if answer == SCREEN_LIMIT:
+                    break
             if not verified and not CONTROL.stopped:
                 answer += "\n\n(Увага: перевірка не підтвердила, що задача виконана повністю.)"
         elif not actions and wants_action(task) and not answer.rstrip().endswith("?"):
@@ -585,8 +608,9 @@ class Agent:
         if not actions and local.wants_action(task) and not CONTROL.stopped and "не можу" not in answer.lower():
             messages.append({"role": "user", "content": local.NUDGE})
             answer = await go()
-        answer = await self._finish_watch(task, messages, actions) or answer
-        verified = True
+        if answer != SCREEN_LIMIT:
+            answer = await self._finish_watch(task, messages, actions) or answer
+        verified = answer != SCREEN_LIMIT
         if not actions and local.wants_action(task):
             verified = False
             if "не можу" not in answer.lower():

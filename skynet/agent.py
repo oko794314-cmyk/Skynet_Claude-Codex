@@ -492,6 +492,7 @@ class Agent:
         heavy = False
         switched = False
         seen: dict[str, int] = {}
+        captures = 0
         overflow_retry = False
         net_retries = 0
         max_steps = int(cfg.get("max_steps", 30))
@@ -593,6 +594,11 @@ class Agent:
                 return
             results = []
             for call in turn.calls:
+                # Changing marks or checking the window list is not a desktop action.
+                if call["name"] == "screenshot":
+                    if captures >= 2:
+                        break
+                    captures += 1
                 sig = call_signature(call["name"], call["args"])
                 seen[sig] = seen.get(sig, 0) + 1
                 searches = sum(v for k, v in seen.items() if k.startswith("web_search"))
@@ -611,6 +617,8 @@ class Agent:
                 else:
                     r["output"] = out if isinstance(out, (str, dict)) else str(out)
                 results.append(r)
+                if call["name"] in ACTIONS and not str(out).startswith(("помилка", "НЕ виконано", "людина не дозволила")):
+                    captures = 0
                 self.used_tools.append(call["name"])
                 if base.STOP.is_set():
                     break
@@ -620,14 +628,23 @@ class Agent:
                     groups.add(call["args"]["group"])
                 if call["name"] in TRIGGERS:
                     groups.add(TRIGGERS[call["name"]])
-            if base.STOP.is_set():  # Stop pressed inside a tool: close the open calls and end here
-                done = {r["id"] for r in results}
-                results += [{"id": c["id"], "name": c["name"], "output": "скасовано людиною"} for c in turn.calls if c["id"] not in done]
+            stopped = base.STOP.is_set()
+            if stopped or len(results) < len(turn.calls):
+                reason = "скасовано людиною" if stopped else "НЕ виконано: повторні знімки без дії"
+                results.extend({"id": c["id"], "name": c["name"], "output": reason}
+                               for c in turn.calls[len(results):])
                 self.history.append({"role": "tool", "results": results})
-                self.answer_text = "(зупинено людиною)"
-                await emit({"type": "stopped"})
+                if stopped:
+                    self.answer_text = "(зупинено людиною)"
+                    await emit({"type": "stopped"})
+                else:
+                    self.finished = False
+                    self.answer_text = "Зупинив повторні знімки екрана. Після двох оглядів без дії завдання лишилося невиконаним."
+                    await emit({"type": "text", "text": self.answer_text})
                 return
             await self._auto_look(turn.calls, results, cfg, local, emit)
+            if any(r.get("image") and r["name"] in ACTIONS for r in results):
+                captures = 1  # automatic screenshot after the last action
             if any(r.get("image") for r in results):
                 self._drop_old_images()
             self.rec.tool(results)

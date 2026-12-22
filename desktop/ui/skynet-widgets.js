@@ -25,7 +25,8 @@
   fitSizes();
   /* Положення віджета зберігається ЧАСТКОЮ вільного місця (fx, fy від 0 до 1), а не пікселями: розставлений у малому вікні
      віджет у повноекранному лишається на тому ж відносному місці, а не «злипається» до центру. */
-  const X0 = 70, Y0 = 56, RX = 10, RY = 80;
+  const X0 = 112, Y0 = 56, RX = 24, RY = 92; // зліва — навігація
+  const hero = () => { try { const r = window.NvHero && window.NvHero.rect(); return r ? [r] : []; } catch (_) { return []; } }; // годинник і поле старту: віджети їх не перекривають
   const spanOf = (w) => { const [ww, hh] = SIZES[w.s]; return [Math.max(1, innerWidth - ww - X0 - RX), Math.max(1, innerHeight - hh - Y0 - RY)]; };
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   function frac(w) { const [sx, sy] = spanOf(w); w.fx = +clamp01((w.x - X0) / sx).toFixed(4); w.fy = +clamp01((w.y - Y0) / sy).toFixed(4); }
@@ -82,45 +83,30 @@
     ST.skw = ST.skw || {};
     // один раз: стандартний набір із чотирьох віджетів переставляємо рівно; стара розстановка лишається в ST.skwBackup
     const old = ST.skw[ST.desk];
-    if (old && !ST.skwEven && old.map((x) => x.t).sort().join() === "music,tasks,time,weather") {
+    if (old && !ST.skwNova && old.map((x) => x.t).sort().join() === "music,tasks,time,weather") {
       const even = balanced();
-      if (even) { ST.skwBackup = old; ST.skw[ST.desk] = even; ST.skwEven = 1; persist(); }
+      if (even) { ST.skwBackup = old; ST.skw[ST.desk] = even; ST.skwNova = 1; persist(); }
     }
     if (!ST.skw[ST.desk]) ST.skw[ST.desk] = defaults();
     return ST.skw[ST.desk];
   };
   const uid = () => Math.random().toString(36).slice(2, 9);
-  // Рівна розстановка: дві однакові колонки по боках від годинника, дзеркально. Лише коли вікно досить широке.
+  // Рівна розстановка праворуч від годинника: дві колонки в широкому вікні, одна у вузькому.
   function balanced() {
-    const [ww, hh] = SIZES.m, gap = 20, side = Math.max(70, Math.round(innerWidth * 0.05));
-    if (innerWidth < 2 * (ww + side) + 600 || innerHeight < 2 * hh + gap + 140) return null;
-    const top = Math.max(70, Math.round((innerHeight - 2 * hh - gap) / 2) - 40), right = innerWidth - ww - side;
-    return [["time", side, top], ["tasks", side, top + hh + gap], ["weather", right, top], ["music", right, top + hh + gap]]
-      .map(([t, x, y]) => { const w = { id: uid(), t, s: "m", x, y }; frac(w); return w; });
+    const [ww, hh] = SIZES.m, gap = 18, cols = innerWidth >= 1300 ? 2 : 1, right = innerWidth - RX - 16, H = 2 * hh + gap;
+    const top = Math.max(Y0 + 8, Math.round((innerHeight - H) / 2)), x = (c) => right - (cols - c) * ww - (cols - 1 - c) * gap;
+    const set = cols === 2 ? [["now", 0, 0], ["weather", 1, 0], ["tasks", 0, 1], ["music", 1, 1]] : [["now", 0, 0], ["tasks", 0, 1]];
+    return set.map(([t, c, row]) => { const w = { id: uid(), t, s: "m", x: x(c), y: top + row * (hh + gap) }; frac(w); return w; });
   }
-  function defaults() {
-    const even = balanced();
-    if (even) return even;
-    const out = [];
-    [["weather", "m"], ["music", "m"], ["time", "s"], ["tasks", "s"]].forEach(([t, s]) => { const p = spot(s, out); const w = { id: uid(), t, s, x: p[0], y: p[1] }; frac(w); out.push(w); });
-    return out;
-  }
+  const defaults = () => balanced();
   function rectOf(w) { const [ww, hh] = SIZES[w.s]; return { l: w.x, t: w.y, r: w.x + ww, b: w.y + hh }; }
-  function spot(size, list) {
-    const [w, h] = SIZES[size], W = innerWidth, H = innerHeight, cx = W / 2, taken = list.map(rectOf);
+  function find(size, list) { // вільне місце, найближче до правого краю; null — місця немає
+    const [w, h] = SIZES[size], taken = [...list.filter((o) => !o.off).map(rectOf), ...hero()];
     const free = (x, y) => !taken.some((r) => x < r.r + 14 && x + w > r.l - 14 && y < r.b + 14 && y + h > r.t - 14);
-    for (const gap of [320, 215, 0]) { // спершу широка вільна зона навколо годинника й поля старту, у тісному вікні — вужча
-      const avoidCenter = gap > 0;
-      for (let x = W - w - 40; x >= 100; x -= 20) {
-        for (let y = 80; y <= H - h - 110; y += 20) {
-          if (avoidCenter && x < cx + gap && x + w > cx - gap && y < 580) continue;
-          if (free(x, y)) return [x, y];
-        }
-      }
-    }
-    const n = list.length; // місця немає зовсім — сходинкою, щоб нічого не сховалось повністю
-    return [Math.min(W - w - 20, 120 + n * 28), Math.min(H - h - 90, 90 + n * 28)];
+    for (let x = innerWidth - w - RX - 16; x >= X0; x -= 16) for (let y = Y0 + 8; y <= innerHeight - h - RY; y += 16) if (free(x, y)) return [x, y];
+    return null;
   }
+  function spot(size, list) { const n = list.length; return find(size, list) || [Math.min(innerWidth - SIZES[size][0] - 20, X0 + n * 28), Math.min(innerHeight - SIZES[size][1] - RY, 90 + n * 28)]; }
   const persist = () => { try { save(); } catch (_) {} };
 
   /* ---------------- рендер ---------------- */
@@ -129,7 +115,7 @@
 
   function cardHTML(w, i) {
     const T = TYPES[w.t], [ww, hh] = SIZES[w.s];
-    return `<div class="skw sz-${w.s}" data-id="${w.id}" data-t="${w.t}" style="left:${w.x}px;top:${w.y}px;width:${ww}px;height:${hh}px;--d:${i * 55}ms">
+    return `<div class="skw sz-${w.s}${w.off ? " skw-off" : ""}" data-id="${w.id}" data-t="${w.t}" style="left:${w.x}px;top:${w.y}px;width:${ww}px;height:${hh}px;--d:${i * 55}ms">
       <div class="skw-in"><div class="skw-h">${ic(T.icon, 14)}<span>${T.name}</span><i class="sp"></i><span class="skw-x" data-x></span></div><div class="skw-b"></div></div>
       <div class="skw-edit"><button data-size="s" class="${w.s === "s" ? "on" : ""}">S</button><button data-size="m" class="${w.s === "m" ? "on" : ""}">M</button><button data-size="l" class="${w.s === "l" ? "on" : ""}">L</button><button data-rm aria-label="Прибрати">${ic('<path d="M6 6l12 12M18 6 6 18"/>', 13)}</button></div></div>`;
   }
@@ -137,14 +123,19 @@
      на вільне місце; збережені частки (fx, fy) при цьому не змінюються, тож у більшому вікні все повертається на місце. */
   function arrange(list) {
     list.forEach(layout);
-    const overlap = (p, r) => p.l < r.r + 10 && p.r > r.l - 10 && p.t < r.b + 10 && p.b > r.t - 10;
-    list.forEach((w, i) => { const prev = list.slice(0, i); if (prev.some((o) => overlap(rectOf(w), rectOf(o)))) { const p = spot(w.s, prev); w.x = p[0]; w.y = p[1]; } });
+    const overlap = (p, r) => p.l < r.r + 10 && p.r > r.l - 10 && p.t < r.b + 10 && p.b > r.t - 10, H = hero();
+    list.forEach((w, i) => {
+      w.off = 0; const prev = list.slice(0, i).filter((o) => !o.off), me = rectOf(w);
+      if (!prev.some((o) => overlap(me, rectOf(o))) && !H.some((h) => overlap(me, h))) return;
+      const p = find(w.s, prev); if (p) { w.x = p[0]; w.y = p[1]; } else w.off = 1; // зовсім немає місця: ховаємо, доки вікно не стане більшим
+    });
+    const n = list.filter((w) => w.off).length; if (window.NvHero && window.NvHero.hidden) window.NvHero.hidden(n);
   }
   function reflow() { // зміна розміру вікна: лише переставляємо наявні картки, без перемальовування вмісту
     if (fitSizes()) return renderAll(false);
     const L = root(); if (!L) return;
     const list = deskList(); arrange(list);
-    qa(".skw", L).forEach((el) => { const w = list.find((x) => x.id === el.dataset.id); if (w) { el.style.left = w.x + "px"; el.style.top = w.y + "px"; } });
+    qa(".skw", L).forEach((el) => { const w = list.find((x) => x.id === el.dataset.id); if (w) { el.style.left = w.x + "px"; el.style.top = w.y + "px"; el.classList.toggle("skw-off", !!w.off); } });
   }
   function renderAll(anim) {
     const L = root(); if (!L) return;
@@ -156,6 +147,7 @@
     qa(".skw", L).forEach((el) => fill(el));
   }
   window.renderHomeWidgets = function (anim) { renderAll(anim); };
+  addEventListener("nv-hero", reflow);
 
   function fill(el, light) {
     const w = deskList().find((x) => x.id === el.dataset.id); if (!w) return;
@@ -495,7 +487,8 @@
   // перехід зі старих віджетів: старі дані більше не використовуються
   if (ST.deskWidgets && Object.keys(ST.deskWidgets).length && !ST.skwMigrated) { ST.deskWidgets = {}; ST.skwMigrated = 1; persist(); }
   // публічний API для додаткових віджетів (skynet-widgets-extra.js)
-  window.SkWidgets = { TYPES, W, set, esc, refreshType, api, LS, LSset, openExternal, persist };
+  const place = (t, swap) => { const list = deskList(); if (!TYPES[t] || list.some((w) => w.t === t)) return false; let s = sizeOf(t), p = find(s, list); if (!p && s === "l") { s = "m"; p = find(s, list); } const old = !p && swap ? list.find((w) => w.t === swap) : null; if (old) { old.t = t; old.id = uid(); persist(); renderAll(false); return true; } if (!p) return false; const nw = { id: uid(), t, s, x: p[0], y: p[1] }; frac(nw); list.push(nw); persist(); renderAll(false); return true; };
+  window.SkWidgets = { TYPES, W, set, esc, refreshType, api, LS, LSset, openExternal, persist, place };
   window.dispatchEvent(new Event("skw-ready"));
   renderAll(true);
 })();

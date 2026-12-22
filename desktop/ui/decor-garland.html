@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>Гірлянда</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none;font:600 12.5px/1.2 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#f7eddf}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none}
+body{--br:1;--sp:1}
+.b{position:absolute;left:0;top:0;width:26px;height:34px;margin:-2px 0 0 -13px;transform-origin:13px 2px;cursor:grab}
+.b::before{content:"";position:absolute;left:8px;top:0;width:10px;height:9px;border-radius:3px;background:#2d2a27}
+.b i{position:absolute;left:5px;top:7px;width:16px;height:22px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:inset -3px -4px 6px #0003,inset 3px 3px 5px #fff9}
+.b u{position:absolute;left:-19px;top:-13px;width:64px;height:64px;border-radius:50%;background:radial-gradient(closest-side,var(--c),transparent);opacity:.62;scale:var(--br);pointer-events:none}
+.twinkle .b u{animation:tw calc(var(--d) / var(--sp)) ease-in-out var(--o) infinite}
+.wave .b u{animation:tw calc(2.4s / var(--sp)) ease-in-out calc(var(--w) / var(--sp)) infinite}
+.chase .b u{animation:ch calc(.9s / var(--sp)) steps(1) calc(var(--t) * -.3s / var(--sp)) infinite}
+.rainbow .b{animation:rb calc(6s / var(--sp)) linear var(--w) infinite}
+.off .b u{opacity:0}.off .b i{filter:brightness(.45) saturate(.5)}
+@keyframes tw{0%,100%{opacity:.75}50%{opacity:.18}}
+@keyframes ch{0%{opacity:.85}34%{opacity:.08}}
+@keyframes rb{to{filter:hue-rotate(360deg)}}
+.hook{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px dashed #ffd27a;background:#1b1714cc;display:none;cursor:grab;z-index:4}
+.hook::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#ffd27a}
+.edit .hook{display:block}.edit{background:#0d0a0838!important}
+#done{position:absolute;left:50%;bottom:70px;translate:-50% 0;display:none;gap:14px;align-items:center;background:#1b1714;padding:12px 14px 12px 20px;border-radius:99px;box-shadow:0 20px 40px #0008;z-index:5;white-space:nowrap}
+.edit #done{display:flex}
+button{font:inherit;color:inherit;border:0;background:#322a24;border-radius:11px;padding:8px 11px;cursor:pointer;transition:transform .12s,background .2s,color .2s}button:active{transform:scale(.9)}button.on{background:#ffd27a;color:#241708}
+#tag{position:absolute;left:0;top:0;width:24px;height:44px;margin-left:-12px;border-radius:8px;background:#2b2521;box-shadow:inset 0 0 0 1px #ffffff26,0 8px 16px #0006;cursor:pointer;transform-origin:12px 0;padding:0}
+#tag::before{content:"";position:absolute;left:7px;top:6px;width:10px;height:10px;border-radius:50%;background:#e4604e}
+#tag::after{content:"";position:absolute;left:5px;top:22px;width:5px;height:5px;border-radius:50%;background:#ffd27a;box-shadow:9px 0 #7bdcb5,0 9px #6fb6ff,9px 9px #c99bff}
+#rc{position:absolute;width:208px;box-sizing:border-box;padding:12px 14px 16px;border-radius:34px 34px 44px 44px;background:linear-gradient(160deg,#3a322c,#1a1613);box-shadow:inset 0 1px 0 #ffffff30,inset 0 -3px 8px #0008,0 24px 50px #000a;z-index:6;display:none}
+#rc.open{display:block;animation:in .35s cubic-bezier(.3,1.5,.5,1)}@keyframes in{from{opacity:0;translate:0 20px;scale:.85}}
+#rc header{display:flex;justify-content:space-between;align-items:center;cursor:move;margin-bottom:10px}
+#led{width:8px;height:8px;border-radius:50%;background:#5a2a24;transition:background .1s,box-shadow .1s}#led.blink{background:#ff5a46;box-shadow:0 0 10px 3px #ff5a46aa}
+#pw{width:40px;height:40px;border-radius:50%;background:#e4604e;font-size:18px;padding:0}#pw.off2{background:#453a33}#pw svg{position:static;width:20px;height:20px;stroke:#fff;stroke-width:2.2;stroke-linecap:round;display:block;margin:auto}
+#x{background:none;font-size:18px;padding:4px 8px;color:#a99b8a}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px}.r{display:flex;justify-content:space-between;margin-bottom:11px}
+.r button{width:30px;height:30px;border-radius:50%;padding:0;background:var(--s)}.r button.on{box-shadow:0 0 0 2px #1b1714,0 0 0 4px #fff}
+label{display:flex;align-items:center;gap:8px;margin-bottom:8px;color:#a99b8a;font-size:11.5px}label span{width:52px}input[type=range]{flex:1;min-width:0;accent-color:#ffd27a}
+.w{width:100%;margin-top:6px}
+@media(prefers-reduced-motion:reduce){.b,.b u{animation:none!important}}
+</style></head><body>
+<svg><path id="wire" stroke="#2d2a27" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g id="pins"></g></svg>
+<div id="bulbs"></div><div id="hooks"></div>
+<button id="tag" type="button" title="Пульт гірлянди" aria-label="Пульт гірлянди"></button>
+<div id="done"><span>Тягни гачки куди завгодно. Клік по порожньому: новий гачок. Подвійний клік по гачку: прибрати.</span><button type="button" id="reset">Як було</button><button type="button" id="ok" class="on">Готово</button></div>
+<div id="rc" role="dialog" aria-label="Пульт гірлянди">
+  <header><button type="button" id="pw" aria-label="Увімкнути або вимкнути світло"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg></button><i id="led"></i><button type="button" id="x" aria-label="Закрити пульт">×</button></header>
+  <div class="r" id="pals"></div>
+  <div class="g" id="modes"></div>
+  <label><span>Яскраво</span><input type="range" id="br" min="0.5" max="1.7" step="0.05" aria-label="Яскравість"></label>
+  <label><span>Темп</span><input type="range" id="sp" min="0.4" max="2.5" step="0.1" aria-label="Швидкість"></label>
+  <div class="g" id="sags"></div>
+  <div class="g"><button type="button" id="wind">Вітерець</button><button type="button" id="hang">Перевісити</button></div>
+  <button type="button" class="w" id="hide">Зняти гірлянду</button>
+</div>
+<script>
+(() => {
+  "use strict";
+  const T = window.__TAURI__;
+  const cmd = (action, o = {}) => T ? T.core.invoke("desk_window", { action, ...o }).catch(() => {}) : Promise.resolve();
+  const PAL = { warm: ["#ffd27a", "#ffc163", "#ffe1a1"], party: ["#ff6b6b", "#ffd166", "#7bdcb5", "#6fb6ff", "#c99bff"], ice: ["#bfe3ff", "#e9f6ff", "#8fc4ff"], sakura: ["#ffb3c7", "#ffe0ea", "#ff8fab"], forest: ["#7bdc8a", "#d7f27a", "#3fbf9b"] };
+  const MODES = [["twinkle", "Мерехтіння"], ["wave", "Хвиля"], ["chase", "Біг"], ["rainbow", "Веселка"], ["steady", "Рівно"], ["off", "Темно"]];
+  const SAG = [["flat", "Туго"], ["mid", "Звично"], ["deep", "Звисає"]], SLACK = { flat: 1.008, mid: 1.05, deep: 1.16 };
+  const $ = (id) => document.getElementById(id), wire = $("wire"), pins = $("pins"), box = $("bulbs"), hookBox = $("hooks"), tag = $("tag"), rc = $("rc"), body = document.body;
+  let cfg = { garland: {} }, g = cfg.garland, pts = [], bulbs = [], raf = 0, calm = 0, held = null, breeze = 0, key = "", edit = false, seen = null, lastMode = "twinkle";
+
+  const defHooks = () => { const n = g.sag === "deep" ? 3 : g.sag === "flat" ? 6 : 5; return Array.from({ length: n + 1 }, (_, i) => [i / n, 8]); };
+  const hooks = () => (Array.isArray(g.hooks) && g.hooks.length > 1 ? g.hooks : defHooks());
+  const at = (h) => ({ x: Math.min(innerWidth - 4, Math.max(4, h[0] * innerWidth)), y: Math.min(innerHeight - 30, Math.max(4, h[1])) });
+
+  function build() {
+    const H = hooks().map(at), slack = SLACK[g.sag] || SLACK.mid; pts = [{ ...H[0], px: H[0].x, py: H[0].y, pin: true, len: 0 }];
+    for (let s = 1; s < H.length; s++) {
+      const a = H[s - 1], b = H[s], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, flat = Math.abs(b.x - a.x) / d, k = 1 + (slack - 1) * flat * flat + .004, n = Math.max(2, Math.round(d * k / 16)), drop = d * Math.sqrt(3 * (k - 1) / 8);
+      for (let i = 1; i <= n; i++) {
+        const u = i / n, x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u + (i === n ? 0 : Math.sin(u * Math.PI) * Math.min(drop, 220));
+        pts.push({ x, y, px: x, py: y, pin: i === n, len: d * k / n });
+      }
+    }
+    pins.innerHTML = H.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#4a4440"/>`).join("");
+    const cols = PAL[g.palette] || PAL.warm; box.innerHTML = ""; bulbs = [];
+    for (let i = 2, n = 0; i < pts.length - 1 && n < 260; i += 3) {
+      if (pts[i].pin) continue;
+      const b = document.createElement("div"); b.className = "b"; b.innerHTML = "<u></u><i></i>";
+      b.style.cssText = `--c:${cols[n % cols.length]};--d:${1.6 + Math.random() * 2.2}s;--o:-${Math.random() * 3}s;--w:${-n * .14}s;--t:${n % 3}`;
+      box.append(b); bulbs.push({ el: b, i }); n++;
+    }
+    paintHooks(); kick(1.5);
+  }
+  function step() {
+    for (const p of pts) {
+      if (p.pin || p === held) continue;
+      const vx = (p.x - p.px) * .97, vy = (p.y - p.py) * .97; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + .32;
+    }
+    for (let k = 0; k < 16; k++) for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - b.len) / d;
+      const wa = a.pin || a === held ? 0 : 1, wb = b.pin || b === held ? 0 : 1, s = wa + wb; if (!s) continue;
+      a.x += dx * f * (wa / s); a.y += dy * f * (wa / s); b.x -= dx * f * (wb / s); b.y -= dy * f * (wb / s);
+    }
+  }
+  function draw() {
+    if (!pts.length) return;
+    wire.setAttribute("d", pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(""));
+    for (const b of bulbs) { const p = pts[b.i], a = pts[b.i - 1], c = pts[b.i + 1]; let tilt = Math.atan2(c.y - a.y, c.x - a.x); if (Math.abs(tilt) > 1.57) tilt -= Math.sign(tilt) * 3.14159; b.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${(tilt * .35 + (p.x - p.px) * .08).toFixed(3)}rad)`; }
+    const p = pts[Math.max(1, pts.length - 6)]; tag.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${((p.x - p.px) * .1).toFixed(3)}rad)`;
+  }
+  function loop() {
+    step(); draw();
+    const moving = pts.reduce((m, p) => Math.max(m, Math.abs(p.x - p.px) + Math.abs(p.y - p.py)), 0);
+    calm = !held && moving < .14 ? calm + 1 : 0;
+    if (calm > 20) { raf = 0; hitRects(); return; }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick(force) {
+    if (force) pts.forEach((p) => { if (!p.pin) p.px = p.x - (Math.random() - .5) * force; });
+    calm = 0; if (!raf) raf = requestAnimationFrame(loop);
+  }
+  function gust() { const from = Math.random() * pts.length | 0, dir = Math.random() < .5 ? -1 : 1; for (let i = from; i < Math.min(pts.length, from + 25); i++) if (!pts[i].pin) pts[i].px = pts[i].x - dir * 1.6; kick(); }
+
+  /* вікно наскрізне для миші: кажемо оболонці, де саме ми клікабельні */
+  const phys = (x, y, w, h) => { const k = devicePixelRatio || 1; return [Math.round(x * k), Math.round(y * k), Math.round(w * k), Math.round(h * k)]; };
+  const hitAll = () => cmd("decor_hit", { rects: [phys(0, 0, innerWidth, innerHeight)] });
+  function hitRects() {
+    if (edit || held) return hitAll();
+    const rects = bulbs.map((b) => { const p = pts[b.i]; return phys(p.x - 14, p.y - 6, 28, 40); });
+    for (const el of [tag, rc]) { const r = el.getBoundingClientRect(); if (r.width) rects.push(phys(r.left, r.top, r.width, r.height)); }
+    cmd("decor_hit", { rects });
+  }
+  const save = () => cmd("decor_set", { name: JSON.stringify(cfg) });
+  const keyOf = () => `${g.palette}|${g.sag}|${innerWidth}x${innerHeight}|${JSON.stringify(g.hooks || null)}`;
+  function apply() {
+    body.className = (g.mode || "twinkle") + (edit ? " edit" : ""); body.style.setProperty("--br", g.bright || 1); body.style.setProperty("--sp", g.speed || 1);
+    if (g.mode && g.mode !== "off") lastMode = g.mode;
+    const k = keyOf(); if (k !== key) { key = k; build(); }
+    paintRemote();
+  }
+  const patch = (p) => { Object.assign(g, p); apply(); save(); $("led").classList.add("blink"); setTimeout(() => $("led").classList.remove("blink"), 140); };
+
+  /* ---------- лампочки: потягнути або клацнути ---------- */
+  box.addEventListener("pointerdown", (e) => {
+    const b = bulbs.find((q) => q.el === e.target.closest(".b")); if (!b || e.button) return;
+    box.setPointerCapture(e.pointerId); held = pts[b.i]; held.sx = e.clientX; held.sy = e.clientY; held.moved = false; hitAll(); kick();
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!held) return;
+    if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) held.moved = true;
+    if (held.moved) { held.px = held.x; held.py = held.y; held.x = e.clientX; held.y = e.clientY - 14; }
+  });
+  const up = () => {
+    if (!held) return; const tap = !held.moved; held = null;
+    if (tap) patch({ mode: MODES[(MODES.findIndex((m) => m[0] === (g.mode || "twinkle")) + 1) % MODES.length][0] });
+    kick();
+  };
+  box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  addEventListener("contextmenu", (e) => { e.preventDefault(); if (e.target.closest(".b")) openRemote(); });
+
+  /* ---------- розвішування ---------- */
+  function paintHooks() {
+    hookBox.replaceChildren(...hooks().map((h, i) => { const d = document.createElement("div"), p = at(h); d.className = "hook"; d.style.left = p.x + "px"; d.style.top = p.y + "px"; d.dataset.i = i; return d; }));
+  }
+  let drag = -1;
+  const own = () => { if (!Array.isArray(g.hooks) || g.hooks.length < 2) g.hooks = defHooks(); return g.hooks; };
+  const round = (x, y) => [Math.round(x / innerWidth * 1000) / 1000, Math.round(y)];
+  addEventListener("pointerdown", (e) => {
+    if (!edit) return;
+    const h = e.target.closest(".hook");
+    if (h) { drag = +h.dataset.i; own(); h.setPointerCapture(e.pointerId); return; }
+    if (e.target.closest("#done,#rc,#tag,.b")) return;
+    const list = own(); if (list.length >= 14) return;
+    // новий гачок стає на найближчий відрізок дроту
+    const P = list.map(at); let best = P.length, bd = 1e9;
+    for (let i = 1; i < P.length; i++) { const d = Math.hypot(e.clientX - P[i - 1].x, e.clientY - P[i - 1].y) + Math.hypot(e.clientX - P[i].x, e.clientY - P[i].y) - Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); if (d < bd) { bd = d; best = i; } }
+    list.splice(best, 0, round(e.clientX, e.clientY)); key = keyOf(); build(); save();
+  });
+  addEventListener("pointermove", (e) => {
+    if (drag < 0) return;
+    g.hooks[drag] = round(e.clientX, e.clientY); build(); const h = hookBox.children[drag]; if (h) h.setPointerCapture(e.pointerId);
+  });
+  addEventListener("pointerup", () => { if (drag < 0) return; drag = -1; key = keyOf(); save(); });
+  addEventListener("dblclick", (e) => { const h = e.target.closest(".hook"); if (!edit || !h || own().length <= 2) return; g.hooks.splice(+h.dataset.i, 1); key = keyOf(); build(); save(); });
+  function setEdit(on) { edit = on; rc.classList.toggle("open", !on && rc.dataset.was === "1"); if (on) rc.dataset.was = "1"; apply(); hitRects(); if (on) hitAll(); }
+  $("ok").onclick = () => setEdit(false);
+  $("reset").onclick = () => { delete g.hooks; apply(); save(); hitAll(); };
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if (edit) setEdit(false); else closeRemote(); } });
+
+  /* ---------- пульт ---------- */
+  $("pals").innerHTML = Object.entries(PAL).map(([id, c]) => `<button type="button" data-pal="${id}" aria-label="${id}" style="--s:conic-gradient(${c.concat(c[0]).join(",")})"></button>`).join("");
+  $("modes").innerHTML = MODES.filter((m) => m[0] !== "off").map(([id, n]) => `<button type="button" data-mode="${id}">${n}</button>`).join("");
+  $("sags").style.gridTemplateColumns = "1fr 1fr 1fr";
+  $("sags").innerHTML = SAG.map(([id, n]) => `<button type="button" data-sag="${id}">${n}</button>`).join("");
+  function paintRemote() {
+    rc.querySelectorAll("[data-pal]").forEach((b) => b.classList.toggle("on", b.dataset.pal === (g.palette || "warm")));
+    rc.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === (g.mode || "twinkle")));
+    rc.querySelectorAll("[data-sag]").forEach((b) => b.classList.toggle("on", b.dataset.sag === (g.sag || "mid")));
+    $("wind").classList.toggle("on", g.wind !== false); $("pw").classList.toggle("off2", g.mode === "off");
+    $("br").value = g.bright || 1; $("sp").value = g.speed || 1;
+  }
+  function openRemote() {
+    if (!rc.classList.contains("open")) {
+      rc.classList.add("open");
+      const p = tag.getBoundingClientRect(); rc.style.left = Math.min(innerWidth - 224, Math.max(12, p.left - 100)) + "px"; rc.style.top = Math.min(Math.max(12, p.bottom + 16), innerHeight - rc.offsetHeight - 50) + "px";
+    }
+    paintRemote(); setTimeout(hitRects, 400);
+  }
+  function closeRemote() { rc.classList.remove("open"); rc.dataset.was = ""; hitRects(); }
+  tag.onclick = () => (rc.classList.contains("open") ? closeRemote() : openRemote());
+  $("x").onclick = closeRemote;
+  $("pw").onclick = () => patch({ mode: g.mode === "off" ? lastMode : "off" });
+  $("wind").onclick = () => { patch({ wind: g.wind === false }); start(); };
+  $("hang").onclick = () => setEdit(true);
+  $("hide").onclick = () => { closeRemote(); g.on = false; save(); window.__decor(cfg); };
+  rc.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.pal) patch({ palette: b.dataset.pal }); if (b.dataset.mode) patch({ mode: b.dataset.mode }); if (b.dataset.sag) { patch({ sag: b.dataset.sag }); setTimeout(hitRects, 50); } });
+  $("br").oninput = (e) => { g.bright = +e.target.value; body.style.setProperty("--br", g.bright); }; $("sp").oninput = (e) => { g.speed = +e.target.value; body.style.setProperty("--sp", g.speed); };
+  $("br").onchange = $("sp").onchange = () => patch({});
+  let move = null; const head = rc.querySelector("header");
+  head.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; move = { x: e.clientX - rc.offsetLeft, y: e.clientY - rc.offsetTop }; head.setPointerCapture(e.pointerId); hitAll(); });
+  head.addEventListener("pointermove", (e) => { if (!move) return; rc.style.left = Math.max(0, Math.min(innerWidth - rc.offsetWidth, e.clientX - move.x)) + "px"; rc.style.top = Math.max(0, Math.min(innerHeight - rc.offsetHeight, e.clientY - move.y)) + "px"; });
+  head.addEventListener("pointerup", () => { move = null; hitRects(); });
+
+  function start() { clearInterval(breeze); if (g.wind !== false) breeze = setInterval(() => { if (!raf && !edit && Math.random() < .5) gust(); }, 9000); }
+  window.__decor = (c) => {
+    if (held || drag >= 0) return;
+    cfg = c || {}; g = cfg.garland || (cfg.garland = {});
+    clearInterval(breeze);
+    if (!g.on) { key = ""; edit = false; rc.classList.remove("open"); cancelAnimationFrame(raf); raf = 0; cmd("decor_hide"); seen = g.remote || 0; return; }
+    cmd("decor_show"); apply(); start();
+    // застосунок просить показати пульт: міняється лише мітка часу
+    const ask = g.remote || 0; if (ask !== seen) { const fresh = Date.now() - ask < 15000; seen = ask; if (fresh) setTimeout(openRemote, 300); }
+  };
+  addEventListener("resize", () => { if (g.on) window.__decor(cfg); });
+  if (T) cmd("decor_ready"); else window.__decor({ garland: { on: true, palette: "party" } });
+})();
+</script>
+</body></html>

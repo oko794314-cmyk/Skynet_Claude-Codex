@@ -20,7 +20,20 @@
     try { dispatchEvent(new Event("sk-notes")); } catch (_) {}
   }
 
+  const TABS = { chat: "chat", notes: "notes", commands: "cmd", plugins: "plug", settings: "set", account: "me" };
   const H = {
+    "app.color": ({ target, hue }) => {
+      if (typeof applyHue !== "function") return { ok: false, message: "Ця версія вікна не вміє міняти колір" };
+      const key = target === "background" ? "bg" : "acc";
+      applyHue(key, hue);
+      const now = typeof DTH === "function" ? (key === "acc" ? DTH().hue : DTH().bgHue) : hue;
+      return { ok: true, verified: +now === +hue, message: `Змінив ${key === "bg" ? "колір фону" : "колір теми"}.` };
+    },
+    "app.open": ({ tab }) => {
+      if (typeof openApp !== "function" || !TABS[tab]) return { ok: false, message: "Такої вкладки немає" };
+      openApp(TABS[tab]);
+      return { ok: true, verified: true, message: "Відкрив вкладку." };
+    },
     "notes.list": () => ({ folders: NB.map((f) => { const t = strip(f.x); return { title: f.t, chars: t.length, preview: t.slice(0, 60).replace(/\s+/g, " ") }; }) }),
     "notes.read": ({ folder }) => {
       const i = find(folder); if (i < 0) return { ok: false, message: `Нотатки «${folder}» немає. Є: ${NB.map((f) => f.t).join(", ")}` };

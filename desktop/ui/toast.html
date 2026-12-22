@@ -90,9 +90,9 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
   function removeCard(el) { if (!el || el._gone) return; el._gone = true; el.classList.add("out"); setTimeout(() => { el.remove(); sync(); }, 270); }
 
   function drawApproval(a) {
-    const m = a.m, ask = m.kind === "ask" || m.kind === "confirm", confirm = m.kind === "confirm", q = ask ? m.question : m.args;
-    const yes = confirm ? "Надіслати" : ask ? "Готово — продовжуй" : "Дозволити", no = confirm ? "Не надсилати" : ask ? "Не можу" : "Відхилити";
-    a.el.innerHTML = `<div class="hd">${ico("bell")}<b>${esc(ask ? (confirm ? "Підтверди перед надсиланням" : "Потрібна твоя дія") : m.label || "Дозвіл на дію")}</b></div>
+    const m = a.m, wait = m.kind === "wait", ask = wait || m.kind === "ask" || m.kind === "confirm", confirm = m.kind === "confirm", q = ask ? m.question : m.args;
+    const yes = wait ? "Готово" : confirm ? "Надіслати" : ask ? "Готово — продовжуй" : "Дозволити", no = wait ? "Пропустити" : confirm ? "Не надсилати" : ask ? "Не можу" : "Відхилити";
+    a.el.innerHTML = `<div class="hd">${ico("bell")}<b>${esc(ask ? (wait ? "Тепер твоя черга" : confirm ? "Підтверди перед надсиланням" : "Потрібна твоя дія") : m.label || "Дозвіл на дію")}</b></div>
       ${m.risk && !ask ? `<div class="rk">${esc(m.risk)} · дозволити?</div>` : ""}${q ? `<div class="q${ask ? "" : " code"}">${esc(q)}</div>` : ""}
       <div class="bt"><button class="go" data-ap="yes"${a.busy ? " disabled" : ""}>${yes}</button>${!ask && !m.always ? `<button data-ap="sess"${a.busy ? " disabled" : ""}>До кінця сесії</button>` : ""}<button data-ap="no"${a.busy ? " disabled" : ""}>${no}</button></div>${a.note ? `<div class="err">${esc(a.note)}</div>` : ""}`;
   }
