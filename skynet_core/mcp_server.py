@@ -15,6 +15,7 @@ from mcp.types import ToolAnnotations
 from .access import ACCESS
 from .config import Config
 from .tools.builtin import BuiltinTools
+from .undo import UNDO
 
 
 def _guarded(name, fn):
@@ -33,6 +34,7 @@ def build_server(cfg: Config | None = None) -> MCPServer:
     cfg = cfg or Config.load()
     server = MCPServer(name="skynet-builtin", instructions="Файли і термінал на ПК користувача Скайнета.")
     ACCESS.configure(cfg.data_dir, cfg.workspace, cfg.notes_dir)
+    UNDO.configure(cfg.data_dir)
     builtin = BuiltinTools(cfg.workspace, cfg.command_timeout)
     for tool in builtin.tools():
         server.add_tool(

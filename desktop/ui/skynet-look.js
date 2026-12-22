@@ -81,10 +81,17 @@
     const a = (catalog || []).find((x) => x.name === b.dataset.app);
     if (!a) return say("Програму не знайдено: " + b.dataset.app);
     b.classList.add("busy");
-    try { await api(`/system/apps/${encodeURIComponent(a.id)}/launch`, { method: "POST" }); say("Відкриваю: " + short(a.name)); }
-    catch (er) { say(er.message); }
+    await launch(a.name);
     b.classList.remove("busy");
   }, true);
+  async function launch(name) {
+    try {
+      const a = (await load()).find((x) => x.name === name);
+      if (!a) return say("Програму не знайдено: " + name);
+      await api(`/system/apps/${encodeURIComponent(a.id)}/launch`, { method: "POST" });
+      ST.appUse = ST.appUse || {}; ST.appUse[a.name] = (ST.appUse[a.name] || 0) + 1; save(); say("Відкриваю: " + short(a.name));
+    } catch (er) { say(er.message); }
+  }
 
   function picker() {
     const box = document.createElement("div"); box.className = "lk-pick";
@@ -163,6 +170,7 @@
   }
   new MutationObserver(() => { if (document.querySelector("#skNodes.on")) blockBar(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 
+  window.SkApps = { pins: () => pins(), mark, short, launch, picker };
   paintApps();
   const start = (n) => {
     if (!window.SkBackend || !window.SkBackend.api) return n > 0 && setTimeout(() => start(n - 1), 300);

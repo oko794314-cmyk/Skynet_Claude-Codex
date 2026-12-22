@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from ..access import ACCESS
+from ..undo import UNDO
 from .base import Tool
 
 MAX_READ = 20_000
@@ -47,9 +48,12 @@ class BuiltinTools:
     async def write_file(self, path: str, content: str, append: bool = False) -> str:
         p = self.resolve(path)
         p.parent.mkdir(parents=True, exist_ok=True)
+        old = UNDO.before(p)
         with p.open("a" if append else "w", encoding="utf-8", newline="") as f:
             f.write(content)
-        return f"OK: {'дописано в' if append else 'записано'} {p} ({len(content)} символів)"
+        key = UNDO.after(p, old)
+        mark = f" ⟲{key}" if key else ""  # read back by the day feed (GET /agent/journal)
+        return f"OK: {'дописано в' if append else 'записано'} {p} ({len(content)} символів){mark}"
 
     async def list_dir(self, path: str = ".", recursive: bool = False, max_entries: int = 300) -> str:
         # walking a big folder must not freeze the window's requests: it runs in a worker thread

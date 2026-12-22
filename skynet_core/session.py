@@ -17,6 +17,7 @@ from .tools.base import UNATTENDED
 from .tools.base import ConfirmFn, ToolBox
 from .tools.builtin import BuiltinTools
 from .tools.mcp_client import MCPConnections
+from .undo import UNDO
 
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                      llm: ChatModel | None = None, store: Store | None = None,
                      channel: str = "main") -> AsyncIterator[tuple[Agent, MCPConnections]]:
     ACCESS.configure(cfg.data_dir, cfg.workspace, cfg.notes_dir)
+    UNDO.configure(cfg.data_dir)
     toolbox = ToolBox(autonomy=cfg.autonomy, confirm=confirm)
     for tool in BuiltinTools(cfg.workspace, cfg.command_timeout).tools():
         toolbox.add(tool)

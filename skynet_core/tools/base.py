@@ -249,7 +249,7 @@ class ToolBox:
                 self.audit(name, self.redact(name, args), result)
             except Exception:  # noqa: BLE001 - a logging failure must never break an action
                 pass
-        return result
+        return result.partition(" ⟲")[0] if name == "write_file" else result  # the undo mark is for the log only
 
     async def _call(self, name: str, args: dict[str, Any]) -> str:
         tool = self.tools.get(name)

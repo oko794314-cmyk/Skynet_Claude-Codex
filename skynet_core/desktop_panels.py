@@ -7,6 +7,7 @@ a task without a time is a plain to-do kept next to them. Both show up together 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import mimetypes
 import re
@@ -41,6 +42,7 @@ MAX_UPLOAD = 50 * 1024 * 1024
 
 
 from .access import ACCESS
+from .undo import UNDO
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     date: str | None = None
@@ -236,9 +238,17 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             outcome = ("ok" if not res.startswith(("ПОМИЛКА", "ВІДМОВА", "ПАУЗА", "ЗУПИНЕНО"))
                        else res.split(":", 1)[0].lower())
             verified = True if res.startswith("OK") and "видно" in res else None
+            res, _, key = res.partition(" ⟲")
             out.append({"at": r["ts"], "tool": r["tool"], "outcome": outcome, "verified": verified,
-                        "summary": res[:300], "channel": r["channel"]})
+                        "summary": res[:300], "channel": r["channel"], "undo": key if UNDO.available(key) else None})
         return out
+
+    @router.post("/agent/journal/undo/{key}")
+    async def undo_action(key: str) -> dict[str, Any]:
+        try:
+            return {"path": await asyncio.to_thread(UNDO.restore, key)}
+        except (ValueError, OSError) as e:
+            raise HTTPException(409, {"message": str(e)}) from None
 
     # ---------------- tools and permissions ----------------
 
