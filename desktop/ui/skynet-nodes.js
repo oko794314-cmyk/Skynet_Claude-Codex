@@ -185,7 +185,7 @@
     const d = def(n.type), el = document.createElement("div"), { ports, labels } = portsOf(n);
     const single = ports.length === 1 && ports[0] === "out";
     el.className = "skn-node" + (single ? " single" : "") + (n.type === "comment" ? " cmt" : "") + (S.sel.has(n.id) ? " sel" : "");
-    el.dataset.id = n.id; el.style.cssText = `left:${n.x}px;top:${n.y}px;--c:${d.color}`;
+    el.dataset.id = n.id; if (n.type === "start" || n.type === "hotkey") el.dataset.kind = "start"; else if (/ask_|agent|llm|claude/.test(n.type)) el.dataset.kind = "agent"; el.style.cssText = `left:${n.x}px;top:${n.y}px;--c:${d.color}`;
     const st = S.status[n.id];
     if (st) el.classList.add(st.status === "running" ? "run" : st.status === "error" ? "err" : "x");
     el.innerHTML = `${hasIn(n) ? '<i class="skn-in" data-in></i>' : ""}
@@ -430,7 +430,7 @@
   document.addEventListener("click", (e) => {
     const root_ = $("#skNodes"); if (!root_ || !root_.contains(e.target)) return;
     const c = e.target.closest("[data-cat]"); if (c) { S.paletteOpen[c.dataset.cat] = !S.paletteOpen[c.dataset.cat]; renderPalette(); return; }
-    const it = e.target.closest("[data-add]"); if (it) { const cr = cvEl().getBoundingClientRect(), v = S.view, j = (S.cur.nodes.length % 5) * 22; addNode(it.dataset.add, (cr.width / 2 - v.x) / v.k - 105 + j, (cr.height / 2 - v.y) / v.k - 50 + j); }
+    const it = e.target.closest("[data-add]"); if (it) { const cr = cvEl().getBoundingClientRect(), v = S.view, j = (S.cur.nodes.length % 5) * 22; let x = (cr.width / 2 - v.x) / v.k - 68 + j, y = (cr.height / 2 - v.y) / v.k - 68; while (S.cur.nodes.some((n) => Math.abs(n.x - x) < 160 && Math.abs(n.y - y) < 185)) y -= 200; addNode(it.dataset.add, x, y); }
   });
   document.addEventListener("dragstart", (e) => { const it = e.target.closest && e.target.closest("[data-add]"); if (it && root && root.contains(it)) e.dataTransfer.setData("text/skn", it.dataset.add); });
 
