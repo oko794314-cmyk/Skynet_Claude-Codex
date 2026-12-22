@@ -277,6 +277,7 @@
       newEl._di = setTimeout(() => newEl.classList.remove("disc-in"), 1050); // після в'їзду клас знімаємо: інакше він назавжди перекриває обертання
     } catch (_) {}
   };
+  window.SkDesks = { open: () => openDesks() };
   window.SkRail = { iface: () => { try { box_refresh(); } catch (_) {} }, open: (id) => { railShow(); showPop(id); railHide(4000); }, redraw: () => drawRail(), refill: () => { if (pop.dataset.p === "update" && pop.classList.contains("on")) fill("update"); } };
   function railBadge() {
     const c = q('[data-r="calendar"]', rail); if (c) c.innerHTML = `<span class="num">${new Date().getDate()}</span>${tasksOf(dkey(new Date())).some((t) => !t.done) ? '<i class="badge"></i>' : ""}`;
