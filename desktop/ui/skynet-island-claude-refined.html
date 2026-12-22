@@ -1177,6 +1177,19 @@ html:not(.sk-classic) input,html:not(.sk-classic) textarea{border:2.5px solid #1
 .mu-ly p{margin:0;padding:2px 6px;font-size:12px;color:var(--cream-3);min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-ly p.cur{font-size:18px;white-space:normal;color:var(--cream);padding:6px}
 .mu-ly .btn{height:30px;font-size:12px}
+/* як в Apple Music: обкладинка зліва, текст пісні стовпчиком справа, тло з кольорів обкладинки */
+.mu-am{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;padding:12px}
+.mu-bg{position:absolute;inset:-70px;z-index:-1;background:center/cover;filter:blur(46px) saturate(1.7) brightness(.55);opacity:.75;pointer-events:none}
+.mu-am.ly{display:grid;grid-template-columns:184px minmax(0,1fr);gap:24px;align-items:start}
+.mu-am.ly .mu-top{flex-direction:column;align-items:stretch;gap:12px}
+.mu-am.ly .mu-cover{width:184px;height:184px;border-radius:14px;box-shadow:0 18px 34px -16px rgba(0,0,0,.75)}
+.mu-am.ly .mu-info .np-ctl{justify-content:center}
+.mu-am.ly .mu-ly{margin:0;text-align:left;height:296px;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 74%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 74%,transparent)}
+.mu-roll{position:relative;transition:transform .7s cubic-bezier(.3,.9,.25,1)}
+.mu-ly .mu-roll p{margin:0;padding:9px 4px;font-size:19px;font-weight:800;letter-spacing:-.015em;line-height:1.25;white-space:normal;overflow:visible;color:#fff;transform-origin:0 50%;transform:scale(.93);transition:opacity .45s,filter .45s,transform .45s cubic-bezier(.3,.9,.25,1)}
+.mu-ly .mu-roll p.cur{font-size:19px;padding:9px 4px;transform:scale(1.04)}
+.mu-roll .ly-w{color:rgba(255,255,255,.42);transition:color .2s}.mu-roll .ly-w.on,.mu-roll .ly-w.now{color:#fff}
+@media(max-width:540px){.mu-am.ly{grid-template-columns:1fr}.mu-am.ly .mu-top{flex-direction:row}.mu-am.ly .mu-cover{width:72px;height:72px}}
 .mu-ly small{display:block;margin-top:6px;font-size:10.5px;font-weight:600;color:var(--cream-3)}
 /* рідкий край малюється під островом */
 body.liquid .island{box-shadow:none!important}
@@ -1218,6 +1231,17 @@ body.liquid .island{box-shadow:none!important}
   const total=list.reduce((n,w)=>n+w.length+1,0),span=Math.max(.4,Math.min(t1-t0,total*.14+.8)),p=(pos()-t0)/span;
   let acc=0;return list.map(w=>{const a=acc/total;acc+=w.length+1;const b=acc/total;return '<span class="ly-w'+(p>=b?' on':p>=a?' now':'')+'">'+esc(w)+'</span>'}).join(' ');
  }
+ let curLine=-2;
+ function roll(i,html){
+  const box=mu.querySelector('.mu-roll');if(!box)return;const p=box.children;if(p.length!==lines.length)return;
+  if(i!==curLine){
+   if(curLine>=0&&p[curLine])p[curLine].textContent=lines[curLine][1]||'♪';
+   curLine=i;
+   for(let k=0;k<p.length;k++){const d=Math.abs(k-Math.max(0,i));p[k].className=k===i?'cur':k<i?'past':'';p[k].style.filter=k===i||!d?'':'blur('+Math.min(2.6,d*.55).toFixed(2)+'px)';p[k].style.opacity=k===i?1:Math.max(.12,.55-d*.09)}
+  }
+  if(i>=0&&p[i].innerHTML!==html)p[i].innerHTML=html;
+  const at=p[Math.max(0,i)],h=box.parentElement.clientHeight;if(at&&h)box.style.transform='translateY('+Math.round(h*.3-at.offsetTop)+'px)';
+ }
  function paint(){
   const on=!!(now&&now.title), showLy=on&&flag('lyrics','1')&&state==='ok';
   const np=on&&now.playing&&!bar.classList.contains('has-act')&&!isl.classList.contains('listening');
@@ -1227,9 +1251,10 @@ body.liquid .island{box-shadow:none!important}
    if(!on)mu.innerHTML='<div class="sk-none">Нічого не грає. Увімкни щось у браузері чи плеєрі.</div>';
    else{
     const P=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
-    mu.innerHTML='<div class="mu-top"><div class="mu-cover">'+(now.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="mu-info"><b>'+esc(now.title)+'</b><span>'+esc(now.artist||'')+'</span><div class="np-bar"><i></i></div><div class="np-ctl"><button data-mu="prev" aria-label="Попередній">'+P('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-mu="toggle" aria-label="Пауза або грати">'+P(now.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-mu="next" aria-label="Наступний">'+P('M17 5v14M5 5l9 7-9 7z')+'</button></div></div></div><div class="mu-ly">'+
-     (!flag('lyrics','1')?'<button type="button" class="btn ghost" data-mu="lyrics">Показувати текст пісні</button><small>Назва й виконавець підуть на lrclib.net</small>':state==='wait'?'<p>Шукаю текст…</p>':state==='ok'?'<p></p><p class="cur"></p><p></p>':state==='err'?'<p>Немає зв’язку з lrclib.net</p>':'<p>Тексту з часом для цієї пісні не знайшлось</p>')+'</div>';
-    if(now.cover){mu.querySelector('.mu-cover').style.backgroundImage=mini.firstChild.style.backgroundImage='url("'+String(now.cover).replace(/"/g,'%22')+'")'}else mini.firstChild.style.backgroundImage='';
+    mu.innerHTML='<div class="mu-am'+(showLy?' ly':'')+'"><i class="mu-bg"></i><div class="mu-top"><div class="mu-cover">'+(now.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="mu-info"><b>'+esc(now.title)+'</b><span>'+esc(now.artist||'')+'</span><div class="np-bar"><i></i></div><div class="np-ctl"><button data-mu="prev" aria-label="Попередній">'+P('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-mu="toggle" aria-label="Пауза або грати">'+P(now.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-mu="next" aria-label="Наступний">'+P('M17 5v14M5 5l9 7-9 7z')+'</button></div></div></div><div class="mu-ly">'+
+     (!flag('lyrics','1')?'<button type="button" class="btn ghost" data-mu="lyrics">Показувати текст пісні</button><small>Назва й виконавець підуть на lrclib.net</small>':state==='wait'?'<p>Шукаю текст…</p>':state==='ok'?'<div class="mu-roll">'+lines.map(l=>'<p>'+esc(l[1]||'♪')+'</p>').join('')+'</div>':state==='err'?'<p>Немає зв’язку з lrclib.net</p>':'<p>Тексту з часом для цієї пісні не знайшлось</p>')+'</div></div>';
+    curLine=-2;
+    if(now.cover){mu.querySelector('.mu-cover').style.backgroundImage=mu.querySelector('.mu-bg').style.backgroundImage=mini.firstChild.style.backgroundImage='url("'+String(now.cover).replace(/"/g,'%22')+'")'}else mini.firstChild.style.backgroundImage='';
    }
    if(window.__fit)window.__fit();
   }
@@ -1237,8 +1262,8 @@ body.liquid .island{box-shadow:none!important}
   const b=mu.querySelector('.np-bar i');if(b&&now.duration)b.style.width=Math.min(100,pos()/now.duration*100)+'%';
   let i=-1;if(showLy){const t=pos();while(i+1<lines.length&&lines[i+1][0]<=t+.05)i++}
   const html=i>=0?words(i):esc(now.title+(now.artist?' · '+now.artist:''));
-  if(html!==lineKey){lineKey=html;mini.lastChild.innerHTML=html;
-   const p=mu.querySelectorAll('.mu-ly p');if(showLy&&p.length===3){p[0].textContent=i>0?lines[i-1][1]:'';p[1].innerHTML=i>=0?html:'♪';p[2].textContent=i+1<lines.length?lines[i+1][1]:'';if(window.__fit)window.__fit()}}
+  if(html!==lineKey){lineKey=html;mini.lastChild.innerHTML=html}
+  if(showLy)roll(i,html);
  }
  addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='skynet-media')return;now=e.data.now&&e.data.now.title?e.data.now:null;if(!now){key='';state='off';lines=[]}wantLyrics();paint();liquid()});
  setInterval(()=>{if(now&&now.playing){wantLyrics();paint()}},200);

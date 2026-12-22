@@ -44,6 +44,7 @@ html body.has-side{--u:min(calc((100vw - var(--side)) / 1440),.111111vh)}
 html body.has-side.has-side.has-side.has-side #dock,html body.has-side.has-side.has-side.has-side .lv-entry{display:none!important}
 html body.has-side.has-side.has-side.has-side .win.main,html body.has-side.has-side.has-side.has-side main.home,html body.has-side.has-side.has-side.has-side #homeWidgets,html body.has-side.has-side.has-side.has-side .lv-view,html body.has-side.has-side.has-side.has-side .skn{left:var(--side)!important}
 html body.has-side.has-side.has-side.has-side .win.main .body{margin-bottom:18px!important}
-html body.has-side.has-side.has-side.has-side #skChats,html body.has-side.has-side.has-side.has-side #skEdgeL,html body.has-side.has-side.has-side.has-side #skRailZone,html body.has-side.has-side.has-side.has-side #skRail{display:none!important}
+html body.has-side.has-side.has-side.has-side:not(.sd-chats) #skChats,html body.has-side.has-side.has-side.has-side #skEdgeL,html body.has-side.has-side.has-side.has-side #skRailZone,html body.has-side.has-side.has-side.has-side #skRail{display:none!important}
 html body.has-side.has-side.has-side.has-side .win.main{width:calc(100vw - var(--side))!important;right:0!important}
 html body.has-side.has-side.has-side.has-side .notesHost .rfm .nt{left:var(--side);width:calc(100vw - var(--side))}
+html body.has-side.has-side.has-side.has-side #skChats{left:var(--side)!important}

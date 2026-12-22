@@ -23,6 +23,7 @@
       { id: "chat", name: "Чат", go: () => tab("chat"), kids: async () => [
         { name: "Новий чат", icon: "add", go: () => { tab("chat"); later(() => { const t = TABS.find((x) => x.app === "chat"); if (t) newChatIn(t.id); }); } },
         ...chatList().filter((c) => (c.msgs || []).length).slice(0, 5).map((c) => ({ name: c.t || c.title || "Чат", go: () => { tab("chat"); later(() => { const t = TABS.find((x) => x.app === "chat"); if (t) openChatIn(t.id, c.id); }); } })),
+        { name: "Усі чати й пошук", icon: "search", go: () => { tab("chat"); document.body.classList.toggle("sd-chats"); dispatchEvent(new Event("resize")); } },
       ] },
       { id: "notes", name: "Нотатки", go: () => tab("notes"), kids: async () => NB.map((n, i) => ({ name: n.t, dot: !!String(n.x || "").trim(), go: () => { tab("notes"); later(() => { const b = document.querySelector(`.nt-back[data-n="${i}"]`); if (b) b.click(); }); } })) },
       { id: "cmd", name: "Команди", go: () => tab("cmd"), kids: async () => [
