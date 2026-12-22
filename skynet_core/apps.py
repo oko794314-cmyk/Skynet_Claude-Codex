@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import json
 import logging
 import os
 import re
@@ -37,7 +38,7 @@ LAUNCH_WAIT = 8.0
 class AppEntry:
     name: str
     target: str   # .lnk/.url/.exe path, or a Store AppID
-    kind: str     # "startmenu" | "registry" | "store" | "allowed"
+    kind: str     # "startmenu" | "registry" | "store" | "allowed" | "steam"
 
     @property
     def shown_path(self) -> str:
@@ -53,6 +54,41 @@ class SystemBackend(Protocol):
     def focus(self, title: str) -> str | None: ...
 
 
+def steam_root() -> Path | None:
+    if not IS_WINDOWS:
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            return Path(str(winreg.QueryValueEx(k, "SteamPath")[0]))
+    except OSError:
+        return None
+
+
+def steam_games(root: Path | None) -> list[AppEntry]:
+    """Installed games from every Steam library (appmanifest_*.acf); they start through steam://."""
+    if root is None:
+        return []
+    libs = [root]
+    try:
+        text = (root / "steamapps" / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+        libs += [Path(m.replace("\\\\", "\\")) for m in re.findall(r'"path"\s+"([^"]+)"', text)]
+    except OSError:
+        pass
+    games: dict[str, AppEntry] = {}
+    for lib in libs:
+        for manifest in (lib / "steamapps").glob("appmanifest_*.acf"):
+            try:
+                body = manifest.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            appid, name = re.search(r'"appid"\s+"(\d+)"', body), re.search(r'"name"\s+"([^"]+)"', body)
+            if appid and name and not name.group(1).startswith(("Steamworks", "Proton", "Steam Linux")):
+                games[appid.group(1)] = AppEntry(name.group(1), f"steam://rungameid/{appid.group(1)}", "steam")
+    return list(games.values())
+
+
 class RealSystem:
     """Windows. On other systems everything is empty, so the tools simply find nothing."""
 
@@ -66,6 +102,17 @@ class RealSystem:
             if base := os.environ.get(var):
                 dirs.append(Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
         return dirs
+
+    def extra_apps(self) -> list[AppEntry]:
+        """What people also count as "their apps" but the Start menu may not list: Desktop shortcuts and Steam games."""
+        if not IS_WINDOWS:
+            return []
+        out: list[AppEntry] = []
+        for base in (os.environ.get("USERPROFILE"), os.environ.get("PUBLIC"), os.environ.get("OneDrive")):
+            desk = Path(base) / "Desktop" if base else None
+            if desk and desk.is_dir():  # top level only: a desktop can hold huge folders
+                out += [AppEntry(p.stem, str(p), "startmenu") for p in desk.iterdir() if p.suffix.lower() in (".lnk", ".url")]
+        return out + steam_games(steam_root())
 
     def registered_apps(self) -> list[tuple[str, str]]:
         if not IS_WINDOWS:
@@ -170,6 +217,7 @@ class Apps:
         self.system = system
         self.on_window = on_window or (lambda title: None)  # told which window the program opened or got activated
         self.allowed_paths = list(allowed_paths or [])
+        self.custom_file: Path | None = None  # programs the person added by hand in the window
         self._last: dict[str, AppEntry] = {}
         self._opened: dict[str, str] = {}  # program -> title of the window it opened (localized titles differ from names)
         # The Start menu scan runs PowerShell (Get-StartApps) and takes seconds: reuse it for a minute.
@@ -203,6 +251,12 @@ class Apps:
             add(AppEntry(name, path, "registry"))
         for name, appid in self.system.store_apps():
             add(AppEntry(name, appid, "store"))
+        for e in getattr(self.system, "extra_apps", lambda: [])():
+            if not any(k[0] == e.name.casefold() for k in seen):  # the same shortcut as in the Start menu
+                add(e)
+        for path in self.custom_paths():
+            if path.is_file():
+                seen[(path.stem.casefold(), "allowed")] = AppEntry(path.stem, str(path), "allowed")
         for base in self.allowed_paths:
             if base.is_file() and base.suffix.lower() == ".exe":
                 add(AppEntry(base.stem, str(base), "allowed"))
@@ -211,6 +265,25 @@ class Apps:
                     if not SKIP_NAME.search(p.stem) and not re.search(r"setup|install", p.stem, re.IGNORECASE):
                         add(AppEntry(p.stem, str(p), "allowed"))
         return list(seen.values())
+
+    def custom_paths(self) -> list[Path]:
+        try:
+            return [Path(p) for p in json.loads(self.custom_file.read_text(encoding="utf-8"))] if self.custom_file else []
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def add_custom(self, raw: str) -> str:
+        """The person (never the model) points at a program that was not found; returns its name."""
+        path = Path(os.path.expandvars(raw.strip().strip('"'))).expanduser()
+        if str(path).startswith("\\\\") or path.suffix.lower() not in (".exe", ".lnk", ".url") or not path.is_file():
+            raise ValueError("Потрібен шлях до файлу .exe або ярлика, який є на цьому комп'ютері")
+        if self.custom_file is None:
+            raise ValueError("Ніде зберегти: не задана тека даних")
+        paths = list(dict.fromkeys([*map(str, self.custom_paths()), str(path)]))[-50:]
+        self.custom_file.parent.mkdir(parents=True, exist_ok=True)
+        self.custom_file.write_text(json.dumps(paths, ensure_ascii=False), encoding="utf-8")
+        self._cache = None
+        return path.stem
 
     def search(self, query: str, limit: int = 8) -> list[tuple[float, AppEntry]]:
         ranked = self._rank(query, self.catalog())

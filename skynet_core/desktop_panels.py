@@ -506,7 +506,17 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         cat = await asyncio.to_thread(apps.catalog)
         return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
 
-    @router.post("/system/apps/{app_id}/launch", status_code=204)
+    @router.post("/system/apps/custom")
+    async def apps_add(body: dict[str, str]) -> dict[str, str]:
+        apps = getattr(get_agent(), "apps", None)
+        if apps is None:
+            raise HTTPException(400, {"message": "Запуск програм недоступний (керування ПК вимкнено)"})
+        try:
+            return {"name": apps.add_custom(body.get("path", ""))}
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+
+    @router.post("/system/apps/{app_id:path}/launch", status_code=204)
     async def apps_launch(app_id: str) -> Response:
         apps = getattr(get_agent(), "apps", None)
         if apps is None:

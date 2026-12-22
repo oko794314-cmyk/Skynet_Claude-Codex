@@ -95,7 +95,7 @@
 
   function picker() {
     const box = document.createElement("div"); box.className = "lk-pick";
-    box.innerHTML = `<div role="dialog" aria-label="Швидкі програми"><h3>Швидкі програми<small></small></h3><input placeholder="Знайти програму" aria-label="Знайти програму"><ul></ul><button class="done">Готово</button></div>`;
+    box.innerHTML = `<div role="dialog" aria-label="Швидкі програми"><h3>Швидкі програми<small></small></h3><input placeholder="Знайти програму" aria-label="Знайти програму"><ul></ul><form class="lk-own"><input placeholder="Немає в списку? Встав шлях до .exe чи ярлика" aria-label="Шлях до програми"><button>Додати</button></form><button class="done">Готово</button></div>`;
     document.body.appendChild(box);
     const input = box.querySelector("input"), ul = box.querySelector("ul");
     let sel = pins().slice(0, 7);
@@ -110,6 +110,16 @@
     const esc_ = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     addEventListener("keydown", esc_, true);
     input.oninput = draw;
+    box.querySelector(".lk-own").onsubmit = async (e) => {
+      e.preventDefault();
+      const field = e.target.querySelector("input"); if (!field.value.trim()) return;
+      try {
+        const r = await api("/system/apps/custom", { method: "POST", body: JSON.stringify({ path: field.value }) });
+        catalog = null; await load();
+        if (!sel.includes(r.name) && sel.length < 7) { sel.push(r.name); ST.pins = sel; save(); paintApps(); }
+        field.value = ""; input.value = ""; draw(); say("Додано: " + short(r.name));
+      } catch (er) { say(er.message); }
+    };
     box.onclick = (e) => {
       if (e.target === box || e.target.closest(".done")) return close();
       const b = e.target.closest("[data-n]"); if (!b) return;
