@@ -12,6 +12,8 @@ from typing import Any
 
 from .tools.base import Tool
 
+from .access import ACCESS
+
 SCAN_SECONDS = 25.0  # a whole drive can take minutes: report what was counted by then
 
 
@@ -57,6 +59,8 @@ def biggest(path: Path, top: int, seconds: float = SCAN_SECONDS) -> str:
     except OSError as e:
         return f"ПОМИЛКА: {e}"
     for e in entries:
+        if ACCESS.denied(e.path):
+            continue
         try:
             if e.is_dir(follow_symlinks=False) and not e.is_symlink():
                 size, done = folder_size(Path(e.path), deadline)

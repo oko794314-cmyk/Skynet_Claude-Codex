@@ -7,6 +7,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
+from .access import ACCESS
 from .agent import Agent, EventFn
 from .config import Config
 from .llm import ChatModel, LiteLLMModel
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: EventFn | None = None,
                      llm: ChatModel | None = None, store: Store | None = None,
                      channel: str = "main") -> AsyncIterator[tuple[Agent, MCPConnections]]:
+    ACCESS.configure(cfg.data_dir, cfg.workspace, cfg.notes_dir)
     toolbox = ToolBox(autonomy=cfg.autonomy, confirm=confirm)
     for tool in BuiltinTools(cfg.workspace, cfg.command_timeout).tools():
         toolbox.add(tool)

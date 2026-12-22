@@ -30,6 +30,7 @@ from typing import Any, Callable, Protocol
 
 from .files import Files, _inside
 from .llm import ChatModel
+from .access import ACCESS
 from .tools.base import Tool
 
 log = logging.getLogger(__name__)
@@ -261,6 +262,8 @@ class Video:
             rp = p.resolve(strict=True)
         except OSError:
             return f"ПОМИЛКА: файлу {p} не існує."
+        if why := ACCESS.denied(rp):
+            return f"ВІДМОВА: {why}."
         if self.files._root_of(rp) is None:
             return f"ВІДМОВА: {rp} поза дозволеними теками. Дозволені: {self.files._allowed_text()}"
         if rp.suffix.lower() not in VIDEO_EXT:
@@ -293,10 +296,11 @@ class Video:
             if self.files._root_of(base) is None:
                 return f"ВІДМОВА: тека {base} не входить до дозволених. Дозволені: {self.files._allowed_text()}"
             for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
-                dirnames[:] = [d for d in dirnames if not d.startswith(".") and _inside(Path(dirpath, d).resolve(), base)]
+                dirnames[:] = [d for d in dirnames if not d.startswith(".") and _inside(Path(dirpath, d).resolve(), base)
+                               and not ACCESS.denied(Path(dirpath, d))]
                 for n in filenames:
                     p = Path(dirpath, n)
-                    if p.suffix.lower() in VIDEO_EXT and all(w in n.casefold() for w in words) and _inside(p.resolve(), base):
+                    if p.suffix.lower() in VIDEO_EXT and all(w in n.casefold() for w in words) and _inside(p.resolve(), base) and not ACCESS.denied(p):
                         hits.append(p)
         if not hits:
             return f"Відео за назвою «{title}» не знайдено в дозволених теках."

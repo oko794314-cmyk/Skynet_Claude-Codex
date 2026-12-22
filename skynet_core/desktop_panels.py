@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 from datetime import date, datetime, timedelta
+import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -38,7 +39,8 @@ RISK_TO_UI = {"read": "read_only", "write": "low", "exec": "high", "sensitive": 
 MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
-
+
+from .access import ACCESS
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     date: str | None = None
@@ -96,6 +98,13 @@ FOLDER_NAMES = {"Desktop": "Робочий стіл", "Documents": "Докуме
 
 class FoldersIn(BaseModel):
     paths: list[str] = []
+
+
+class AccessIn(BaseModel):
+    mode: str = "all"
+    allowed: list[str] = []
+    blocked: list[str] = []
+    terminal: bool = False
 
 
 def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None]) -> APIRouter:
@@ -361,6 +370,38 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         agent.cfg.search_roots = roots
         save_env("SKYNET_SEARCH_ROOTS", ";".join(map(str, roots)))
         return folders_state()
+
+    # ---------------- where the agent may go at all (Settings → Дозволи → Теки) ----------------
+
+    @router.get("/agent/access")
+    async def access() -> dict[str, Any]:
+        return ACCESS.state()
+
+    @router.put("/agent/access")
+    async def set_access(body: AccessIn) -> dict[str, Any]:
+        for raw in [*body.allowed, *body.blocked]:
+            p = Path(str(raw)).expanduser()
+            if str(raw).startswith(("\\\\", "//")) or not p.is_dir():
+                raise HTTPException(400, {"message": f"Теки {raw} немає на цьому комп'ютері"})
+        ACCESS.save(body.model_dump())
+        return ACCESS.state()
+
+    @router.get("/agent/access/dirs")
+    async def access_dirs(path: str = "") -> dict[str, Any]:
+        """Subfolders for the folder picker: names only, never files."""
+        home = Path.home()
+        base = Path(path).expanduser() if path else home
+        if not base.is_dir():
+            raise HTTPException(400, {"message": "Такої теки немає"})
+        base = base.resolve()
+        try:
+            names = sorted((e.name for e in os.scandir(base) if e.is_dir() and not e.name.startswith((".", "$"))),
+                           key=str.lower)[:300]
+        except OSError:
+            names = []
+        drives = [f"{c}:\\" for c in "CDEFGH" if Path(f"{c}:\\").is_dir()]
+        parent = str(base.parent) if base.parent != base else ""
+        return {"path": str(base), "parent": parent, "dirs": names, "drives": drives}
 
     # ---------------- what the agent remembers about the person (Settings → Агент → Пам'ять) ----------------
 

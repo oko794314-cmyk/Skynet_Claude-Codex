@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
+from .access import ACCESS
 from .tools.base import Tool
 
 TEXT_EXT = {".txt", ".md", ".csv", ".log", ".json", ".xml", ".html", ".htm", ".yaml", ".yml", ".ini", ".srt", ".vtt", ".tex"}
@@ -103,7 +104,8 @@ class Files:
         timed_out = False
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in {"node_modules", "__pycache__"}
-                                 and _inside(Path(dirpath, d).resolve(), root))  # junctions out of the root are skipped
+                                 and _inside(Path(dirpath, d).resolve(), root)  # junctions out of the root are skipped
+                                 and not ACCESS.denied(Path(dirpath, d)))
             for name in sorted(filenames):
                 p = Path(dirpath, name)
                 ext = p.suffix.lower()
@@ -113,7 +115,7 @@ class Files:
                     rp = p.resolve()
                 except OSError:
                     continue
-                if not _inside(rp, root):  # a link to a file outside the allowed folder
+                if not _inside(rp, root) or ACCESS.denied(rp):  # a link out of the folder, or a forbidden one
                     continue
                 scanned += 1
                 if scanned > MAX_SCANNED or time.monotonic() - started > MAX_SECONDS:

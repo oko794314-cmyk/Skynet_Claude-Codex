@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 
+from ..access import ACCESS
 from .base import Tool
 
 MAX_READ = 20_000
@@ -61,7 +62,8 @@ class BuiltinTools:
         lines: list[str] = []
         if recursive:
             for dirpath, dirnames, filenames in os.walk(root):
-                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not ACCESS.denied(Path(dirpath, d)))
+                filenames = [f for f in filenames if not ACCESS.denied(Path(dirpath, f))]
                 rel = Path(dirpath).relative_to(root)
                 for name in [*(d + "/" for d in dirnames), *sorted(filenames)]:
                     lines.append(str(rel / name) if str(rel) != "." else name)
@@ -71,7 +73,8 @@ class BuiltinTools:
                     lines.append(f"... (показано перші {max_entries})")
                     break
         else:
-            for e in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:max_entries]:
+            seen = [e for e in root.iterdir() if not ACCESS.denied(e)]
+            for e in sorted(seen, key=lambda x: (not x.is_dir(), x.name.lower()))[:max_entries]:
                 lines.append(e.name + "/" if e.is_dir() else f"{e.name}  ({e.stat().st_size} B)")
         return f"{root}:\n" + ("\n".join(lines) if lines else "(порожньо)")
 
@@ -85,11 +88,13 @@ class BuiltinTools:
         hits: list[str] = []
         needle = contains.lower()
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not ACCESS.denied(Path(dirpath, d))]
             for name in filenames:
                 if not fnmatch.fnmatch(name.lower(), pattern.lower()):
                     continue
                 fp = Path(dirpath) / name
+                if ACCESS.denied(fp):
+                    continue
                 if needle:
                     try:
                         if fp.stat().st_size > 2_000_000:

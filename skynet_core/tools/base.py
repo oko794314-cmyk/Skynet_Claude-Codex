@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable
 
+from ..access import ACCESS
 from ..control import CONTROL, STOPPED_TEXT
 
 # read: no side effects. write: changes files. exec: runs programs or external tools.
@@ -260,6 +261,8 @@ class ToolBox:
             return STOPPED_TEXT
         if self.rules.get(name) == "deny":
             return f"ВІДМОВА: користувач заборонив інструмент «{name}» у налаштуваннях. Не обходь це іншими інструментами."
+        if "_raw" not in args and (why := ACCESS.check_call(name, args)):
+            return f"ВІДМОВА: {why}. Не обходь це іншими інструментами, скажи про це людині."
         if "_raw" not in args and tool.refuse_if and (why := tool.refuse_if(args)):
             return f"ВІДМОВА: {why}"
         if self._needs_confirm(tool, args):
