@@ -97,7 +97,7 @@
     }
     async function wander(my) {
       if (!/^(idle|sit|sleep)$/.test(m.state)) m.play("idle");
-      if (mode && (mode.kind !== "dance" || Math.random() < 0.45)) { await modes[mode.kind](my); return; }
+      if (mode && (mode.kind !== "dance" || mode.fresh || Math.random() < 0.45)) { mode.fresh = false; await modes[mode.kind](my); return; }
       if (now() - cursorAt > 240000 / pace || (now() - quiet > 420000 / pace && Math.random() < 0.3)) return sleepy(my);
       if (stay) { if (m.state !== "sit") await sit(my); await wait(rest(6, 14), my); await mood(my); return; }
       const others = seats().filter((w) => !on || w.id !== on.id), next = others.find((w) => w.id !== lastWin) || others[0];
@@ -123,7 +123,7 @@
     // тривалі: агент працює, грає музика, його слухають
     function setMode(kind, extra) {
       if ((mode && mode.kind) === (kind || null) && !!(mode && mode.think) === !!(extra && extra.think)) return;
-      const was = mode; mode = kind ? { kind, ...extra } : null; quiet = now(); if (held || hidden || asking) return;
+      const was = mode; mode = kind ? { kind, fresh: true, ...extra } : null; quiet = now(); if (held || hidden || asking) return;
       if (kind === "dance" && m.state === "sleep") return;
       if (kind || (was && m.state !== "sit")) act(async () => {});
     }
