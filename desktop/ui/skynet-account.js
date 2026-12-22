@@ -363,7 +363,7 @@
     const box = el.querySelector("[data-gate]"), dz = el.querySelector("[data-danger]"); let shown = "";
     const draw = () => {
       if (!el.isConnected) { removeEventListener("sk-session", draw); removeEventListener("sk-defense", tick); return; }
-      paint(el); dz.hidden = !SS.signed;
+      paint(el); dz.hidden = !SS.signed; el.querySelector("[data-defst]").textContent = SS.signed ? "увімкнено для цього акаунта" : "увійди, щоб увімкнути";
       const state = !SS.ready ? "wait" : SS.signed ? "in" : "out|" + !!SS.info.google + SS.info.mail + SS.server;
       if (state !== shown && !(state.startsWith("out") && shown.startsWith("out") && box.querySelector("input:focus"))) { shown = state; el.scrollTop = 0; state === "wait" ? (box.innerHTML = "") : SS.signed ? defense(box) : tab(box); }
       if (SS.signed) {
@@ -415,7 +415,6 @@
     $("[data-name]").value = P.name; repaint(); swing(el); usage(el); services(el);
     if (X) gate(el);
     week(el);
-    $("[data-defst]").textContent = SS.signed ? "увімкнено для цього акаунта" : "увійди, щоб увімкнути";
     $("[data-todef]").addEventListener("click", () => $("[data-gate]").scrollIntoView({ behavior: calm() ? "auto" : "smooth" }));
     $("[data-edit]").addEventListener("click", (e) => {
       const on = el.classList.toggle("editing"); if (on && el.classList.contains("turned")) $("[data-turn]").click();
