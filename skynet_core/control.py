@@ -27,6 +27,7 @@ class Control:
         self._stopped = False
         self._depth = 0          # how many PC-controlling actions run right now
         self._task_active = False
+        self._touched_pc = False  # this task really drove the PC (window, mouse, keys, browser)
         self.task_serial = 0     # grows with every new request; pauses last until the next one
         self._listeners: list[Listener] = []
 
@@ -38,8 +39,14 @@ class Control:
 
     @property
     def controlling(self) -> bool:
-        """True from the start of a task until it ends, unless Stop was pressed."""
-        return (self._task_active or self._depth > 0) and not self._stopped
+        """True only once the task really drives the PC (a window, mouse, keys or the browser), until the task ends.
+        A question, a search or a note never lights the "agent is controlling the PC" glow and bar."""
+        return (self._depth > 0 or (self._task_active and self._touched_pc)) and not self._stopped
+
+    @property
+    def busy(self) -> bool:
+        """A task is running (whether or not it touches the PC)."""
+        return self._task_active or self._depth > 0
 
     def state(self) -> dict:
         return {"controlling": self.controlling, "stopped": self._stopped}
@@ -50,6 +57,7 @@ class Control:
             self._stopped = False
             self._depth = 0
             self._task_active = False
+            self._touched_pc = False
             self._listeners.clear()
 
     def subscribe(self, fn: Listener) -> None:
@@ -90,18 +98,21 @@ class Control:
         with self._lock:
             self._stopped = False
             self._task_active = True
+            self._touched_pc = False
             self.task_serial += 1
         self._emit()
 
     def end_task(self) -> None:
         with self._lock:
             self._task_active = False
+            self._touched_pc = False
         self._emit()
 
     @contextmanager
     def acting(self) -> Iterator[None]:
         with self._lock:
             self._depth += 1
+            self._touched_pc = True
         self._emit()
         try:
             yield

@@ -131,6 +131,12 @@
       if (sel === "__custom") {
         const row = k && k.closest(".svrow");
         if (row) row.insertAdjacentHTML("beforebegin", '<div class="svrow"><div class="lbl">Назва</div><input class="fin" id="pvName" placeholder="Напр. Мій сервіс" autocomplete="off"></div><div class="svrow"><div class="lbl">Адреса API</div><input class="fin" id="pvUrl" placeholder="https://api.example.com/v1" autocomplete="off"></div>');
+      } else if (sel === "qwen" && k) { // локальний Qwen: адреса (цей ПК або тунель ноута) і токен лише для тунелю
+        const meta = PROVS.find((p) => p.id === sel) || {};
+        const row = k.closest(".svrow");
+        if (row && !m.querySelector("#pvUrl")) row.insertAdjacentHTML("beforebegin", '<div class="svrow"><div class="lbl">Адреса</div><input class="fin" id="pvUrl" autocomplete="off" spellcheck="false"></div>');
+        const u = m.querySelector("#pvUrl"); if (u) { u.value = meta.hint || "http://127.0.0.1:8080/v1"; u.placeholder = "http://127.0.0.1:8080/v1 або адреса провайдера на ноуті …/v1"; }
+        k.placeholder = "API-ключ sk-skynet-… (ярлик «Skynet - новий ключ» на ноуті; для Qwen на цьому ПК не потрібен)";
       } else if (sel && k) {
         const meta = PROVS.find((p) => p.id === sel);
         if (meta && meta.keyless) { k.placeholder = "Ключ не потрібен — просто натисни «Перевірити»"; }
@@ -149,12 +155,14 @@
       if (!name || !url) return say("err", "Вкажи назву й адресу API");
       pid = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "custom";
       body = { api_key: key, base_url: url, name };
+    } else if (id === "qwen") {
+      body = { api_key: key, base_url: ((m.querySelector("#pvUrl") || {}).value || "").trim() };
     }
     button.disabled = true; const label = button.textContent; button.textContent = "Перевіряю…";
     try {
       const r = await api("/providers/" + encodeURIComponent(pid), { method: "PUT", body: JSON.stringify(body) });
       await syncProvider();
-      say("ok", `Підключено ✓ · моделей: ${r.models}`);
+      say("ok", r.note ? `Підключено ✓ · ${r.note}` : `Підключено ✓ · моделей: ${r.models}`);
       if (input) input.value = "";
       setTimeout(() => { try { openProv(); } catch (_) {} }, 700);
     } catch (e) {

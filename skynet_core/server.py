@@ -66,7 +66,8 @@ class ChatOut(BaseModel):
 def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: str | None = None,
                ui_dir: Path | None = UI_DIR) -> FastAPI:
     cfg = cfg or Config.load()
-    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": [], "run": None}
+    # new_core: the chat goes through the new agent core (skynet package); tests that inject a model keep the classic one
+    state: dict[str, Any] = {"allow": False, "sensitive": False, "denied": [], "run": None, "new_core": llm is None}
     lock = asyncio.Lock()
     token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
 
@@ -92,7 +93,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
-            from .scenarios.protocols import protocol_tools, seed_protocols
+            from .scenarios.protocols import protocol_tools, reseed_missing, seed_protocols
 
             full = getattr(agent, "all_tools", None)
             for tool in protocol_tools(scenarios.service):  # "створи протокол робота: телеграм, vs code"
@@ -100,7 +101,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 if full is not None and full is not agent.tools:
                     full.add(tool)  # local mode and subagents see them too
             if cfg.data_dir is not None:
-                seed_protocols(scenarios.service, cfg.data_dir / "scenarios" / ".protocols_seeded")
+                marker = cfg.data_dir / "scenarios" / ".protocols_seeded"
+                if not seed_protocols(scenarios.service, marker) and scenarios.core() is not None:
+                    reseed_missing(scenarios.service, marker)
+            scenarios.share_with_agent()
             scenarios.loop = asyncio.get_running_loop()
             scenarios.sync_hotkeys()  # «Ctrl+Alt+1» starts a scenario even when the window is hidden
             agent.plugins.mcp = mcp_conn
@@ -121,9 +125,22 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                         logging.getLogger(__name__).exception("scenario tick failed")
 
             clock = asyncio.create_task(scenario_clock())
+            core_bg: list[asyncio.Task[Any]] = []
+            if llm is None:  # the new core behind the chat: reminders, Stop hotkey, program list warm-up
+                try:
+                    from . import full_engine
+
+                    eng = full_engine.get() if full_engine.enabled() else None
+                    core_bg = eng.start(asyncio.get_running_loop()) if eng else []
+                except Exception:  # noqa: BLE001 - the classic engine still answers
+                    import logging
+
+                    logging.getLogger(__name__).exception("new core background start failed")
             try:
                 yield
             finally:
+                for t in core_bg:
+                    t.cancel()
                 clock.cancel()
                 mcp_start.cancel()
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
@@ -133,7 +150,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     if token:  # started by the window: every API call must carry its launch token; the pages under /ui do not
         @app.middleware("http")
         async def require_token(request: Request, call_next: Any) -> Any:
-            if request.url.path.startswith("/ui/") or request.method == "OPTIONS":
+            path = request.url.path  # /ui/commands is the agent's control of the window, not a page: it needs the token
+            if (path.startswith("/ui/") and not path.startswith("/ui/commands")) or request.method == "OPTIONS":
                 return await call_next(request)
             scheme, _, value = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):
@@ -157,7 +175,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     app.include_router(panels_router(lambda: app.state.agent, save_env))
     from .desktop_voice import voice_router
 
-    app.include_router(voice_router(lambda: app.state.agent, save_env))
+    app.include_router(voice_router(lambda: app.state.agent, save_env, token))
     from .desktop_messengers import messenger_router
 
     messengers, telegram = messenger_router(save_env)
@@ -182,11 +200,21 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
         app.mount("/ui", FreshFiles(directory=ui_dir, html=True), name="ui")
 
+        @app.middleware("http")
+        async def fresh_pages(request: Request, call_next: Any) -> Any:
+            response = await call_next(request)
+            if request.url.path.startswith("/ui/"):
+                response.headers["Cache-Control"] = "no-cache"  # the window must not keep yesterday's design
+            return response
+
     @app.get("/health")
     async def health() -> dict[str, Any]:
         agent = app.state.agent
+        from . import full_engine
+
         return {"ok": True, "version": __version__, "model": cfg.model, "autonomy": agent.tools.autonomy,
-                "tools": list(agent.tools.tools)}
+                "tools": list(agent.tools.tools),
+                "engine": "full" if full_engine.enabled() and full_engine._engine is not None else "classic"}
 
     @app.post("/chat", response_model=ChatOut)
     async def chat(body: ChatIn) -> ChatOut:

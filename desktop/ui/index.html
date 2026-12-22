@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script>try { if (localStorage.getItem("sk-chat-style") === null) localStorage.setItem("sk-chat-style", "classic"); } catch {}</script>
 <script src="skynet-hub.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скайнет</title>
@@ -2143,27 +2144,117 @@ async function aiChat(pid,mid,key,hist,onDelta){
  const r=await fjson(base+'/chat/completions',{method:'POST',headers:hd,body:JSON.stringify({model:mid,temperature:tp,messages:[{role:'system',content:sys}].concat(msgs)})},90000);
  if(!r.ok)throw new Error(((r.j.error&&r.j.error.message)||('HTTP '+r.st)));
  const ch=r.j.choices&&r.j.choices[0];const txt=ch&&ch.message&&ch.message.content;if(!txt)throw new Error('Порожня відповідь');return String(txt).trim();}
-function sendChat(tid,text){const t=tabById(tid);if(!t)return;
- logCmd('Написав: '+text.slice(0,28));
-  t.data.msgs=t.data.msgs||[];t.data.msgs.push(['u',text,Date.now()]);
-  try{persistChat(tid);}catch(e){}
-  let w=winOfTab(tid);if(!w)return;
-  if(w.active!==tid){w.active=tid;}
-  renderWin(w);
-  const ms=w.el.querySelector('[data-msgs]');
-  if(ms){const d=document.createElement('div');d.className='typing';d.innerHTML='<i></i><i></i><i></i>';ms.appendChild(d);ms.scrollTop=ms.scrollHeight}
-  let responseStarted=false;let liveBubble=null;
-  const liveUpdate=(delta,full)=>{responseStarted=true;const ww=winOfTab(tid),box=ww&&ww.active===tid&&ww.el.querySelector('[data-msgs]');if(!box)return;if(!liveBubble||!liveBubble.isConnected){box.querySelector('.typing')?.remove();const line=document.createElement('div');line.className='mline b';liveBubble=document.createElement('div');liveBubble.className='m b';liveBubble.style.whiteSpace='pre-wrap';line.append(liveBubble);box.append(line);}liveBubble.textContent=full;box.scrollTop=box.scrollHeight;};
-  const setSt2=tx=>{try{const ww=winOfTab(tid);const s2=ww&&ww.el.querySelector('[data-status]');if(s2)s2.textContent=tx;}catch(e){}};
-  setSt2('аналізую…');
-  const agentUI=window.SkAgentUI?window.SkAgentUI.make(tid,setSt2):null;
-  setTimeout(async()=>{try{const t2=tabById(tid);if(!t2)return;const needs=false;if(needs){t2.data.msgs.push(['b','Це змінить систему. Дозволити?',Date.now(),'ask:'+text]);try{persistChat(tid);}catch(e){}}else{const am=ST.amodel,pv=am&&(ST.providers||{})[am.p];
-   const _cc=ensureChatForSafe(t2);let _hm=(t2.data.msgs||[]);
-   const _ref=detectCtxRef(text,_cc&&_cc.id);
-   if(_ref){_hm=((_ref.msgs||[]).slice(-8)).concat(_hm);setSt2('дивлюсь чат «'+String(_ref.t||'').slice(0,24)+'»…');}
-   if(pv&&pv.ok&&pv.key){try{setSt2('розмірковую…');const hist=_hm.map(m=>[m[0],m[1]]);const ans=await aiChat(am.p,am.m,pv.key,hist,liveUpdate,agentUI);const t3=tabById(tid);if(t3){t3.data.msgs.push(['b',ans,Date.now()]);try{persistChat(tid);}catch(e){}}}catch(err){let rescued=false;if(err&&err.stopped){const ts=tabById(tid);if(ts){if(responseStarted&&liveBubble?.textContent)ts.data.msgs.push(['b',liveBubble.textContent,Date.now()]);ts.data.msgs.push(['b','Зупинено',Date.now()]);try{persistChat(tid);}catch(e){}}rescued=true;}else if(ST.fbOn!==false&&!responseStarted){try{const fb=connectedProvs().find(p=>p.id!==am.p&&(ST.providers[p.id].models||[]).length);if(fb){const fm=ST.providers[fb.id].models[0];const fmid=typeof fm==='string'?fm:(fm.id||fm.name);setSt2('розмірковую (запасний)…');const hist2=_hm.map(m=>[m[0],m[1]]);const ans2=await aiChat(fb.id,fmid,ST.providers[fb.id].key,hist2,liveUpdate);const t4=tabById(tid);if(t4){t4.data.msgs.push(['b',ans2+' (запасний: '+fb.n+')',Date.now()]);try{persistChat(tid);}catch(e){}}rescued=true;}}catch(e2){}}if(!rescued){const t3=tabById(tid);if(t3){if(responseStarted&&liveBubble?.textContent)t3.data.msgs.push(['b',liveBubble.textContent,Date.now()]);t3.data.msgs.push(['b','Помилка ШІ: '+((err&&err.message)||err),Date.now()]);}try{persistChat(tid);}catch(e){}}}}
-   else{t2.data.msgs.push(['b','Підключи провайдера й обери модель у чаті, щоб надіслати повідомлення.',Date.now()]);try{persistChat(tid);}catch(e){}}}
-    const w2=winOfTab(tid);if(w2){renderWin(w2);setSt2('запамʼятовую…');setTimeout(()=>{setSt2('готовий');},900);}}catch(err){try{const te=tabById(tid);if(te){te.data.msgs.push(['b','Щось пішло не так. Спробуй ще раз.',Date.now()]);try{persistChat(tid);}catch(e){}const we=winOfTab(tid);if(we)renderWin(we);}}catch(_){}}},30);
+function sendChat(tid, text) {
+  const tab = tabById(tid);
+  if (!tab) return;
+  logCmd('Написав: ' + text.slice(0, 28));
+  const question = ['u', text, Date.now()];
+  tab.data.msgs = tab.data.msgs || [];
+  tab.data.msgs.push(question);
+  persistChat(tid);
+  const chatId = tab.data.chatId;
+  const history = tab.data.msgs.map(m => [m[0], m[1]]);
+  const win = winOfTab(tid);
+  if (!win) return;
+  win.active = tid;
+  renderWin(win);
+  const messages = win.el.querySelector('[data-msgs]');
+  if (messages) {
+    const typing = document.createElement('div');
+    typing.className = 'typing';
+    typing.innerHTML = '<i></i><i></i><i></i>';
+    messages.appendChild(typing);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  // A chat can be reopened in a different tab while the model is answering.
+  const chatTab = () => TABS.find(t => t.app === 'chat' && t.data.chatId === chatId);
+  function activeWindow() {
+    const current = chatTab();
+    const owner = current && winOfTab(current.id);
+    return owner && owner.active === current.id ? owner : null;
+  }
+  function setStatus(text) {
+    const status = activeWindow()?.el.querySelector('[data-status]');
+    if (status) status.textContent = text;
+  }
+  function finish(...answers) {
+    const chat = chatById(chatId);
+    if (!chat) return;
+    const index = chat.msgs.findIndex(m => m === question ||
+      (m[0] === 'u' && m[1] === question[1] && m[2] === question[2]));
+    if (index < 0) return; // deleted or regenerated while waiting
+    chat.at = Date.now();
+    chat.msgs.splice(index + 1, 0, ...answers.map(answer => ['b', answer, chat.at]));
+    const current = chatTab();
+    if (current) current.data.msgs = chat.msgs.slice();
+    save();
+    const owner = activeWindow();
+    if (owner) {
+      renderWin(owner);
+      setStatus('запамʼятовую…');
+      setTimeout(() => setStatus('готовий'), 900);
+    }
+  }
+  let partial = '';
+  let liveBubble;
+  function liveUpdate(delta, full) {
+    partial = full;
+    const box = activeWindow()?.el.querySelector('[data-msgs]');
+    if (!box) return;
+    if (!liveBubble || !box.contains(liveBubble)) {
+      box.querySelector('.typing')?.remove();
+      const line = document.createElement('div');
+      line.className = 'mline b';
+      liveBubble = document.createElement('div');
+      liveBubble.className = 'm b';
+      liveBubble.style.whiteSpace = 'pre-wrap';
+      line.append(liveBubble);
+      box.append(line);
+    }
+    liveBubble.textContent = full;
+    box.scrollTop = box.scrollHeight;
+  }
+  setStatus('аналізую…');
+  const agentUI = window.SkAgentUI?.make(tid, setStatus);
+  const model = ST.amodel;
+  const provider = model && ST.providers?.[model.p];
+  setTimeout(async () => {
+    if (!chatById(chatId)) return;
+    if (!provider?.ok || !provider.key) {
+      finish('Підключи провайдера й обери модель у чаті, щоб надіслати повідомлення.');
+      return;
+    }
+    let answer;
+    try {
+      const ref = detectCtxRef(text, chatId);
+      if (ref) {
+        history.unshift(...(ref.msgs || []).slice(-8).map(m => [m[0], m[1]]));
+        setStatus('дивлюсь чат «' + String(ref.t || '').slice(0, 24) + '»…');
+      }
+      setStatus('розмірковую…');
+      answer = await aiChat(model.p, model.m, provider.key, history, liveUpdate, agentUI);
+    } catch (err) {
+      if (err && err.stopped) { finish(...[partial, 'Зупинено'].filter(Boolean)); return; }
+      if (ST.fbOn !== false && !partial) {
+        const fallback = connectedProvs().find(p => p.id !== model.p && ST.providers[p.id].models?.length);
+        if (fallback) {
+          const backup = ST.providers[fallback.id];
+          const first = backup.models[0];
+          setStatus('розмірковую (запасний)…');
+          try {
+            const reply = await aiChat(fallback.id, first.id || first.name || first, backup.key, history, liveUpdate);
+            answer = reply + ' (запасний: ' + fallback.n + ')';
+          } catch (_) { /* report the original error below */ }
+        }
+      }
+      if (answer === undefined) {
+        finish(...[partial, 'Помилка ШІ: ' + (err.message || err)].filter(Boolean));
+        return;
+      }
+    }
+    finish(answer);
+  }, 30);
 }
 
 
@@ -4377,7 +4468,7 @@ window.applyHue=applyHue;window.hueSync=hueSync;
  // Відкрити вкладку полиці: нова розмітка
  document.addEventListener('click',e=>{const b=e.target.closest('[data-p="shelf"]');if(b)setTimeout(render,0)},true);
  // Відображення при першому показі
- setInterval(()=>{const box=document.getElementById('ip-shelf');if(box&&box.classList.contains('on')&&!box.dataset.v2){box.dataset.v2='1';render()}if(box&&!box.classList.contains('on'))box.dataset.v2=''},300);
+ setInterval(()=>{const box=document.getElementById('ip-shelf');if(box&&box.classList.contains('on')&&!box.dataset.v2){box.dataset.v2='1';render()}if(box&&!box.classList.contains('on')&&box.dataset.v2)box.dataset.v2=''},300);
 })();
 </script>
 <style id="shelf-v3">

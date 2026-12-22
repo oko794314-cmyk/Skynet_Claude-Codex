@@ -284,6 +284,19 @@
       return pcm;
     };
   }
+  /* Аудіопотік поза головним потоком: AudioWorklet збирає кадри по 2048 семплів у власному аудіопотоці браузера,
+     тож мікрофон не «заїкається», коли вікно зайняте (перемальовка, довга відповідь). Немає AudioWorklet — старий ScriptProcessor. */
+  const TAP_CODE = "class SkTap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0}" +
+    "process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===2048){this.port.postMessage(this.b.slice(0));this.n=0}}}return true}}" +
+    "registerProcessor('sk-tap',SkTap);";
+  async function tapNode(ctx, onChunk) {
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return null;
+    if (!ctx.__skTap) ctx.__skTap = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP_CODE], { type: "application/javascript" })));
+    await ctx.__skTap;
+    const n = new AudioWorkletNode(ctx, "sk-tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
+    n.port.onmessage = (e) => onChunk(e.data);
+    return n;
+  }
   const getMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
 
   /* ---------- голосовий чат ---------- */
@@ -318,9 +331,19 @@
     const wantOpen = () => !st.muted && (cfg().mode !== "ptt" || st.held);
     const applyTrack = () => { if (st.track) st.track.enabled = wantOpen(); };
     const makeProc = () => {
-      try { st.proc && (st.proc.onaudioprocess = null, st.proc.disconnect()); } catch (_) {}
-      st.proc = ctx.createScriptProcessor(2048, 1, 1); makeup.connect(st.proc); st.proc.connect(ctx.destination);
-      st.proc.onaudioprocess = onFrame; st.lastFrame = Date.now();
+      try { if (st.proc) { st.proc.onaudioprocess = null; if (st.proc.port) st.proc.port.onmessage = null; st.proc.disconnect(); } } catch (_) {}
+      st.proc = null; st.lastFrame = Date.now();
+      const gen = (st.procGen = (st.procGen || 0) + 1);
+      const legacy = () => {
+        if (gen !== st.procGen || S !== st) return;
+        st.proc = ctx.createScriptProcessor(2048, 1, 1); makeup.connect(st.proc); st.proc.connect(ctx.destination);
+        st.proc.onaudioprocess = onFrame; st.lastFrame = Date.now();
+      };
+      tapNode(ctx, (c) => onFrame({ inputBuffer: { getChannelData: () => c } })).then((n) => {
+        if (!n) return legacy();
+        if (gen !== st.procGen || S !== st) { try { n.port.onmessage = null; n.disconnect(); } catch (_) {} return; }
+        st.proc = n; makeup.connect(n); n.connect(ctx.destination); st.lastFrame = Date.now();
+      }).catch(legacy);
     };
     connectSource(stream);
 

@@ -26,6 +26,8 @@ def test_decode_resamples_to_16k_mono():
 
 
 def test_voice_routes(cfg, tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("SKYNET_ENV_FILE", str(tmp_path / ".env"))
     heard: list = []
 
@@ -55,5 +57,5 @@ def test_voice_routes(cfg, tmp_path, monkeypatch):
         assert eng["model"] == "small" and {o["id"] for o in eng["options"]} >= {"small", "large-v3-turbo"}
         assert c.put("/voice/engine", json={"model": "large-v3"}).json()["model"] == "large-v3-turbo"
         assert "SKYNET_STT_WINDOW_MODEL=large-v3-turbo" in (tmp_path / ".env").read_text(encoding="utf-8")
-        assert c.put("/voice/engine", json={"model": "cloud:openai"}).status_code == 400
-        assert c.get("/voice/cloud").json() == []
+        assert c.put("/voice/engine", json={"model": "cloud:openai"}).status_code == 400  # no OpenAI key yet
+        assert {p["id"]: p["connected"] for p in c.get("/voice/cloud").json()} == {"groq": False, "openai": False}

@@ -95,10 +95,21 @@ def seed_protocols(service: ScenarioService, marker: Any = None) -> int:
     """Adds the ready protocols once (a marker file remembers it, so deleted ones do not come back)."""
     if marker is not None and marker.exists():
         return 0
+    return _add_templates(service, marker, "1")
+
+
+def reseed_missing(service: ScenarioService, marker: Any) -> int:
+    """Before the agent's tools reached scenarios, «Гра» could not be added on this PC (no open_app): add it once now."""
+    if marker is None or not marker.exists() or marker.read_text(encoding="utf-8").strip() != "1":
+        return 0
+    return _add_templates(service, marker, "2", only="гра")
+
+
+def _add_templates(service: ScenarioService, marker: Any, stamp: str, only: str = "") -> int:
     added = 0
     names = {s["name"].strip().lower() for s in service.list()}
     for raw, enabled in TEMPLATES:
-        if raw["name"].lower() in names:
+        if raw["name"].lower() in names or (only and raw["name"].lower() != only):
             continue
         try:
             service.save({**raw, "enabled": enabled}, author="user")
@@ -107,7 +118,7 @@ def seed_protocols(service: ScenarioService, marker: Any = None) -> int:
             continue
     if marker is not None:
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("1", encoding="utf-8")
+        marker.write_text(stamp, encoding="utf-8")
     return added
 
 

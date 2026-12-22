@@ -97,8 +97,8 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
     }
   });
   // оболонка повідомляє, що курсор зайшов на острівець або вийшов (поза ним вікно наскрізне і браузер подій миші не бачить)
-  window.__skIn = () => { try { f.contentWindow.__skIn && f.contentWindow.__skIn(); } catch (_) {} };
-  window.__skOut = () => { try { f.contentWindow.__skOut && f.contentWindow.__skOut(); } catch (_) {} };
+  window.__skIn = () => { hurry(); try { f.contentWindow.__skIn && f.contentWindow.__skIn(); } catch (_) {} };
+  window.__skOut = () => { hurry(); try { f.contentWindow.__skOut && f.contentWindow.__skOut(); } catch (_) {} };
 
   /* ---------- від головного вікна ---------- */
   const pending = [];
@@ -129,7 +129,14 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
     const key = hit ? [hit.x, hit.y, hit.w, hit.h].join() : "";
     if (key !== lastHit) { lastHit = key; if (hit) desk("island_hit", hit); }
   }
-  setInterval(tick, 50);
+  // швидко (50 мс) лише ~1,5 с після руху чи подій, щоб зона кліку встигала за анімацією; у простої — 4 рази на секунду
+  let fastUntil = 0;
+  const hurry = () => { fastUntil = performance.now() + 1500; };
+  (function loop() { tick(); setTimeout(loop, performance.now() < fastUntil ? 50 : 250); })();
+  addEventListener("message", hurry);
+  if (bc) bc.addEventListener("message", hurry);
+  const watchFrame = () => { try { const w = f.contentWindow; ["pointermove", "pointerdown", "transitionrun", "animationstart"].forEach((e) => w.addEventListener(e, hurry, { passive: true, capture: true })); } catch (_) {} };
+  f.addEventListener("load", watchFrame); watchFrame();
   setInterval(() => desk("island_top"), 4000); // Windows іноді опускає «поверх усіх» вікно після повноекранних програм
 })();
 </script>

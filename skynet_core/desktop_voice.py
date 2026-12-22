@@ -1,8 +1,9 @@
 """Voice for the Tauri window: speech recognition of what the window records (Whisper, on this PC) and
 spoken answers (Microsoft voices through edge-tts). Shapes follow what desktop/ui expects.
 
-The window records the microphone itself and sends WAV over HTTP; live word-by-word streaming
-(/voice/stream) is not here yet, so the window falls back to HTTP on its own.
+The window records the microphone itself and streams 16 kHz PCM over WebSocket /voice/stream (stt_stream.py):
+live words while you speak, Silero VAD against noise, one careful final pass (locally or in the cloud).
+POST /voice/transcribe is the fallback when the stream is down.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -33,6 +34,7 @@ STT_MODELS = {
     "large-v3-turbo": "Whisper Large v3 Turbo — найточніше для української (краще з відеокартою)",
 }
 ALIASES = {"large-v3": "large-v3-turbo", "turbo": "large-v3-turbo"}
+CLOUD_STT = {"groq": ("Groq", "GROQ_API_KEY"), "openai": ("OpenAI", "OPENAI_API_KEY")}
 MAX_AUDIO = 25 * 1024 * 1024
 
 
@@ -64,37 +66,75 @@ class Recognizer:
     """Loads Whisper on first use and keeps it; switching the model reloads it in the background."""
 
     def __init__(self, model: str) -> None:
+        if model.startswith("cloud:") and model.split(":", 1)[1] in CLOUD_STT:
+            self.cloud, model = model, os.environ.get("SKYNET_STT_LOCAL_MODEL") or "small"
+        else:
+            self.cloud = ""
         self.choice = ALIASES.get(model, model) if model in STT_MODELS or model in ALIASES else "small"
         self._stt: Any = None
         self._lock = asyncio.Lock()
 
+    @property
+    def engine(self) -> str:
+        """What answers the final text: "cloud:groq", "cloud:openai" or the local model id."""
+        return self.cloud or self.choice
+
     def use(self, model: str) -> None:
+        if model.startswith("cloud:"):
+            pid = model.split(":", 1)[1]
+            if pid not in CLOUD_STT:
+                raise ValueError(f"Невідомий хмарний рушій «{pid}»")
+            from .stt_stream import cloud_key
+
+            if not cloud_key(pid):
+                raise ValueError(f"Спершу підключи ключ {CLOUD_STT[pid][0]}")
+            self.cloud = model  # live words stay local (when Whisper is installed), the final text comes from the cloud
+            return
         model = ALIASES.get(model, model)
         if model not in STT_MODELS:
             raise ValueError(f"Невідома модель «{model}». Є: {', '.join(STT_MODELS)}")
+        self.cloud = ""
         if model != self.choice:
             self.choice, self._stt = model, None
 
     async def get(self) -> Any:
         async with self._lock:
             if self._stt is None:
+                from .stt_stream import pick_device
                 from .voice import Transcriber
 
-                self._stt = await asyncio.to_thread(Transcriber, self.choice, None, None, self.choice)
+                device = await asyncio.to_thread(pick_device)  # the CPU when the local Qwen fills the GPU
+                cpu_model = self.choice if device == "cpu" else "small"
+                self._stt = await asyncio.to_thread(Transcriber, self.choice, device, None, cpu_model)
             return self._stt
+
+    def loaded_sync(self) -> Any:
+        if self._stt is None:
+            raise RuntimeError("розпізнавання ще не завантажене")
+        return self._stt
 
     def info(self) -> dict[str, Any]:
         active = ""
         if self._stt is not None:
             active = f"{getattr(self._stt, 'model_name', self.choice)} на {'відеокарті' if self._stt.device == 'cuda' else 'процесорі'}"
-        return {"model": self.choice, "active": active,
+        if self.cloud:
+            pid = self.cloud.split(":", 1)[1]
+            active = f"{CLOUD_STT[pid][0]} (хмара)" + (f", слова наживо: {active}" if active else "")
+        return {"model": self.engine, "active": active,
                 "options": [{"id": k, "name": v} for k, v in STT_MODELS.items()]}
 
     async def transcribe_bytes(self, data: bytes, language: str | None) -> str:
+        audio = await asyncio.to_thread(decode_16k, data)
+        if self.cloud:
+            from .stt_stream import cloud_transcribe
+
+            try:
+                return await cloud_transcribe(self.cloud.split(":", 1)[1], audio, language)
+            except Exception:  # noqa: BLE001 - offline or the key ran out: the local model answers
+                pass
         stt = await self.get()
         if language:
             stt.language = language
-        audio = await asyncio.to_thread(decode_16k, data)
         return await asyncio.to_thread(stt.transcribe, audio)
 
 
@@ -114,8 +154,9 @@ def decode_16k(data: bytes) -> Any:
     return mono
 
 
-def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None]) -> APIRouter:
+def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None], token: str | None = None) -> APIRouter:
     router = APIRouter()
+    token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
     rec = Recognizer(os.environ.get("SKYNET_STT_WINDOW_MODEL") or os.environ.get("SKYNET_STT_CPU_MODEL") or "small")
 
     @router.post("/voice/speak")
@@ -152,13 +193,13 @@ def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | No
     @router.put("/voice/engine")
     async def engine_set(body: dict[str, str]) -> dict[str, Any]:
         model = str(body.get("model", ""))
-        if model.startswith("cloud:"):
-            raise HTTPException(400, {"message": "Хмарного розпізнавання в цьому ядрі ще немає: обери локальну модель"})
         try:
             rec.use(model)
         except ValueError as e:
             raise HTTPException(400, {"message": str(e)}) from None
-        save_env("SKYNET_STT_WINDOW_MODEL", rec.choice)
+        save_env("SKYNET_STT_WINDOW_MODEL", rec.engine)
+        if rec.cloud:
+            save_env("SKYNET_STT_LOCAL_MODEL", rec.choice)
         return rec.info()
 
     @router.post("/voice/engine/test")
@@ -170,19 +211,71 @@ def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | No
             return {"ok": False, "text": "", "ms": 0, "engine": rec.choice, "error": f"не вдалося озвучити фразу: {type(e).__name__}"}
         t = time.perf_counter()
         try:
-            text = await rec.transcribe_bytes(audio, "uk")
+            if rec.cloud:
+                from .stt_stream import cloud_transcribe
+
+                text = await cloud_transcribe(rec.cloud.split(":", 1)[1], audio, "uk")
+            else:
+                text = await rec.transcribe_bytes(audio, "uk")
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "text": "", "ms": 0, "engine": rec.choice, "error": f"{type(e).__name__}: {str(e)[:200]}"}
         return {"ok": bool(text), "text": text, "ms": round((time.perf_counter() - t) * 1000), "engine": rec.info()["active"] or rec.choice}
 
-    # Cloud voice services (ElevenLabs, OpenAI) are not in this core yet: the window shows them as not connected.
+    # Cloud speech-to-text (Groq, OpenAI). Keys live in the core .env, the same ones the chat providers use.
+    # Cloud voices for answers (ElevenLabs) are not in this core yet.
     @router.get("/voice/cloud")
     async def cloud() -> list[dict[str, Any]]:
-        return []
+        return [{"id": pid, "name": title, "connected": bool(os.environ.get(env)), "voices": []}
+                for pid, (title, env) in CLOUD_STT.items()]
+
+    def cloud_pid(pid: str) -> str:
+        if pid not in CLOUD_STT:
+            raise HTTPException(400, {"message": "Цей хмарний сервіс у цьому ядрі ще не підключається"})
+        return pid
 
     @router.put("/voice/cloud/{pid}")
-    async def cloud_put(pid: str) -> None:
-        raise HTTPException(400, {"message": "Хмарні голоси в цьому ядрі ще не підключаються"})
+    async def cloud_put(pid: str, body: dict[str, str]) -> dict[str, Any]:
+        key = str(body.get("key", "")).strip()
+        if not key or len(key) > 400:
+            raise HTTPException(400, {"message": "Встав ключ API"})
+        save_env(CLOUD_STT[cloud_pid(pid)][1], key)
+        return {"id": pid, "connected": True}
+
+    @router.delete("/voice/cloud/{pid}")
+    async def cloud_delete(pid: str) -> dict[str, Any]:
+        save_env(CLOUD_STT[cloud_pid(pid)][1], None)
+        if rec.cloud == f"cloud:{pid}":
+            rec.cloud = ""
+            save_env("SKYNET_STT_WINDOW_MODEL", rec.choice)
+        return {"id": pid, "connected": False}
+
+    @router.post("/voice/cloud/{pid}/test")
+    async def cloud_test(pid: str) -> dict[str, Any]:
+        from .stt_stream import cloud_transcribe
+
+        cloud_pid(pid)
+        try:
+            audio = await synthesize("Привіт, це перевірка розпізнавання.", "male")
+        except Exception:  # noqa: BLE001 - no Microsoft voice offline: a second of silence still checks the key
+            import numpy as np
+
+            from .stt_stream import wav_bytes
+
+            audio = wav_bytes(np.zeros(16000, dtype=np.float32))
+        t = time.perf_counter()
+        try:
+            text = await cloud_transcribe(pid, audio, "uk")
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, {"message": str(e)}) from None
+        return {"ok": True, "detail": f"Ключ підійшов · {round((time.perf_counter() - t) * 1000)} мс" + (f" · почув «{text}»" if text else "")}
+
+    @router.websocket("/voice/stream")
+    async def stream(ws: WebSocket) -> None:
+        """Live recognition: the token comes as the first message (the window's WebSocket cannot send headers)."""
+        from .stt_stream import serve
+
+        await ws.accept()
+        await serve(ws, rec, token, rec.engine)
 
     return router
 
