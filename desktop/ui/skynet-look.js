@@ -10,6 +10,48 @@
   const hour = () => { const h = new Date().getHours(); document.body.dataset.hour = h >= 5 && h < 11 ? "morning" : h >= 20 || h < 5 ? "evening" : "day"; };
   hour(); setInterval(hour, 60000);
 
+  /* ---- годинник: чотири види, фон і затемнення ---- */
+  const two = (n) => String(n).padStart(2, "0");
+  const ORD = ["дванадцята", "перша", "друга", "третя", "четверта", "п'ята", "шоста", "сьома", "восьма", "дев'ята", "десята", "одинадцята"];
+  const ACC = ["дванадцяту", "першу", "другу", "третю", "четверту", "п'яту", "шосту", "сьому", "восьму", "дев'яту", "десяту", "одинадцяту"];
+  const NUM = ["", "одна", "дві", "три", "чотири", "п'ять", "шість", "сім", "вісім", "дев'ять", "десять", "одинадцять", "дванадцять", "тринадцять", "чотирнадцять", "чверть", "шістнадцять", "сімнадцять", "вісімнадцять", "дев'ятнадцять", "двадцять"];
+  const num = (n) => (n <= 20 ? NUM[n] : "двадцять " + NUM[n - 20]);
+  function words(h, m) {
+    const next = (h + 1) % 12;
+    if (m === 0) return [ORD[h % 12], "рівно"];
+    if (m === 30) return ["пів на", ACC[next]];
+    if (m < 30) return [num(m) + " на", ACC[next]];
+    return ["за " + num(60 - m), ORD[next]];
+  }
+  const face = () => (["hands", "words", "horizon"].includes(ST.clock) ? ST.clock : "digits");
+  function html(kind, live) {
+    const d = new Date(), h = d.getHours(), m = d.getMinutes(), s = d.getSeconds(), sec = live && ST.sec;
+    if (kind === "hands") {
+      const ray = (deg, len, w, c) => `<line x1="50" y1="50" x2="${(50 + len * Math.sin((deg * Math.PI) / 180)).toFixed(1)}" y2="${(50 - len * Math.cos((deg * Math.PI) / 180)).toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+      const ticks = Array.from({ length: 12 }, (_, i) => `<line x1="50" y1="6" x2="50" y2="${i % 3 ? 9 : 12}" stroke="#8A7B6C" stroke-width="1.2" transform="rotate(${i * 30} 50 50)"/>`).join("");
+      return `<svg class="ck-hands" viewBox="0 0 100 100" role="img" aria-label="${two(h)}:${two(m)}"><circle cx="50" cy="50" r="47" fill="#14110F" stroke="#41372F"/>${ticks}${ray((h % 12) * 30 + m / 2, 24, 3.2, "#F5EBDD")}${ray(m * 6, 34, 2.2, "var(--acc)")}${sec ? ray(s * 6, 38, 0.8, "#BBA0DC") : ""}<circle cx="50" cy="50" r="3" fill="var(--acc)"/></svg>`;
+    }
+    if (kind === "words") { const [a, b] = words(h, m); return `<span class="ck-words"><b>${a}</b><b>${b}</b></span>`; }
+    if (kind === "horizon") {
+      const t = h + m / 60, day = t >= 6 && t < 18, k = day ? (t - 6) / 12 : ((t + 6) % 24) / 12, x = (100 - 80 * Math.cos(k * Math.PI)).toFixed(1), y = (92 - 78 * Math.sin(k * Math.PI)).toFixed(1);
+      return `<span class="ck-hor"><svg viewBox="0 0 200 104"><path d="M20 92a80 78 0 0 1 160 0" fill="none" stroke="#6B5D50" stroke-width="1.5" stroke-dasharray="3 6"/><path d="M6 92h188" stroke="#41372F" stroke-width="1.5"/><circle cx="${x}" cy="${y}" r="9" fill="${day ? "var(--acc)" : "#F5EBDD"}"/></svg><b>${two(h)}:${two(m)}${sec ? ":" + two(s) : ""}</b></span>`;
+    }
+    return `<b>${two(h)}</b><b>${two(m)}</b>${sec ? `<em class="ck-sec">${two(s)}</em>` : ""}`;
+  }
+  let tick = 0, last = "";
+  function paintClock() {
+    const c = document.getElementById("clock"); if (!c) return;
+    const out = html(face(), true);
+    if (out !== last || !c.firstChild) { c.innerHTML = last = out; c.dataset.face = face(); }
+  }
+  function apply() {
+    document.body.dataset.sky = ST.sky || "mount";
+    document.body.style.setProperty("--sky-dim", String((ST.dim || 0) / 100));
+    clearInterval(tick); tick = setInterval(paintClock, ST.sec ? 1000 : 5000); last = ""; paintClock();
+  }
+  window.SkClock = { html, face, paint: paintClock, apply };
+  apply();
+
   // значки для знайомих програм, решта — перша літера назви
   const P = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const KNOWN = [

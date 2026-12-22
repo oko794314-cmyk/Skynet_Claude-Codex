@@ -1,6 +1,6 @@
 /* Вигляд за макетом Figma: персик веде людина, бузок веде агент. Підключається останнім. */
 html:root{--f:'Onest',system-ui,'Segoe UI',sans-serif;--ink:#F5EBDD!important;--mut:#AA9D8D!important;--surf:#1F1A16!important;--line:#41372F!important;
-  --bgt:#1B1613!important;--bgb:#14110F!important;--lilac:#BBA0DC;--peach-g:linear-gradient(180deg,#F8C79F,#E79F6B);--lilac-g:linear-gradient(180deg,#CFB8EC,#A98BD0);
+  --bgt:#1B1613!important;--bgb:#14110F!important;--lilac:#BBA0DC;--peach-g:linear-gradient(180deg,color-mix(in srgb,var(--acc,#F0B486) 82%,#fff),color-mix(in srgb,var(--acc,#F0B486) 90%,#8a3d0f));--lilac-g:linear-gradient(180deg,#CFB8EC,#A98BD0);
   --panel:linear-gradient(180deg,#27211C,#191512);--out:cubic-bezier(.23,1,.32,1)}
 html body{font-family:var(--f);background:radial-gradient(min(820px,60vw) 460px at 50% 0,#38271D 0,#14110F 100%) #14110F}
 html body button,html body input,html body textarea,html body select{font-family:var(--f)}
@@ -184,3 +184,51 @@ html body .skn-foot{border:0;justify-content:flex-end}
 html body .skn-foot span:not(.ok):not(.err){visibility:hidden}
 html body .skn .skn-node.single .skn-outs{display:flex}
 html body .skn .skn-node.single .skn-out{position:relative;right:auto;top:auto;height:18px;padding:0}
+
+/* ---------- годинник і фон ---------- */
+html body[data-sky=forest] .scene{filter:hue-rotate(72deg) saturate(.8)!important}
+html body[data-sky=sea] .scene{filter:hue-rotate(188deg) saturate(.85)!important}
+html body[data-sky=night] .scene{filter:hue-rotate(232deg) saturate(.8) brightness(.8)!important}
+html body .scene::after{content:"";position:absolute;inset:0;background:#0b0908;opacity:var(--sky-dim,0)}
+.ck-words{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.ck-words b{font-weight:700}.ck-words b+b{color:var(--acc)}
+.ck-hor{display:flex;flex-direction:column;align-items:center}.ck-hor b{font-weight:700}
+.ck-hands{display:block}
+html body #home .clock[data-face=words]{font-size:clamp(34px,6vh,54px)!important;line-height:1.1!important;letter-spacing:-.02em!important}
+html body #home .clock .ck-hands{width:clamp(150px,27vh,240px);height:auto}
+html body #home .clock .ck-hor svg{width:clamp(220px,34vh,320px)}
+html body #home .clock .ck-hor b{font-size:clamp(34px,6vh,52px);color:var(--ink)}
+.ck-sec{display:block;font-style:normal;font-size:20px;letter-spacing:.1em;color:var(--mut);text-align:center;line-height:1.6}
+
+/* ---------- Налаштування → Вигляд ---------- */
+.lv-top{display:grid;grid-template-columns:minmax(240px,1.3fr) minmax(280px,1fr);gap:20px;align-items:stretch}
+@media (max-width:1100px){.lv-top{grid-template-columns:1fr}}
+.lv-prev{position:relative;min-height:240px;border-radius:24px;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 0,#38271D,#14110F)}
+.lv-prev i{position:absolute;inset:40% 0 0;background:url(look/mount-dusk.svg) center bottom/cover}
+.lv-prev[data-sky=forest] i{filter:hue-rotate(72deg) saturate(.8)}.lv-prev[data-sky=sea] i{filter:hue-rotate(188deg) saturate(.85)}.lv-prev[data-sky=night] i{filter:hue-rotate(232deg) brightness(.8)}
+.lv-clock{position:relative;z-index:1;font-size:52px;font-weight:700;line-height:.95;text-align:center;letter-spacing:-.03em;margin-bottom:40px}
+.lv-clock>b{display:block}.lv-clock>b+b{color:var(--acc)}
+.lv-clock .ck-hands{width:130px}.lv-clock .ck-words{font-size:28px}.lv-clock .ck-hor svg{width:200px}.lv-clock .ck-hor b{font-size:30px}
+.lv-faces{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.lv-faces button,.lv-skies button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:18px;transition:transform .16s var(--out),border-color .15s}
+.lv-faces button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;height:118px;padding:10px}
+.lv-faces button[aria-pressed=true],.lv-skies button[aria-pressed=true]{border:2px solid var(--acc)}
+.lv-faces button:active,.lv-skies button:active{transform:scale(.97)}
+.lv-f{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:24px;font-weight:700;line-height:1}
+.lv-f>b+b{color:var(--acc)}
+.lv-f .ck-hands{width:62px}.lv-f .ck-words{font-size:13px}.lv-f .ck-hor svg{width:96px}.lv-f .ck-hor b{font-size:13px}
+.lv-faces small{font-size:12px;color:var(--mut)}
+.lv-dots{display:flex;gap:14px;padding:4px 0 12px}
+.lv-dots button{width:38px;height:38px;border-radius:50%;border:0;background:var(--c);cursor:pointer;transition:transform .16s var(--out)}
+.lv-dots button:hover{transform:scale(1.08)}
+.lv-dots button[aria-pressed=true]{box-shadow:0 0 0 3px #14110F,0 0 0 5px var(--c)}
+.lv-skies{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.lv-skies button{position:relative;height:96px;overflow:hidden;text-align:left;padding:0}
+.lv-skies button::before{content:"";position:absolute;inset:0;background:url(look/mount-dusk.svg) center bottom/220% no-repeat #3a2a20}
+.lv-skies button[data-sky=forest]::before{filter:hue-rotate(72deg) saturate(.8)}.lv-skies button[data-sky=sea]::before{filter:hue-rotate(188deg) saturate(.85)}.lv-skies button[data-sky=night]::before{filter:hue-rotate(232deg) brightness(.8)}
+.lv-skies span{position:absolute;left:12px;bottom:10px;font-weight:600;font-size:13px;text-shadow:0 1px 6px #000}
+.lv-found h3{display:flex;justify-content:space-between;align-items:center}
+.lv-found h3 button{border:0;background:none;color:var(--mut);cursor:pointer;font:inherit;font-size:12px;text-transform:none;letter-spacing:0}
+.lv-found h3 button:hover{color:var(--acc)}
+.ck-words b:first-child{color:var(--ink)!important}.ck-words b+b{color:var(--acc)!important}
+@media (max-width:1100px){html body #home #quick.lk-apps{gap:6px}.lk-app{width:40px}.lk-app span{display:none}.lk-app i{width:40px;height:40px;border-radius:13px}}

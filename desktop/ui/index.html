@@ -1125,7 +1125,7 @@ const focusedWin=()=>WINS.filter(w=>w.state==='open').sort((a,b)=>(b.el.style.zI
 
 /* Головна */
 function renderClock(){const now=new Date(),h=String(now.getHours()).padStart(2,'0'),m=String(now.getMinutes()).padStart(2,'0');
-  $('#clock').innerHTML=`<b>${h}</b><b>${m}</b>`;
+  if(window.SkClock)window.SkClock.paint();else $('#clock').innerHTML=`<b>${h}</b><b>${m}</b>`;
   const D=['неділя','понеділок','вівторок','середа','четвер',"п'ятниця",'субота'],M=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
   $('#date').textContent=`${D[now.getDay()]}, ${now.getDate()} ${M[now.getMonth()]}`}
 setInterval(renderClock,30000);

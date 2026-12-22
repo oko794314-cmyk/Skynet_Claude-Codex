@@ -11,18 +11,18 @@
   const PAGES = {};
   const page = (id, view, load) => { PAGES[id] = { view, load }; };
   const NAV = [
-    ["agent", "Агент", '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16v4M16 18h4"/>'],
-    ["models", "Моделі", '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>'],
-    ["voice", "Голос", '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'],
-    ["access", "Дозволи", '<path d="M12 3l8 3v5c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6z"/>'],
     ["iface", "Вигляд", '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 8l6-1.8M12 12h8.5M12 16l6 1.8"/>'],
-    ["island", "Острівець", '<path d="M4 4h16M7 4v3a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4V4"/><path d="M10 7.5h.01M14 7.5h.01"/>'],
+    ["agent", "Агент", '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16v4M16 18h4"/>'],
+    ["voice", "Голос", '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'],
+    ["access", "Теки й дозволи", '<path d="M12 3l8 3v5c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6z"/>'],
+    ["models", "Моделі", '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>'],
     ["binds", "Клавіші", '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'],
+    ["island", "Острівець", '<path d="M4 4h16M7 4v3a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4V4"/><path d="M10 7.5h.01M14 7.5h.01"/>'],
     ["memory", "Пам'ять і файли", '<path d="M4 7a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>'],
     ["integr", "Інтеграції", '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'],
     ["about", "Про Скайнет", '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'],
   ];
-  const known = (id) => (NAV.some((t) => t[0] === id) ? id : "agent");
+  const known = (id) => (NAV.some((t) => t[0] === id) ? id : "iface");
   const SUB = { agent: "Хто він для тебе і як відповідає", models: "Чим агент думає", voice: "Як ви розмовляєте вголос", access: "Що йому можна без запитань", iface: "Кольори, шпалери, вікна", island: "Смужка вгорі екрана", binds: "Комбінації клавіш", memory: "Що він бачить і пам'ятає", integr: "Зв'язок з іншими сервісами", about: "Версія та твої дані" };
   const headHtml = (id) => `<h2>${NAV.find((t) => t[0] === id)[1]}</h2><p>${SUB[id]}</p>`;
   const tile = (go, k, v, note) => `<button class="op-tile" data-act="go" data-v="${go}"><small>${k}</small><b>${v}</b><span>${note}</span></button>`;
@@ -55,14 +55,22 @@
   page("iface", (el) => {
     const d = desk(), vis = VIS(), th = ST.eveAuto ? "auto" : ST.evening ? "eve" : "day";
     const time = (k, def, l) => `<input class="op-in op-time" type="time" data-time="${k}" value="${esc(ST[k] || def)}" aria-label="${l}">`;
-    el.innerHTML = group(`Стіл «${esc(d.n || "Головний")}»`,
-      row("Назва стола", `<input class="op-in" data-desk-name maxlength="24" value="${esc(d.n || "")}" aria-label="Назва стола">`)
-      + row("Тема", seg("theme", [["day", "Звичайна"], ["eve", "Вечірня"], ["auto", "За часом"]], th))
-      + (th === "auto" ? row("Вечір триває", time("eveFrom", "18:00", "Початок") + '<span class="op-v">до</span>' + time("eveTo", "06:00", "Кінець")) : "")
-      + row("Шпалери", seg("bg", [["mount", "Гори"], ["waves", "Хвилі"]], d.bgm || ST.bgMode || "mount"))
-      + `<div class="op-row op-col"><div class="op-n"><span>Колір кнопок</span></div>${hues("acc", d.acc == null ? null : +d.acc, DEFA, 60, 68)}</div>`
-      + `<div class="op-row op-col"><div class="op-n"><span>Колір фону</span></div>${hues("bg", d.bg == null ? null : +d.bg, DEFB, 30, 34)}</div>`
-      + row("Інші столи", btn("desks", "Показати"), "у кожного свої кольори"))
+    const face = (window.SkClock && window.SkClock.face()) || "digits", sky = ST.sky || "mount", acc = d.acc == null ? null : +d.acc;
+    const faces = [["digits", "Цифри"], ["hands", "Стрілки"], ["words", "Словами"], ["horizon", "Горизонт"]];
+    const skies = [["mount", "Гори"], ["forest", "Ліс"], ["sea", "Море"], ["night", "Ніч"]];
+    const dots = [[null, 26, "Персиковий"], [45, 45, "Жовтий"], [130, 130, "Зелений"], [208, 208, "Блакитний"], [335, 335, "Рожевий"]];
+    el.innerHTML = `<div class="lv-top"><div class="lv-prev" data-sky="${sky}" aria-hidden="true"><div class="lv-clock">${window.SkClock ? window.SkClock.html(face) : ""}</div><i></i></div>`
+      + group("Годинник", `<div class="lv-faces">${faces.map(([v, n]) => `<button data-face="${v}" aria-pressed="${v === face}"><span class="lv-f">${window.SkClock ? window.SkClock.html(v) : ""}</span><small>${n}</small></button>`).join("")}</div>`
+        + row("Показувати секунди", sw("sec", !!ST.sec, "Показувати секунди"), "годинник на Головній")) + `</div>`
+      + group("Твій колір", `<div class="lv-dots">${dots.map(([v, h, n]) => `<button data-hue="acc" data-v="${v == null ? "" : v}" aria-pressed="${acc === v}" style="--c:hsl(${h} 75% 73%)" title="${n}" aria-label="${n}"></button>`).join("")}</div>`
+        + row("Затемнення фону", `<input class="op-rng" type="range" min="0" max="80" value="${ST.dim || 0}" data-dim aria-label="Затемнення фону">`))
+      + group("Фон", `<div class="lv-skies">${skies.map(([v, n]) => `<button data-sky="${v}" aria-pressed="${v === sky}"><span>${n}</span></button>`).join("")}</div>`)
+      + group(`Стіл «${esc(d.n || "Головний")}»`,
+        row("Назва стола", `<input class="op-in" data-desk-name maxlength="24" value="${esc(d.n || "")}" aria-label="Назва стола">`)
+        + row("Тема", seg("theme", [["day", "Звичайна"], ["eve", "Вечірня"], ["auto", "За часом"]], th))
+        + (th === "auto" ? row("Вечір триває", time("eveFrom", "18:00", "Початок") + '<span class="op-v">до</span>' + time("eveTo", "06:00", "Кінець")) : "")
+        + row("Привітання маскота", sw("greet", ST.greet !== false, "Привітання маскота"), "після запуску пропонує, чим зайнятись")
+        + row("Інші столи", btn("desks", "Показати"), "у кожного свої кольори"))
     + group("Вікна", row("Місто для погоди", pick('data-sel="city"', "Місто для погоди", [["vas", "Васильків"], ["kyiv", "Київ"]], ST.wcity || "vas"))
       + row("Легкий режим", sw("lite", !!(window.SkPerf && window.SkPerf.lite()), "Легкий режим"), "менше ефектів, для слабкого комп'ютера")
       + row("Тьмяніти без дії", pick('data-sel="idle"', "Тьмяніти без дії", [[0, "Ніколи"], [10000, "Через 10 с"], [20000, "Через 20 с"], [60000, "Через хвилину"], [300000, "Через 5 хв"]], ST.idleDim == null ? 20000 : ST.idleDim))
@@ -202,17 +210,21 @@
   // вікно може зʼєднуватися зі сторінкою вже після mount, тому isConnected тут не питаємо
   const pane = () => host && host.querySelector(".op-pane");
   let query = "";
-  function results() { // пошук іде по тих самих сторінках, тому нічого не треба описувати двічі
+  const SYN = { "Годинник": "час годинник стрілки цифри", "Твій колір": "колір акцент тема", "Фон": "шпалери фон картинка гори ліс море ніч", "Теки": "тека папка файли доступ заборона", "Самостійність": "дозвіл питати" };
+  function results() { // пошук іде по тих самих сторінках і показує самі перемикачі: міняти можна прямо тут
     const q = query.toLowerCase(), out = [], tmp = document.createElement("div");
     for (const [id, name] of NAV) {
       PAGES[id].view(tmp);
-      tmp.querySelectorAll(".op-row .op-n > span").forEach((x) => {
-        const n = x.textContent.trim(), hint = (x.nextElementSibling || {}).textContent || "", g = (x.closest(".op-g") || tmp).querySelector("h3");
-        if (n && `${n} ${hint} ${g ? g.textContent : ""} ${name}`.toLowerCase().includes(q)) out.push([id, name, n, hint]);
+      tmp.querySelectorAll(".op-g").forEach((g) => {
+        const h = g.querySelector("h3"), title = h ? h.textContent : "";
+        if (`${title} ${SYN[title] || ""}`.toLowerCase().includes(q)) return out.push([id, name, title, g.innerHTML.replace(/<h3>.*?<\/h3>/, "")]);
+        const rows = [...g.querySelectorAll(".op-row")].filter((r) => { const n = r.querySelector(".op-n"); return n && n.textContent.toLowerCase().includes(q); });
+        if (rows.length) out.push([id, name, title, rows.map((r) => r.outerHTML).join("")]);
       });
-      tmp.querySelectorAll("h3").forEach((h) => { if (h.textContent.toLowerCase().includes(q) && !out.some((r) => r[0] === id)) out.push([id, name, h.textContent, ""]); });
     }
-    pane().innerHTML = out.length ? out.slice(0, 40).map(([id, page_, n, hint]) => `<button class="op-hit" data-hit="${id}" data-n="${esc(n)}"><span>${esc(n)}</span><small>${esc(page_)}${hint ? " · " + esc(hint) : ""}</small></button>`).join("") : none("Нічого не знайшлось");
+    const y = host.scrollTop;
+    pane().innerHTML = out.length ? out.slice(0, 12).map(([id, page_, title, html]) => `<section class="op-g lv-found"><h3>${title}<button data-hit="${id}" data-n="${esc(title)}">${esc(page_)} ›</button></h3>${html}</section>`).join("") : none("Нічого не знайшлось");
+    host.scrollTop = y;
   }
   async function search(v) {
     query = v.trim(); if (!query) return open(ST.settab);
@@ -283,6 +295,10 @@
     if (d.nav) return open(d.nav, true);
     if (d.chip) { const box = pane().querySelector("[data-persona]"), v = box.value.trim(); if (!v.toLowerCase().includes(d.chip.toLowerCase())) box.value = v ? v.replace(/[.,]?$/, ", ") + d.chip.toLowerCase() : d.chip; ST.persona = box.value; keep(); return; }
     if (d.hit) return jump(d.hit, d.n);
+    if (d.face) { ST.clock = d.face; keep(); window.SkClock && window.SkClock.apply(); return draw(); }
+    if (d.sky) { ST.sky = d.sky; desk().bgm = "mount"; deskDone(); window.SkClock && window.SkClock.apply(); return draw(); }
+    if (d.sw === "sec") return flip(t, (v) => { ST.sec = v; keep(); window.SkClock && window.SkClock.apply(); setTimeout(draw, 170); });
+    if (d.sw === "greet") return flip(t, (v) => { ST.greet = v; keep(); });
     if (d.sw === "speak") return flip(t, (v) => { speak(v); setTimeout(draw, 170); });
     if (d.sw === "lite") return flip(t, (v) => window.SkPerf.lite(v));
     const isle = () => pane().querySelector(".op-isle");
@@ -311,7 +327,8 @@
   const hueLive = (key, v) => { desk()[key] = +v; if (!ht) ht = requestAnimationFrame(() => { ht = 0; try { paint(); } catch (_) {} }); clearTimeout(hs); hs = setTimeout(deskDone, 250); };
   function input(e) {
     const t = e.target, d = t.dataset;
-    if (d.huer) hueLive(d.huer, t.value);
+    if (d.dim != null) { ST.dim = +t.value; window.SkClock && window.SkClock.apply(); clearTimeout(pt); pt = setTimeout(keep, 300); }
+    else if (d.huer) hueLive(d.huer, t.value);
     else if (d.vis) { const v = VIS(); if (v) { v[d.vis] = d.vis === "opacity" ? 100 - t.value : +t.value; saveVisualSettings(); } }
     else if (d.persona != null) { ST.persona = t.value; clearTimeout(pt); pt = setTimeout(keep, 300); }
     else if (d.find != null) { find = t.value; pane().querySelector("[data-tools]").innerHTML = toolRows(); }
@@ -319,7 +336,7 @@
   }
   function mount(el) {
     host = el;
-    el.innerHTML = `<div class="op-in-wrap"><nav class="op-nav" aria-label="Розділи налаштувань"><input class="op-in op-q" data-q type="search" placeholder="Пошук" autocomplete="off" aria-label="Пошук у налаштуваннях">${NAV.map(([id, n, ic]) => `<button data-nav="${id}" title="${n}">${I(ic)}<span>${n}</span></button>`).join("")}</nav><div class="op-main"><header class="op-head"></header><div class="op-pane"></div></div></div>`;
+    el.innerHTML = `<div class="op-in-wrap"><nav class="op-nav" aria-label="Розділи налаштувань"><input class="op-in op-q" data-q type="search" placeholder="Що змінити?" autocomplete="off" aria-label="Пошук у налаштуваннях">${NAV.map(([id, n, ic]) => `<button data-nav="${id}" title="${n}">${I(ic)}<span>${n}</span></button>`).join("")}</nav><div class="op-main"><header class="op-head"></header><div class="op-pane"></div></div></div>`;
     el.addEventListener("click", click); el.addEventListener("change", change); el.addEventListener("input", input);
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target.dataset.tok != null) el.querySelector('[data-act="tgon"]').click();
