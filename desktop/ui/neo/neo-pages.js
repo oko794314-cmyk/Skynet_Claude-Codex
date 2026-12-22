@@ -1,7 +1,7 @@
 /* Скайнет · необруталізм: Головна, Чат, Задачі, Екран і миша, Протоколи, Моделі й токени, Доступи. */
 (() => {
   "use strict";
-  const { $, $$, esc, fmt, icon, today, LS, api, events, B, Models, Wallet, Profile, toast, modal, drag, render, go } = Neo;
+  const { $, $$, esc, fmt, icon, today, LS, api, events, B, Models, Wallet, post, Profile, toast, modal, drag, render, go } = Neo;
 
   /* ================= ГОЛОВНА ================= */
   const NOTE_DEF = {
@@ -119,10 +119,12 @@
 
   async function fillNote(id, body) {
     if (id === "wallet") {
-      body.innerHTML = `<div class="big">${fmt(Wallet.balance)}</div><div class="muted">токенів на картці</div><div class="row" style="margin-top:auto"><a class="btn sm l" href="#account">${icon("card")}Картка</a><button class="btn sm y" data-bonus>${icon("gift")}Бонус</button></div>`;
-      const b = $("[data-bonus]", body); const got = Wallet.s.done["daily-" + today()];
-      if (got) { b.disabled = true; b.textContent = "Бонус узято"; }
-      b.addEventListener("click", () => { if (Wallet.s.done["daily-" + today()]) return; Wallet.s.done["daily-" + today()] = true; Wallet.add(10, "Щоденний вхід"); toast("+10 токенів"); fillNote(id, body); });
+      if (!Wallet.s) await Wallet.refresh();
+      body.innerHTML = `<div class="big">${Wallet.s ? fmt(Wallet.balance) : "—"}</div><div class="muted">${Wallet.s ? "токенів на картці" : "запусти Скайнет на ПК"}</div><div class="row" style="margin-top:auto"><a class="btn sm l" href="#account">${icon("card")}Картка</a><button class="btn sm y" data-bonus>${icon("gift")}Бонус</button></div>`;
+      const b = $("[data-bonus]", body);
+      if (!Wallet.s) b.disabled = true;
+      else if (Wallet.tx.some((t) => t.kind === "earn" && t.label === "Щоденний бонус" && new Date(t.at).toDateString() === new Date().toDateString())) { b.disabled = true; b.textContent = "Бонус узято"; }
+      b.addEventListener("click", async () => { const n = await Wallet.earn("daily", today()); toast(n ? "+" + n + " токенів" : "Бонус уже взято"); fillNote(id, body); });
     } else if (id === "pro") {
       body.innerHTML = `<b style="font:800 18px var(--head)">У 3 рази швидше</b><div class="muted">Сильні моделі без черги, 25 000 токенів щомісяця, свій голос.</div><a class="btn sm dark" href="#account" style="margin-top:auto;align-self:flex-start">${icon("bolt")}Глянути Pro</a>`;
     } else if (id === "status") {
@@ -164,7 +166,7 @@
     async setDone(id, done) {
       try { await api("/tasks/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify({ done }) }); }
       catch (e) { if (B.online) throw e; LS.set("demoTasks", this.demo().map((t) => t.id === id ? { ...t, done } : t)); }
-      if (done) { const k = "task-" + id; if (!Wallet.s.done[k]) { Wallet.s.done[k] = true; Wallet.add(2, "Задачу виконано"); } }
+      if (done) Wallet.earn("task", id);
     },
     async del(id) {
       try { await api("/tasks/" + encodeURIComponent(id), { method: "DELETE" }); }

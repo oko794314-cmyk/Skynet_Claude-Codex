@@ -1,50 +1,32 @@
 /* Скайнет · необруталізм: Акаунт. Профіль, картка з токенами, аналітика витрат, новини й тарифи.
-   Токени й покупки тут: локальна симуляція. Справжні платежі не підключені (лише з окремого дозволу власника). */
+   Баланс, журнал, тариф і переказ беруться з ядра (/wallet). Справжні платежі не підключені (лише з окремого дозволу власника). */
 (() => {
   "use strict";
-  const { $, $$, esc, fmt, icon, today, LS, api, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, render } = Neo;
+  const { $, $$, esc, fmt, icon, today, LS, api, post, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, render } = Neo;
 
   const PLANS = [
-    { id: "free", name: "Free", price: "0 ₴", per: "назавжди", bg: "var(--paper)", feats: ["500 токенів на старті + 10 щодня", "Свій Qwen без ліміту (×0)", "Чат, задачі, протоколи", "Керування ПК з підтвердженням"] },
+    { id: "free", name: "Free", price: "0 ₴", per: "назавжди", bg: "var(--paper)", feats: ["10 токенів щодня + 2 за задачу", "Свій Qwen без ліміту (×0)", "Чат, задачі, протоколи", "Керування ПК з підтвердженням"] },
     { id: "pro", name: "Pro", price: "149 ₴", per: "/міс", bg: "var(--butter)", hot: true, feats: ["25 000 токенів щомісяця", "Сильні моделі без черги", "Голос Скайнета й швидкий режим", "Протоколи за розкладом", "Skynet Defense на всіх ПК"] },
     { id: "ultra", name: "Ultra", price: "399 ₴", per: "/міс", bg: "var(--lilac)", feats: ["100 000 токенів щомісяця", "Власна модель Sky 1.0", "Агент на телефоні 24/7", "Пріоритетна підтримка"] },
   ];
   const NEWS = [
     { tag: "Новинка", title: "Pro: Скайнет утричі швидший", text: "Сильні моделі без черги і швидкий режим для простих задач.", cta: "Спробувати Pro", act: "pro", bg: "var(--butter)", art: "bolt" },
-    { tag: "-30%", title: "Пакет 10 000 токенів дешевше", text: "Лише цього тижня: більше задач за ті самі гроші.", cta: "Глянути пакети", act: "topup", bg: "var(--pink)", art: "coin" },
+    { tag: "Промокод", title: "Є промокод? Введи його", text: "Токени або тиждень Pro. Код діє один раз.", cta: "Ввести код", act: "promo", bg: "var(--pink)", art: "coin" },
     { tag: "Скоро", title: "Sky 1.0: своя модель", text: "Малий Qwen для швидких відповідей + великий для складного. В Ultra першим.", cta: "Про Ultra", act: "ultra", bg: "var(--lilac)", art: "crown" },
     { tag: "Протокол", title: "«Робочий ранок» за 1 клік", text: "Пошта, Telegram, музика й план дня: усе відкривається само.", cta: "Відкрити", act: "protocols", bg: "var(--mint)", art: "proto" },
-    { tag: "Бонус", title: "Запроси друга: +200", text: "Друг отримає 300 токенів, ти 200, коли він увійде.", cta: "Заробити", act: "earn", bg: "var(--sky)", art: "gift" },
+    { tag: "Бонус", title: "Щоденні токени", text: "+10 щодня і +2 за кожну виконану задачу. До 100 на добу.", cta: "Забрати", act: "earn", bg: "var(--sky)", art: "gift" },
   ];
-  const EARN = [
-    ["daily", "Щоденний вхід", "Раз на день", 10, true],
-    ["learn", "Пройти навчання", "5 коротких кроків", 50],
-    ["proto", "Створити свій протокол", "Ланцюжок дій без ШІ", 80],
-    ["rate", "Оцінити 10 відповідей", "Допомагає агенту вчитись", 30],
-    ["friend", "Запросити друга", "Коли друг увійде", 200],
-  ];
-  const PACKS = [["500", "Старт", "49 ₴"], ["2 000", "Щодня", "149 ₴"], ["10 000", "Робота", "499 ₴"]];
   const MCOL = ["#D9CCFF", "#FFF1A8", "#C8F0DA", "#FFD6C2", "#BFE3FF", "#FFC8E1"];
 
   /* ---------- дані для аналітики: з ядра (реальні токени) або з гаманця; якщо порожньо, приклад ---------- */
   async function usage() {
-    let days = {}, models = [], real = false;
-    try {
-      const u = await api("/account/usage");
-      Object.entries(u.days || {}).forEach(([d, v]) => { days[d] = Math.ceil(((v.input || 0) + (v.output || 0)) / 1000); });
-      models = (u.models || []).map((m) => ({ name: Models.name(m.model), v: Math.ceil(((m.input || 0) + (m.output || 0)) / 1000) })).filter((m) => m.v > 0);
-      real = Object.values(days).some((v) => v > 0);
-    } catch (_) {}
-    if (!real) {
-      days = { ...(Wallet.s.spent || {}) };
-      real = Object.values(days).some((v) => v > 0);
-    }
+    const days = {};
+    Wallet.tx.filter((t) => t.amt < 0 && (t.kind === "spend" || t.kind === "buy")).forEach((t) => { const d = new Date(t.at).toISOString().slice(0, 10); days[d] = (days[d] || 0) - t.amt; });
+    let models = [];
+    try { const u = await api("/account/usage"); models = (u.models || []).map((m) => ({ name: Models.name(m.model), v: Math.ceil(((m.input || 0) + (m.output || 0)) / 1000) })).filter((m) => m.v > 0); } catch (_) {}
     const out = [];
     for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); out.push({ d, v: days[d] || 0 }); }
-    let sample = false;
-    if (!out.some((x) => x.v > 0)) { sample = true; out.forEach((x, i) => { x.v = Math.round(18 + 30 * Math.abs(Math.sin(i * 1.7)) + (i % 7 > 4 ? 25 : 0)); }); }
-    if (!models.length) models = sample ? [{ name: "Свій Qwen", v: 0 }, { name: "Gemini Flash", v: 210 }, { name: "Gemini Pro", v: 120 }, { name: "Groq Llama", v: 60 }] : [{ name: Models.name(Models.current()), v: out.reduce((n, x) => n + x.v, 0) }];
-    return { days: out, models, sample };
+    return { days: out, models, sample: false };
   }
   function barsHtml(days) {
     const max = Math.max(1, ...days.map((x) => x.v));
@@ -60,14 +42,14 @@
   async function miniChart(el) {
     const u = await usage(); if (!el.isConnected) return;
     const week = u.days.slice(-7).reduce((n, x) => n + x.v, 0);
-    el.innerHTML = `<div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><b>${fmt(week)}</b><span>за 7 днів${u.sample ? " · приклад" : ""}</span></div><div class="kpi"><b>${fmt(Wallet.balance)}</b><span>на картці</span></div></div>${barsHtml(u.days)}`;
+    el.innerHTML = `<div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><b>${fmt(week)}</b><span>за 7 днів</span></div><div class="kpi"><b>${fmt(Wallet.balance)}</b><span>на картці</span></div></div>${barsHtml(u.days)}`;
   }
 
   /* ---------- сторінка ---------- */
   render.account = (view) => {
-    const pro = Wallet.s.plan === "pro" || Wallet.s.plan === "ultra";
-    const done = Object.keys(Wallet.s.done).filter((k) => k.startsWith("task-")).length;
-    const xp = Wallet.s.tx.reduce((n, t) => n + Math.abs(t.amt), 0) - 500 + done * 20 + 40;
+    if (!Wallet.s) { Wallet.refresh().then((w) => { if (w && Neo.page === "account") render.account(view); }); view.innerHTML = `<div class="card"><div class="empty">Картка й акаунт живуть у ядрі. Запусти Скайнет на ПК, і тут з'явиться баланс, історія й тариф.</div></div>`; return; }
+    const pro = Wallet.plan === "pro" || Wallet.plan === "ultra";
+    const xp = Wallet.tx.reduce((n, t) => n + Math.abs(t.amt), 0);
     const lvl = { n: 1 + Math.floor(Math.max(0, xp) / 150) }; lvl.left = 150 - (Math.max(0, xp) % 150); lvl.pct = Math.round((150 - lvl.left) / 150 * 100);
     const days = Math.max(1, Math.round((Date.now() - new Date(Profile.s.since).getTime()) / 864e5) + 1);
     view.innerHTML = `<div class="acc">
@@ -76,7 +58,7 @@
         <span class="blob" style="width:90px;height:90px;right:90px;bottom:-50px;background:var(--mint)"></span>
         <button class="ava" id="avaBtn" aria-label="Змінити аватарку">${avatarHtml()}</button>
         <div class="col" style="gap:4px;min-width:0">
-          <div class="row" style="flex-wrap:wrap;gap:8px"><h2>${esc(Profile.s.name)}</h2><span class="badge" style="background:${pro ? "var(--butter)" : "var(--soft)"}">${icon(pro ? "crown" : "star")}${pro ? esc(Wallet.s.plan.toUpperCase()) : "FREE"}</span></div>
+          <div class="row" style="flex-wrap:wrap;gap:8px"><h2>${esc(Profile.s.name)}</h2><span class="badge" style="background:${pro ? "var(--butter)" : "var(--soft)"}">${icon(pro ? "crown" : "star")}${pro ? esc(Wallet.plan.toUpperCase()) : "FREE"}</span></div>
           <button class="uname" id="unameBtn">@${esc(Profile.s.user)} ${icon("edit")}</button>
           <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm ${pro ? "" : "dark"}" id="plansBtn">${icon("crown")}${pro ? "Мій тариф" : "Тарифи"}</button><a class="btn sm" href="#look">${icon("wand")}Вигляд</a></div>
           <div class="xp"><div class="row" style="justify-content:space-between"><b style="font:800 13px var(--head)">Рівень ${lvl.n}</b><span class="muted">ще ${fmt(lvl.left)} XP до ${lvl.n + 1}</span></div><div class="xp-bar"><i style="width:${lvl.pct}%"></i></div></div>
@@ -90,12 +72,12 @@
               <span class="wave"></span><span class="wave2"></span>
               <div class="row" style="justify-content:space-between"><b style="font:900 17px var(--head)">SKYNET${pro ? " PRO" : " CARD"}</b><span class="chipc"></span></div>
               <div><div style="font-size:12px;font-weight:850;letter-spacing:.08em">БАЛАНС ТОКЕНІВ</div><div class="bal" id="bal">${fmt(Wallet.balance)}</div></div>
-              <div class="row" style="justify-content:space-between"><span class="num">SKY •••• ${Neo.Market ? Neo.Market.cardNumber().slice(-4) : "0000"}</span><b style="font:800 14px var(--head);text-transform:uppercase">${esc(Profile.s.user)}</b></div>
+              <div class="row" style="justify-content:space-between"><span class="num">SKY •••• ${String(Wallet.s.card).slice(-4)}</span><b style="font:800 14px var(--head);text-transform:uppercase">${esc(Profile.s.user)}</b></div>
             </div>
             <div class="bank back">
               <div class="stripe"></div>
               <div class="row" style="justify-content:space-between"><span style="font-size:13px;font-weight:700;opacity:.8">Токени не виводяться в гроші: лише на роботу агента</span><span class="cvv">S-${String(Wallet.balance % 1000).padStart(3, "0")}</span></div>
-              <div class="row" style="justify-content:space-between"><span style="font-size:12px;font-weight:800">${icon("shield")} Захищено Skynet Defense</span><span style="font:800 12px var(--head)">1 ток. ≈ 1 000 токенів моделі</span></div>
+              <div class="row" style="justify-content:space-between"><span style="font-size:12px;font-weight:800">${icon("shield")} Skynet Defense: у Налаштуваннях</span><span style="font:800 12px var(--head)">1 ток. ≈ 1 000 токенів моделі</span></div>
             </div>
           </div>
         </div>
@@ -114,7 +96,7 @@
       <div class="news" id="news">${NEWS.map((n, i) => `<article class="promo" style="background:${n.bg}"><span class="badge" style="background:#fff;align-self:flex-start">${esc(n.tag)}</span><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p><button class="btn sm dark" data-act="${n.act}">${esc(n.cta)}</button><svg class="art" viewBox="0 0 24 24" fill="#fff" stroke="#16161D" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="${artPath(n.art)}"/></svg></article>`).join("")}</div>
     </section>
 
-    <section class="card" style="margin-top:18px"><h2>${icon("chart")}Витрати токенів<span class="badge" id="smp" hidden style="margin-left:auto;background:var(--soft)">приклад</span></h2><div id="an"><div class="empty">Рахую…</div></div></section>
+    <section class="card" style="margin-top:18px"><h2>${icon("chart")}Витрати токенів</h2><div id="an"><div class="empty">Рахую…</div></div></section>
     <section class="card" style="margin-top:18px"><h2>${icon("key")}Мої сервіси ШІ<a class="more" href="#models">Керувати</a></h2><div class="grid g3" id="svc"><div class="empty">Завантажую…</div></div></section>`;
 
     $("#avaBtn").addEventListener("click", avatarModal);
@@ -125,7 +107,7 @@
     $("#xfer").addEventListener("click", () => Neo.Market.transfer());
     $("#promoBtn").addEventListener("click", () => Neo.Market.promo());
     $("#plansBtn").addEventListener("click", plansModal);
-    $$("[data-act]").forEach((b) => b.addEventListener("click", () => { const a = b.dataset.act; if (a === "pro" || a === "ultra") planModal(a); else if (a === "topup") topupModal(); else if (a === "earn") earnModal(); else location.hash = a; }));
+    $$("[data-act]").forEach((b) => b.addEventListener("click", () => { const a = b.dataset.act; if (a === "pro" || a === "ultra") planModal(a); else if (a === "topup") topupModal(); else if (a === "promo") Neo.Market.promo(); else if (a === "earn") earnModal(); else location.hash = a; }));
     setupCard($("#c3d"), $("#c3in"));
     setupNews($("#news"));
     analytics();
@@ -165,27 +147,28 @@
     addEventListener("pointerup", () => { if (!down) return; down = false; box.classList.remove("drag"); });
     box.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   }
-  function histModal() { modal("Історія токенів", `<div class="list" id="txl"></div>`, () => paintTx()); }
+  function histModal() { Wallet.refresh().then(() => modal("Історія токенів", `<div class="list" id="txl"></div>`, () => paintTx())); }
   function plansModal() {
+    const until = Wallet.s && Wallet.s.plan_until ? new Date(Wallet.s.plan_until * 1000).toLocaleDateString("uk-UA") : "";
     modal("Тарифи", `<div class="plans" style="grid-template-columns:1fr">${PLANS.map((p) => `<div class="plan" style="background:${p.bg};transform:none"><div class="row" style="justify-content:space-between"><b style="font:800 18px var(--head)">${p.name}</b><div class="price" style="font-size:22px">${p.price} <small>${p.per}</small></div></div>
       <ul>${p.feats.slice(0, 3).map((f) => `<li>${icon("check")}<span>${esc(f)}</span></li>`).join("")}</ul>
-      ${(Wallet.s.plan || "free") === p.id ? `<button class="btn sm" disabled>Твій тариф</button>` : `<button class="btn sm ${p.hot ? "dark" : ""}" data-plan="${p.id}">${p.id === "free" ? "Повернутись" : "Обрати " + p.name}</button>`}</div>`).join("")}</div>
-      <div class="muted">Ціни попередні. Оплата ще не підключена.</div>`, (m, close) => { $$("[data-plan]", m).forEach((b) => b.addEventListener("click", () => { close(); planModal(b.dataset.plan); })); });
+      ${Wallet.plan === p.id ? `<button class="btn sm" disabled>Твій тариф${until && p.id !== "free" ? " до " + until : ""}</button>` : p.id === "free" ? "" : `<button class="btn sm ${p.hot ? "dark" : ""}" data-plan="${p.id}">Як отримати ${p.name}</button>`}</div>`).join("")}</div>
+      <div class="muted">Оплата ще не підключена: Pro вмикається промокодом від оператора.</div>`, (m, close) => { $$("[data-plan]", m).forEach((b) => b.addEventListener("click", () => { close(); planModal(b.dataset.plan); })); });
   }
   function paintTx() {
     const l = $("#txl"); if (!l) return;
-    l.innerHTML = Wallet.s.tx.slice(0, 8).map((t) => `<div class="tx"><span class="ic-box" style="width:32px;height:32px;border-width:2px;background:${t.amt > 0 ? "var(--mint)" : "var(--lilac)"}">${icon(t.amt > 0 ? "plus" : "chat")}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.label)}<span class="muted" style="display:block">${new Date(t.at).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span><span class="amt ${t.amt > 0 ? "plus" : "minus"}">${t.amt > 0 ? "+" : "−"}${fmt(Math.abs(t.amt))}</span></div>`).join("") || `<div class="empty">Поки порожньо</div>`;
+    l.innerHTML = Wallet.tx.slice(0, 12).map((t) => `<div class="tx"><span class="ic-box" style="width:32px;height:32px;border-width:2px;background:${t.amt > 0 ? "var(--mint)" : "var(--lilac)"}">${icon(t.amt > 0 ? "plus" : "chat")}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.label)}<span class="muted" style="display:block">${new Date(t.at).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span><span class="amt ${t.amt > 0 ? "plus" : "minus"}">${t.amt > 0 ? "+" : "−"}${fmt(Math.abs(t.amt))}</span></div>`).join("") || `<div class="empty">Поки порожньо</div>`;
   }
   async function analytics() {
     const el = $("#an"); const u = await usage(); if (!el.isConnected) return;
-    $("#smp").hidden = !u.sample;
     const week = u.days.slice(-7).reduce((n, x) => n + x.v, 0), avg = week / 7;
     const left = avg ? Math.floor(Wallet.balance / avg) : 0;
+    if (!week && !u.models.length) { el.innerHTML = `<div class="empty">Витрат ще немає. Свій Qwen безкоштовний (×0), токени йдуть лише на хмарні моделі.</div>`; return; }
     el.innerHTML = `<div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><b>${fmt(week)}</b><span>за тиждень</span></div><div class="kpi" style="background:${left < 7 ? "var(--peach)" : "var(--mint)"}"><b>${left ? "~" + fmt(left) : "∞"}</b><span>днів вистачить</span></div></div>
       <div class="row" style="gap:22px;align-items:flex-end;flex-wrap:wrap"><div style="flex:2;min-width:260px">${barsHtml(u.days)}</div>
       <div class="row" style="flex:1;min-width:240px;gap:14px">${donut(u.models)}<div class="legend" style="flex:1;min-width:120px">${u.models.slice(0, 6).map((m, i) => `<div class="row" style="gap:8px"><span class="sw" style="background:${MCOL[i % MCOL.length]}"></span><span style="flex:1;font-weight:750">${esc(m.name)}</span><b>${fmt(m.v)}</b></div>`).join("")}</div></div></div>
-      ${left && left < 7 ? `<div class="approve" style="margin-top:14px;flex-direction:row;align-items:center"><span style="flex:1;font-weight:800">Токенів вистачить лише на ${left} дн. Pro дає 25 000 щомісяця.</span><button class="btn sm dark" data-goPro>Pro</button></div>` : ""}`;
-    const g = $("[data-goPro]", el); if (g) g.addEventListener("click", () => planModal("pro"));
+      ${left && left < 7 ? `<div class="approve" style="margin-top:14px;flex-direction:row;align-items:center"><span style="flex:1;font-weight:800">Токенів вистачить лише на ${left} дн. Забери бонус або введи промокод.</span><button class="btn sm dark" data-goPro>Промокод</button></div>` : ""}`;
+    const g = $("[data-goPro]", el); if (g) g.addEventListener("click", () => Neo.Market.promo());
   }
 
   /* ---------- модальні вікна ---------- */
@@ -208,35 +191,31 @@
       $("#sv", m).addEventListener("click", () => {
         const n = $("#nm", m).value.trim(), u = $("#un", m).value.trim().toLowerCase();
         if (!n) return; if (!/^[a-z0-9_]{3,20}$/.test(u)) { $("#unErr", m).style.color = "#B0322A"; return; }
-        Profile.s.name = n; Profile.s.user = u; Profile.save(); close(); render.account($("#view")); toast("Збережено");
+        Profile.s.name = n; Profile.s.user = u; Profile.save(); post("/me", { username: n }, "PATCH").catch(() => {}); close(); render.account($("#view")); toast("Збережено");
       });
     });
   }
   function topupModal() {
-    let pick = 1;
-    modal("Поповнити картку", `<div class="packs">${PACKS.map((p, i) => `<button class="pack ${i === pick ? "on" : ""}" data-p="${i}"><b>${p[0]}</b><span class="muted">${p[1]}</span><div style="font:800 15px var(--head);margin-top:6px">${p[2]}</div></button>`).join("")}</div>
-      <button class="btn dark" disabled>${icon("card")}Оплатити</button><div class="muted">Оплата ще не підключена. Це макет: справжні платежі з'являться після окремого рішення.</div>`, (m) => {
-      $$("[data-p]", m).forEach((b) => b.addEventListener("click", () => { pick = +b.dataset.p; $$("[data-p]", m).forEach((x) => x.classList.toggle("on", x === b)); }));
+    modal("Поповнити картку", `<div class="muted">Оплата грошима ще не підключена: це робиться окремо й лише з дозволу власника. Поки токени приходять так:</div>
+      <div class="list"><div class="li"><b class="grow">Щоденний бонус і задачі</b><button class="btn sm y" data-go="earn">Забрати</button></div><div class="li"><b class="grow">Промокод</b><button class="btn sm" data-go="promo">Ввести</button></div><div class="li"><b class="grow">Переказ від друга</b><button class="btn sm" data-go="xfer">Мої дані</button></div></div>`, (m, close) => {
+      $$("[data-go]", m).forEach((b) => b.addEventListener("click", () => { close(); ({ earn: earnModal, promo: () => Neo.Market.promo(), xfer: () => Neo.Market.transfer() })[b.dataset.go](); }));
     });
   }
   function earnModal() {
-    const paint = (m) => {
-      $("#earnL", m).innerHTML = EARN.map(([k, t, sub, amt, daily]) => { const key = daily ? k + "-" + today() : k; const d = !!Wallet.s.done[key]; return `<div class="li" style="background:${d ? "var(--mint)" : "var(--soft)"}"><div class="grow"><b>${t}</b><span class="muted">${sub}</span></div><button class="btn sm ${d ? "" : "y"}" data-k="${k}" ${d ? "disabled" : ""}>${d ? "Готово" : "+" + amt}</button></div>`; }).join("");
-      $$("[data-k]", m).forEach((b) => b.addEventListener("click", () => { const e = EARN.find((x) => x[0] === b.dataset.k); const key = e[4] ? e[0] + "-" + today() : e[0]; if (Wallet.s.done[key]) return; Wallet.s.done[key] = true; Wallet.add(e[3], e[1]); toast("+" + e[3] + " токенів"); paint(m); refresh(); }));
-    };
-    modal("Заробити токени", `<div class="list" id="earnL"></div><div class="muted">Демо: бали нараховуються одразу. Ліміт ~100 на день з'явиться разом зі справжнім акаунтом.</div>`, (m) => paint(m));
+    const got = Wallet.tx.some((t) => t.kind === "earn" && t.label === "Щоденний бонус" && new Date(t.at).toDateString() === new Date().toDateString());
+    modal("Заробити токени", `<div class="list"><div class="li" style="background:${got ? "var(--mint)" : "var(--soft)"}"><div class="grow"><b>Щоденний бонус</b><span class="muted">Раз на день</span></div><button class="btn sm ${got ? "" : "y"}" id="dly" ${got ? "disabled" : ""}>${got ? "Готово" : "+10"}</button></div>
+      <div class="li"><div class="grow"><b>Виконана задача</b><span class="muted">+2 за кожну, ставиться само</span></div></div></div><div class="muted">Ліміт заробітку: 100 токенів на добу.</div>`, (m, close) => {
+      $("#dly", m).addEventListener("click", async () => { const n = await Wallet.earn("daily", today()); toast(n ? "+" + n + " токенів" : "Бонус уже взято"); close(); refresh(); });
+    });
   }
   function planModal(id) {
     const p = PLANS.find((x) => x.id === id) || PLANS[1];
-    if (id === "free") { Wallet.s.plan = "free"; Wallet.save(); refresh(); toast("Тариф Free"); return; }
     modal("Скайнет " + p.name, `<div class="plan hot" style="transform:none;background:${p.bg}"><div class="price">${p.price} <small>${p.per}</small></div><ul>${p.feats.map((f) => `<li>${icon("check")}<span>${esc(f)}</span></li>`).join("")}</ul></div>
       <button class="btn dark" disabled>${icon("card")}Оплатити ${p.price}</button>
-      <button class="btn y" id="trial">${icon("star")}Спробувати 7 днів (демо)</button>
-      <div class="muted">Оплата ще не підключена. «Спробувати» лише вмикає вигляд ${p.name} у цьому вікні.</div>`, (m, close) => {
-      $("#trial", m).addEventListener("click", () => { Wallet.s.plan = id; if (!Wallet.s.done["trial-" + id]) { Wallet.s.done["trial-" + id] = true; Wallet.add(id === "ultra" ? 1000 : 500, "Пробний " + p.name); } Wallet.save(); close(); refresh(); toast(p.name + " увімкнено (демо)"); });
-    });
+      <button class="btn y" id="pr">${icon("gift")}Ввести промокод</button>
+      <div class="muted">Оплата ще не підключена. Pro на тиждень вмикається промокодом.</div>`, (m, close) => { $("#pr", m).addEventListener("click", () => { close(); Neo.Market.promo(); }); });
   }
-  function refresh() { if (Neo.page === "account") render.account($("#view")); Neo.paintTop(); }
+  function refresh() { Wallet.refresh().then(() => { if (Neo.page === "account") render.account($("#view")); }); }
 
   Neo.Account = { miniChart, usage };
 })();

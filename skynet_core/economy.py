@@ -24,7 +24,7 @@ EARN = {"daily": 10, "task": 2}
 EARN_CAP_DAY = 100
 EGG_PRICE, SEED_PRICE = 120, 60
 HATCH_S, PLANT_STAGE_S = 45 * 60, 15 * 60
-SPECIES = ["cat", "dog", "fox", "dragon"]
+SPECIES = ["cat", "fox", "frog", "dragon", "penguin"]
 DEFENSE_TTL = 90
 ACCOUNT_PATHS = ("/wallet", "/promo", "/market", "/inventory", "/defense", "/me")
 
@@ -216,7 +216,7 @@ class Economy:
                 d.update(ready=done, left=max(0, int(r["at"] + HATCH_S - now)),
                          species=SPECIES[int(_hash(str(r["id"]))[:4], 16) % len(SPECIES)] if done else None)
             elif r["kind"] == "seed":
-                d.update(stage=min(3, int((now - r["at"]) // PLANT_STAGE_S)), stage_s=PLANT_STAGE_S)
+                d.update(stage=min(4, int((now - r["at"]) // PLANT_STAGE_S)), stage_s=PLANT_STAGE_S)
             elif r["kind"] == "track":
                 t = self.one("select * from tracks where id=?", int(r["item"]))
                 if t:

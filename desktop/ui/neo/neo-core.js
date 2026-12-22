@@ -1,5 +1,5 @@
 /* Скайнет · необруталізм: ядро інтерфейсу.
-   Зв'язок з backend (той самий, що й у класичному вікні), сховище, гаманець токенів (локальна симуляція),
+   Зв'язок з backend (той самий, що й у класичному вікні), сховище, гаманець токенів (з ядра),
    маршрути, іконки, тости й модальні вікна. Без фреймворків: швидко стартує навіть на слабкому ПК. */
 (() => {
   "use strict";
@@ -160,23 +160,28 @@
     async load() { try { this.list = (await api("/models")) || []; } catch (_) { this.list = []; } paintTop(); return this.list; },
   };
 
-  /* ---------- гаманець токенів: локальна симуляція (реальних платежів немає) ---------- */
+  /* ---------- гаманець токенів: локальна кеш з ядра (реальних платежів немає) ---------- */
+  /* Гаманець живе в ядрі (SQLite, /wallet): тут лише кеш для малювання. Без ядра баланс невідомий ("—"). */
+  const post = (path, obj, method = "POST") => api(path, { method, body: JSON.stringify(obj || {}) });
   const Wallet = {
-    s: LS.get("wallet", null),
-    init() {
-      if (!this.s) this.s = { balance: 500, tx: [{ at: Date.now(), amt: 500, label: "Стартовий бонус" }], spent: {}, earned: {}, done: {}, plan: "free" };
-      this.s.spent = this.s.spent || {}; this.s.done = this.s.done || {};
-      this.save();
+    s: null, tx: [],
+    async refresh() {
+      try {
+        const [w, l] = await Promise.all([api("/wallet"), api("/wallet/ledger?limit=300")]);
+        this.s = w; this.tx = l.map((x) => ({ id: x.id, at: x.at * 1000, amt: x.amount, label: x.label, kind: x.kind, flags: x.flags, peer: x.peer }));
+      } catch (_) { this.s = null; this.tx = []; }
+      paintTop(); dispatchEvent(new Event("neo-wallet")); return this.s;
     },
-    save() { LS.set("wallet", this.s); paintTop(); },
-    get balance() { return this.s.balance; },
-    add(amt, label) { this.s.balance += amt; this.s.tx.unshift({ at: Date.now(), amt, label }); this.s.tx = this.s.tx.slice(0, 60); this.save(); },
-    spend(amt, label) {
-      if (amt <= 0) return 0;
-      this.s.balance = Math.max(0, this.s.balance - amt); const d = today(); this.s.spent[d] = (this.s.spent[d] || 0) + amt;
-      const last = this.s.tx[0];
-      if (last && last.amt < 0 && last.label === label && Date.now() - last.at < 60000) { last.amt -= amt; last.at = Date.now(); } else this.s.tx.unshift({ at: Date.now(), amt: -amt, label });
-      this.s.tx = this.s.tx.slice(0, 60); this.save(); return amt;
+    get balance() { return this.s ? this.s.balance : 0; },
+    get plan() { return this.s ? this.s.plan : "free"; },
+    async spend(amt, label) {
+      if (!this.s || amt <= 0) return 0;
+      const n = Math.min(amt, this.s.balance); if (n <= 0) { toast("Токени закінчились: поповни картку або вибери свій Qwen"); return 0; }
+      try { this.s = await post("/wallet/charge", { amount: n, label }); } catch (e) { toast(e.message); return 0; }
+      this.refresh(); return n;
+    },
+    async earn(kind, ref) {
+      try { const r = await post("/wallet/earn", { kind, ref }); this.refresh(); return r.earned || 0; } catch (_) { return 0; }
     },
     /* 1 токен Скайнета ≈ 1000 токенів дешевої хмарної моделі; локальний Qwen безкоштовний, сильні моделі ×5 */
     cost(chars, model) { const m = Models.mult(model); if (!m) return 0; return Math.max(1, Math.ceil((chars / 4 / 1000) * m)); },
@@ -303,12 +308,12 @@
     const nav = $("#nav");
     if (nav) nav.innerHTML = PAGES.filter((p) => !p.hidden && !(p.opt && Look.s.hide[p.id])).map((p) => `<a class="nav ${cur === p.id ? "on" : ""}" href="#${p.id}" ${cur === p.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span>${esc(p.label)}</span>${p.id === "settings" && Neo.controlling ? '<span class="tag">керує</span>' : ""}</a>`).join("");
     const me = $("#meChip");
-    if (me && Profile.s) me.innerHTML = `<span class="ava">${avatarHtml()}</span><span style="min-width:0"><b>${esc(Profile.s.name)}</b><small>@${esc(Profile.s.user)} · ${Wallet.s && Wallet.s.plan === "pro" ? "Pro" : "Free"}</small></span>`;
+    if (me && Profile.s) me.innerHTML = `<span class="ava">${avatarHtml()}</span><span style="min-width:0"><b>${esc(Profile.s.name)}</b><small>@${esc(Profile.s.user)} · ${Wallet.plan === "pro" || Wallet.plan === "ultra" ? Wallet.plan.toUpperCase() : "Free"}</small></span>`;
     const tb = $("#tabbar");
     if (tb) tb.innerHTML = TAB_M.map((id) => { const p = PAGES.find((x) => x.id === id); return `<a href="#${id}" class="${cur === id ? "on" : ""}">${icon(p.icon)}${esc(id === "account" ? "Акаунт" : p.label)}</a>`; }).join("") + `<a href="#more" class="${!TAB_M.includes(cur) ? "on" : ""}">${icon("grip")}Ще</a>`;
   }
   function paintTop() {
-    const t = $("#tokPill"); if (t && Wallet.s) t.innerHTML = `${icon("coin")}<span>${fmt(Wallet.balance)}</span>`;
+    const t = $("#tokPill"); if (t) t.innerHTML = `${icon("coin")}<span>${Wallet.s ? fmt(Wallet.balance) : "—"}</span>`;
     if (Profile.s) paintSide();
   }
 
@@ -329,17 +334,17 @@
   }
 
   window.Neo = {
-    $, $$, esc, fmt, icon, today, LS, api, raw, events, ready, B, Models, Wallet, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES, Look,
+    $, $$, esc, fmt, icon, today, LS, api, raw, events, ready, B, Models, Wallet, post, Profile, avatarSvg, avatarHtml, AVA, toast, modal, drag, render, go, PAGES, Look,
     controlling: false, run: null, stopAgent, paintStop, paintTop, paintSide,
     get page() { return cur; },
     onConn(f) { B.listeners.push(f); },
     start() {
-      Wallet.init(); Profile.init(); Look.apply(); paintTop();
+      Profile.init(); Look.apply(); paintTop();
       $("#stopPill").addEventListener("click", stopAgent);
       document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.altKey && (e.key === "s" || e.key === "S" || e.code === "KeyS")) { e.preventDefault(); stopAgent(); } });
       addEventListener("hashchange", route);
       route();
-      ready.then((ok) => { if (ok) { Models.load(); pollState(); } });
+      ready.then((ok) => { if (ok) { Models.load(); pollState(); Wallet.refresh().then(() => Neo.Defense && Neo.Defense.lock()); } });
     },
   };
 })();

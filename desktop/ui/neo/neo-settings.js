@@ -195,8 +195,6 @@
     if (!(await Neo.ready)) { offline($("#ints", el), "Інтеграції"); return; }
     const ITEMS = [
       { id: "telegram", name: "Telegram", bg: "var(--sky)", txt: "Пиши Скайнету з телефона через свого бота.", how: "Токен бота від @BotFather" },
-      { id: "discord", name: "Discord", bg: "var(--lilac)", txt: "Бот у твоєму сервері.", how: "Токен бота" },
-      { id: "github", name: "GitHub", bg: "var(--mint)", txt: "Репозиторії, задачі й PR.", how: "Токен доступу" },
     ];
     const paint = async () => {
       const st = {}; await Promise.all(ITEMS.map(async (it) => { try { st[it.id] = await api("/integrations/" + it.id); } catch (_) { st[it.id] = { connected: false }; } }));

@@ -346,7 +346,7 @@
         }
       }
       if (!ai.text) ai.text = ai.err || "Готово.";
-      ai.cost = Wallet.spend(Wallet.cost(messages.reduce((n, m) => n + m.content.length, 0) / 4 + ai.text.length, model), "Чат · " + Models.name(model));
+      ai.cost = await Wallet.spend(Wallet.cost(messages.reduce((n, m) => n + m.content.length, 0) / 4 + ai.text.length, model), "Чат · " + Models.name(model));
     } catch (e) {
       ai.role = "ai err"; ai.text = (ai.text ? ai.text + "\n\n" : "") + "Помилка: " + e.message; ai.cost = 0;
     }
