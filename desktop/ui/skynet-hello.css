@@ -23,3 +23,6 @@
 @media(prefers-reduced-motion:reduce){.pboard path.flow{animation:none}}
 .pboard{max-width:1060px;margin-inline:auto;width:100%;box-sizing:border-box}
 .pboard.empty svg{height:44px}
+
+/* під відкритою папкою не виглядає кнопка «Нова папка» */
+.notesHost:has(.sheet) .nbar{visibility:hidden}
