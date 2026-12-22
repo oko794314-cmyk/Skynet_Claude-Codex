@@ -204,3 +204,8 @@
 .skn-ask .bt{margin-top:16px}
 @media(max-width:1180px){.skn-top{gap:6px;padding:8px 10px}.skn-top .nm{width:160px}.skn-top [data-a=input],.skn-top [data-a=layout],.skn-st{display:none}}
 @media(max-width:1000px){.skn-mini{display:none}}
+
+/* імпульси біжать по з’єднаннях: видно, в який бік іде сценарій */
+.skn-wires .skn-spark{stroke:var(--acc,#e7b38a);stroke-width:3;stroke-dasharray:2.5 97.5;stroke-dashoffset:100;animation:sknSpark 2.6s linear infinite}
+@keyframes sknSpark{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.skn-wires .skn-spark{display:none}}
