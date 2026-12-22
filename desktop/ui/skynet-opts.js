@@ -234,10 +234,10 @@
 
   /* ================= Острівець ================= */
   const flag = (k, def) => (localStorage.getItem("skynet.island." + k) ?? def) === "1";
-  const ISLE = [["eyes", "Очі", "стежать за курсором, а під час гри просто дивляться", "1"], ["wave", "Рідкі краї під музику", "край хвилюється, поки щось грає", "1"], ["lyrics", "Тексти пісень", "назва й виконавець ідуть на lrclib.net", "0"]];
+  const ISLE = [["eyes", "Очі", "стежать за курсором, а під час гри просто дивляться", "1"], ["wave", "Рідкі краї під музику", "край хвилюється, поки щось грає", "1"], ["lyrics", "Тексти пісень", "назва й виконавець ідуть на lrclib.net", "1"]];
   page("island", (el) => {
     const on = !(window.SkIslandDesk && !window.SkIslandDesk.enabled);
-    el.innerHTML = `<div class="op-isle${on ? "" : " off"}${flag("eyes", "1") ? " eyes" : ""}${flag("wave", "1") ? " wave" : ""}${flag("lyrics", "0") ? " ly" : ""}" aria-hidden="true"><div class="isl"><span class="e"><i></i><i></i></span><span class="c"></span><span class="t"><span>Назва пісні · Виконавець</span><span>рядок із <em>пісні</em> під музику</span></span><span class="h">${new Date().toTimeString().slice(0, 5)}</span></div></div>`
+    el.innerHTML = `<div class="op-isle${on ? "" : " off"}${flag("eyes", "1") ? " eyes" : ""}${flag("wave", "1") ? " wave" : ""}${flag("lyrics", "1") ? " ly" : ""}" aria-hidden="true"><div class="isl"><span class="e"><i></i><i></i></span><span class="c"></span><span class="t"><span>Назва пісні · Виконавець</span><span>рядок із <em>пісні</em> під музику</span></span><span class="h">${new Date().toTimeString().slice(0, 5)}</span></div></div>`
       + group("Острівець", row("Показувати", sw("isle", on, "Показувати острівець"), "угорі екрана, поверх інших програм"))
       + group("Що в ньому", ISLE.map(([k, n, h, def]) => row(n, sw("isle:" + k, flag(k, def), n), h)).join(""));
   });

@@ -102,15 +102,58 @@ def _parse_lrc(text: str) -> list[list[Any]]:
     return lines
 
 
+_NOISE = re.compile(r"[\(\[【][^\)\]】]*(official|video|audio|lyric|visuali[sz]er|clip|remaster|mv|hd|4k|текст|кліп|клип|прем)[^\)\]】]*[\)\]】]", re.I)
+_TAIL = re.compile(r"\s*(\||//).*$|\s+[-–—]\s*(official.*|lyrics?.*|audio)$", re.I)
+
+
+def _queries(title: str, artist: str) -> list[dict[str, str]]:
+    """Ways to ask for one song: browsers hand over "Artist - Title (Official Video)" with the channel as the artist."""
+    clean = _TAIL.sub("", _NOISE.sub("", title)).strip(" -–—|") or title
+    artist = re.sub(r"\s*-\s*Topic$|VEVO$|\s*Official$", "", artist, flags=re.I).strip()
+    out: list[dict[str, str]] = []
+    parts = re.split(r"\s+[-–—]\s+", clean, maxsplit=1)
+    if len(parts) == 2:
+        out.append({"track_name": parts[1], "artist_name": parts[0]})
+        out.append({"track_name": parts[0], "artist_name": parts[1]})
+    if artist:
+        out.append({"track_name": clean, "artist_name": artist})
+    out.append({"q": clean if len(parts) == 2 or not artist else f"{artist} {clean}"})
+    return out
+
+
+def _timed_words(text: str) -> dict[float, list[list[Any]]]:
+    """Per-word timings from lrclib's "lyricsfile" (when the song has them), keyed by the line's start in seconds."""
+    try:
+        import yaml
+
+        lines = yaml.safe_load(text)["lines"]
+        return {
+            round(line["start_ms"] / 1000, 1): [[w["start_ms"] / 1000, str(w["text"]).strip()] for w in line["words"]]
+            for line in lines
+            if line.get("words")
+        }
+    except Exception:  # noqa: BLE001 - a missing or odd file only means no word timings
+        return {}
+
+
+def _best(found: list[dict[str, Any]], duration: float) -> list[list[Any]]:
+    synced = [item for item in found if item.get("syncedLyrics")]
+    if not synced:
+        return []
+    # the version whose length matches the playing one; among equals, one with word timings
+    item = min(synced, key=lambda i: (round(abs((i.get("duration") or 0) - duration) / 3) if duration else 0, not i.get("hasWordSync")))
+    words = _timed_words(item["lyricsfile"]) if item.get("lyricsfile") else {}
+    return [[at, text, words[round(at, 1)]] if round(at, 1) in words else [at, text] for at, text in _parse_lrc(item["syncedLyrics"])]
+
+
 @lru_cache(maxsize=64)
-def _lyrics(title: str, artist: str) -> list[list[Any]]:
-    query = urlencode({"track_name": title, "artist_name": artist} if artist else {"q": title})
-    request = Request("https://lrclib.net/api/search?" + query, headers={"User-Agent": "SkyNet"})
-    with urlopen(request, timeout=8) as response:  # noqa: S310 - fixed https address
-        found = json.load(response)
-    for item in found:
-        if item.get("syncedLyrics"):
-            return _parse_lrc(item["syncedLyrics"])
+def _lyrics(title: str, artist: str, duration: int = 0) -> list[list[Any]]:
+    for query in _queries(title, artist):
+        request = Request("https://lrclib.net/api/search?" + urlencode(query), headers={"User-Agent": "SkyNet"})
+        with urlopen(request, timeout=8) as response:  # noqa: S310 - fixed https address
+            lines = _best(json.load(response), duration)
+        if lines:
+            return lines
     return []
 
 
@@ -157,8 +200,8 @@ def add_media_routes(router: APIRouter) -> None:
         return _pointer()
 
     @router.get("/system/lyrics")
-    def lyrics(title: str, artist: str = "") -> dict[str, Any]:
+    def lyrics(title: str, artist: str = "", duration: int = 0) -> dict[str, Any]:
         try:
-            return {"lines": _lyrics(title[:200], artist[:200])}
+            return {"lines": _lyrics(title[:200], artist[:200], duration)}
         except (OSError, ValueError) as error:
             raise HTTPException(502, {"message": "Не вдалося дістати текст пісні"}) from error
