@@ -215,7 +215,7 @@ export function createMaterials({ shells = 6 } = {}) {
     const k = (i + 1) / shells;
     return textured(std(color, { roughness: 1, transparent: true }), tex, { ...o, bump: 0.55, fuzz: 0.35, shell: [k, 0.027 * k] });
   });
-  const HOOD = '#5b4456', CLOAK = '#5f565a', hood = { scale: 0.42, speckle: 1.3, folds: 0.24 }, cloak = { scale: 0.42, speckle: 1.2, folds: 0.15, stitch: true };
+  const HOOD = '#5b4456', CLOAK = '#5f565a', hood = { scale: 0.42, speckle: 1.0, folds: 0.24 }, cloak = { scale: 0.42, speckle: 0.8, folds: 0.15, stitch: true };
   return {
     face,
     hood: textured(wool(HOOD, '#a88a98'), tex, { ...hood, bump: 1.1, fuzz: 0.5 }),
