@@ -149,16 +149,61 @@
     const q = find.trim().toLowerCase(), list = C.tools.filter((t) => t.risk !== "read_only" && (!q || `${tname(t)} ${t.description} ${t.name}`.toLowerCase().includes(q)));
     return list.length ? list.map((t) => row(esc(tname(t)), pick(`data-rule="${esc(t.name)}"`, tname(t), RULES, t.rule || DEFR[t.risk]))).join("") : none("Такої дії немає");
   };
+  /* ---- Теки: що агентові можна відкривати, а що ні. Перевіряє ядро, тут лише вибір ---- */
+  const leaf = (p) => String(p).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+  const ICF = '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M2 8a6 6 0 0 1 6-6h15l7 7h26a6 6 0 0 1 6 6v4H2z" opacity=".75"/><rect x="2" y="13" width="60" height="33" rx="7"/></svg>';
+  function folders() {
+    const a = C.access;
+    if (!a) return group("Теки", wait);
+    const only = a.mode === "only", other = { allowed: "blocked", blocked: "allowed" };
+    const tile = (path, list) => `<div class="fd" draggable="true" data-fd="${esc(path)}" data-list="${list}" title="${esc(path)}">${ICF}<b>${esc(leaf(path))}</b><small>${esc(path)}</small>
+      <span>${only ? `<button data-act="fmove" data-v="${esc(path)}" data-list="${list}" title="${list === "allowed" ? "Закрити" : "Дозволити"}">⇄</button>` : ""}<button data-act="fdel" data-v="${esc(path)}" data-list="${list}" title="Прибрати зі списку" aria-label="Прибрати ${esc(leaf(path))}">×</button></span></div>`;
+    const panel = (list, title, empty, foot) => `<div class="fd-panel ${list}" data-drop="${list}"><h4>${title}</h4><div class="fd-grid">${a[list].map((p) => tile(p, list)).join("")}<button class="fd add" data-act="fadd" data-v="${list}"><i>+</i><b>Додати теку</b></button></div>${a[list].length ? "" : `<p>${empty}</p>`}${foot}</div>`;
+    const limited = only || a.blocked.length;
+    return group("Теки", `<div class="op-row op-col">${seg("amode", [["all", "Усе, крім закритих"], ["only", "Лише дозволені"]], a.mode)}</div>
+      <div class="fd-two${only ? "" : " one"}">${only ? panel("allowed", "Можна", "Поки лише робоча тека й нотатки Скайнета.", "") : ""}${panel("blocked", "Не можна", "Жодної закритої теки.", only ? "<p>Усе, чого немає ліворуч, теж закрите.</p>" : "")}</div>
+      ${limited ? row("Термінал і скрипти", sw("term", a.terminal, "Термінал і скрипти"), a.terminal ? "увімкнено: команда може дістатися й до закритої теки" : "вимкнено, доки є закриті теки, бо команда могла б їх обійти") : ""}
+      ${none("Файл із закритої теки агент не прочитає і не змінить своїми файловими інструментами. Те, що видно на екрані, ця заборона не ховає.")}`);
+  }
+  async function putAccess(next) { C.access = await put("/agent/access", { mode: next.mode, allowed: next.allowed, blocked: next.blocked, terminal: next.terminal }); }
+  function moveFolder(path, from, to) {
+    const a = JSON.parse(JSON.stringify(C.access));
+    if (from) a[from] = a[from].filter((p) => p !== path);
+    if (to && !a[to].includes(path)) a[to].push(path);
+    return putAccess(a);
+  }
+  function pickFolder(list) {
+    const box = document.createElement("div"); box.className = "lk-pick";
+    box.innerHTML = `<div role="dialog" aria-label="Обрати теку"><h3>${list === "blocked" ? "Яку теку закрити" : "Яку теку дозволити"}</h3><p class="fd-path"></p><ul></ul><button class="done">Обрати цю теку</button><button class="fd-cancel">Скасувати</button></div>`;
+    document.body.appendChild(box);
+    let cur = null;
+    const close = () => { box.remove(); removeEventListener("keydown", key, true); };
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    addEventListener("keydown", key, true);
+    const go = async (path) => {
+      try { cur = await api("/agent/access/dirs?path=" + encodeURIComponent(path || "")); } catch (e) { return say(e.message); }
+      box.querySelector(".fd-path").textContent = cur.path;
+      box.querySelector("ul").innerHTML = (cur.parent ? `<li><button data-go="${esc(cur.parent)}">← Вище</button></li>` : cur.drives.map((d) => `<li><button data-go="${esc(d)}">Диск ${esc(d)}</button></li>`).join(""))
+        + cur.dirs.map((n) => `<li><button data-go="${esc(cur.path.replace(/[\\/]+$/, "") + "\\" + n)}">${esc(n)}</button></li>`).join("");
+      box.querySelector("ul").scrollTop = 0;
+    };
+    box.onclick = async (e) => {
+      const g = e.target.closest("[data-go]"); if (g) return go(g.dataset.go);
+      if (e.target === box || e.target.closest(".fd-cancel")) return close();
+      if (e.target.closest(".done") && cur) { try { await moveFolder(cur.path, "", list); close(); draw(); } catch (er) { say(er.message); } }
+    };
+    go("");
+  }
   page("access", (el) => {
     const p = C.perm, t = p && p.trusted, mode = trust ? "trusted" : p && p.mode;
     const text = { ask: "Перед кожною дією, що щось змінює, питає тебе.", smart: "Файли й вікна чіпає сам. Повідомлення, введення тексту й команди робить лише з дозволу.", trusted: t ? `Довіра діє ще ${Math.max(1, Math.round(t.seconds_left / 60))} хв.` : "Обери, що дозволити і на скільки." }[mode] || "";
     const form = mode === "trusted" && !t ? `<div class="op-checks">${CATS.map(([v, n]) => `<label><input type="checkbox" value="${v}"${["files", "browser", "windows", "web"].includes(v) ? " checked" : ""}>${n}</label>`).join("")}</div><div class="op-foot">${pick("data-tmin", "На скільки", [[15, "15 хвилин"], [30, "30 хвилин"], [60, "1 година"], [240, "4 години"]], 60)}${btn("tgo", "Увімкнути довіру", MAIN)}</div>` : t ? `<div class="op-foot">${btn("tstop", "Зупинити довіру")}</div>` : "";
-    el.innerHTML = group("Самостійність", !p ? wait : `<div class="op-row op-col">${seg("mode", [["ask", "Питати все"], ["smart", "Розумно"], ["trusted", "Довіряю"]], mode)}<small class="op-d">${text}</small></div>${form}`)
+    el.innerHTML = folders() + group("Самостійність", !p ? wait : `<div class="op-row op-col">${seg("mode", [["ask", "Питати все"], ["smart", "Розумно"], ["trusted", "Довіряю"]], mode)}<small class="op-d">${text}</small></div>${form}`)
       + group("Завжди питає", none("Оплата, повідомлення людям, видалення файлів і системні команди. Паролі, картки й коди з SMS не вводить ніколи."))
       + group("Дозволи окремих дій", `<input class="op-in op-find" data-find type="search" placeholder="Знайти дію" value="${esc(find)}" aria-label="Знайти дію"><div class="op-list" data-tools>${toolRows()}</div>`);
   }, async () => {
-    const [perm, tools] = await Promise.all([api("/agent/permissions").catch(() => C.perm), api("/agent/tools").catch(() => ({ tools: [] }))]);
-    Object.assign(C, { perm, tools: tools.tools });
+    const [perm, tools, access] = await Promise.all([api("/agent/permissions").catch(() => C.perm), api("/agent/tools").catch(() => ({ tools: [] })), api("/agent/access").catch(() => C.access)]);
+    Object.assign(C, { perm, tools: tools.tools, access });
   });
 
   /* ================= Клавіші ================= */
@@ -257,6 +302,9 @@
 
   /* дія повертає false, якщо сама перемалювала сторінку */
   const ACT = {
+    fadd: (b) => { pickFolder(b.dataset.v); return false; },
+    fdel: (b) => moveFolder(b.dataset.v, b.dataset.list, ""),
+    fmove: (b) => moveFolder(b.dataset.v, b.dataset.list, b.dataset.list === "allowed" ? "blocked" : "allowed"),
     go: (b) => { open(b.dataset.v, true); return false; }, desks: () => { window.SkDesks && window.SkDesks.open(); return false; }, prov: () => { openProv(); return false; },
     model: (b) => { const r = b.getBoundingClientRect(); openModelMenu(r.left, Math.min(innerHeight - 340, r.bottom + 6)); return false; },
     prdrop: async (b) => { await api("/providers/" + encodeURIComponent(b.dataset.v), { method: "DELETE" }); try { await window.SkBackend.syncProvider(); } catch (_) {} },
@@ -276,6 +324,7 @@
     updcheck: () => window.SkUpdate.check(true), updgo: () => { window.SkUpdate.install(); },
   };
   const SEG = {
+    amode: (v) => putAccess({ ...C.access, mode: v }),
     theme: (v) => { ST.eveAuto = v === "auto"; setEvening(v === "eve"); }, bg: (v) => { desk().bgm = v; deskDone(); }, vmode: (v) => setMode(v),
     mode: async (v) => { trust = v === "trusted" && !(C.perm && C.perm.trusted); if (v !== "trusted") C.perm = await put("/agent/permissions", { mode: v }); },
   };
@@ -299,6 +348,7 @@
     if (d.sky) { ST.sky = d.sky; desk().bgm = "mount"; deskDone(); window.SkClock && window.SkClock.apply(); return draw(); }
     if (d.sw === "sec") return flip(t, (v) => { ST.sec = v; keep(); window.SkClock && window.SkClock.apply(); setTimeout(draw, 170); });
     if (d.sw === "greet") return flip(t, (v) => { ST.greet = v; keep(); });
+    if (d.sw === "term") return flip(t, async (v) => { await putAccess({ ...C.access, terminal: v }); draw(); });
     if (d.sw === "speak") return flip(t, (v) => { speak(v); setTimeout(draw, 170); });
     if (d.sw === "lite") return flip(t, (v) => window.SkPerf.lite(v));
     const isle = () => pane().querySelector(".op-isle");
@@ -338,6 +388,14 @@
     host = el;
     el.innerHTML = `<div class="op-in-wrap"><nav class="op-nav" aria-label="Розділи налаштувань"><input class="op-in op-q" data-q type="search" placeholder="Що змінити?" autocomplete="off" aria-label="Пошук у налаштуваннях">${NAV.map(([id, n, ic]) => `<button data-nav="${id}" title="${n}">${I(ic)}<span>${n}</span></button>`).join("")}</nav><div class="op-main"><header class="op-head"></header><div class="op-pane"></div></div></div>`;
     el.addEventListener("click", click); el.addEventListener("change", change); el.addEventListener("input", input);
+    el.addEventListener("dragstart", (e) => { const f = e.target.closest && e.target.closest("[data-fd]"); if (f) e.dataTransfer.setData("text/fd", JSON.stringify([f.dataset.fd, f.dataset.list])); });
+    el.addEventListener("dragover", (e) => { const z = e.target.closest("[data-drop]"); if (z && e.dataTransfer.types.includes("text/fd")) { e.preventDefault(); z.classList.add("over"); } });
+    el.addEventListener("dragleave", (e) => { const z = e.target.closest("[data-drop]"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
+    el.addEventListener("drop", (e) => {
+      const z = e.target.closest("[data-drop]"), raw = e.dataTransfer.getData("text/fd"); if (!z || !raw) return;
+      e.preventDefault(); e.stopPropagation(); z.classList.remove("over");
+      const [path, from] = JSON.parse(raw); if (from !== z.dataset.drop) moveFolder(path, from, z.dataset.drop).then(draw, (er) => say(er.message));
+    });
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target.dataset.tok != null) el.querySelector('[data-act="tgon"]').click();
       if (e.key === "Enter" && e.target.dataset.q != null) { const h = el.querySelector("[data-hit]"); if (h) h.click(); }
