@@ -11,8 +11,8 @@
 /* Полотно 1440×900, як на макеті: екрани на ньому стоять піксель у піксель і масштабуються під вікно. */
 (() => {
   const fit = () => {
-    const z = Math.min(innerWidth / 1440, innerHeight / 900), s = document.documentElement.style;
-    s.setProperty("--z", z); s.setProperty("--zx", (innerWidth - 1440 * z) / 2 + "px"); s.setProperty("--zy", (innerHeight - 900 * z) / 2 + "px");
+    const s = document.documentElement.style, left = parseFloat(s.getPropertyValue("--side")) || 0, w = innerWidth - left, z = Math.min(w / 1440, innerHeight / 900);
+    s.setProperty("--z", z); s.setProperty("--zx", left + (w - 1440 * z) / 2 + "px"); s.setProperty("--zy", (innerHeight - 900 * z) / 2 + "px");
   };
   fit(); addEventListener("resize", fit);
 })();
