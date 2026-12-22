@@ -157,17 +157,60 @@
     if (list.length) show(list.length - 1); else el.querySelector(".lv-detail").remove();
   }
 
-  const VIEWS = { bubbles, morning, evening, feed };
+  /* ---------- прибрати робочий стіл: «було» і «стане», нічого не видаляється ---------- */
+  const FOLDER = '<svg viewBox="0 0 120 100"><path d="M4 16a12 12 0 0 1 12-12h28l14 14h46a12 12 0 0 1 12 12v54a12 12 0 0 1-12 12H16A12 12 0 0 1 4 84z"/></svg>';
+  const FILE = '<svg viewBox="0 0 46 58"><path d="M6 0h24l16 16v36a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6z"/><path class="ear" d="M30 0l16 16H30z"/></svg>';
+  async function tidy(el) {
+    const [state, rows] = await Promise.all([api("/system/tidy"), got("/agent/journal?limit=40")]);
+    const waiting = Object.values(state.plan).flat().length, done = !waiting && state.done;
+    const groups = done ? state.done.groups : state.plan, names = Object.keys(groups), total = done ? state.done.moved : waiting;
+    const files = Math.min(36, total), spot = (i) => `left:${3 + (i % 6) * 16 + ((i * 37) % 7)}%;top:${3 + Math.floor(i / 6) * 15.5 + ((i * 53) % 5)}%;opacity:${0.45 + ((i * 29) % 6) / 11}`;
+    const n10 = total % 10, n100 = total % 100, word = n10 === 1 && n100 !== 11 ? "файл" : n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 > 20) ? "файли" : "файлів";
+    const day = new Date().toDateString(), tape = (rows || []).filter((r) => new Date(String(r.at).replace(" ", "T")).toDateString() === day).slice(-7);
+    const label = (t) => (window.SkNodes && window.SkNodes.labels && window.SkNodes.labels[t] && window.SkNodes.labels[t][0]) || t.replace(/_/g, " ");
+    const title = done ? "Прибрав твій робочий стіл" : total ? "Прибрати твій робочий стіл?" : "На столі вже чисто";
+    const text = done ? `${total} ${word} лежать у теках (${names.length}). Я нічого не видаляв.` : total ? `${total} ${word} розкладу по теках (${names.length}). Нічого не видаляю, ярлики лишаю на місці.` : "Окремих файлів, які варто розкласти, немає.";
+    el.innerHTML = `<div class="fig ft"><div class="fig-card split" style="--cut:${total ? 50 : 8}%">
+        <div class="after">${names.slice(0, 4).map((g) => `<button data-folder="${esc(g)}">${FOLDER}<span>${esc(g)}</span><small>${groups[g].length}</small></button>`).join("")}</div>
+        <div class="before">${Array.from({ length: files }, (_, i) => `<i style="${spot(i)}" title="${esc(Object.values(groups).flat()[i] || "")}">${FILE}</i>`).join("")}</div>
+        <b class="tag was">Було</b><b class="tag now">${done ? "Стало" : "Стане"}</b><div class="cut" role="slider" aria-label="Було і стане" tabindex="0"><i>‹ ›</i></div></div>
+      <div class="ffside"><h1>${title}</h1><p>${esc(text)}</p><div class="acts">
+        ${done ? '<button class="fig-btn p" data-back>↶&nbsp; Повернути як було</button><button class="fig-btn" data-folder="">Відкрити папки</button>' : total ? '<button class="fig-btn p" data-go>Прибрати</button>' : ""}
+        ${state.done && !done ? '<button class="fig-btn" data-back>↶&nbsp; Повернути минуле прибирання</button>' : ""}
+        <button class="fig-btn" data-friday aria-pressed="${!!ST.tidyFriday}">${ST.tidyFriday ? "✓ Нагадую щоп'ятниці" : "Нагадувати щоп'ятниці"}</button></div></div>
+      <div class="lv-tape">${tape.map((r) => `<button data-feed><time>${hhmm(new Date(String(r.at).replace(" ", "T")))}</time><b>${esc(label(r.tool))}</b></button>`).join("")}</div>${tape.length ? '<div class="ruler"><i style="left:100%"></i></div>' : ""}</div>`;
+    const split = el.querySelector(".split"), cut = el.querySelector(".cut");
+    let at = total ? 50 : 8;
+    const set = (v) => { at = Math.max(4, Math.min(96, v)); split.style.setProperty("--cut", at + "%"); };
+    cut.onpointerdown = (e) => { cut.setPointerCapture(e.pointerId); cut.onpointermove = (m) => { const r = split.getBoundingClientRect(); set(((m.clientX - r.x) / r.width) * 100); }; };
+    cut.onpointerup = () => { cut.onpointermove = null; };
+    cut.onkeydown = (e) => { if (e.key === "ArrowLeft") set(at - 5); if (e.key === "ArrowRight") set(at + 5); };
+    const again = () => tidy(el).catch((e) => say(e.message));
+    el.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      try {
+        if (b.matches("[data-go]")) { b.disabled = true; const r = await api("/system/tidy", { method: "POST" }); if (r.skipped) say(`Не вдалося перенести: ${r.skipped}`); return again(); }
+        if (b.matches("[data-back]")) { b.disabled = true; const r = await api("/system/tidy/undo", { method: "POST" }); say(r.left ? `Повернуто ${r.restored}, ще ${r.left} не вийшло` : "Повернуто, як було"); return again(); }
+        if (b.matches("[data-folder]")) await api("/system/tidy/open", { method: "POST", body: JSON.stringify({ folder: b.dataset.folder }) });
+        if (b.matches("[data-friday]")) { ST.tidyFriday = !ST.tidyFriday; save(); b.textContent = ST.tidyFriday ? "✓ Нагадую щоп'ятниці" : "Нагадувати щоп'ятниці"; b.setAttribute("aria-pressed", ST.tidyFriday); }
+        if (b.matches("[data-feed]")) open("feed");
+      } catch (er) { b.disabled = false; say(er.message); }
+    };
+  }
+
+  const VIEWS = { bubbles, morning, evening, feed, tidy };
   window.SkViews = { open, close };
+  // щоп'ятниці лише відкриває екран: переносить тільки натиск кнопки
+  setTimeout(() => { const d = new Date(), key = d.toDateString(); if (ST.tidyFriday && d.getDay() === 5 && ST.tidyAsked !== key) { ST.tidyAsked = key; save(); open("tidy"); } }, 4000);
   document.getElementById("dock").addEventListener("click", close, true);
 
   /* входи: кнопки вгорі Головної, Alt+Пробіл і прості фрази в полі */
   const bar = document.createElement("nav"); bar.className = "lv-entry";
-  bar.innerHTML = [["feed", "Стрічка дня"], ["morning", "Брифінг"], ["evening", "Я вдома"], ["bubbles", "Програми"]].map(([k, n]) => `<button data-view="${k}">${n}</button>`).join("");
+  bar.innerHTML = [["feed", "Стрічка дня"], ["tidy", "Прибрати стіл"], ["morning", "Брифінг"], ["evening", "Я вдома"], ["bubbles", "Програми"]].map(([k, n]) => `<button data-view="${k}">${n}</button>`).join("");
   document.body.appendChild(bar);
   bar.onclick = (e) => { const b = e.target.closest("[data-view]"); if (b) open(b.dataset.view); };
   addEventListener("keydown", (e) => { if (e.altKey && e.code === "Space") { e.preventDefault(); box && box.classList.contains("bubbles") ? close() : open("bubbles"); } });
-  const PHRASE = [[/^(я )?вдома[.!]?$/i, "evening"], [/^(доброго ранку|ранок|брифінг)[.!]?$/i, "morning"], [/^(стрічка( дня)?|що ти зробив)[?.!]?$/i, "feed"]];
+  const PHRASE = [[/^(я )?вдома[.!]?$/i, "evening"], [/^(доброго ранку|ранок|брифінг)[.!]?$/i, "morning"], [/^(стрічка( дня)?|що ти зробив)[?.!]?$/i, "feed"], [/^прибери( мій)?( робочий)? стіл[.!]?$/i, "tidy"]];
   const catchPhrase = (e) => {
     if (e.type === "keydown" && e.key !== "Enter") return;
     const a = document.getElementById("ask"), hit = PHRASE.find(([re]) => re.test(a.value.trim()));

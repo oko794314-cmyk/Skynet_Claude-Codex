@@ -152,3 +152,23 @@ body:has(.lv-view) .lv-entry{display:none}
 .ff .ruler{position:absolute;left:71px;top:762px;width:1298px;height:24px;background:repeating-linear-gradient(90deg,#6b5a4a 0 2px,transparent 2px 13px) bottom/100% 10px no-repeat,repeating-linear-gradient(90deg,#8a7560 0 2px,transparent 2px 130px) bottom/100% 18px no-repeat}
 .ff .ruler i{position:absolute;bottom:-4px;width:3px;height:36px;margin-left:-1.5px;border-radius:2px;background:var(--acc);transition:left .35s cubic-bezier(.2,.9,.3,1.1)}
 .fp .tile em svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ---------- прибирання столу ---------- */
+.lv-view.tidy .lv-mount{display:none}.lv-view.tidy .lv-x{opacity:.45}
+.ft .split{position:absolute;left:71px;top:98px;width:860px;height:487px;overflow:hidden}
+.ft .after{position:absolute;left:50%;top:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:50px 10px;padding:0 20px}
+.ft .after button{display:flex;flex-direction:column;align-items:center;gap:8px;background:none;border:0;color:var(--ink);font-size:14px;cursor:pointer;transition:transform .2s}
+.ft .after button:hover{transform:translateY(-6px)}
+.ft .after svg{width:100px;height:84px;fill:#BBA0DC}.ft .after small{color:var(--mut);font-size:12px;margin-top:-6px}
+.ft .before{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0);background:#1B1714}
+.ft .before i{position:absolute;width:40px;height:50px;animation:figup .4s both}.ft .before svg{width:100%;height:100%;fill:#8D7058}.ft .before .ear{fill:#5c4a3b}
+.ft .cut{position:absolute;top:0;bottom:0;left:var(--cut);width:30px;margin-left:-15px;cursor:ew-resize;touch-action:none}
+.ft .cut::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:2px;background:var(--acc)}
+.ft .cut i{position:absolute;left:-7px;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:var(--acc);color:#1C1510;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:16px;white-space:nowrap}
+.ft .tag{position:absolute;bottom:18px;padding:8px 16px;border-radius:14px;font-size:13px;pointer-events:none}.ft .tag.was{left:22px;background:#0E0C0A}.ft .tag.now{right:18px;background:#BBA0DC;color:#1B1424}
+.ft .ffside{position:absolute;left:981px;top:120px;width:390px}.ft .ffside h1{font-size:42px}.ft .ffside p{margin-top:20px;font-size:15px;line-height:1.6;color:var(--mut)}
+.ft .acts{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:28px}
+.ft .lv-tape{position:absolute;left:71px;top:628px;width:1298px;margin:0;padding:6px 0;gap:16px}.ft .lv-tape button{width:170px;height:104px}
+.ft .ruler{position:absolute;left:71px;top:762px;width:1298px;height:24px;background:repeating-linear-gradient(90deg,#6b5a4a 0 2px,transparent 2px 13px) bottom/100% 10px no-repeat}
+.ft .ruler i{position:absolute;bottom:-4px;width:3px;height:36px;margin-left:-3px;background:var(--acc)}
+.ft .cut i{font-size:22px;line-height:1}

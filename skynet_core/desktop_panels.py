@@ -41,6 +41,7 @@ MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
+from . import tidy
 from .access import ACCESS
 from .undo import UNDO
 class TaskIn(BaseModel):
@@ -505,6 +506,33 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             return []
         cat = await asyncio.to_thread(apps.catalog)
         return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
+
+    # ---------------- tidy desktop: a button press by the person, undone by another ----------------
+
+    def tidy_record() -> Path:
+        return Path(get_agent().cfg.data_dir) / "tidy.json"
+
+    @router.get("/system/tidy")
+    def tidy_state() -> dict[str, Any]:
+        root = tidy.desktop_dir()
+        return {"root": str(root), "plan": tidy.plan(root), "done": tidy.last(tidy_record())}
+
+    @router.post("/system/tidy")
+    def tidy_apply() -> dict[str, Any]:
+        return tidy.apply(tidy.desktop_dir(), tidy_record(), ACCESS.denied)
+
+    @router.post("/system/tidy/undo")
+    def tidy_undo() -> dict[str, Any]:
+        return tidy.undo(tidy_record(), ACCESS.denied)
+
+    @router.post("/system/tidy/open")
+    def tidy_open(body: dict[str, str]) -> dict[str, bool]:
+        name = body.get("folder", "")
+        folder = tidy.desktop_dir() / name if name in tidy.GROUPS else tidy.desktop_dir()
+        if not folder.is_dir() or not hasattr(os, "startfile"):
+            raise HTTPException(400, {"message": "Теки немає"})
+        os.startfile(folder)  # noqa: S606 - a fixed folder on the desktop
+        return {"ok": True}
 
     @router.post("/system/apps/custom")
     async def apps_add(body: dict[str, str]) -> dict[str, str]:
