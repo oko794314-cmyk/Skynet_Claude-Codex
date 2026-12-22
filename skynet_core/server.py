@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from . import usage
 from . import __version__
+from .chatstore import chats_router
 from .config import CORE_DIR, Config
 from .control import CONTROL
 from .llm import ChatModel
@@ -189,6 +190,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .plugins import plugin_router
 
     app.include_router(plugin_router(lambda: app.state.agent.plugins))
+    app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 
