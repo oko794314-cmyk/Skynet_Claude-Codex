@@ -89,7 +89,7 @@
       const a = (await load()).find((x) => x.name === name);
       if (!a) return say("Програму не знайдено: " + name);
       await api(`/system/apps/${encodeURIComponent(a.id)}/launch`, { method: "POST" });
-      ST.appUse = ST.appUse || {}; ST.appUse[a.name] = (ST.appUse[a.name] || 0) + 1; save(); say("Відкриваю: " + short(a.name));
+      ST.appUse = ST.appUse || {}; ST.appUse[a.name] = (ST.appUse[a.name] || 0) + 1; { const hours = ST.appHours || (ST.appHours = {}), row = hours[a.name] || (hours[a.name] = {}), h = new Date().getHours(); row[h] = (row[h] || 0) + 1; } save(); say("Відкриваю: " + short(a.name));
     } catch (er) { say(er.message); }
   }
 
@@ -157,27 +157,13 @@
     setTimeout(() => { if (el.isConnected && !el.matches(":hover")) close(); }, 30000);
   }
 
-  // редактор: часті блоки кнопками внизу; повний список відкривається лише за потреби
-  const BLOCKS = ["tool:open_app", "tool:open_url", "tool:set_volume", "tool:media_control", "wait", "notify", "confirm", "tool:press_keys"];
+  // редактор: поле «вхід для запуску» показуємо лише тим сценаріям, які його читають
   function blockBar() {
     const root = document.getElementById("skNodes"), cv = root && root.querySelector("[data-cv]");
     if (!cv) return;
     const sc = window.SkNodes && SkNodes.state.cur;
     const wants = !!sc && JSON.stringify(sc.nodes).includes("{{input");
     if (root.classList.contains("uses-input") !== wants) root.classList.toggle("uses-input", wants);
-    if (cv.querySelector(".lk-bar") || !root.querySelector(".skn-it")) return;
-    const bar = document.createElement("div"); bar.className = "lk-bar";
-    BLOCKS.forEach((type) => {
-      const src = root.querySelector(`.skn-it[data-add="${type}"]`); if (!src) return;
-      const b = document.createElement("button");
-      b.dataset.add = type; b.draggable = true; b.title = src.textContent; b.setAttribute("aria-label", src.textContent);
-      b.style.color = "var(--ink)"; b.appendChild(src.querySelector("svg").cloneNode(true)); bar.appendChild(b);
-    });
-    const all = document.createElement("button"); all.className = "all"; all.title = "Усі блоки"; all.setAttribute("aria-label", "Усі блоки"); all.textContent = "+";
-    all.onclick = (e) => { e.stopPropagation(); root.querySelector('[data-a="pal"]').click(); };
-    bar.appendChild(all); bar.addEventListener("pointerdown", (e) => e.stopPropagation()); cv.appendChild(bar);
-    const pal = root.querySelector("[data-palwin]");
-    if (!sessionStorage.getItem("sk-pal") && pal && getComputedStyle(pal).display !== "none") { sessionStorage.setItem("sk-pal", "1"); root.querySelector('[data-a="pal"]').click(); }
   }
   new MutationObserver(() => { if (document.querySelector("#skNodes.on")) blockBar(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 

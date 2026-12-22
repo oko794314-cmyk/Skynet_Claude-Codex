@@ -41,8 +41,14 @@ MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
+from . import tidy, warmth
 from .access import ACCESS
 from .undo import UNDO
+class VolumeIn(BaseModel):  # at module level: a model defined inside the router is read as a query parameter
+    level: float | None = None
+    muted: bool | None = None
+
+
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     date: str | None = None
@@ -386,7 +392,9 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
 
     @router.get("/agent/access")
     async def access() -> dict[str, Any]:
-        return ACCESS.state()
+        home = Path.home()
+        common = [str(home / n) for n in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos") if (home / n).is_dir()]
+        return {**ACCESS.state(), "common": common}
 
     @router.put("/agent/access")
     async def set_access(body: AccessIn) -> dict[str, Any]:
@@ -506,6 +514,51 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         cat = await asyncio.to_thread(apps.catalog)
         return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
 
+    # ---------------- tidy desktop: a button press by the person, undone by another ----------------
+
+    def tidy_record() -> Path:
+        return Path(get_agent().cfg.data_dir) / "tidy.json"
+
+    @router.get("/system/tidy")
+    def tidy_state() -> dict[str, Any]:
+        root = tidy.desktop_dir()
+        return {"root": str(root), "plan": tidy.plan(root), "done": tidy.last(tidy_record())}
+
+    @router.post("/system/tidy")
+    def tidy_apply() -> dict[str, Any]:
+        return tidy.apply(tidy.desktop_dir(), tidy_record(), ACCESS.denied)
+
+    @router.post("/system/tidy/undo")
+    def tidy_undo() -> dict[str, Any]:
+        return tidy.undo(tidy_record(), ACCESS.denied)
+
+    @router.post("/system/tidy/open")
+    def tidy_open(body: dict[str, str]) -> dict[str, bool]:
+        name = body.get("folder", "")
+        folder = tidy.desktop_dir() / name if name in tidy.GROUPS else tidy.desktop_dir()
+        if not folder.is_dir() or not hasattr(os, "startfile"):
+            raise HTTPException(400, {"message": "Теки немає"})
+        os.startfile(folder)  # noqa: S606 - a fixed folder on the desktop
+        return {"ok": True}
+
+    @router.get("/system/downloads/latest")
+    def downloads_latest() -> dict[str, Any]:
+        """The newest finished file in Downloads, so the window can say a download is done."""
+        root = Path.home() / "Downloads"
+        if not root.is_dir() or ACCESS.denied(root):
+            return {"name": "", "at": 0}
+        best = ("", 0.0)
+        for p in root.iterdir():
+            try:
+                if p.suffix.lower() in {".crdownload", ".part", ".tmp", ".partial", ".download"} or p.name.startswith((".", "~$")) or not p.is_file():
+                    continue
+                made = max(p.stat().st_mtime, p.stat().st_ctime)
+                if made > best[1]:
+                    best = (p.name, made)
+            except OSError:
+                continue
+        return {"name": best[0], "at": best[1]}
+
     @router.post("/system/apps/custom")
     async def apps_add(body: dict[str, str]) -> dict[str, str]:
         apps = getattr(get_agent(), "apps", None)
@@ -562,10 +615,6 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         except Exception as e:  # noqa: BLE001
             raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
 
-    class VolumeIn(BaseModel):
-        level: float | None = None
-        muted: bool | None = None
-
     @router.put("/system/volume")
     async def set_volume(body: VolumeIn) -> dict[str, Any]:
         import asyncio
@@ -576,6 +625,16 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             return await asyncio.to_thread(volume_put, body.level, body.muted)
         except Exception as e:  # noqa: BLE001
             raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
+
+    @router.get("/system/warmth")
+    async def warmth_state() -> dict[str, Any]:
+        return warmth.get()
+
+    @router.put("/system/warmth")
+    async def warmth_set(body: dict[str, int]) -> dict[str, Any]:
+        if not warmth.put(body.get("percent", 0)):
+            raise HTTPException(400, {"message": "Цей екран не дає змінити тепло кольорів"})
+        return warmth.get()
 
     @router.get("/system/update")
     async def update() -> dict[str, Any]:

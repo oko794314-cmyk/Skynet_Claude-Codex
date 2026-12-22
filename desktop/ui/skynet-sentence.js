@@ -31,7 +31,9 @@
     const acts = S.acts.map(([t, v], i) => `<span class="sn-part">${i ? (i === S.acts.length - 1 ? " і " : ", ") : ""}${word(DO, t, i)} ${input(DO[t], v, i)}</span>`).join("");
     box.innerHTML = `<div class="sn-top"><h3>Скажи одним реченням</h3><div class="sn-ex">${EXAMPLES.map(([n], i) => `<button type="button" data-ex="${i}">${n}</button>`).join("")}</div></div>
       <p class="sn-line">Коли ${word(WHEN, S.when[0], "w")} ${input(WHEN[S.when[0]], S.when[1], "w")}, ${acts}<button type="button" class="sn-add" data-add aria-label="Додати дію" title="Додати дію">+</button></p>
-      <div class="sn-acts"><button type="button" class="sn-b main" data-save>Зберегти</button><button type="button" class="sn-b" data-try>Спробувати зараз</button><button type="button" class="sn-b" data-blocks>Показати блоками</button><span class="sn-note ${note[0]}" role="status">${esc(note[1])}</span></div>`;
+      <div class="sn-acts"><button type="button" class="sn-b main" data-save>Зберегти</button><button type="button" class="sn-b" data-try>Спробувати зараз</button><button type="button" class="sn-b" data-blocks>Показати блоками</button><span class="sn-note ${note[0]}" role="status">${esc(note[1])}</span></div>
+      <aside class="sn-mascot"><img src="look/mascot.png" alt=""><p>Збери речення, а я зроблю з нього сценарій.<br>Торкнись слова й заміни.</p></aside>
+      <div class="sn-rules">${window.SkRules ? window.SkRules.html() : ""}</div>`;
   }
 
   function scenario() {
@@ -68,6 +70,7 @@
     box.addEventListener("click", async (e) => {
       e.stopPropagation(); // список під реченням теж слухає кліки
       const t = e.target.closest("button"), d = t ? t.dataset : {};
+      if (d.rule) { window.SkRules.toggle(d.rule); t.setAttribute("aria-checked", window.SkRules.on(d.rule)); return; }
       if (!t) { if (menu != null) { menu = null; redraw(); } return; }
       if (d.menu != null) { const k = d.menu === "w" ? "w" : +d.menu; menu = menu === k ? null : k; return redraw(`[data-menu="${d.menu}"]`); }
       if (d.pick != null) {

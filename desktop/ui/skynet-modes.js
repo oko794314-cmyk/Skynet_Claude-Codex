@@ -70,7 +70,7 @@
     el.innerHTML = `<div class="md-top"><h2 class="md-name" aria-live="polite"></h2><p>Крути коліщатко, тягни або тисни стрілки.<br>Комп'ютер сам підлаштується.</p></div>
       <div class="md-cards"></div>
       <div class="md-acts"><button type="button" class="md-go"></button><button type="button" class="op-b md-back" hidden>Повернути як було</button><span class="md-note" role="status"></span></div>
-      <div class="md-wheel" tabindex="0">${wheelSvg()}</div>`;
+      <div class="md-wheel" tabindex="0">${wheelSvg()}<img class="md-mas" src="look/mascot.png" alt=""></div>`;
     const wheel = el.querySelector(".md-wheel");
     let lock = 0, drag = null;
     el.addEventListener("wheel", (e) => { e.preventDefault(); if (Date.now() < lock || Math.abs(e.deltaY) < 4) return; lock = Date.now() + 180; turn(el, pos + Math.sign(e.deltaY)); }, { passive: false });
