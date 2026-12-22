@@ -12,7 +12,7 @@
 #warm{position:fixed;inset:0;z-index:90;pointer-events:none;background:#ff9a3c;mix-blend-mode:multiply;opacity:0;transition:opacity .3s}
 
 #app{height:100%;display:flex;padding:12px;gap:0}
-#main{flex:1;height:calc(100% + 24px);margin:-12px -12px -12px 0;overflow:auto;scrollbar-width:thin;scrollbar-color:#57493d transparent}
+#main{container-type:inline-size;flex:1;height:calc(100% + 24px);margin:-12px -12px -12px 0;overflow:auto;scrollbar-width:thin;scrollbar-color:#57493d transparent}
 #side{position:relative;z-index:20;flex:none;width:256px;border-radius:26px;padding:14px 12px;display:flex;flex-direction:column;background:linear-gradient(170deg,rgba(74,56,45,.78),rgba(26,21,18,.9) 45%,rgba(30,24,20,.88));border:1px solid rgba(255,230,205,.17);box-shadow:0 24px 60px #0006;transition:width .38s var(--ease)}
 .brand{display:flex;align-items:center;height:40px;padding-left:6px;font-size:17px;flex:none}
 .brand img{border-radius:12px;background:#4a3930;flex:none}.brand b{flex:1;font-weight:600;padding-left:12px}

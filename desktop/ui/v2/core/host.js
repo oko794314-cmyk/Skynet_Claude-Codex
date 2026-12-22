@@ -44,3 +44,27 @@ export const host = { real: false };
     await new Promise((r) => setTimeout(r, 500));
   }
 })();
+
+/** Server-sent events of a run; calls fn(kind, data) until the run ends. */
+export async function stream(path, signal, fn) {
+  const r = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` }, signal });
+  if (!r.ok) throw new Error(`Помилка ядра ${r.status}`);
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += value;
+    let at;
+    while ((at = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, at); buf = buf.slice(at + 2);
+      const kind = block.match(/^event: (.*)$/m)?.[1], data = block.match(/^data: (.*)$/m)?.[1];
+      if (kind) fn(kind, JSON.parse(data || '{}'));
+    }
+  }
+}
+export async function upload(file) {
+  const r = await fetch(`${base}/attachments/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: file });
+  if (!r.ok) throw new Error(`Файл «${file.name}» не завантажився`);
+  return r.json();
+}

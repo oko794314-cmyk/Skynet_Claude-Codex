@@ -2,6 +2,11 @@
 import { $, $$, icon, esc, toast, dayKey } from '../core/lib.js';
 import { levels, evening } from '../core/sound.js';
 import { scene, setScene, SCENES } from '../core/scene.js';
+import { run as runAct } from '../core/actions.js';
+import { log } from '../core/log.js';
+import { sets } from './day.js';
+import { flows, runLocal } from './flows.js';
+import { sendToChat } from './chat.js';
 import { say } from '../core/shell.js';
 import { timer } from '../core/timer.js';
 import { music } from '../core/music.js';
@@ -72,7 +77,7 @@ export function mountLine(box, home) {
 
   const drawChips = () => {
     const v = inp.value.trim(), { acts } = parse(v, levels);
-    if (v) { chips.innerHTML = acts.length ? acts.map((a) => { const [i, t] = describe(a); return `<span class="will">${icon(i, 17)}${esc(t)}</span>`; }).join('') : '<span class="will agent">Це для агента, він буде в Чаті</span>'; return; }
+    if (v) { chips.innerHTML = acts.length ? acts.map((a) => { const [i, t] = describe(a); return `<span class="will">${icon(i, 17)}${esc(t)}</span>`; }).join('') : '<span class="will agent">Піде агенту в Чат</span>'; return; }
     const top = apps.all()[0];
     chips.innerHTML = `${top ? (!host.real && top.url ? `<a href="${esc(top.url)}" target="_blank" rel="noopener" data-c="link">Відкрити ${esc(top.n)}</a>` : `<button type="button" data-c="app">Відкрити ${esc(top.n)}</button>`) : ''}<button type="button" data-c="weather">Погода</button><button type="button" data-c="note">Записати думку</button>`;
   };
@@ -83,25 +88,24 @@ export function mountLine(box, home) {
   const addFiles = (list) => { for (const x of list) { if (files.length >= 10) { toast('До десяти файлів за раз'); break; } files.push({ f: x, url: x.type.startsWith('image/') ? URL.createObjectURL(x) : '' }); } drawFiles(); inp.focus(); };
 
   function act(a) {
-    if (a.type === 'timer') timer.start(a.sec);
-    else if (a.type === 'task') { tasks.add(a.rest, a.time, a.day); say({ icon: 'list-checks', text: `Додав: ${describe(a)[1]}` }); }
-    else if (a.type === 'note') home.note(a.text);
-    else if (a.type === 'scene') { const old = { ...scene }; setScene({ name: a.id }); say({ icon: 'image', text: `Фон «${SCENES[a.id][0]}»`, actions: [{ label: 'Залишити', run: () => {} }, { label: 'Повернути', run: () => setScene(old) }] }); }
+    if (a.type === 'timer') runAct({ kind: 'timer', value: Math.round(a.sec / 6) / 10 });
+    else if (a.type === 'task') { tasks.add(a.rest, a.time, a.day); log.add('list-checks', `Нова справа: ${a.rest}`); say({ icon: 'list-checks', text: `Додав: ${describe(a)[1]}` }); }
+    else if (a.type === 'note') { home.note(a.text); log.add('sticky-note', `Записав: ${a.text.slice(0, 60)}`); }
+    else if (a.type === 'scene') { const old = { ...scene }; runAct({ kind: 'scene', value: a.id }); say({ icon: 'image', text: `Фон «${SCENES[a.id][0]}»`, actions: [{ label: 'Залишити', run: () => {} }, { label: 'Повернути', run: () => setScene(old) }] }); }
     else if (a.type === 'clock') home.face(a.to);
-    else if (a.type === 'music') music[a.do]();
+    else if (a.type === 'music') runAct({ kind: 'music', value: a.do });
     else if (a.type === 'weather') say({ icon: weather.now.icon, text: weather.now.sample ? 'Справжня погода буде в додатку, тут лише приклад' : weather.text() });
-    else if (a.type === 'app') {
-      apps.open(a.app);
-      if (!host.real && a.app.url) say({ icon: 'globe', text: a.app.n, actions: [{ label: 'Відкрити', href: a.app.url }] }); // a browser opens sites only from a real link
-    }
+    else if (a.type === 'app') runAct({ kind: 'app', value: a.app.id });
   }
   f.onsubmit = (e) => {
     e.preventDefault();
     const text = inp.value.trim();
     if (!text && !files.length) { inp.focus(); return; }
+    const low = text.toLowerCase(), set = sets.all().find((x) => x.when?.phrase !== false && x.name.toLowerCase() === low), flow = flows.all().find((x) => x.triggers?.phrases?.some((p) => p.toLowerCase() === low));
+    if (!files.length && (set || flow)) { inp.value = ''; drawChips(); if (set) sets.run(set); else runLocal(flow); return; }
     const { acts, marks } = parse(text, levels);
-    if (!acts.length || files.length) {
-      say({ icon: 'message-square', text: 'Це робота для агента. Його підключимо у вкладці Чат' });
+    if (!acts.length || files.length) { // the rest is work for the agent: hand it to the chat
+      sendToChat(text, files.map((x) => x.f));
       return;
     }
     const lv = acts.filter((a) => a.type === 'level');
@@ -113,7 +117,7 @@ export function mountLine(box, home) {
   inp.onkeydown = (e) => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); inp.value = ''; drawChips(); } };
   chips.onclick = (e) => {
     const c = e.target.closest('[data-c]')?.dataset.c;
-    if (c === 'app' || c === 'link') apps.open(apps.all()[0]);
+    if (c === 'app' || c === 'link') { apps.open(apps.all()[0]); log.add(apps.all()[0].i, `Відкрив ${apps.all()[0].n}`); }
     else if (c === 'weather') act({ type: 'weather' });
     else if (c === 'note') { inp.value = 'Запиши '; inp.focus(); drawChips(); }
   };

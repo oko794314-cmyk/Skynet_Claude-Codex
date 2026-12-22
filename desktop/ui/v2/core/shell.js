@@ -5,31 +5,37 @@ import { music } from './music.js';
 import { weather } from './weather.js';
 import { tasks } from './tasks.js';
 import './sound.js';
+import { quiet } from './actions.js';
+import { openSearch } from '../tabs/search.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
-  ['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text'],
+  ['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square', []], ['notes', 'Нотатки', 'notebook-text'],
   ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], null,
   ['day', 'Мій день', 'sun', [['morning', 'Ранок'], ['history', 'Історія дня'], ['week', 'Твій тиждень'], ['athome', 'Я вдома']]],
   ['pc', 'Комп’ютер', 'monitor', [['apps', 'Програми'], ['modes', 'Режими'], ['tidy', 'Прибрати стіл']]],
   ['soul', 'Для душі', 'sparkles', [['music', 'Музика'], ['candle', 'Свічка'], ['capsule', 'Капсула часу']]],
   ['sky', 'Скайнет', 'brain', [['memory', 'Пам’ять'], ['showonce', 'Покажи раз'], ['lens', 'Лінза']]],
 ];
-const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1]], ...(m[3] || [])]));
+const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1]], ...(m[3] || []).map((x) => [x[0], x[1]])]));
+NAMES.chat = 'Чат';
 NAMES.settings = 'Налаштування'; NAMES.account = 'Акаунт'; NAMES.search = 'Пошук';
 let tabs = {}, open = store.get('menu', {}), folded = store.get('folded', false), forced = false, current = '', leave = null;
 
 export function openTab(id) {
   document.body.classList.remove('drawer');
-  if (!tabs[id]) { toast(`«${NAMES[id]}» зробимо окремо, коли дійде черга`); return; }
-  if (id === current) return;
+  if (!tabs[id] || id === current) return;
   leave?.();
   current = id;
   const main = $('#main');
-  main.className = id;
+  main.className = `t-${id}`;
+  main.innerHTML = '';
   main.scrollTop = 0;
+  document.body.classList.remove('scrolled');
+  store.set('tab', id);
+  document.title = `SkyNet: ${NAMES[id]}`;
   leave = tabs[id].mount(main) || null;
-  $$('[data-go]').forEach((b) => b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $$('[data-go]').forEach((b) => b.dataset.go === id && !b.dataset.chat ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 }
 
 /** A tab can ask for more room (editing Home); the person's own choice comes back afterwards. */
@@ -43,11 +49,12 @@ function applyFold() {
 }
 
 function drawSide() {
+  MENU[1][3] = [['chat', '＋ Новий чат', 'new'], ...store.get('chats', []).slice(0, 5).map((c) => ['chat', c.title, c.id])];
   $('#side').innerHTML = `
   <div class="brand"><img src="mascot.webp" width="36" height="36" alt=""><b>SkyNet</b><button type="button" id="fold" class="round"></button></div>
   <button type="button" class="find" data-go="search">${icon('search', 17)}<span>Знайти</span><kbd>Ctrl K</kbd></button>
   <nav>${MENU.map((m) => !m ? '<hr>' : m[3]
-    ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n]) => `<button type="button" data-go="${i}">${n}</button>`).join('')}</div></div></div>`
+    ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n, c]) => `<button type="button" data-go="${i}" ${c ? `data-chat="${esc(c)}"` : ''}>${esc(n)}</button>`).join('')}</div></div></div>`
     : `<button type="button" class="it" data-go="${m[0]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span></button>`).join('')}</nav>
   <div class="me"><button type="button" class="who" data-go="account"><i>S</i><span>Svat</span></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
 }
@@ -56,6 +63,7 @@ function drawSide() {
 let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null;
 /** Message in the island: {icon, text, actions:[{label, run or href}]}. It leaves by itself unless `keep`. */
 export function say(n) {
+  if (quiet.on && !n.always && !n.actions) return;
   notice = n; shown = '';
   clearTimeout(noticeAt);
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
@@ -94,6 +102,26 @@ function drawIsle() {
   } else if (timer.on && !n) $('[data-left]', box).textContent = timer.text();
 }
 
+const closeFly = () => $$('.grp.fly').forEach((g) => g.classList.remove('fly'));
+const isRail = () => document.body.classList.contains('folded') && innerWidth > 760;
+function wireGroups() {
+  $$('.grp').forEach((g) => {
+    const headBtn = $('.it', g);
+    headBtn.onclick = () => {
+      if (isRail()) { const was = g.classList.contains('fly'); closeFly(); g.classList.toggle('fly', !was); return; }
+      if (g.dataset.g === 'chat' && current !== 'chat') { openTab('chat'); open.chat = true; }
+      else open[g.dataset.g] = !g.classList.contains('open');
+      g.classList.toggle('open', !!open[g.dataset.g]);
+      headBtn.setAttribute('aria-expanded', !!open[g.dataset.g]);
+      store.set('menu', open);
+    };
+    let t;
+    g.onpointerenter = (e) => { if (e.pointerType === 'mouse' && isRail()) { clearTimeout(t); closeFly(); g.classList.add('fly'); } };
+    g.onpointerleave = (e) => { if (e.pointerType === 'mouse') t = setTimeout(() => g.classList.remove('fly'), 180); };
+  });
+  $$('#side [data-go]').forEach((b) => { if (b.dataset.go === current && !b.dataset.chat) b.setAttribute('aria-current', 'page'); });
+}
+
 export function startShell(list) {
   tabs = list;
   drawSide();
@@ -104,7 +132,14 @@ export function startShell(list) {
   document.body.append(bar);
   applyFold();
 
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { closeFly(); openTab(b.dataset.go); } });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]'); if (!b) return;
+    closeFly();
+    document.body.classList.remove('drawer');
+    if (b.dataset.go === 'search') { openSearch(); return; }
+    openTab(b.dataset.go);
+    if (b.dataset.chat) emit('open-chat', b.dataset.chat);
+  });
   $('#fold').onclick = () => {
     if (innerWidth <= 760) { document.body.classList.remove('drawer'); return; }
     folded = !(folded || forced); forced = false; store.set('folded', folded); closeFly(); applyFold();
@@ -113,24 +148,12 @@ export function startShell(list) {
   $('#main').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('#main').scrollTop > 40), { passive: true });
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 
-  const closeFly = () => $$('.grp.fly').forEach((g) => g.classList.remove('fly'));
-  const isRail = () => document.body.classList.contains('folded') && innerWidth > 760;
-  $$('.grp').forEach((g) => {
-    const head = $('.it', g);
-    head.onclick = () => {
-      if (isRail()) { const was = g.classList.contains('fly'); closeFly(); g.classList.toggle('fly', !was); return; }
-      open[g.dataset.g] = g.classList.toggle('open');
-      head.setAttribute('aria-expanded', !!open[g.dataset.g]);
-      store.set('menu', open);
-    };
-    let t;
-    g.onpointerenter = (e) => { if (e.pointerType === 'mouse' && isRail()) { clearTimeout(t); closeFly(); g.classList.add('fly'); } };
-    g.onpointerleave = (e) => { if (e.pointerType === 'mouse') t = setTimeout(() => g.classList.remove('fly'), 180); };
-  });
+  wireGroups();
+  on('chats', () => { drawSide(); applyFold(); wireGroups(); });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grp')) closeFly(); });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeFly(); document.body.classList.remove('drawer'); }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); openTab('search'); }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); openSearch(); }
   });
 
   $('#isle').onclick = (e) => {
@@ -147,7 +170,7 @@ export function startShell(list) {
   setInterval(() => {
     const d = new Date(), due = tasks.due(`${pad(d.getHours())}:${pad(d.getMinutes())}`, dayKey(d));
     if (!due.length) return;
-    beep();
+    if (!quiet.on) beep();
     say({ icon: 'bell', text: due.map((t) => t.title).join(', '), keep: true, actions: [
       { label: 'Готово', run: () => due.forEach((t) => tasks.done(t.id, true)) }, { label: 'Ще 10 хв', run: () => due.forEach((t) => tasks.snooze(t)) }] });
   }, 5000);
