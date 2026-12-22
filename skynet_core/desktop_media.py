@@ -1,6 +1,6 @@
 """What the island shows about the computer: the music Windows is playing, the pointer position, and song lyrics.
 
-Everything here is read-only except the three media keys (play/pause, next, previous).
+Everything here is read-only except the media keys (play/pause, next, previous) and setting the volume.
 Lyrics are fetched from lrclib.net only when the window asks, and only the track title and artist are sent.
 """
 
@@ -21,6 +21,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
 
 READER = Path(__file__).with_name("media_reader.ps1")
 IDLE_S = 30  # the reader process stops when nobody has asked for this long
@@ -113,6 +114,10 @@ def _lyrics(title: str, artist: str) -> list[list[Any]]:
     return []
 
 
+class Volume(BaseModel):
+    level: int = Field(ge=0, le=100)
+
+
 def add_media_routes(router: APIRouter) -> None:
     @router.get("/system/media")
     def media() -> dict[str, Any] | None:
@@ -135,6 +140,17 @@ def add_media_routes(router: APIRouter) -> None:
         ctypes.windll.user32.keybd_event(key, 0, 0, 0)
         ctypes.windll.user32.keybd_event(key, 0, 2, 0)
         return {"ok": True}
+
+    @router.post("/system/volume")
+    def volume(body: Volume) -> dict[str, int]:
+        if sys.platform != "win32":
+            raise HTTPException(400, {"message": "Лише для Windows"})
+        from .desktop_volume import set_volume
+
+        try:
+            return {"level": body.level, "before": set_volume(body.level)}
+        except OSError as error:
+            raise HTTPException(502, {"message": "Не вдалося змінити гучність"}) from error
 
     @router.get("/system/cursor")
     def cursor() -> dict[str, Any]:
