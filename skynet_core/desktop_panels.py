@@ -534,6 +534,24 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         os.startfile(folder)  # noqa: S606 - a fixed folder on the desktop
         return {"ok": True}
 
+    @router.get("/system/downloads/latest")
+    def downloads_latest() -> dict[str, Any]:
+        """The newest finished file in Downloads, so the window can say a download is done."""
+        root = Path.home() / "Downloads"
+        if not root.is_dir() or ACCESS.denied(root):
+            return {"name": "", "at": 0}
+        best = ("", 0.0)
+        for p in root.iterdir():
+            try:
+                if p.suffix.lower() in {".crdownload", ".part", ".tmp", ".partial", ".download"} or p.name.startswith((".", "~$")) or not p.is_file():
+                    continue
+                made = max(p.stat().st_mtime, p.stat().st_ctime)
+                if made > best[1]:
+                    best = (p.name, made)
+            except OSError:
+                continue
+        return {"name": best[0], "at": best[1]}
+
     @router.post("/system/apps/custom")
     async def apps_add(body: dict[str, str]) -> dict[str, str]:
         apps = getattr(get_agent(), "apps", None)
