@@ -1,24 +1,26 @@
-/* дай мені файл */
-.skdrop{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,#0d0b09 78%,transparent);opacity:0;transition:opacity .18s;--x:0;--y:0}
+/* дай мені файл: на весь екран, як на макеті */
+.skdrop{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(1000px 600px at 50% -10%,#2b2018,transparent 70%),#15120F;opacity:0;transition:opacity .18s;--x:0;--y:0}
 .skdrop.on{opacity:1}
-.skdrop-in{display:grid;justify-items:center;gap:14px;width:min(520px,100%);padding:34px 28px 28px;border:2px dashed color-mix(in srgb,var(--acc) 55%,transparent);border-radius:28px;background:var(--surf);color:var(--ink);text-align:center;transform:scale(.96);transition:transform .22s cubic-bezier(.23,1,.32,1),border-color .2s}
-.skdrop.on .skdrop-in{transform:none}
-.skdrop.got .skdrop-in{border-style:solid;border-color:var(--line)}
-.skdrop-eyes{display:flex;gap:10px}
-.skdrop-eyes i{display:grid;place-items:center;width:42px;height:52px;border-radius:50%;background:var(--ink)}
-.skdrop-eyes b{width:18px;height:18px;border-radius:50%;background:#1b140f;transform:translate(calc(var(--x)*9px),calc(var(--y)*13px));transition:transform .12s ease-out}
-.skdrop h2{margin:0;font-size:24px;letter-spacing:-.02em}
-.skdrop p{display:grid;gap:4px;margin:0;color:var(--mut);font-size:13.5px;overflow-wrap:anywhere}
-.skdrop p small{opacity:.7}
-.skdrop-list{display:none;grid-template-columns:1fr 1fr;gap:8px;width:100%}
-.skdrop.got .skdrop-list{display:grid}
-.skdrop-list button{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;animation:skdropIn .26s cubic-bezier(.23,1,.32,1) both;animation-delay:calc(var(--i)*35ms);transition:border-color .15s,transform .16s cubic-bezier(.23,1,.32,1)}
-.skdrop-list button:hover,.skdrop-list button:focus-visible{border-color:var(--acc);outline:0}
-.skdrop-list button:active{transform:scale(.97)}
-.skdrop-list svg{flex:none;width:19px;height:19px;fill:none;stroke:#c7a6e8;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.skdrop-list .skdrop-x{grid-column:1/-1;justify-content:center;min-height:36px;border:0;background:none;color:var(--mut)}
-@keyframes skdropIn{from{opacity:0;transform:translateY(8px)}}
-@media(prefers-reduced-motion:reduce){.skdrop,.skdrop-in,.skdrop-eyes b{transition:none}.skdrop-list button{animation:none}}
+.skdrop h2{position:absolute;left:90px;top:106px;margin:0;font-size:42px;font-weight:600;letter-spacing:-.025em;white-space:nowrap}
+.skdrop-arc{position:absolute;inset:0;width:1440px;height:900px;pointer-events:none}.skdrop-arc path{fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-dasharray:2 12}
+.skdrop-doc{position:absolute;left:123px;top:326px;width:168px;height:214px;padding:34px 28px;border-radius:22px;background:#F4EADC;color:#1C1510;transform:rotate(-9deg);box-shadow:0 26px 50px rgba(0,0,0,.45);animation:skdropFloat 3s ease-in-out infinite;translate:calc(var(--x)*18px) calc(var(--y)*14px)}
+.skdrop-doc b{display:block;font-size:28px;margin-bottom:18px}
+.skdrop-doc i{display:block;height:7px;border-radius:4px;background:#D6C6B2;margin-bottom:10px}.skdrop-doc i:nth-of-type(2){width:86%}.skdrop-doc i:nth-of-type(4){width:64%}
+.skdrop-doc small{position:absolute;left:28px;right:20px;bottom:22px;font-size:12.5px;font-weight:600;color:#6b5b49;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skdrop-mas{position:absolute;left:345px;top:292px;width:466px;pointer-events:none;filter:drop-shadow(0 30px 24px rgba(0,0,0,.5))}
+.skdrop:not(.got) .skdrop-mas{animation:skdropFloat 2.4s ease-in-out infinite}
+.skdrop-list{position:absolute;left:806px;top:196px;width:508px;display:none}
+.skdrop.got .skdrop-list{display:block}
+.skdrop-list button{display:block;width:430px;height:102px;margin-bottom:24px;padding:0 30px;border-radius:30px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;text-align:left;cursor:pointer;animation:skdropIn .34s cubic-bezier(.23,1,.32,1) both;animation-delay:calc(var(--i)*55ms);transition:translate .18s,border-color .15s}
+.skdrop-list button:nth-child(2),.skdrop-list button:nth-child(3){margin-left:78px}
+.skdrop-list button:first-child{background:#BBA0DC;color:#1B1424;border:0}
+.skdrop-list b{display:block;font-size:21px;font-weight:600;margin-bottom:6px}.skdrop-list span{display:block;font-size:14px;opacity:.68;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skdrop-list button:hover,.skdrop-list button:focus-visible{translate:-8px 0;border-color:var(--acc);outline:0}
+.skdrop-list .skdrop-x{height:32px;width:auto;border:0;background:none;color:var(--mut);padding:0 30px;font-size:14px}
+@keyframes skdropIn{from{opacity:0;transform:translateX(30px)}}
+@keyframes skdropFloat{50%{transform:translateY(-10px) rotate(-6deg)}}
+.skdrop-mas{--r:0deg}.skdrop:not(.got) .skdrop-mas{animation-name:skdropBob}@keyframes skdropBob{50%{transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){.skdrop,.skdrop-doc,.skdrop-mas,.skdrop-list button{animation:none!important;transition:none}}
 
 /* без квадратної рамки всередині поля чату: саму картку вже підсвічено */
 .sk-card textarea:focus,.sk-card textarea:focus-visible{outline:0!important;box-shadow:none!important}

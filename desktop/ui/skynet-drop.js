@@ -17,11 +17,15 @@
     if (box) return;
     box = document.createElement("div");
     box.className = "skdrop";
-    box.innerHTML = `<div class="skdrop-in" role="dialog" aria-label="Що зробити з файлом"><span class="skdrop-eyes" aria-hidden="true"><i><b></b></i><i><b></b></i></span><h2>Дай мені файл, далі я сам</h2><p>Відпусти тут</p><div class="skdrop-list"></div></div>`;
+    box.innerHTML = `<div class="skdrop-in fig" role="dialog" aria-label="Що зробити з файлом"><h2>Дай мені файл, далі я сам</h2>
+      <svg class="skdrop-arc" viewBox="0 0 1440 900" aria-hidden="true"><path d="M212 320C250 180 380 180 470 268"/></svg>
+      <div class="skdrop-doc"><b>Файл</b><i></i><i></i><i></i><i></i><small>відпусти тут</small></div>
+      <img class="skdrop-mas" src="look/mascot.png" alt="">
+      <div class="skdrop-list"></div></div>`;
     box.addEventListener("click", (e) => {
       const b = e.target.closest("[data-act]");
       if (b) return run(ACTS[+b.dataset.act]);
-      if (e.target === box || e.target.closest("[data-x]")) hide();
+      if (e.target === box || e.target.classList.contains("skdrop-in") || e.target.closest("[data-x]")) hide();
     });
     document.body.append(box);
     requestAnimationFrame(() => box && box.classList.add("on"));
@@ -33,8 +37,12 @@
   }
   function choose() {
     box.classList.add("got");
-    box.querySelector("p").innerHTML = files.map((f) => `<span>${esc(f.name)} <small>${size(f.size)}</small></span>`).join("");
-    box.querySelector(".skdrop-list").innerHTML = ACTS.map(([t, , d], i) => `<button type="button" data-act="${i}" style="--i:${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</button>`).join("") + `<button type="button" class="skdrop-x" data-x style="--i:4">Нічого</button>`;
+    const f = files[0], ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name) || [])[1], more = files.length > 1 ? ` і ще ${files.length - 1}` : "";
+    box.querySelector(".skdrop-doc b").textContent = ext ? ext.toUpperCase() : "Файл";
+    box.querySelector(".skdrop-doc small").textContent = f.name + more;
+    const NOTE = ["головне кількома пунктами", "текст із файлу, нічого не пропущу", "покажу їх прямо в чаті", "напишеш, що треба"];
+    const note = (i) => (i === 0 ? `${files.map((x) => x.name).join(", ").slice(0, 44)} · ${size(files.reduce((n, x) => n + x.size, 0))}` : NOTE[i]);
+    box.querySelector(".skdrop-list").innerHTML = ACTS.map(([t], i) => `<button type="button" data-act="${i}" style="--i:${i}"><b>${t}</b><span>${esc(note(i))}</span></button>`).join("") + `<button type="button" class="skdrop-x" data-x style="--i:4">Нічого не робити</button>`;
     box.querySelector("[data-act]").focus({ preventScroll: true });
   }
   async function composer() { // чат міг ще не намалюватись
@@ -60,7 +68,7 @@
       if (ask) c.querySelector(".sk-act").click(); else ta.focus();
     } catch (err) {
       busy = false;
-      if (box) { box.querySelector("h2").textContent = "Не вийшло"; box.querySelector("p").textContent = err.message; }
+      if (box) { box.querySelector("h2").textContent = "Не вийшло"; box.querySelector(".skdrop-doc small").textContent = err.message; }
     }
   }
 
