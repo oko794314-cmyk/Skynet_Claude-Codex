@@ -63,7 +63,7 @@
       <svg class="wires" viewBox="0 0 1440 900">${wires}</svg>
       ${top.map((p, i) => { const up = p.installed && p.enabled; return `<button class="fig-card tile ${up ? "on" : ""}" style="left:${cx(i) - 100}px" data-pact="${up ? "off" : p.installed ? "on" : "see"}" data-pid="${p.id}" title="${up ? "Витягнути кабель (вимкнути)" : p.installed ? "Вставити кабель (увімкнути)" : "Подивитися й встановити"}"><i></i><em>${picture(p)}</em><b>${esc(p.name)}</b><small>${S.busy === p.id ? "хвилинку…" : up ? "підключено" : "вільний"}</small></button>
         <i class="jack" style="left:${cx(i)}px;top:392px"></i>${up || p === free ? `<i class="plug ${up ? "" : "lil"}" style="left:${cx(i)}px;top:392px"></i>` : ""}`; }).join("")}
-      <div class="fig-card hub"><b>Скайнет</b><span>${on ? on + " " + word : "поки нічого не під’єднано"}</span></div>${ends}
+      <div class="fig-card hub"><b>Скайнет</b><span>${on ? on + " " + word : "натисни на будь-який плагін угорі, і кабель під’єднається сюди"}</span></div>${ends}
       ${free ? `<img class="mas" src="look/mascot.png" alt=""><div class="fig-card tip"><b>${esc(free.name)}</b>${esc(free.description).slice(0, 90)}</div>` : ""}</div>`;
   }
   window.pluginsHtml = function () {

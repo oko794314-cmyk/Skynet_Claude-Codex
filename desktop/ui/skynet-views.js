@@ -294,7 +294,7 @@
     el.innerHTML = `<div class="nt"><header class="nf-head"><h1>Нотатки</h1><p>Тягни за корінець, і картка вилазить зі стосу.</p></header><button class="nf-new">+&nbsp; Нова картка</button><div class="nt-stack">${show.map((k, i) => `<button class="nt-back" data-n="${k}" style="--d:${show.length - i};--x:${(i * 37) % 70}%"><span>${esc(NB[k].t)}</span></button>`).join("")}</div>
       <article class="nt-card" tabindex="0" aria-label="Відкрити «${esc(n.t)}»"><em>${esc(n.t)}</em><h3>${esc(lines[0] ? lines[0].replace(BOX, "$3") : "Тут ще порожньо")}</h3>
       <div class="nt-lines">${lines.slice(1, 7).map((l) => { const m = l.match(BOX); if (!m) return `<p>${esc(l)}</p>`; const on = /[xх]/i.test(m[1] || m[2] || ""); return `<label class="${on ? "on" : ""}"><input type="checkbox" data-line="${esc(l)}"${on ? " checked" : ""}${RICH.test(n.h || "") ? " disabled" : ""}><span>${esc(m[3])}</span></label>`; }).join("") || (lines[0] ? "" : "<p>Натисни на картку і пиши. Рядок, що починається з [ ], стане галочкою.</p>")}</div>
-      <footer><button data-open>Відкрити</button>${lines.length ? '<button class="ai" data-ai>✦&nbsp; Напиши сценарій за цим</button>' : ""}</footer><figure class="nf-shot"><i></i><span>${esc(n.t)}</span></figure></article></div>`;
+      ${lines.length ? "" : '<div class="nt-tpl"><span>Почни з готового</span><button data-tpl="0">Список покупок</button><button data-tpl="1">Справи на сьогодні</button><button data-tpl="2">Ідея</button></div>'}<footer><button data-open>Відкрити</button>${lines.length ? '<button class="ai" data-ai>✦&nbsp; Напиши сценарій за цим</button>' : ""}</footer><figure class="nf-shot"><i></i><span>${esc(n.t)}</span></figure></article></div>`;
     el.onclick = (e) => {
       if (e.target.closest(".nf-new")) { const b = el.closest(".notesHost, body").querySelector("[data-addfolder]"); if (b) b.click(); return; }
       const tab = e.target.closest("[data-n]"); if (tab) { cur = +tab.dataset.n; return draw(el); }
@@ -305,6 +305,8 @@
         return;
       }
       if (e.target.closest("label")) return;
+      const tpl = e.target.closest("[data-tpl]");
+      if (tpl) { n.x = ["Покупки на тиждень\n[ ] Хліб\n[ ] Молоко\n[ ] Кава", "Справи на сьогодні\n[ ] Найважливіше\n[ ] Відповісти на повідомлення\n[ ] Прогулятись", "Нова ідея\nЩо це:\nНавіщо:\nПерший крок:"][+tpl.dataset.tpl]; n.h = n.x.split("\n").map(esc).join("<br>"); saveNB(); return draw(el); }
       if (e.target.closest("[data-ai]")) { openApp("chat"); setTimeout(() => { const t = [...document.querySelectorAll(".sk-cmp textarea")].find((x) => x.offsetParent); if (t) { t.value = `Ось моя нотатка «${n.t}»:\n${n.x}\n\nНапиши сценарій за цим.`; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); } }, 400); return; }
       if (e.target.closest(".nt-card")) openSheet(cur, el);
     };

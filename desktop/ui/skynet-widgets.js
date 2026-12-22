@@ -15,10 +15,11 @@
   const say = (m) => { try { toast(m); } catch (_) {} };
   const ic = (d, w = 18) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const SIZES = { s: [230, 160], m: [320, 210], l: [420, 300] };
+  const VW = () => innerWidth - (parseFloat(document.documentElement.style.getPropertyValue("--side")) || 0); // бокова панель забирає частину ширини
   const TIERS = { sm: { s: [210, 160], m: [250, 210], l: [330, 290] }, md: { s: [230, 160], m: [320, 210], l: [420, 300] }, lg: { s: [260, 180], m: [360, 236], l: [470, 336] } };
   let tier = "";
   function fitSizes() { // тісне вікно — вужчі віджети, щоб не налазили на годинник; великий екран — трохи більші
-    const k = innerWidth < 1300 ? "sm" : innerWidth >= 1800 ? "lg" : "md", changed = k !== tier; tier = k;
+    const k = VW() < 1300 ? "sm" : VW() >= 1800 ? "lg" : "md", changed = k !== tier; tier = k;
     if (changed) Object.keys(TIERS[k]).forEach((s) => { SIZES[s] = TIERS[k][s]; });
     return changed;
   }
@@ -26,7 +27,7 @@
   /* Положення віджета зберігається ЧАСТКОЮ вільного місця (fx, fy від 0 до 1), а не пікселями: розставлений у малому вікні
      віджет у повноекранному лишається на тому ж відносному місці, а не «злипається» до центру. */
   const X0 = 70, Y0 = 56, RX = 10, RY = 80;
-  const spanOf = (w) => { const [ww, hh] = sizeXY(w); return [Math.max(1, innerWidth - ww - X0 - RX), Math.max(1, innerHeight - hh - Y0 - RY)]; };
+  const spanOf = (w) => { const [ww, hh] = sizeXY(w); return [Math.max(1, VW() - ww - X0 - RX), Math.max(1, innerHeight - hh - Y0 - RY)]; };
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   // Розмір картки: у рівній розстановці колонка сама задає ширину й висоту (aw, ah), інакше — звичайний S/M/L.
   const sizeXY = (w) => (w.aw ? [w.aw, w.ah] : SIZES[w.s]);
@@ -34,7 +35,7 @@
   /* Рівна розстановка: дві колонки дзеркально від годинника, що самі підлаштовуються під вікно. Годинник і поле вгорі
      лишаються вільні за будь-якої ширини. Діє, поки віджети не пересунули руками. */
   function columns(list) {
-    const W = innerWidth, H = innerHeight, mid = W < 1240 ? Math.max(380, W * 0.42) : 600, side = W < 1240 ? 26 : Math.max(48, Math.round(W * 0.05)), gap = 18;
+    const W = VW(), H = innerHeight, mid = W < 1240 ? Math.max(380, W * 0.42) : 600, side = W < 1240 ? 26 : Math.max(48, Math.round(W * 0.05)), gap = 18;
     document.documentElement.style.setProperty("--home-mid", Math.round(mid - 40) + "px");
     const cw = Math.round(Math.min(W >= 1800 ? 360 : 320, (W - mid) / 2 - side - 8)), top0 = 72, bottom = 104;
     const rank = { time: 0, weather: 1, tasks: 2, music: 3 }, sorted = [...list].sort((a, b) => (rank[a.t] ?? 9) - (rank[b.t] ?? 9));
@@ -110,9 +111,9 @@
   const uid = () => Math.random().toString(36).slice(2, 9);
   // Рівна розстановка: дві однакові колонки по боках від годинника, дзеркально. Лише коли вікно досить широке.
   function balanced() {
-    const [ww, hh] = SIZES.m, gap = 20, side = Math.max(70, Math.round(innerWidth * 0.05));
-    if (innerWidth < 2 * (ww + side) + 600 || innerHeight < 2 * hh + gap + 140) return null;
-    const top = Math.max(70, Math.round((innerHeight - 2 * hh - gap) / 2) - 40), right = innerWidth - ww - side;
+    const [ww, hh] = SIZES.m, gap = 20, side = Math.max(70, Math.round(VW() * 0.05));
+    if (VW() < 2 * (ww + side) + 600 || innerHeight < 2 * hh + gap + 140) return null;
+    const top = Math.max(70, Math.round((innerHeight - 2 * hh - gap) / 2) - 40), right = VW() - ww - side;
     return [["time", side, top], ["tasks", side, top + hh + gap], ["weather", right, top], ["music", right, top + hh + gap]]
       .map(([t, x, y]) => { const w = { id: uid(), t, s: "m", x, y }; frac(w); return w; });
   }
@@ -125,7 +126,7 @@
   }
   function rectOf(w) { const [ww, hh] = sizeXY(w); return { l: w.x, t: w.y, r: w.x + ww, b: w.y + hh }; }
   function spot(size, list) {
-    const [w, h] = SIZES[size], W = innerWidth, H = innerHeight, cx = W / 2, taken = list.map(rectOf);
+    const [w, h] = SIZES[size], W = VW(), H = innerHeight, cx = W / 2, taken = list.map(rectOf);
     const free = (x, y) => !taken.some((r) => x < r.r + 14 && x + w > r.l - 14 && y < r.b + 14 && y + h > r.t - 14);
     for (const gap of [320, 215, 0]) { // спершу широка вільна зона навколо годинника й поля старту, у тісному вікні — вужча
       const avoidCenter = gap > 0;
@@ -351,7 +352,7 @@
     const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y, [ww, hh] = sizeXY(w);
     card.classList.add("drag"); card.setPointerCapture(e.pointerId);
     const mv = (m) => {
-      w.x = Math.round(Math.max(X0, Math.min(innerWidth - ww - RX, ox + m.clientX - sx)) / 10) * 10;
+      w.x = Math.round(Math.max(X0, Math.min(VW() - ww - RX, ox + m.clientX - sx)) / 10) * 10;
       w.y = Math.round(Math.max(Y0, Math.min(innerHeight - hh - RY, oy + m.clientY - sy)) / 10) * 10;
       card.style.left = w.x + "px"; card.style.top = w.y + "px";
     };
