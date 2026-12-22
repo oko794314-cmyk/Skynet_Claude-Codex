@@ -59,8 +59,10 @@
   };
   const QUICK = ["hotkey", "run_scenario", "tool:open_app", "tool:close_program", "tool:open_url", "tool:press_keys", "tool:type_text", "tool:set_volume",
     "tool:media_control", "wait", "notify", "result", "confirm", "tool:add_reminder", "tool:ask_perplexity", "tool:browser_video", "tool:run_command"];
+  const PARAM_UA = { name: "Назва", query: "Що саме", url: "Адреса", force: "Примусово", text: "Текст", keys: "Клавіші", level: "Рівень", action: "Дія", path: "Шлях", content: "Вміст", title: "Заголовок", seconds: "Секунди", message: "Повідомлення", city: "Місто", command: "Команда" };
+  const RISK_UA = { read_only: "лише читає", low: "малий", high: "високий", critical: "дуже високий" };
   function paramFromSchema(key, sch, req) {
-    const t = sch.type, p = { key, label: key, kind: "text", default: "", required: req, help: sch.description || "" };
+    const t = sch.type, p = { key, label: PARAM_UA[key] || key, kind: "text", default: "", required: req, help: sch.description || "" };
     if (sch.enum) { p.kind = "select"; p.options = sch.enum; p.default = req ? sch.enum[0] : ""; }
     else if (t === "boolean") { p.kind = "bool"; p.default = !!sch.default; }
     else if (t === "integer" || t === "number") { p.kind = "number"; p.default = sch.default != null ? sch.default : ""; }
@@ -125,6 +127,8 @@
         <span class="sp"></span>
         <span class="skn-st" data-st></span>
         <input data-a="input" placeholder="Вхід для запуску ({{input.text}})" style="width:190px" maxlength="400">
+        <button class="skn-b" data-a="cut" title="Проведи лінію по зв'язках, щоб їх розрізати (C)">✂ Ножиці</button>
+        <button class="skn-b" data-a="when" title="Фраза в чаті, клавіші, розклад">Коли запускати</button>
         <button class="skn-b ic" data-a="undo" title="Скасувати (Ctrl+Z)">↶</button>
         <button class="skn-b ic" data-a="redo" title="Повторити (Ctrl+Y)">↷</button>
         <button class="skn-b" data-a="layout" title="Розкласти вузли акуратно">Розкласти</button>
@@ -133,19 +137,22 @@
       </div>
       <div class="skn-body">
         <main class="skn-cv" data-cv>
-          <aside class="skn-pal" data-palwin><div class="skn-palh" data-palgrip title="Тягни, щоб пересунути"><b>Вузли</b><span>тягни на полотно</span><button data-a="palmin" title="Згорнути">–</button></div><div class="q"><input data-a="q" placeholder="Пошук вузла…" autocomplete="off"></div><div class="lst" data-pal></div><i class="skn-palrs" data-palrs title="Змінити розмір"></i></aside>
+          <aside class="skn-pal" data-palwin><div class="skn-palh" data-palgrip title="Тягни, щоб пересунути"><b>Блоки</b><span>тягни на полотно</span><button data-a="palmin" title="Згорнути">–</button></div><div class="q"><input data-a="q" placeholder="Пошук блока…" autocomplete="off"></div><div class="lst" data-pal></div><i class="skn-palrs" data-palrs title="Змінити розмір"></i></aside>
           <div class="skn-world" data-world><svg class="skn-wires" data-wires></svg><div data-nodes></div></div>
           <div class="skn-sel" data-marq></div>
           <div class="skn-hint" data-hint><b>Порожнє полотно</b>Перетягни вузол із віконця «Вузли» або клікни по ньому. Тягни від кружечка вузла до іншого, щоб з'єднати.</div>
           <div class="skn-banner" data-banner></div>
-          <div class="skn-tools"><button class="skn-b" data-a="pal" title="Показати чи сховати віконце з вузлами">☰ Вузли</button><button class="skn-b ic" data-a="zin" title="Збільшити">+</button><button class="skn-b ic" data-a="zout" title="Зменшити">−</button><button class="skn-b" data-a="fit">Весь граф</button></div>
+          <svg class="skn-cut" data-cut></svg>
+          <div class="skn-trash" data-trash><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Видалити</div>
+          <div class="skn-tools"><button class="skn-b" data-a="pal" title="Показати чи сховати віконце з вузлами">☰ Блоки</button><button class="skn-b ic" data-a="zin" title="Збільшити">+</button><button class="skn-b ic" data-a="zout" title="Зменшити">−</button><button class="skn-b" data-a="fit">Весь граф</button></div>
           <canvas class="skn-mini" data-mini width="320" height="200"></canvas>
         </main>
         <aside class="skn-side">
-          <div class="skn-tabs"><button data-tab="node" class="on">Вузол</button><button data-tab="trig">Запуск</button><button data-tab="log">Журнал</button></div>
+          <div class="skn-sh"><b data-sh></b><button data-a="sideclose" title="Закрити (Esc)">✕</button></div>
           <div class="skn-pane" data-pane></div>
         </aside>
-      </div>`;
+      </div>
+      <button class="skn-foot" data-a="log" title="Відкрити журнал запусків"><span data-foot></span><em>Журнал</em></button>`;
     document.body.append(root);
     bind();
   }
@@ -158,7 +165,7 @@
     worldEl().style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`;
     cvEl().style.backgroundPosition = `${v.x}px ${v.y}px`;
     cvEl().style.backgroundSize = `${24 * v.k}px ${24 * v.k}px`;
-    drawMini();
+    drawMini(); placeSide();
   }
   function summary(n) {
     const p = n.params || {}, d = def(n.type);
@@ -182,7 +189,7 @@
     const st = S.status[n.id];
     if (st) el.classList.add(st.status === "running" ? "run" : st.status === "error" ? "err" : "x");
     el.innerHTML = `${hasIn(n) ? '<i class="skn-in" data-in></i>' : ""}
-      <div class="skn-nh"><span class="ico">${ico(d.icon, 14)}</span><b>${esc(n.name || d.label)}</b><span class="bd" data-bd>${st && st.ms != null ? st.ms + " мс" : ""}</span></div>
+      <div class="skn-nh"><span class="ico">${ico(d.icon, 14)}</span><b>${esc(n.name || d.label)}</b><span class="bd" data-bd>${st && st.ms != null ? st.ms + " мс" : ""}</span><i class="led"></i></div>
       <div class="skn-nb${st && st.status === "error" ? " e" : st && st.status === "ok" && st.out ? " o" : ""}" data-nb>${esc(st && st.status === "error" ? st.error : st && st.out ? "→ " + st.out : summary(n))}</div>
       <div class="skn-outs">${ports.map((pt) => `<div class="skn-out" data-port="${esc(pt)}"><span>${single ? "" : esc(labels[pt] || pt)}</span><i class="dot" data-out="${esc(pt)}"></i></div>`).join("")}</div>`;
     return el;
@@ -214,17 +221,25 @@
     }
     if (S.wire && S.wire.to) { const a = portPos(S.wire.from, S.wire.port, false); if (a) html += `<path class="skn-wire skn-tmp" d="${curve(a, S.wire.to)}"/>`; }
     svg.innerHTML = html;
+    linkedPorts();
     svg.style.pointerEvents = "none"; $$(".skn-hit", svg).forEach((p) => (p.style.pointerEvents = "stroke"));
+  }
+  function linkedPorts() { // зайняті порти зафарбовуємо, щоб зв'язки читались з першого погляду
+    $$(".skn-in.linked,.skn-out .dot.linked", root).forEach((x) => x.classList.remove("linked"));
+    for (const e of S.cur.edges) {
+      const a = $(`.skn-node[data-id="${e.from}"] .skn-out[data-port="${CSS.escape(e.port)}"] .dot`, root), b = $(`.skn-node[data-id="${e.to}"] [data-in]`, root);
+      a && a.classList.add("linked"); b && b.classList.add("linked");
+    }
   }
   function drawMini() {
     const cv = q("[data-mini]"); if (!cv || !S.cur) return; const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
     const ns = S.cur.nodes; if (!ns.length) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 210); y1 = Math.max(y1, n.y + 80); });
+    ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 180); y1 = Math.max(y1, n.y + 80); });
     const c = cvEl().getBoundingClientRect(), v = S.view;
     x0 = Math.min(x0, -v.x / v.k); y0 = Math.min(y0, -v.y / v.k); x1 = Math.max(x1, (c.width - v.x) / v.k); y1 = Math.max(y1, (c.height - v.y) / v.k);
     const k = Math.min((cv.width - 12) / (x1 - x0), (cv.height - 12) / (y1 - y0)); S.mini = { x0, y0, k };
-    ns.forEach((n) => { g.fillStyle = def(n.type).color; g.globalAlpha = S.sel.has(n.id) ? 1 : 0.6; g.fillRect(6 + (n.x - x0) * k, 6 + (n.y - y0) * k, 210 * k, 64 * k); });
+    ns.forEach((n) => { g.fillStyle = def(n.type).color; g.globalAlpha = S.sel.has(n.id) ? 1 : 0.6; g.fillRect(6 + (n.x - x0) * k, 6 + (n.y - y0) * k, 180 * k, 64 * k); });
     g.globalAlpha = 1; g.strokeStyle = "#ffffffaa"; g.lineWidth = 2; g.strokeRect(6 + (-v.x / v.k - x0) * k, 6 + (-v.y / v.k - y0) * k, (c.width / v.k) * k, (c.height / v.k) * k);
   }
 
@@ -251,7 +266,7 @@
       const free = portsOf(prev).ports.find((pt) => !S.cur.edges.some((e) => e.from === prev.id && e.port === pt));
       if (free) S.cur.edges.push({ id: "e" + S.nextE++, from: prev.id, port: free, to: n.id });
     }
-    S.sel = new Set([n.id]); S.tab = "node"; renderNodes(); renderPane(); commit(); return n;
+    S.sel = new Set([n.id]); S.tab = "node"; S.insp = null; renderNodes(); renderPane(); commit(); return n;
   }
   function deleteSel() {
     if (S.selEdge) { S.cur.edges = S.cur.edges.filter((e) => e.id !== S.selEdge); S.selEdge = null; renderNodes(); commit(); return; }
@@ -276,15 +291,16 @@
     while (queue.length) { const id = queue.shift(); S.cur.edges.filter((e) => e.from === id).forEach((e) => { if (depth[e.to] == null) { depth[e.to] = depth[id] + 1; queue.push(e.to); } }); }
     let extra = Math.max(0, ...Object.values(depth)) + 1;
     ns.forEach((n) => { if (depth[n.id] == null) depth[n.id] = extra; });
-    ns.forEach((n) => { const d = depth[n.id]; order[d] = (order[d] || 0) + 1; n.x = 60 + d * 290; n.y = 60 + (order[d] - 1) * 150; });
+    ns.forEach((n) => { const d = depth[n.id]; order[d] = (order[d] || 0) + 1; n.x = 60 + d * 250; n.y = 60 + (order[d] - 1) * 130; });
     renderNodes(); commit(); fit();
   }
   function fit() {
     const ns = S.cur.nodes; if (!ns.length) { S.view = { x: 60, y: 60, k: 1 }; applyView(); return; }
     const c = cvEl().getBoundingClientRect(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 220); y1 = Math.max(y1, n.y + 110); });
-    const k = Math.max(0.35, Math.min(1.1, Math.min((c.width - 80) / (x1 - x0), (c.height - 80) / (y1 - y0))));
-    S.view = { k, x: (c.width - (x1 - x0) * k) / 2 - x0 * k, y: (c.height - (y1 - y0) * k) / 2 - y0 * k }; applyView(); drawWires();
+    ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 190); y1 = Math.max(y1, n.y + 110); });
+    const pw = q("[data-palwin]"), ps = palState(), pad = pw && !ps.hidden && ps.x < 120 ? ps.x + ps.w : 0, free = c.width - pad; // щоб перший блок не ховався під віконцем «Блоки»
+    const k = Math.max(0.35, Math.min(1.1, Math.min((free - 80) / (x1 - x0), (c.height - 80) / (y1 - y0))));
+    S.view = { k, x: pad + (free - (x1 - x0) * k) / 2 - x0 * k, y: (c.height - (y1 - y0) * k) / 2 - y0 * k }; applyView(); drawWires();
   }
   function zoomAt(f, cx, cy) {
     const v = S.view, k = Math.max(0.3, Math.min(1.7, v.k * f)), r = k / v.k;
@@ -295,10 +311,10 @@
   const toWorld = (e) => { const c = cvEl().getBoundingClientRect(), v = S.view; return { x: (e.clientX - c.left - v.x) / v.k, y: (e.clientY - c.top - v.y) / v.k }; };
   /* віконце «Вузли»: пересувається, змінює розмір, згортається; місце запам'ятовується */
   const PAL_KEY = "skynet.nodes.palette";
-  function palState() { try { return { x: 16, y: 16, w: 250, h: 460, min: false, hidden: false, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 250, h: 460, min: false, hidden: false }; } }
+  function palState() { try { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false }; } }
   function palApply(st) {
     const w = q("[data-palwin]"), cv = cvEl(); if (!w || !cv) return; const c = cv.getBoundingClientRect();
-    st.w = Math.max(200, Math.min(st.w, 520)); st.h = Math.max(160, Math.min(st.h, Math.max(200, c.height - 20)));
+    st.w = Math.max(200, Math.min(st.w, 520)); st.h = Math.max(160, Math.min(st.h, Math.max(200, c.height - 70)));
     st.x = Math.max(0, Math.min(st.x, Math.max(0, c.width - 120))); st.y = Math.max(0, Math.min(st.y, Math.max(0, c.height - 44)));
     Object.assign(w.style, { left: st.x + "px", top: st.y + "px", width: st.w + "px", height: st.min ? "auto" : st.h + "px" });
     w.classList.toggle("min", !!st.min); w.classList.toggle("hid", !!st.hidden);
@@ -316,6 +332,7 @@
     const cv = cvEl();
     cv.addEventListener("pointerdown", (e) => {
       if (e.button === 2) return;
+      if (S.cut && !e.target.closest("[data-palwin],.skn-tools,.skn-mini")) return cutDrag(e);
       if (e.target.closest("[data-palrs]")) return palDrag(e, true);
       if (e.target.closest("[data-palgrip]") && !e.target.closest("button")) return palDrag(e, false);
       if (e.target.closest("[data-palwin]")) return; // клік у віконці вузлів не рухає полотно
@@ -328,13 +345,15 @@
       }
       if (hit) { S.selEdge = hit.dataset.edge; S.sel.clear(); renderNodes(); renderPane(); return; }
       if (nodeEl) { // виділення й перетягування вузлів
-        const id = nodeEl.dataset.id; S.selEdge = null;
+        const id = nodeEl.dataset.id; S.selEdge = null; S.insp = null; S.tab = "node";
         if (e.shiftKey || e.ctrlKey) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); } else if (!S.sel.has(id)) S.sel = new Set([id]);
         $$(".skn-node", root).forEach((x) => x.classList.toggle("sel", S.sel.has(x.dataset.id))); renderPane(); drawMini();
         if (e.target.closest("input,textarea,select")) return;
         const start = toWorld(e), orig = new Map([...S.sel].map((i) => [i, S.cur.nodes.find((n) => n.id === i)]).filter((x) => x[1]).map(([i, n]) => [i, { x: n.x, y: n.y }])); let moved = false;
-        const mv = (ev) => { const p = toWorld(ev), dx = p.x - start.x, dy = p.y - start.y; if (!moved && Math.hypot(dx, dy) * S.view.k < 3) return; moved = true; orig.forEach((o, i) => { const n = S.cur.nodes.find((x) => x.id === i), el = $(`.skn-node[data-id="${i}"]`, root); n.x = Math.round(o.x + dx); n.y = Math.round(o.y + dy); el.style.left = n.x + "px"; el.style.top = n.y + "px"; }); drawWires(); drawMini(); };
-        const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); if (moved) commit(); };
+        const mv = (ev) => { const p = toWorld(ev), dx = p.x - start.x, dy = p.y - start.y; if (!moved && Math.hypot(dx, dy) * S.view.k < 3) return; moved = true; trashShow(ev); orig.forEach((o, i) => { const n = S.cur.nodes.find((x) => x.id === i), el = $(`.skn-node[data-id="${i}"]`, root); n.x = Math.round(o.x + dx); n.y = Math.round(o.y + dy); el.style.left = n.x + "px"; el.style.top = n.y + "px"; }); drawWires(); drawMini(); };
+        const up = (ev) => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); const bin = moved && overTrash(ev); q("[data-trash]").classList.remove("on", "over");
+          if (bin) return deleteSel(); if (moved) return commit();
+          if (!ev.shiftKey && !ev.ctrlKey) { S.insp = id; renderPane(); } }; // клік без перетягування відкриває налаштування блока
         addEventListener("pointermove", mv); addEventListener("pointerup", up); return;
       }
       // порожнє місце: панорама (Shift — рамка виділення)
@@ -370,7 +389,7 @@
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSel(); }
       else if (mod && k === "d") { e.preventDefault(); duplicate(); } else if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === "y") { e.preventDefault(); redo(); }
       else if (mod && k === "a") { e.preventDefault(); S.sel = new Set(S.cur.nodes.map((n) => n.id)); renderNodes(); renderPane(); }
-      else if (k === "f" && !mod) fit(); else if (e.key === "Escape") { S.sel.clear(); S.selEdge = null; renderNodes(); renderPane(); }
+      else if (k === "f" && !mod) fit(); else if (e.code === "KeyC" && !mod) setCut(!S.cut); else if (e.key === "Escape") { if (S.cut) return setCut(false); if (S.insp || S.tab !== "node") { S.insp = null; S.tab = "node"; return renderPane(); } S.sel.clear(); S.selEdge = null; renderNodes(); renderPane(); }
     });
     addEventListener("resize", () => { if (root.classList.contains("on")) { drawWires(); drawMini(); palApply(palState()); } });
   }
@@ -384,6 +403,9 @@
     if (a === "fit") return fit();
     if (a === "zin" || a === "zout") { const c = cvEl().getBoundingClientRect(); return zoomAt(a === "zin" ? 1.2 : 1 / 1.2, c.width / 2, c.height / 2); }
     if (a === "enabled") { S.cur.enabled = !S.cur.enabled; paintTop(); touch(); }
+    if (a === "cut") return setCut(!S.cut);
+    if (a === "when" || a === "log") { const t = a === "when" ? "trig" : "log"; S.tab = S.tab === t ? "node" : t; S.insp = null; return renderPane(); }
+    if (a === "sideclose") { S.tab = "node"; S.insp = null; return renderPane(); }
     if (a === "pal") { const st = palState(); st.hidden = !st.hidden; if (!st.hidden) st.min = false; palApply(st); }
     if (a === "palmin") { const st = palState(); st.min = !st.min; palApply(st); }
   }
@@ -444,25 +466,62 @@
   }
   function renderPane() {
     if (!root) return;
-    $$("[data-tab]", root).forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
-    const pane = q("[data-pane]"); pane.innerHTML = ""; pane.onclick = pane.oninput = pane.onchange = null;
+    const pane = q("[data-pane]"); pane.innerHTML = ""; pane.onclick = pane.oninput = pane.onchange = pane.onkeydown = null;
+    if (S.insp && !(S.sel.size === 1 && S.sel.has(S.insp))) S.insp = null;
+    const show = S.tab !== "node" || !!S.insp;
+    q(".skn-side").classList.toggle("on", show);
+    q("[data-a=when]").classList.toggle("on", S.tab === "trig");
+    q("[data-sh]").textContent = S.tab === "trig" ? "Коли запускати" : S.tab === "log" ? "Журнал" : "Налаштування блока";
+    if (!show) return;
     if (S.tab === "node") paneNode(pane); else if (S.tab === "trig") paneTrig(pane); else paneLog(pane);
+    placeSide();
   }
+  function placeSide() { // вікно блока стоїть біля нього: праворуч, а якщо не влазить, ліворуч
+    const s = root && q(".skn-side"); if (!s || !s.classList.contains("on")) return;
+    const br = q(".skn-body").getBoundingClientRect(), w = s.offsetWidth, h = s.offsetHeight;
+    const el = S.tab === "node" && $(`.skn-node[data-id="${S.insp}"]`, root);
+    let left = br.width - w - 10, top = 10;
+    if (el) { const r = el.getBoundingClientRect(); left = r.right - br.left + 16; if (left + w > br.width - 8) left = r.left - br.left - w - 16; top = r.top - br.top; }
+    s.style.left = Math.max(8, Math.min(left, br.width - w - 8)) + "px"; s.style.top = Math.max(8, Math.min(top, br.height - h - 8)) + "px";
+  }
+  /* ножиці: все, що перетнула проведена лінія, від'єднується */
+  function setCut(on) { S.cut = !!on; q("[data-a=cut]").classList.toggle("on", S.cut); cvEl().classList.toggle("cutting", S.cut); foot(S.cut ? "Ножиці: проведи лінію по зв'язках. Esc, щоб вийти." : ""); }
+  const crossed = (a, b, c, d) => { const side = (p, q_, r) => Math.sign((q_.x - p.x) * (r.y - p.y) - (q_.y - p.y) * (r.x - p.x)); return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b); };
+  function cutDrag(e) {
+    e.preventDefault(); const svg = q("[data-cut]"), c = cvEl().getBoundingClientRect(), screen = [], line = [];
+    const add = (ev) => { screen.push((ev.clientX - c.left) + "," + (ev.clientY - c.top)); line.push(toWorld(ev)); svg.innerHTML = `<polyline points="${screen.join(" ")}"/>`; };
+    add(e);
+    const up = () => {
+      removeEventListener("pointermove", add); removeEventListener("pointerup", up); svg.innerHTML = "";
+      const gone = new Set();
+      $$(".skn-hit", root).forEach((path) => {
+        const len = path.getTotalLength(); let prev = path.getPointAtLength(0);
+        for (let i = 1; i <= 24; i++) { const next = path.getPointAtLength((len * i) / 24); for (let j = 1; j < line.length; j++) if (crossed(prev, next, line[j - 1], line[j])) gone.add(path.dataset.edge); prev = next; }
+      });
+      if (gone.size) { S.cur.edges = S.cur.edges.filter((x) => !gone.has(x.id)); S.selEdge = null; renderNodes(); commit(); }
+      foot(gone.size ? "Перерізано зв'язків: " + gone.size : "Жодного зв'язку не зачеплено");
+    };
+    addEventListener("pointermove", add); addEventListener("pointerup", up);
+  }
+  const overTrash = (ev) => { const r = q("[data-trash]").getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; };
+  function trashShow(ev) { const t = q("[data-trash]"); t.classList.add("on"); t.classList.toggle("over", overTrash(ev)); }
+  const HINT = "Тягни блок на полотно, з'єднуй кружечки, клік по блоку відкриває налаштування";
+  function foot(text, cls = "") { const f = q("[data-foot]"); if (f) { f.textContent = text || HINT; f.className = cls; } }
   function paneNode(pane) {
     const n = S.sel.size === 1 ? S.cur.nodes.find((x) => x.id === [...S.sel][0]) : null;
     if (!n) {
-      pane.innerHTML = `<div class="skn-desc"><b>${S.sel.size > 1 ? "Виділено вузлів: " + S.sel.size : "Нічого не виділено"}</b><br>Клікни по вузлу, щоб налаштувати його. Тягни від кружечка вузла до іншого — це зв'язок.<br><br>
+      pane.innerHTML = `<div class="skn-desc"><b>${S.sel.size > 1 ? "Виділено блоків: " + S.sel.size : "Нічого не виділено"}</b><br>Клікни по вузлу, щоб налаштувати його. Тягни від кружечка вузла до іншого — це зв'язок.<br><br>
         <b>Гарячі клавіші</b><br>Delete — видалити · Ctrl+D — дублювати · Ctrl+Z / Ctrl+Y — скасувати/повторити · Ctrl+S — зберегти · F — весь граф · Shift+тяг — рамка · колесо — масштаб</div>
         <div class="skn-sec">Як передаються дані</div><div class="skn-desc">Результат кожного вузла доступний наступним як <b>{{last}}</b> або за іменем вузла: <b>{{ім'я.out}}</b>. Змінні: «Записати змінну» → <b>{{назва}}</b>. Дані запуску: <b>{{input.text}}</b>.</div>`;
       return;
     }
     const d = def(n.type);
-    pane.innerHTML = `<div class="skn-h" style="--c:${d.color}"><span class="ico">${ico(d.icon, 18)}</span><div><b>${esc(d.label)}</b><span>${esc(n.type.startsWith("tool:") ? "дія Skynet" : "вузол потоку")}${d.risk ? " · ризик: " + esc(d.risk) : ""}${d.always_confirm ? " · питає підтвердження" : ""}</span></div></div>
+    pane.innerHTML = `<div class="skn-h" style="--c:${d.color}"><span class="ico">${ico(d.icon, 18)}</span><div><b>${esc(d.label)}</b><span>${esc(n.type.startsWith("tool:") ? "дія Skynet" : "вузол потоку")}${d.risk ? " · ризик: " + esc(RISK_UA[d.risk] || d.risk) : ""}${d.always_confirm ? " · питає підтвердження" : ""}</span></div></div>
       <div class="skn-desc">${esc(d.desc || "")}</div>
-      <div class="skn-f"><label>Ім'я вузла (для {{ім'я.out}})</label><input data-name placeholder="${esc(n.id)}" value="${esc(n.name || "")}" maxlength="30"></div>
+      <div class="skn-f"><label>Ім'я блока (для {{ім'я.out}})</label><input data-name placeholder="${esc(n.id)}" value="${esc(n.name || "")}" maxlength="30"></div>
       ${(d.params || []).map((p) => fieldHtml({ ...p, scenarioPick: n.type === "run_scenario", hotkeyPick: n.type === "hotkey" }, (n.params || {})[p.key])).join("")}
-      ${n.type !== "start" && n.type !== "comment" ? `<div class="skn-f"><label>Якщо вузол упав</label><select data-p="onError"><option value="">зупинити сценарій</option><option value="continue"${(n.params || {}).onError === "continue" ? " selected" : ""}>ігнорувати й іти далі</option></select></div>` : ""}
-      <div class="skn-sec"></div><button class="skn-b d" data-del>Видалити вузол</button>`;
+      ${n.type !== "start" && n.type !== "comment" ? `<div class="skn-f"><label>Якщо блок впав</label><select data-p="onError"><option value="">зупинити сценарій</option><option value="continue"${(n.params || {}).onError === "continue" ? " selected" : ""}>ігнорувати й іти далі</option></select></div>` : ""}
+      <div class="skn-sec"></div><button class="skn-b d" data-del>Видалити блок</button>`;
     let t = 0; const upd = () => { refreshNode(n.id); const sel = $(`.skn-node[data-id="${n.id}"]`, root); sel && sel.classList.toggle("sel", true); clearTimeout(t); t = setTimeout(commit, 500); };
     pane.oninput = pane.onchange = (e) => {
       const el = e.target;
@@ -573,7 +632,7 @@
     html += `<div class="skn-sec">Поточний запуск</div>` + (rows.length ? rows.map((n) => { const st = S.status[n.id]; return `<div class="skn-log ${st.status === "running" ? "run" : st.status === "error" ? "err" : "ok"}" data-focus="${esc(n.id)}"><i></i><div><b>${esc(n.name || def(n.type).label)}</b><small>${esc(st.status === "error" ? st.error : st.out || (st.status === "running" ? "виконується…" : "готово"))}</small></div><em>${st.ms != null ? st.ms + " мс" : ""}</em></div>`; }).join("") : '<div class="skn-desc">Запусти сценарій, щоб побачити кроки.</div>');
     html += `<div class="skn-sec">Останні запуски</div><div data-hist><div class="skn-desc">Завантажую…</div></div>`;
     pane.innerHTML = html;
-    pane.onclick = (e) => { const f = e.target.closest("[data-focus]"); if (f) { S.sel = new Set([f.dataset.focus]); S.tab = "node"; renderNodes(); renderPane(); } const h = e.target.closest("[data-hist-i]"); if (h && S.history) { const r = S.history[+h.dataset.histI]; showHistory(r); } };
+    pane.onclick = (e) => { const f = e.target.closest("[data-focus]"); if (f) { S.sel = new Set([f.dataset.focus]); S.insp = f.dataset.focus; S.tab = "node"; renderNodes(); renderPane(); } const h = e.target.closest("[data-hist-i]"); if (h && S.history) { const r = S.history[+h.dataset.histI]; showHistory(r); } };
     if (S.cur.id) {
       try { S.history = await api(`/scenarios/${S.cur.id}/history`); } catch (_) { S.history = []; }
       const hh = $("[data-hist]", pane); if (!hh) return;
@@ -591,11 +650,42 @@
       d._close = (i) => { d.remove(); res(i); }; S.dlg = d;
     });
   }
-  function banner(text, cls = "") { const b = q("[data-banner]"); b.textContent = text; b.className = "skn-banner on " + cls; clearTimeout(banner.t); if (cls !== "run") banner.t = setTimeout(() => b.classList.remove("on"), 9000); }
+  function banner(text, cls = "") { const b = q("[data-banner]"); foot(text, cls); b.textContent = text; b.className = "skn-banner on " + cls; clearTimeout(banner.t); if (cls !== "run") banner.t = setTimeout(() => b.classList.remove("on"), 9000); }
 
   /* ---------------- збереження ---------------- */
   function payload() { return { name: (S.cur.name || "").trim(), enabled: S.cur.enabled, nodes: S.cur.nodes, edges: S.cur.edges, triggers: S.cur.triggers, view: S.view }; }
+  function askWhen() { // нова команда: назва, а потім фраза й розклад, щоб не шукати це по кнопках
+    return new Promise((res) => {
+      const d = document.createElement("div"); d.className = "skn-dlg";
+      d.innerHTML = `<form class="skn-card skn-ask" autocomplete="off">
+        <div data-s="1"><h4>Назва команди</h4><input name="n" maxlength="80" placeholder="Наприклад: ранкова рутина" value="${esc(S.cur.name === "Новий сценарій" ? "" : S.cur.name || "")}">
+          <div class="bt"><button type="button" class="skn-b" data-x>Скасувати</button><button type="submit" class="skn-b p">Далі</button></div></div>
+        <div data-s="2" hidden><h4>Коли запускати</h4><label>Фраза в чаті<input name="ph" maxlength="100" placeholder="почни ранок"></label>
+          <label>Розклад<select name="m"><option value="">без розкладу</option><option value="daily">щодня</option><option value="once">один раз</option></select></label>
+          <label data-d hidden>Дата<input type="date" name="d"></label><label data-t hidden>Час<input type="time" name="t" value="09:00"></label>
+          <div class="bt"><button type="button" class="skn-b" data-back>Назад</button><button type="submit" class="skn-b p">Зберегти</button></div></div></form>`;
+      document.body.append(d);
+      const f = d.firstElementChild, el = f.elements, page = (n) => { $$("[data-s]", d).forEach((x) => (x.hidden = x.dataset.s !== String(n))); (n === 1 ? el.n : el.ph).focus(); return n; };
+      let step = page(1);
+      const end = (ok) => { d.remove(); res(ok); };
+      el.m.onchange = () => { $("[data-d]", d).hidden = el.m.value !== "once"; $("[data-t]", d).hidden = !el.m.value; };
+      d.addEventListener("click", (e) => { if (e.target.closest("[data-x]")) end(false); else if (e.target.closest("[data-back]")) step = page(1); });
+      d.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") end(false); });
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        if (!el.n.value.trim()) return el.n.focus();
+        if (step === 1) return (step = page(2));
+        if (el.m.value === "once" && !el.d.value) return el.d.focus();
+        S.cur.name = el.n.value.trim(); const ph = el.ph.value.trim(); if (ph) S.cur.triggers.phrases.push(ph);
+        if (el.m.value === "daily") S.cur.triggers.schedule.push({ kind: "daily", time: el.t.value || "09:00", weekdays: [], from: "", to: "" });
+        if (el.m.value === "once") S.cur.triggers.schedule.push({ kind: "once", at: el.d.value + "T" + (el.t.value || "09:00") });
+        end(true);
+      };
+    });
+  }
   async function save() {
+    const T = S.cur.triggers;
+    if (!S.cur.id && !T.phrases.length && !T.schedule.length && !(T.hotkeys || []).length && !S.cur.nodes.some((n) => n.type === "hotkey")) { if (!(await askWhen())) return false; paintTop(); renderPane(); }
     if (!(S.cur.name || "").trim()) { setStatus("Дай назву", "err"); q("[data-a=name]").focus(); return false; }
     try {
       setStatus("Зберігаю…");
@@ -622,7 +712,7 @@
       let r;
       if (S.cur.id && !S.dirty) r = await api(`/scenarios/${S.cur.id}/run`, { method: "POST", body: JSON.stringify({ text }) });
       else r = await api("/scenario-drafts/run", { method: "POST", body: JSON.stringify({ scenario: payload(), text }) });
-      S.run = { id: r.run_id }; paintTopRun(); banner("Виконується…", "run"); S.tab = "log"; renderPane();
+      S.run = { id: r.run_id }; paintTopRun(); banner("Виконується…", "run");
       streamRun(r.run_id);
     } catch (e) { banner(e.message || "Не вдалося запустити", "err"); }
   }
@@ -660,11 +750,11 @@
   async function open(sc) {
     build(); await loadCatalog();
     S.cur = sc ? clone(sc) : newScenario(); S.cur.triggers = S.cur.triggers || { phrases: [], schedule: [] }; S.cur.triggers.phrases = S.cur.triggers.phrases || []; S.cur.triggers.schedule = S.cur.triggers.schedule || []; S.cur.triggers.hotkeys = S.cur.triggers.hotkeys || [];
-    S.sel = new Set(); S.selEdge = null; S.status = {}; S.finalText = ""; S.tab = "node"; S.dirty = !S.cur.id ? false : false; S.undo = []; S.redo = []; S.run = null; S.preview = [];
+    S.sel = new Set(); S.selEdge = null; S.insp = null; S.cut = false; S.status = {}; S.finalText = ""; S.tab = "node"; S.dirty = !S.cur.id ? false : false; S.undo = []; S.redo = []; S.run = null; S.preview = [];
     S.nextN = 1 + Math.max(0, ...S.cur.nodes.map((n) => parseInt(String(n.id).replace(/\D/g, "")) || 0)); S.nextE = 1 + Math.max(0, ...S.cur.edges.map((e) => parseInt(String(e.id).replace(/\D/g, "")) || 0));
     root.classList.add("on"); S.undo.push(snapshot()); requestAnimationFrame(() => palApply(palState()));
     if (!S.list.length) { try { S.list = await api("/scenarios"); } catch (_) {} }
-    renderPalette(); renderNodes(); renderPane(); paintTop(); setStatus(S.cur.id ? "Збережено" : "Новий сценарій");
+    setCut(false); renderPalette(); renderNodes(); renderPane(); paintTop(); setStatus(S.cur.id ? "Збережено" : "Новий сценарій");
     const v = S.cur.view; if (v && v.k) { S.view = { x: v.x || 0, y: v.y || 0, k: v.k }; applyView(); drawWires(); } else requestAnimationFrame(() => fit());
     requestAnimationFrame(() => { drawWires(); drawMini(); });
   }
