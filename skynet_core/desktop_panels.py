@@ -434,6 +434,20 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     async def memory_facts() -> list[dict[str, Any]]:
         return [{"id": r["id"], "text": r["text"]} for r in facts_store().facts(200)]
 
+    @router.post("/agent/memory")
+    async def memory_add(body: dict[str, str]) -> dict[str, Any]:
+        text = str(body.get("text", "")).strip()[:500]
+        if not text:
+            raise HTTPException(400, {"message": "Порожній запис"})
+        return {"id": facts_store().add_fact(text)}
+
+    @router.put("/agent/memory/{fact_id}")
+    async def memory_edit(fact_id: int, body: dict[str, str]) -> dict[str, Any]:
+        text = str(body.get("text", "")).strip()[:500]
+        if not text or not facts_store().update_fact(fact_id, text):
+            raise HTTPException(400, {"message": "Не вдалося змінити запис"})
+        return {"ok": True}
+
     @router.delete("/agent/memory/{fact_id}")
     async def memory_forget(fact_id: int) -> dict[str, Any]:
         if not facts_store().delete_fact(fact_id):

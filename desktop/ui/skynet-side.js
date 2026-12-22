@@ -9,12 +9,16 @@
     plug: "M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5", morning: "M4 17h16M7 17a5 5 0 0 1 10 0M12 5v3M5 9l2 2M19 9l-2 2", feed: "M5 6h14M5 12h14M5 18h9",
     evening: "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z", bubbles: "M8 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM17 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM16 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     mode: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 12l4-4", tidy: "M4 7h6l2 2h8v10H4z", set: "M4 8h9M17 8h3M4 16h3M11 16h9M15 5v6M9 13v6", search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+    music: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z", watch: "M4 10h16v9H4zM4 10l-.6-3 15.400-3 .6 3zM9 6.800l2 2.800M14 5.800l2 2.800",
+    focus: "M12 3c1 4 6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 3 3 1-2 1-5 1-8z", week: "M5 6h14v14H5zM5 10h14M9 4v4M15 4v4", capsule: "M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8",
+    memory: "M12 5v14M12 5a3 3 0 0 0-5 1.500 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 5 2.500M12 5a3 3 0 0 1 5 1.500 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-5 2.500", show: "M3 7h12v10H3zM15 11l6-4v10l-6-4", lens: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM14.500 14.500 20 20",
     fold: "M5 5v14M19 12H9M13 8l-4 4 4 4", open: "M19 5v14M5 12h10M11 8l4 4-4 4", add: "M12 5v14M5 12h14", more: "M9 6l6 6-6 6",
   };
   const tab = (id) => { if (window.SkViews) SkViews.close(); openApp(id); };
   const closeNodes = () => { if (document.querySelector(".skn.on")) SkNodes.close(); };
   const home = () => { if (window.SkViews) SkViews.close(); const w = WINS.find((x) => x.main); if (w) { w.active = "home"; renderWin(w); } };
   const view = (k) => () => { closeNodes(); SkViews.open(k); };
+  const mood = (k, name) => ({ id: k, name, go: () => { closeNodes(); if (window.SkViews) SkViews.close(); window.SkMood.open(k); } });
   const later = (fn) => setTimeout(fn, 320);
   const scenarios = () => window.SkBackend.api("/scenarios").catch(() => []);
   const ITEMS = [
@@ -33,10 +37,11 @@
       { id: "plug", name: "Плагіни", go: () => tab("plug") },
     ]],
     ["Під настрій", [
+      mood("music", "Музика"), mood("watch", "Що глянути"), mood("focus", "Зосередитись"), mood("week", "Тиждень"), mood("capsule", "Капсула часу"),
       { id: "morning", name: "Брифінг", go: view("morning") }, { id: "feed", name: "Стрічка дня", go: view("feed") }, { id: "evening", name: "Я вдома", go: view("evening") },
       { id: "bubbles", name: "Програми", go: view("bubbles") }, { id: "mode", name: "Режими", go: () => { if (window.SkViews) SkViews.close(); openApp("mode"); } }, { id: "tidy", name: "Прибрати стіл", go: view("tidy") },
     ]],
-    ["", [{ id: "set", name: "Налаштування", go: () => tab("set") }]],
+    ["Скайнет", [mood("memory", "Пам'ять"), mood("show", "Покажи раз"), mood("lens", "Лінза"), { id: "set", name: "Налаштування", go: () => tab("set") }]],
   ];
   const ALL = ITEMS.flatMap((g) => g[1]);
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
@@ -64,6 +69,7 @@
   }
   async function load(id) { const it = ALL.find((x) => x.id === id); try { kids[id] = await it.kids(); } catch (_) { kids[id] = []; } draw(); }
   function current() {
+    if (window.SkMood && SkMood.now()) return SkMood.now();
     const v = document.querySelector(".lv-view:not(.out)"); if (v) return v.classList[1];
     const w = WINS.find((x) => x.main); if (!w || w.active === "home") return "home";
     const t = tabById(w.active); return t ? t.app : "home";
@@ -83,6 +89,7 @@
   side.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
+    if (window.SkMood && (d.go || d.kid || "me" in d)) SkMood.close();
     if ("fold" in d) return show(!shown);
     if ("me" in d) { tab("me"); return setTimeout(mark, 80); }
     if (d.go && !shown) b.blur();

@@ -83,6 +83,9 @@ class Store:
                 return int(row["id"])
         return int(self.execute("INSERT INTO facts(text, created) VALUES (?, ?)", (text, _now())).lastrowid)
 
+    def update_fact(self, fact_id: int, text: str) -> bool:
+        return self.execute("UPDATE facts SET text = ? WHERE id = ?", (text.strip(), fact_id)).rowcount > 0
+
     def facts(self, limit: int = 50) -> list[sqlite3.Row]:
         rows = self.query("SELECT id, text, created FROM facts ORDER BY id DESC LIMIT ?", (limit,))
         return list(reversed(rows))
