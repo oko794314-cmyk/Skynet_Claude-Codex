@@ -124,7 +124,7 @@
     });
     document.addEventListener("change", (e) => { const t = e.target; if (t.matches && t.matches("#homeWidgets [data-convk]")) { const c = LS(UK, { v: "" }); LSset(UK, { ...c, k: t.value }); refreshType("convert"); } });
     document.addEventListener("keydown", (e) => {
-      const t = e.target; if (!t.matches || e.key !== "Enter" || !t.value.trim()) return;
+      const t = e.target; if (!t.matches || e.key !== "Enter" || !String(t.value || "").trim()) return;
       if (t.matches("#homeWidgets [data-qadd]")) { const l = LS(QK, QDEF); l.push(t.value.trim()); LSset(QK, l.slice(-10)); refreshType("quickcmd"); }
       if (t.matches("#homeWidgets [data-shopadd]")) { const l = LS(SK, []); l.push({ t: t.value.trim(), done: false }); LSset(SK, l.slice(-30)); refreshType("shopping"); }
     });

@@ -53,7 +53,7 @@
 .ac-under{display:flex;gap:10px}
 
 /* права колонка */
-.ac-side{min-width:0;padding-top:30px}
+.ac-side{min-width:0;padding-top:68px}
 .ac-side section{margin-bottom:28px}
 .ac-side h3{margin:0 0 12px;font-size:16px;font-weight:600}
 .ac-per{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
