@@ -80,7 +80,7 @@
     d.querySelector(".sd-no").addEventListener("click", () => send(false));
   }
   function refusedLogin() {
-    const d = sheet(`<h2>Не впустили</h2><p>Якщо це був чужий вхід, хтось знає твій пароль. Краще змінити його зараз.</p><div class="sd-row"><button type="button" class="sd-b" data-x>Потім</button><button type="button" class="sd-b p" data-go>Змінити пароль</button></div>`);
+    const d = sheet(`<h2>Не впустили</h2><p>Якщо це був чужий вхід, хтось знає твій пароль. Краще змінити його зараз.</p><div class="sd-two"><button type="button" class="sd-b" data-x>Потім</button><button type="button" class="sd-b p" data-go>Змінити пароль</button></div>`);
     d.querySelector("[data-x]").onclick = () => d.close();
     d.querySelector("[data-go]").onclick = () => { d.close(); password(); };
   }

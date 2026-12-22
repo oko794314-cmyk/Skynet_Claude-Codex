@@ -139,7 +139,7 @@ dialog.sd::backdrop{background:rgba(10,8,7,.68)}
 .sd-in{width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;padding:28px;border-radius:30px;background:var(--panel,var(--surf));border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6);animation:sdin .24s cubic-bezier(.23,1,.32,1);scrollbar-width:thin}
 @keyframes sdin{from{opacity:0;transform:translateY(12px) scale(.98)}}
 .sd-in *{box-sizing:border-box}
-.sd-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.sd-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
 .sd.ask .sd-in{text-align:center;overflow:visible;padding-top:96px;border-color:color-mix(in srgb,var(--lilac,#BBA0DC) 55%,transparent)}
 .sd-guard{position:absolute;left:50%;top:-84px;width:176px;height:176px;margin-left:-88px;object-fit:contain;filter:drop-shadow(0 14px 18px #0008);pointer-events:none}
 .sd p.sd-who{font-size:18px;color:var(--ink)}
@@ -169,7 +169,7 @@ dialog.sd::backdrop{background:rgba(10,8,7,.68)}
 .sd-log>div:first-child{border:0}.sd-log b{font-weight:600}.sd-log .bad b{color:#f0a090}.sd-log span{grid-column:1;color:var(--mut)}.sd-log time{grid-column:2;grid-row:1;color:var(--mut);font-size:13px}
 
 @media(hover:hover) and (pointer:fine){.ac-b:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}}
-@container (max-width:860px){
+@container (max-width:860px){.ac-side{padding-top:14px}
   .ac-wrap{grid-template-columns:minmax(0,1fr);gap:8px}
   .ac-stage{position:static}
   .ac-def{grid-template-columns:120px minmax(0,1fr);gap:18px}

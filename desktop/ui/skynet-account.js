@@ -302,13 +302,13 @@
     X.form(d, async (v) => { await X.call("server", { method: "PUT", body: v }); d.close(); X.refresh(); });
   }
   function codes(list) {
-    const d = X.sheet(`<h2>Збережи запасні коди</h2><p>Вони повернуть акаунт, якщо забудеш пароль або загубиш пристрої. Більше ми їх не покажемо.</p><div class="sd-codes">${list.map((c) => `<code>${esc(c)}</code>`).join("")}</div><div class="sd-row"><button type="button" class="sd-b" data-copy>Скопіювати</button><button type="button" class="sd-b p" data-ok>Я зберіг</button></div>`);
+    const d = X.sheet(`<h2>Збережи запасні коди</h2><p>Вони повернуть акаунт, якщо забудеш пароль або загубиш пристрої. Більше ми їх не покажемо.</p><div class="sd-codes">${list.map((c) => `<code>${esc(c)}</code>`).join("")}</div><div class="sd-two"><button type="button" class="sd-b" data-copy>Скопіювати</button><button type="button" class="sd-b p" data-ok>Я зберіг</button></div>`);
     d.dataset.stay = "1";
     d.querySelector("[data-copy]").onclick = async (e) => { try { await navigator.clipboard.writeText("Запасні коди Скайнета\n" + list.join("\n")); e.target.textContent = "Скопійовано"; } catch (_) { getSelection().selectAllChildren(d.querySelector(".sd-codes")); e.target.textContent = "Виділено, тисни Ctrl+C"; } };
     d.querySelector("[data-ok]").onclick = () => d.close();
   }
   function again(title, text, label, run, warn) { // дія, для якої треба ще раз ввести пароль
-    const d = X.sheet(`<h2>${title}</h2><p>${text}</p><form>${F("password", "Твій пароль", 'type="password" autocomplete="current-password" required')}${ERR}<div class="sd-row"><button type="button" class="sd-b" data-x>Скасувати</button><button class="sd-b ${warn ? "warn" : "p"}">${label}</button></div></form>`);
+    const d = X.sheet(`<h2>${title}</h2><p>${text}</p><form>${F("password", "Твій пароль", 'type="password" autocomplete="current-password" required')}${ERR}<div class="sd-two"><button type="button" class="sd-b" data-x>Скасувати</button><button class="sd-b ${warn ? "warn" : "p"}">${label}</button></div></form>`);
     d.querySelector("[data-x]").onclick = () => d.close();
     X.form(d, async (v) => { await run(v); d.close(); });
   }
@@ -369,7 +369,7 @@
       if ("add" in b.dataset) add(); else if (b.dataset.rm) remove(b.dataset.rm);
       else if ("passCh" in b.dataset) X.password(); else if ("log" in b.dataset) log();
       else if ("codes" in b.dataset) again("Нові запасні коди", "Старі коди перестануть діяти.", "Створити", async (v) => { const r = await X.api("recovery", v); setTimeout(() => codes(r.recovery)); X.refresh(); });
-      else if ("out" in b.dataset) { const d = X.sheet('<h2>Вийти з акаунта?</h2><p>Розмови на цьому комп\'ютері лишаться. Повернутися можна з паролем.</p><div class="sd-row"><button type="button" class="sd-b" data-x>Лишитись</button><button type="button" class="sd-b p" data-y>Вийти</button></div>'); d.querySelector("[data-x]").onclick = () => d.close(); d.querySelector("[data-y]").onclick = async () => { await X.sync(true); await X.api("logout", {}).catch(() => {}); d.close(); mode = "in"; X.refresh(); }; }
+      else if ("out" in b.dataset) { const d = X.sheet('<h2>Вийти з акаунта?</h2><p>Розмови на цьому комп\'ютері лишаться. Повернутися можна з паролем.</p><div class="sd-two"><button type="button" class="sd-b" data-x>Лишитись</button><button type="button" class="sd-b p" data-y>Вийти</button></div>'); d.querySelector("[data-x]").onclick = () => d.close(); d.querySelector("[data-y]").onclick = async () => { await X.sync(true); await X.api("logout", {}).catch(() => {}); d.close(); mode = "in"; X.refresh(); }; }
       else if ("del" in b.dataset) again("Видалити акаунт назавжди?", "Зникнуть пристрої, тариф і збережені в акаунті розмови. Те, що є на цьому комп'ютері, лишиться.", "Видалити", async (v) => { await X.api("delete", v); mode = "new"; X.refresh(); }, true);
     });
   }
