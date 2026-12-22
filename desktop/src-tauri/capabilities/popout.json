@@ -1,9 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "popout",
-  "description": "Інтерфейс, який віддає backend (127.0.0.1:<порт>): лише одна команда — виносити/повертати вікна чату й нотаток. Жодних плагінів і core-доступу.",
+  "description": "Інтерфейс, який віддає backend (127.0.0.1:<порт>): лише одна команда — виносити/повертати вікна чату й нотаток. З core — лише слухати події (хоткеї застосунку); жодних плагінів.",
   "local": false,
   "windows": ["main", "pop-chat", "pop-notes", "island", "toast", "zone", "overlay"],
   "remote": { "urls": ["http://127.0.0.1:*", "http://127.0.0.1:*/*"] },
-  "permissions": ["allow-desk-window"]
+  "permissions": ["allow-desk-window", "core:event:allow-listen", "core:event:allow-unlisten"]
 }

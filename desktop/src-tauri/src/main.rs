@@ -338,6 +338,7 @@ async fn desk_window(
             let saved = pops.with(|m| m.get(&name).copied());
             let title = if name == "chat" { "Скайнет — Чат" } else { "Скайнет — Нотатки" };
             let w = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(target))
+                .disable_drag_drop_handler()
                 .title(title)
                 .decorations(false)
                 .transparent(true)
@@ -663,6 +664,7 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
         }
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "island", tauri::WebviewUrl::External(parsed))
+            .disable_drag_drop_handler()
             .title("Skynet island")
             .inner_size(ISLAND_W, ISLAND_H)
             .transparent(true)

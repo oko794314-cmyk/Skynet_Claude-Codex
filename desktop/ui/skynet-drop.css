@@ -1,0 +1,24 @@
+/* дай мені файл */
+.skdrop{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,#0d0b09 78%,transparent);opacity:0;transition:opacity .18s;--x:0;--y:0}
+.skdrop.on{opacity:1}
+.skdrop-in{display:grid;justify-items:center;gap:14px;width:min(520px,100%);padding:34px 28px 28px;border:2px dashed color-mix(in srgb,var(--acc) 55%,transparent);border-radius:28px;background:var(--surf);color:var(--ink);text-align:center;transform:scale(.96);transition:transform .22s cubic-bezier(.23,1,.32,1),border-color .2s}
+.skdrop.on .skdrop-in{transform:none}
+.skdrop.got .skdrop-in{border-style:solid;border-color:var(--line)}
+.skdrop-eyes{display:flex;gap:10px}
+.skdrop-eyes i{display:grid;place-items:center;width:42px;height:52px;border-radius:50%;background:var(--ink)}
+.skdrop-eyes b{width:18px;height:18px;border-radius:50%;background:#1b140f;transform:translate(calc(var(--x)*9px),calc(var(--y)*13px));transition:transform .12s ease-out}
+.skdrop h2{margin:0;font-size:24px;letter-spacing:-.02em}
+.skdrop p{display:grid;gap:4px;margin:0;color:var(--mut);font-size:13.5px;overflow-wrap:anywhere}
+.skdrop p small{opacity:.7}
+.skdrop-list{display:none;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.skdrop.got .skdrop-list{display:grid}
+.skdrop-list button{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;animation:skdropIn .26s cubic-bezier(.23,1,.32,1) both;animation-delay:calc(var(--i)*35ms);transition:border-color .15s,transform .16s cubic-bezier(.23,1,.32,1)}
+.skdrop-list button:hover,.skdrop-list button:focus-visible{border-color:var(--acc);outline:0}
+.skdrop-list button:active{transform:scale(.97)}
+.skdrop-list svg{flex:none;width:19px;height:19px;fill:none;stroke:#c7a6e8;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.skdrop-list .skdrop-x{grid-column:1/-1;justify-content:center;min-height:36px;border:0;background:none;color:var(--mut)}
+@keyframes skdropIn{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.skdrop,.skdrop-in,.skdrop-eyes b{transition:none}.skdrop-list button{animation:none}}
+
+/* без квадратної рамки всередині поля чату: саму картку вже підсвічено */
+.sk-card textarea:focus,.sk-card textarea:focus-visible{outline:0!important;box-shadow:none!important}
