@@ -144,15 +144,30 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
 
-    if token:  # started by the window: every API call must carry its launch token; the pages under /ui do not
-        @app.middleware("http")
-        async def require_token(request: Request, call_next: Any) -> Any:
-            if request.url.path.startswith("/ui/") or request.method == "OPTIONS":
-                return await call_next(request)
-            scheme, _, value = request.headers.get("authorization", "").partition(" ")
-            if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):
-                return JSONResponse({"error": {"code": "unauthorized", "message": "Невірний токен"}}, status_code=401)
+    from .economy import ACCOUNT_PATHS, Economy, economy_router
+
+    eco = Economy(cfg.data_dir)
+    app.state.economy = eco
+
+    @app.middleware("http")
+    async def require_token(request: Request, call_next: Any) -> Any:
+        # started by the window: every API call must carry its launch token; the pages under /ui do not.
+        # Extra accounts (phones, other people) use their own key, and only on the economy paths.
+        path = request.url.path
+        request.state.account = "local"
+        if path.startswith("/ui/") or request.method == "OPTIONS":
             return await call_next(request)
+        if path.startswith("/admin/") and request.headers.get("x-admin-key"):
+            return await call_next(request)  # the router checks the admin key itself
+        if token:
+            scheme, _, value = request.headers.get("authorization", "").partition(" ")
+            ok = scheme.lower() == "bearer" and secrets.compare_digest(value, token)
+            if not ok:
+                acc = eco.by_key(value) if scheme.lower() == "bearer" and path.startswith(ACCOUNT_PATHS) else None
+                if not acc:
+                    return JSONResponse({"error": {"code": "unauthorized", "message": "Невірний токен"}}, status_code=401)
+                request.state.account = acc
+        return await call_next(request)
 
     from fastapi import HTTPException
 
@@ -182,6 +197,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     scenarios = ScenarioRunner(lambda: app.state.agent, state, lock, cfg.data_dir)
     state["scenario_hook"] = scenarios.chat_hook
     app.include_router(scenario_router(scenarios))
+    app.include_router(economy_router(eco, os.environ.get("SKYNET_ADMIN_KEY") or None, lambda req: req.state.account))
     from .plugins import plugin_router
 
     app.include_router(plugin_router(lambda: app.state.agent.plugins))
