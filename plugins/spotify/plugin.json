@@ -1,0 +1,17 @@
+{
+ "id": "spotify",
+ "name": "Spotify",
+ "description": "пауза, треки, гучність, плейлисти",
+ "version": "1",
+ "letter": "S",
+ "apps": [
+  "spotify",
+  "спотифай",
+  "музика"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "media"
+ ]
+}

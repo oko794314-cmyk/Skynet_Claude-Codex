@@ -1,0 +1,18 @@
+{
+ "id": "vscode",
+ "name": "VS Code",
+ "description": "папки, файли, тести, термінал",
+ "version": "1",
+ "letter": "{}",
+ "apps": [
+  "vs code",
+  "vscode",
+  "visual studio code",
+  "код"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ]
+}

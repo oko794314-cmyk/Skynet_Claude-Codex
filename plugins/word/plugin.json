@@ -1,0 +1,17 @@
+{
+ "id": "word",
+ "name": "Word",
+ "description": "документи, заголовки, експорт",
+ "version": "1",
+ "letter": "W",
+ "apps": [
+  "word",
+  "ворд",
+  "документ"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ]
+}

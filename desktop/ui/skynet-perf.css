@@ -1,0 +1,14 @@
+/* Швидкодія: менше роботи для відеокарти й процесора. Підключається останнім. */
+/* Фонові хвилі рухались безкінечно під напівпрозорими вікнами з розмиттям: це перераховувало розмиття всього екрана
+   кожен кадр і гріло відеокарту. Хвилі тепер стоять (вигляд той самий). */
+.scene path, .scene .wv path { animation: none !important; }
+/* Вікно сховане чи згорнуте: усі анімації на паузі. */
+html.sk-hidden *, html.sk-hidden *::before, html.sk-hidden *::after { animation-play-state: paused !important; }
+/* Хто просить менше руху в Windows — отримує менше руху. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+/* «Легкий режим» (Налаштування → Швидкодія): без розмиття під вікнами і без декоративних анімацій. */
+html.sk-lite *, html.sk-lite *::before, html.sk-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.sk-lite .scene { display: none !important; }
+html.sk-lite *:not(.skn-run):not([class*="spin"]) { animation-iteration-count: 1 !important; }

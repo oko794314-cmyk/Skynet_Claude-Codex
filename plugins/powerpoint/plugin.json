@@ -1,0 +1,17 @@
+{
+ "id": "powerpoint",
+ "name": "PowerPoint",
+ "description": "слайдшоу, слайди, експорт у PDF",
+ "version": "1",
+ "letter": "P",
+ "apps": [
+  "powerpoint",
+  "павер поінт",
+  "презентація"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ]
+}

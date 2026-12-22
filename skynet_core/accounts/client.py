@@ -1,0 +1,237 @@
+"""This computer's side of the account: the session, the choice of server, and `/account/...` for the window.
+
+The window never sees the session key: the core keeps it in a protected file and adds it to each call.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import platform
+import re
+import secrets
+import sys
+import time
+import webbrowser
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode, urlsplit
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from .crypto import read_secret, write_secret
+from .server import create_accounts_app
+from .share import Share
+from .store import AccountError, Accounts
+
+CALLBACK = "/account/google/callback"
+WITH_DEVICE = {"register", "login", "reset", "claim", "google/finish"}
+
+
+def device_kind() -> str:
+    if sys.platform == "win32":  # pragma: no cover
+        import ctypes
+
+        status = (ctypes.c_ubyte * 12)()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)) and not status[1] & 128:
+            return "laptop"
+    return "pc"
+
+
+def clean_server(url: str) -> str:
+    url = url.strip().rstrip("/")
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost")):
+        raise AccountError(400, "server", "Адреса сервера має починатися з https://")
+    if not parts.hostname or parts.path or parts.query or parts.username:
+        raise AccountError(400, "server", "Встав лише адресу, наприклад https://account.example.com")
+    return url
+
+
+class AccountClient:
+    def __init__(self, data_dir: Path | None) -> None:
+        self.folder = data_dir / "accounts" if data_dir else None
+        self.file = data_dir / "account.session" if data_dir else None
+        self.state: dict[str, Any] = {"server": "", "token": "", "known": {}}
+        if self.file:
+            try:
+                self.state.update(json.loads(read_secret(self.file) or b"{}"))
+            except (OSError, ValueError):
+                pass  # another Windows user or a damaged file: sign in again
+        self.app: Any = None
+        self.share: Share | None = None
+        self.google: dict[str, Any] = {}
+
+    def save(self) -> None:
+        if self.file:
+            write_secret(self.file, json.dumps(self.state).encode())
+
+    def local(self) -> Any:
+        if self.app is None:
+            self.app = create_accounts_app(Accounts(self.folder), lambda: self.share.url if self.share else "",
+                                           lambda: bool(self.share and self.share.on))
+            self.share = Share(self.app)
+        return self.app
+
+    async def call(self, method: str, path: str, body: Any = None, query: str = "") -> tuple[int, Any]:
+        server, token = self.state["server"], self.state["token"]
+        try:
+            if server:
+                client = httpx.AsyncClient(base_url=server, timeout=40)
+            else:
+                app = await run_in_threadpool(self.local)
+                client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1", timeout=40)
+            async with client:
+                r = await client.request(method, f"/v1/{path}" + (f"?{query}" if query else ""), json=body,
+                                         headers={"Authorization": "Bearer " + token} if token else {})
+            data = r.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise AccountError(502, "offline", "Сервер акаунтів не відповідає") from exc
+        if isinstance(data, dict):
+            if token == self.state["token"] and token and (
+                    data.get("signed_out") or (r.status_code == 401 and (data.get("error") or {}).get("code") == "signed_out")):
+                self.state["token"] = ""  # signed out here, or removed from another device
+                self.save()
+            if data.get("token"):
+                self.state["token"] = data.pop("token")
+                self.state["known"][self.known_key(data["me"]["email"])] = data.pop("known", "")
+                self.save()
+        return r.status_code, data
+
+    def known_key(self, email: str) -> str:
+        return hashlib.sha256(f"{self.state['server']}|{str(email).strip().lower()}".encode()).hexdigest()[:24]
+
+    def device(self) -> dict[str, str]:
+        return {"name": platform.node() or "Комп'ютер", "kind": device_kind()}
+
+    def fill(self, path: str, body: Any) -> Any:
+        if path in WITH_DEVICE and isinstance(body, dict):
+            body = {**body, "device": self.device()}
+            if path == "login":
+                body["known"] = self.state["known"].get(self.known_key(body.get("email", "")), "")
+        return body
+
+    def stop(self) -> None:
+        if self.share:
+            self.share.stop()
+
+
+def account_router(client: AccountClient) -> APIRouter:
+    router = APIRouter()
+
+    def refuse(exc: AccountError) -> HTTPException:
+        return HTTPException(exc.status, {"code": exc.code, "message": exc.message, **exc.extra})
+
+    @router.get("/account/session")
+    async def session() -> dict[str, Any]:
+        out: dict[str, Any] = {"signed_in": bool(client.state["token"]), "server": client.state["server"], "device": client.device(),
+                               "shared": client.share.url if client.share else ""}
+        if out["signed_in"]:
+            try:
+                status, me = await client.call("GET", "me")
+                if status == 200:
+                    out["me"] = me
+                elif not client.state["token"]:
+                    out["signed_in"], out["removed"] = False, True
+                else:
+                    out["problem"] = me["error"]["message"]
+            except AccountError as exc:
+                out["problem"] = exc.message
+        return out
+
+    @router.get("/account/info")
+    async def info() -> dict[str, Any]:
+        try:
+            return (await client.call("GET", "info"))[1]
+        except AccountError as exc:
+            raise refuse(exc) from exc
+
+    @router.put("/account/server")
+    async def server(body: dict[str, Any]) -> dict[str, Any]:
+        """Moves this computer to another account server ('' = the one inside the core). Signs out here."""
+        old = dict(client.state)
+        try:
+            url = clean_server(str(body.get("url") or ""))
+            client.state.update(server=url, token="")
+            _, found = await client.call("GET", "info")
+            if not isinstance(found, dict) or found.get("skynet") != "accounts":
+                raise AccountError(400, "server", "За цією адресою немає сервера Скайнета")
+        except AccountError as exc:
+            client.state.update(old)
+            raise refuse(exc) from exc
+        client.save()
+        return {"server": url}
+
+    @router.post("/account/share")
+    async def share(body: dict[str, Any]) -> dict[str, Any]:
+        """Opens (or closes) this computer's account server for a phone or another PC."""
+        if client.state["server"]:
+            raise HTTPException(400, "Акаунт уже на спільному сервері")
+        await run_in_threadpool(client.local)
+        assert client.share is not None
+        try:
+            return {"url": await run_in_threadpool(client.share.start) if body.get("on") else await run_in_threadpool(client.share.stop) or ""}
+        except AccountError as exc:
+            raise refuse(exc) from exc
+
+    @router.post("/account/google/start")
+    async def google_start(request: Request) -> dict[str, Any]:
+        cid = (await info()).get("google")
+        if not cid:
+            raise HTTPException(400, "Вхід через Google ще не ввімкнено")
+        verifier = secrets.token_urlsafe(48)
+        client.google = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(16), "verifier": verifier,
+                         "redirect": f"http://127.0.0.1:{request.url.port}{CALLBACK}", "at": time.time(), "result": None}
+        g = client.google
+        url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
+            "client_id": cid, "redirect_uri": g["redirect"], "response_type": "code", "scope": "openid email profile",
+            "state": g["state"], "nonce": g["nonce"], "code_challenge_method": "S256", "prompt": "select_account",
+            "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()})
+        await run_in_threadpool(webbrowser.open, url)
+        return {"ok": True}
+
+    @router.get("/account/google/status")
+    async def google_status() -> dict[str, Any]:
+        result = client.google.get("result")
+        if result is not None:
+            client.google = {}
+        return {"result": result, "waiting": bool(client.google) and time.time() - client.google["at"] < 600}
+
+    @router.get(CALLBACK)
+    async def google_callback(state: str = "", code: str = "", error: str = "") -> HTMLResponse:
+        """Google sends the browser here. The only call without the launch token; `state` proves that we asked."""
+        g = client.google
+        if not g or not g.get("state") or not secrets.compare_digest(state, g["state"]) or time.time() - g["at"] > 600:
+            return HTMLResponse("<meta charset=utf-8><p>Цей вхід уже не діє. Повернись у Скайнет і натисни ще раз.", 400)
+        g["state"] = ""
+        try:
+            if error or not code:
+                raise AccountError(400, "google", "Вхід через Google скасовано")
+            email_known = {"code": code, "verifier": g["verifier"], "redirect": g["redirect"], "nonce": g["nonce"], "device": client.device()}
+            _, g["result"] = await client.call("POST", "google", email_known)
+        except AccountError as exc:
+            g["result"] = {"error": {"code": exc.code, "message": exc.message}}
+        return HTMLResponse("<!doctype html><meta charset=utf-8><title>Скайнет</title><body style='background:#14110F;color:#F5EBDD;"
+                            "font:600 22px system-ui;display:grid;place-items:center;height:90vh'>Готово. Повертайся у Скайнет.")
+
+    @router.api_route("/account/v1/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
+    async def forward(path: str, request: Request) -> JSONResponse:
+        if not re.fullmatch(r"[a-z0-9]+([/-][a-z0-9]+)*", path):
+            raise HTTPException(404, "Немає такої дії")
+        try:
+            raw = await request.body()
+            body = client.fill(path, json.loads(raw)) if raw else None
+            status, data = await client.call(request.method, path, body, request.url.query)
+        except ValueError as exc:
+            raise HTTPException(400, "Некоректний запит") from exc
+        except AccountError as exc:
+            raise refuse(exc) from exc
+        return JSONResponse(data, status_code=status)
+
+    return router

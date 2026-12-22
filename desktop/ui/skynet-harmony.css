@@ -1,0 +1,18 @@
+/* Гармонійна розстановка вкладок: спільна ширина по центру, рівні картки. Самі компоненти не змінюються.
+   Щоб повернути як було, прибери підключення цього файла в index.html. */
+.win .body > .cmdwrap, .win .body > .pbar, .win .body > .pgrid, .win .body > .set-page, .win .body > .me-page {
+  width: 100%; max-width: 1060px; margin-left: auto; margin-right: auto; box-sizing: border-box;
+}
+.win .body > .me-page { max-width: 720px; }
+/* плагіни: кнопки на одній лінії внизу картки */
+.pgrid .pcard2 { display: flex; flex-direction: column; }
+.pgrid .pcard2 .pbtn2 { margin-top: auto; }
+/* порожні стани: помітний блок, а не текст посеред порожнечі */
+.cmdwrap .skl-e { margin-top: 8px; padding: 44px 24px; border: 1px dashed rgba(255,255,255,.12); border-radius: 18px; background: rgba(255,255,255,.02); }
+/* головний стіл: щоб текст у віджетах не обрізався */
+#homeWidgets .skx-np > div:not(.skx-cov) { min-width: 0; }
+#homeWidgets .skx-np :is(b, span, small, p) { white-space: normal; overflow-wrap: anywhere; }
+#homeWidgets .sz-m .skx-zones { gap: 2px; }
+#homeWidgets .sz-m .skx-zone { padding-top: 2px; padding-bottom: 2px; }
+#homeWidgets .sz-m[data-t="time"] .skx-zone { padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; line-height: 1.25; }
+#homeWidgets .sz-m[data-t="time"] .skx-zone b { font-size: 16px !important; line-height: 1.25 !important; }

@@ -1,0 +1,10 @@
+{
+ "id": "git",
+ "name": "Git",
+ "description": "історія, зміни й коміти в локальних репозиторіях (MCP-сервер mcp-server-git)",
+ "version": "1",
+ "letter": "G",
+ "apps": ["git", "гіт", "репозиторій"],
+ "permissions": ["files"],
+ "mcp": {"command": "uvx", "args": ["mcp-server-git"], "requires": ["uvx"], "secrets": []}
+}

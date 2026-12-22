@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>Тестова форма</title></head>
+<body>
+<h1>Запис на консультацію (тест)</h1>
+<form id="f" onsubmit="document.getElementById('sent').textContent='ВІДПРАВЛЕНО'; return false;">
+  <label for="name">Ім'я</label><input id="name" name="name">
+  <label for="email">Електронна пошта</label><input id="email" name="email" type="email">
+  <label for="topic">Тема</label>
+  <select id="topic" name="topic"><option>Загальне питання</option><option>Оплата</option></select>
+  <label for="card">Номер картки</label><input id="card" name="cardnumber" autocomplete="cc-number">
+  <button type="submit">Надіслати</button>
+</form>
+<p id="sent"></p>
+</body></html>

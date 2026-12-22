@@ -1,0 +1,16 @@
+{
+ "id": "figma",
+ "name": "Figma",
+ "description": "файли, сторінки, експорт",
+ "version": "1",
+ "letter": "F",
+ "apps": [
+  "figma",
+  "фігма"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ]
+}

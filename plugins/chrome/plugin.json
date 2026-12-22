@@ -1,0 +1,17 @@
+{
+ "id": "chrome",
+ "name": "Chrome",
+ "description": "вкладки, сторінки, пошук відео",
+ "version": "1",
+ "letter": "C",
+ "apps": [
+  "chrome",
+  "хром",
+  "браузер"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "web"
+ ]
+}

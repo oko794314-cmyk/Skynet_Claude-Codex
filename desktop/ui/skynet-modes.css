@@ -1,0 +1,69 @@
+/* колесо режимів */
+.md{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;container-type:size;padding:0 min(5cqw,48px);--mdc:hsl(var(--md,26) 72% 72%)}
+.win .body:has(>.md){position:relative;padding:0!important;overflow:hidden}
+.md *{box-sizing:border-box}
+.md-top{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding-top:min(3.5cqh,28px)}
+.md-name{margin:0;font-size:clamp(44px,13cqh,104px);font-weight:700;letter-spacing:-.045em;line-height:.95;color:var(--ink)}
+.md-top p{margin:0;font-size:13px;line-height:1.5;color:var(--mut);text-align:right}
+.md-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:min(3cqh,22px)}
+.md-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.md-card small{font-size:12px;font-weight:600;color:var(--mdc)}
+.md-card small.agent{color:#c3a6e8}
+.md-card b{font-size:17px;font-weight:700;letter-spacing:-.02em;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md .op-rng{appearance:none;width:100%;height:22px;margin:0;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;cursor:pointer}
+.md .op-rng::-webkit-slider-thumb{background:var(--mdc)}
+.md .op-sw[aria-checked=true]{background:var(--mdc)}
+.md .op-in{width:100%;max-width:none}
+.md-card>select+*,.md-card>.sel{width:100%}
+.md-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.md-dots{display:flex;gap:4px;flex-wrap:wrap}
+.md-dots button{width:15px;height:15px;padding:0;border:0;border-radius:50%;background:var(--c);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.md-dots button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surf),0 0 0 3.5px var(--ink)}
+.md-dots button:active{transform:scale(.85)}
+.md-acts{display:flex;align-items:center;gap:10px;margin-top:min(2.5cqh,18px);flex-wrap:wrap}
+.md-go{height:40px;min-width:150px;padding:0 22px;border:0;border-radius:12px;background:var(--mdc);color:#1b140f;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background .3s,color .3s}
+.md-go:active{transform:scale(.96)}
+.md-go.done{background:color-mix(in srgb,var(--mdc) 20%,transparent);color:var(--mdc)}
+.md-note{font-size:12.5px;color:var(--mut)}
+.md-wheel{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-end;outline:0;cursor:grab;touch-action:none;user-select:none}
+.md-wheel:active{cursor:grabbing}
+.md-wheel svg{width:min(100%,760px);height:100%;max-height:100%}
+.md-rot{transform-origin:300px 330px;transition:transform .55s cubic-bezier(.23,1,.32,1)}
+.md-seg path:first-child{fill:color-mix(in srgb,var(--ink) 6%,transparent);stroke:var(--line);transition:fill .3s}
+.md-seg.on path:first-child{fill:var(--mdc)}
+.md-seg .md-ic{fill:none;stroke:var(--mut);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.md-seg text{fill:var(--mut);font-size:15px;font-weight:700;text-anchor:middle}
+.md-seg.on .md-ic{stroke:#1b140f}.md-seg.on text{fill:#1b140f}
+.md-tick{stroke:color-mix(in srgb,var(--ink) 18%,transparent);stroke-width:1}
+.md-mark{fill:var(--mdc)}
+.md-wheel:focus-visible .md-mark{fill:var(--ink)}
+@container (max-width:760px){
+  .md-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .md-top p{display:none}
+}
+@container (max-height:520px){
+  .md-card{gap:4px;padding:9px 12px}
+  .md-card b{font-size:14px}
+  .md-go{height:34px}
+}
+@media(prefers-reduced-motion:reduce){.md *{transition:none!important}}
+.md-seg{transition:opacity .35s}
+.md-seg.far{opacity:0;pointer-events:none}
+.md .md-wheel:focus,.md .md-wheel:focus-visible{outline:0!important;box-shadow:none!important}
+.md-card>*{min-width:0;max-width:100%}
+.md-card{overflow:visible}
+.md .md-card .uddb,.md .md-card .uddb-btn{width:100%!important;min-width:0!important}
+
+/* чотири підписи під назвою режиму, як на прев'ю */
+.md .md-cards{gap:24px;margin-top:min(5cqh,40px)}
+.md .md-card{border:0;background:none;padding:0;gap:6px;text-align:left;font:inherit;color:inherit;border-radius:12px;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .2s}
+.md button.md-card{cursor:pointer}.md button.md-card:hover{transform:translateY(-2px)}
+.md button.md-card[aria-checked=false]{opacity:.62}
+.md .md-card>svg{width:20px;height:20px;fill:none;stroke:var(--mdc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+.md .md-card b{font-size:15px;font-weight:600;letter-spacing:0}
+.md .md-card small{font-size:13px;font-weight:400;color:var(--mut)}
+.md .md-card select{background:none;border:0;padding:0;color:var(--mut);font:inherit;font-size:13px;max-width:100%;cursor:pointer}
+.md .md-card select option{background:#211C18;color:#F4EADF}
+.md .md-card .op-rng{max-width:190px}
+.md .md-go{animation:mdIn .25s ease both}
+@keyframes mdIn{from{opacity:0}}

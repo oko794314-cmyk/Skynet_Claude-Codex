@@ -1,0 +1,17 @@
+{
+ "id": "telegram",
+ "name": "Telegram",
+ "description": "відкрити чат, згорнути в трей",
+ "version": "1",
+ "letter": "T",
+ "apps": [
+  "telegram",
+  "телеграм",
+  "телеграмм"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "messages"
+ ]
+}
