@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from .config import CORE_DIR
 from .control import CONTROL
+from .desktop_media import add_media_routes
 from .providers import BY_ID, PROVIDERS, Provider, expand, has_key
 from .tools.base import SENSITIVE_PREFIX
 
@@ -375,9 +376,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     for path in ("/notifications", "/ui/commands"):
         router.add_api_route(path, empty_list, methods=["GET"])
 
-    @router.get("/system/media")
-    async def media() -> None:
-        return None  # nothing is playing (this core does not read system media yet)
+    add_media_routes(router)
 
     return router
 

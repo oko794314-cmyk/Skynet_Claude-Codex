@@ -1,0 +1,148 @@
+"""What the island shows about the computer: the music Windows is playing, the pointer position, and song lyrics.
+
+Everything here is read-only except the three media keys (play/pause, next, previous).
+Lyrics are fetched from lrclib.net only when the window asks, and only the track title and artist are sent.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from fastapi import APIRouter, HTTPException, Response
+
+READER = Path(__file__).with_name("media_reader.ps1")
+IDLE_S = 30  # the reader process stops when nobody has asked for this long
+_KEYS = {"toggle": 0xB3, "play": 0xB3, "pause": 0xB3, "next": 0xB0, "prev": 0xB1}
+
+
+class _Reader:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen[str] | None = None
+        self.now: dict[str, Any] | None = None
+        self.cover = b""
+        self.asked = 0.0
+
+    def get(self) -> dict[str, Any] | None:
+        self.asked = time.monotonic()
+        if sys.platform != "win32":
+            return None
+        with self.lock:
+            if self.proc is None or self.proc.poll() is not None:
+                self.proc = subprocess.Popen(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                     "-File", str(READER), "-ParentId", str(os.getpid())],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                    text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+                threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        return self.now
+
+    def _read(self, proc: subprocess.Popen[str]) -> None:
+        assert proc.stdout
+        for line in proc.stdout:
+            try:
+                data = json.loads(line.lstrip("\ufeff"))
+            except ValueError:
+                continue
+            if data:
+                cover = data.pop("cover", "")
+                self.cover = base64.b64decode(cover) if cover else b""
+                data["has_cover"] = bool(self.cover)
+            else:
+                self.cover = b""
+            self.now = data
+            if time.monotonic() - self.asked > IDLE_S:
+                proc.kill()
+                break
+        self.now = None
+
+
+_reader = _Reader()
+
+
+def _pointer() -> dict[str, Any]:
+    """Pointer position as a share of the primary screen, and whether something runs full screen (a game, a film)."""
+    if sys.platform != "win32":
+        return {"x": 0.5, "y": 0.5, "full": False}
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.windll.user32
+    point, rect = wintypes.POINT(), wintypes.RECT()
+    user.GetCursorPos(ctypes.byref(point))
+    width, height = user.GetSystemMetrics(0) or 1, user.GetSystemMetrics(1) or 1
+    window = user.GetForegroundWindow()
+    name = ctypes.create_unicode_buffer(64)
+    user.GetClassNameW(window, name, 64)
+    full = False
+    if window and name.value not in ("Progman", "WorkerW", "Shell_TrayWnd") and user.GetWindowRect(window, ctypes.byref(rect)):
+        full = rect.left <= 0 and rect.top <= 0 and rect.right >= width and rect.bottom >= height
+    return {"x": round(point.x / width, 4), "y": round(point.y / height, 4), "full": full}
+
+
+def _parse_lrc(text: str) -> list[list[Any]]:
+    lines = []
+    for raw in text.splitlines():
+        match = re.match(r"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)", raw)
+        if match:
+            lines.append([int(match[1]) * 60 + float(match[2]), match[3]])
+    return lines
+
+
+@lru_cache(maxsize=64)
+def _lyrics(title: str, artist: str) -> list[list[Any]]:
+    query = urlencode({"track_name": title, "artist_name": artist} if artist else {"q": title})
+    request = Request("https://lrclib.net/api/search?" + query, headers={"User-Agent": "SkyNet"})
+    with urlopen(request, timeout=8) as response:  # noqa: S310 - fixed https address
+        found = json.load(response)
+    for item in found:
+        if item.get("syncedLyrics"):
+            return _parse_lrc(item["syncedLyrics"])
+    return []
+
+
+def add_media_routes(router: APIRouter) -> None:
+    @router.get("/system/media")
+    def media() -> dict[str, Any] | None:
+        return _reader.get()
+
+    @router.get("/system/media-cover")
+    def cover() -> Response:
+        if not _reader.cover:
+            raise HTTPException(404, {"message": "Обкладинки немає"})
+        kind = "image/png" if _reader.cover.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(_reader.cover, media_type=kind)
+
+    @router.post("/system/media/{action}")
+    def control(action: str) -> dict[str, bool]:
+        key = _KEYS.get(action)
+        if key is None or sys.platform != "win32":
+            raise HTTPException(400, {"message": "Невідома дія"})
+        import ctypes
+
+        ctypes.windll.user32.keybd_event(key, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(key, 0, 2, 0)
+        return {"ok": True}
+
+    @router.get("/system/cursor")
+    def cursor() -> dict[str, Any]:
+        return _pointer()
+
+    @router.get("/system/lyrics")
+    def lyrics(title: str, artist: str = "") -> dict[str, Any]:
+        try:
+            return {"lines": _lyrics(title[:200], artist[:200])}
+        except (OSError, ValueError) as error:
+            raise HTTPException(502, {"message": "Не вдалося дістати текст пісні"}) from error
