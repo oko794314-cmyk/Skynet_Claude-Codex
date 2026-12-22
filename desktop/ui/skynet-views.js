@@ -171,12 +171,13 @@
   function draw(el) {
     cur = Math.max(0, Math.min(cur, NB.length - 1));
     const n = NB[cur], lines = String(n.x || "").split("\n").filter((l) => l.trim());
-    const back = NB.map((_, k) => k).filter((k) => k !== cur), show = back.slice(0, 7);
-    el.innerHTML = `<div class="nt"><div class="nt-stack">${show.map((k, i) => `<button class="nt-back" data-n="${k}" style="--d:${show.length - i};--x:${(i * 37) % 70}%"><span>${esc(NB[k].t)}</span></button>`).join("")}</div>
+    const back = NB.map((_, k) => k).filter((k) => k !== cur), show = back.slice(0, 5);
+    el.innerHTML = `<div class="nt"><header class="nf-head"><h1>Нотатки</h1><p>Тягни за корінець, і картка вилазить зі стосу.</p></header><button class="nf-new">+&nbsp; Нова картка</button><div class="nt-stack">${show.map((k, i) => `<button class="nt-back" data-n="${k}" style="--d:${show.length - i};--x:${(i * 37) % 70}%"><span>${esc(NB[k].t)}</span></button>`).join("")}</div>
       <article class="nt-card" tabindex="0" aria-label="Відкрити «${esc(n.t)}»"><em>${esc(n.t)}</em><h3>${esc(lines[0] ? lines[0].replace(BOX, "$3") : "Тут ще порожньо")}</h3>
       <div class="nt-lines">${lines.slice(1, 7).map((l) => { const m = l.match(BOX); if (!m) return `<p>${esc(l)}</p>`; const on = /[xх]/i.test(m[1] || m[2] || ""); return `<label class="${on ? "on" : ""}"><input type="checkbox" data-line="${esc(l)}"${on ? " checked" : ""}${RICH.test(n.h || "") ? " disabled" : ""}><span>${esc(m[3])}</span></label>`; }).join("") || (lines[0] ? "" : "<p>Натисни на картку і пиши. Рядок, що починається з [ ], стане галочкою.</p>")}</div>
-      <footer><button data-open>Відкрити</button>${lines.length ? '<button class="ai" data-ai>Спитати агента про це</button>' : ""}</footer></article></div>`;
+      <footer><button data-open>Відкрити</button>${lines.length ? '<button class="ai" data-ai>✦&nbsp; Напиши сценарій за цим</button>' : ""}</footer><figure class="nf-shot"><i></i><span>${esc(n.t)}</span></figure></article></div>`;
     el.onclick = (e) => {
+      if (e.target.closest(".nf-new")) { const b = el.closest(".notesHost, body").querySelector("[data-addfolder]"); if (b) b.click(); return; }
       const tab = e.target.closest("[data-n]"); if (tab) { cur = +tab.dataset.n; return draw(el); }
       const box = e.target.closest("input[data-line]");
       if (box) {
@@ -185,7 +186,7 @@
         return;
       }
       if (e.target.closest("label")) return;
-      if (e.target.closest("[data-ai]")) { openApp("chat"); setTimeout(() => { const t = [...document.querySelectorAll(".sk-cmp textarea")].find((x) => x.offsetParent); if (t) { t.value = `Ось моя нотатка «${n.t}»:\n${n.x}\n\nЩо з цим зробити?`; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); } }, 400); return; }
+      if (e.target.closest("[data-ai]")) { openApp("chat"); setTimeout(() => { const t = [...document.querySelectorAll(".sk-cmp textarea")].find((x) => x.offsetParent); if (t) { t.value = `Ось моя нотатка «${n.t}»:\n${n.x}\n\nНапиши сценарій за цим.`; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); } }, 400); return; }
       if (e.target.closest(".nt-card")) openSheet(cur, el);
     };
     el.onkeydown = (e) => { if (e.key === "Enter" && e.target.classList.contains("nt-card")) openSheet(cur, el); };
