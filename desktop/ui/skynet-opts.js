@@ -61,9 +61,11 @@
     const dots = [[null, 26, "Персиковий"], [45, 45, "Жовтий"], [130, 130, "Зелений"], [208, 208, "Блакитний"], [335, 335, "Рожевий"]];
     el.innerHTML = `<div class="lv-top"><div class="lv-prev" data-sky="${sky}" aria-hidden="true"><div class="lv-clock">${window.SkClock ? window.SkClock.html(face) : ""}</div><i></i></div>`
       + group("Годинник", `<div class="lv-faces">${faces.map(([v, n]) => `<button data-face="${v}" aria-pressed="${v === face}"><span class="lv-f">${window.SkClock ? window.SkClock.html(v) : ""}</span><small>${n}</small></button>`).join("")}</div>`
-        + row("Показувати секунди", sw("sec", !!ST.sec, "Показувати секунди"), "годинник на Головній")) + `</div>`
+        + row("Показувати секунди", sw("sec", !!ST.sec, "Показувати секунди"), "годинник на Головній")
+        + row("Світовий час", "", [["Київ", "Europe/Kyiv"], ["Лондон", "Europe/London"], ["Нью-Йорк", "America/New_York"], ["Токіо", "Asia/Tokyo"]].map(([n, z]) => `${n} ${new Date().toLocaleTimeString("uk", { hour: "2-digit", minute: "2-digit", timeZone: z })}`).join(", "))
+        + row("Казати час уголос", sw("chime", !!ST.chime, "Казати час уголос"), "щогодини, з 9:00 до 21:00")) + `</div>`
       + group("Твій колір", `<div class="lv-dots">${dots.map(([v, h, n]) => `<button data-hue="acc" data-v="${v == null ? "" : v}" aria-pressed="${acc === v}" style="--c:hsl(${h} 75% 73%)" title="${n}" aria-label="${n}"></button>`).join("")}</div>`
-        + row("Затемнення фону", `<input class="op-rng" type="range" min="0" max="80" value="${ST.dim || 0}" data-dim aria-label="Затемнення фону">`))
+        + row("Затемнення фону", `<input class="op-rng" type="range" min="0" max="80" value="${ST.dim || 0}" style="--v:${(ST.dim || 0) / 0.8}%" oninput="this.style.setProperty('--v', this.value / 0.8 + '%')" data-dim aria-label="Затемнення фону">`))
       + group("Фон", `<div class="lv-skies">${skies.map(([v, n]) => `<button data-sky="${v}" aria-pressed="${v === sky}"><span>${n}</span></button>`).join("")}</div>`)
       + group(`Стіл «${esc(d.n || "Головний")}»`,
         row("Назва стола", `<input class="op-in" data-desk-name maxlength="24" value="${esc(d.n || "")}" aria-label="Назва стола">`)
@@ -156,12 +158,15 @@
     const a = C.access;
     if (!a) return group("Теки", wait);
     const only = a.mode === "only", other = { allowed: "blocked", blocked: "allowed" };
-    const tile = (path, list) => `<div class="fd" draggable="true" data-fd="${esc(path)}" data-list="${list}" title="${esc(path)}">${ICF}<b>${esc(leaf(path))}</b><small>${esc(path)}</small>
-      <span>${only ? `<button data-act="fmove" data-v="${esc(path)}" data-list="${list}" title="${list === "allowed" ? "Закрити" : "Дозволити"}">⇄</button>` : ""}<button data-act="fdel" data-v="${esc(path)}" data-list="${list}" title="Прибрати зі списку" aria-label="Прибрати ${esc(leaf(path))}">×</button></span></div>`;
-    const panel = (list, title, empty, foot) => `<div class="fd-panel ${list}" data-drop="${list}"><h4>${title}</h4><div class="fd-grid">${a[list].map((p) => tile(p, list)).join("")}<button class="fd add" data-act="fadd" data-v="${list}"><i>+</i><b>Додати теку</b></button></div>${a[list].length ? "" : `<p>${empty}</p>`}${foot}</div>`;
+    const NAMES = { Desktop: "Робочий стіл", Documents: "Документи", Downloads: "Завантаження", Pictures: "Фото", Music: "Музика", Videos: "Відео" };
+    const open = only ? a.allowed : (a.common || []).filter((p) => !a.blocked.includes(p));
+    const items = { allowed: open, blocked: a.blocked };
+    const tile = (path, list) => `<div class="fd" draggable="true" data-fd="${esc(path)}" data-list="${list}" title="${esc(path)}">${ICF}<b>${esc(NAMES[leaf(path)] || leaf(path))}</b><small>${list === "allowed" ? "читати й змінювати" : "закрита"}</small>
+      <span>${!only && list === "allowed" ? `<button data-act="fmove" data-v="${esc(path)}" data-list="${list}" title="Закрити">⇄</button>` : ""}${only ? `<button data-act="fmove" data-v="${esc(path)}" data-list="${list}" title="${list === "allowed" ? "Закрити" : "Дозволити"}">⇄</button>` : ""}${only || list === "blocked" ? `<button data-act="fdel" data-v="${esc(path)}" data-list="${list}" title="Прибрати зі списку" aria-label="Прибрати ${esc(leaf(path))}">×</button>` : ""}</span></div>`;
+    const panel = (list, title, empty, foot) => `<div class="fd-panel ${list}" data-drop="${list}"><h4>${title}</h4><div class="fd-grid">${items[list].map((p) => tile(p, list)).join("")}${only || list === "blocked" ? `<button class="fd add" data-act="fadd" data-v="${list}"><i>+</i><b>Додати теку</b></button>` : ""}</div>${items[list].length ? "" : `<p>${empty}</p>`}${foot}</div>`;
     const limited = only || a.blocked.length;
-    return group("Теки", `<div class="op-row op-col">${seg("amode", [["all", "Усе, крім закритих"], ["only", "Лише дозволені"]], a.mode)}</div>
-      <div class="fd-two${only ? "" : " one"}">${only ? panel("allowed", "Можна", "Поки лише робоча тека й нотатки Скайнета.", "") : ""}${panel("blocked", "Не можна", "Жодної закритої теки.", only ? "<p>Усе, чого немає ліворуч, теж закрите.</p>" : "")}</div>
+    return group("Теки", `<div class="fd-two">${panel("allowed", "Можна", "Поки лише робоча тека й нотатки Скайнета.", `<p class="fd-note">Файл із закритої теки я не відкрию і не зміню своїми файловими інструментами.</p>`)}${panel("blocked", "Не можна", "Перетягни теку сюди, і я в неї не зайду.", only ? "<p>Усе, чого немає ліворуч, теж закрите.</p>" : "")}</div>
+      <div class="op-row op-col">${seg("amode", [["all", "Усе, крім закритих"], ["only", "Лише дозволені"]], a.mode)}</div>
       ${limited ? row("Термінал і скрипти", sw("term", a.terminal, "Термінал і скрипти"), a.terminal ? "увімкнено: команда може дістатися й до закритої теки" : "вимкнено, доки є закриті теки, бо команда могла б їх обійти") : ""}
       ${none("Файл із закритої теки агент не прочитає і не змінить своїми файловими інструментами. Те, що видно на екрані, ця заборона не ховає.")}`);
   }
@@ -169,7 +174,7 @@
   function moveFolder(path, from, to) {
     const a = JSON.parse(JSON.stringify(C.access));
     if (from) a[from] = a[from].filter((p) => p !== path);
-    if (to && !a[to].includes(path)) a[to].push(path);
+    if (to && !a[to].includes(path) && !(to === "allowed" && a.mode !== "only")) a[to].push(path);
     return putAccess(a);
   }
   function pickFolder(list) {

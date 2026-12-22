@@ -38,5 +38,14 @@
       } catch (_) {}
     } else seen = null;
   }
+  // «Казати час уголос»: на початку кожної години, з 9 до 21
+  let said = -1;
+  setInterval(() => {
+    const d = new Date(), h = d.getHours();
+    if (!ST.chime || d.getMinutes() !== 0 || said === h || h < 9 || h > 21 || !window.speechSynthesis) return;
+    said = h;
+    const u = new SpeechSynthesisUtterance(`Зараз ${h} ${h === 21 ? "година" : h >= 22 && h <= 24 ? "години" : "годин"}`); u.lang = "uk-UA";
+    speechSynthesis.speak(u);
+  }, 15000);
   setTimeout(tick, 5000); setInterval(tick, 20000);
 })();

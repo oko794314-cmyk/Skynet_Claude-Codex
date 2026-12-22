@@ -387,7 +387,9 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
 
     @router.get("/agent/access")
     async def access() -> dict[str, Any]:
-        return ACCESS.state()
+        home = Path.home()
+        common = [str(home / n) for n in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos") if (home / n).is_dir()]
+        return {**ACCESS.state(), "common": common}
 
     @router.put("/agent/access")
     async def set_access(body: AccessIn) -> dict[str, Any]:

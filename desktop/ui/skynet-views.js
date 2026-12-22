@@ -26,12 +26,14 @@
   const PLACES = [[50, 50], [31, 36], [70, 34], [37, 72], [64, 71], [50, 20], [18, 58], [83, 57], [50, 88]];
   async function bubbles(el) {
     const cat = await api("/system/apps"), use = ST.appUse || {};
-    const names = [...new Set([...Object.keys(use).sort((a, b) => use[b] - use[a]), ...window.SkApps.pins()])].filter((n) => cat.some((a) => a.name === n)).slice(0, 9);
+    const usual = ["Chrome", "Telegram", "Spotify", "Visual Studio Code", "Figma", "Blender", "Steam", "Discord", "Калькулятор", "Провідник"].map((w) => (cat.find((a) => a.name.toLowerCase().includes(w.toLowerCase()) && !/support|uninstall|видал|help|довід|center/i.test(a.name)) || {}).name).filter(Boolean);
+    const names = [...new Set([...Object.keys(use).sort((a, b) => use[b] - use[a]), ...window.SkApps.pins(), ...usual])].filter((n) => cat.some((a) => a.name === n)).slice(0, 9);
+    const h = new Date().getHours(), at = Object.entries(ST.appHours || {}).map(([n, r]) => [n, (r[h] || 0) + (r[(h + 23) % 24] || 0) + (r[(h + 1) % 24] || 0)]).sort((a, b) => b[1] - a[1])[0];
     const top = Math.max(1, ...names.map((n) => use[n] || 0));
     el.innerHTML = `<h1>Чим частіше відкриваєш,<br>тим більша кулька</h1><div class="lv-bubbles">${names.map((n, i) => {
       const any = names.some((x) => use[x]), s = any ? Math.round(104 + 96 * Math.sqrt((use[n] || 0) / top)) : 132;
       return `<button data-app="${esc(n)}" class="${i === 0 && use[n] ? "top" : ""}" style="left:${PLACES[i][0]}%;top:${PLACES[i][1]}%;width:${s}px;height:${s}px;--i:${i}">${window.SkApps.mark(n)}<span>${esc(window.SkApps.short(n))}</span></button>`;
-    }).join("")}</div><footer><small>Тягай кульки, як зручно. Alt і Пробіл відкривають це з будь-якої сторінки Скайнета.</small><button class="lv-btn" data-pins>Закріпити свої</button></footer>`;
+    }).join("")}</div>${at && at[1] >= 3 ? `<button class="lv-hint" data-app="${esc(at[0])}">${window.SkApps.mark(at[0])}<span>Зазвичай о цій порі ти відкриваєш ${esc(window.SkApps.short(at[0]))}.</span></button>` : ""}<footer><small>Тягай кульки, як зручно. Alt і Пробіл відкривають це з будь-якої сторінки Скайнета.</small><button class="lv-btn" data-pins>Закріпити свої</button></footer>`;
     /* кульки можна тягати: стають, де відпустиш, і місце запам'ятовується */
     const field = el.querySelector(".lv-bubbles"), spots = ST.bubbles || (ST.bubbles = {});
     let drag = null, moved = false;

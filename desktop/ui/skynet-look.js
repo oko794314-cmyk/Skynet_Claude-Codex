@@ -89,7 +89,7 @@
       const a = (await load()).find((x) => x.name === name);
       if (!a) return say("Програму не знайдено: " + name);
       await api(`/system/apps/${encodeURIComponent(a.id)}/launch`, { method: "POST" });
-      ST.appUse = ST.appUse || {}; ST.appUse[a.name] = (ST.appUse[a.name] || 0) + 1; save(); say("Відкриваю: " + short(a.name));
+      ST.appUse = ST.appUse || {}; ST.appUse[a.name] = (ST.appUse[a.name] || 0) + 1; { const hours = ST.appHours || (ST.appHours = {}), row = hours[a.name] || (hours[a.name] = {}), h = new Date().getHours(); row[h] = (row[h] || 0) + 1; } save(); say("Відкриваю: " + short(a.name));
     } catch (er) { say(er.message); }
   }
 

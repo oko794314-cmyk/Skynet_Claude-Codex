@@ -230,3 +230,67 @@ html body .chatwrap.chat-v7 .sk-cmp.sk-cmp{width:min(calc(var(--u)*920),calc(100
 html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-act .i{color:#1C1510!important}
 html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-act .i svg{width:17px;height:17px}
 html body.sk-full .win.main .chatwrap.chat-v7 .sk-cmp.sk-cmp{max-width:none!important;margin-bottom:26px}
+
+/* ---------- налаштування, як на макеті ---------- */
+html body .op .op-in-wrap{grid-template-columns:calc(var(--u)*196) minmax(0,calc(var(--u)*1100));gap:calc(var(--u)*38);padding-top:calc(var(--u)*76)}
+html body .op .op-nav{top:calc(var(--u)*76);gap:6px}html body .op .op-nav button{height:42px;font-size:14px}
+html body .op .op-nav .op-q{height:52px;border-radius:16px;margin-bottom:14px}
+html body .op .op-head{display:none}
+html body .op .lv-top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:22px;align-items:stretch;margin-bottom:18px}
+html body .op .lv-prev{min-height:calc(var(--u)*312)}
+html body .op .lv-top .op-g{background:none;border:0;padding:0;margin:0}
+html body .op .lv-top .lv-faces{grid-template-columns:1fr 1fr;gap:12px}
+html body .op .op-g:has(.lv-dots){display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 44px;align-items:start;background:none;border:0;padding:0}
+html body .op .op-g:has(.lv-dots)>:first-child{grid-column:1/-1;display:none}
+html body .op .op-g:has(.lv-dots) .lv-dots{gap:14px}
+html body .op .op-g:has(.lv-dots) .lv-dots button{width:34px;height:34px}
+html body .op .op-rng[data-dim]{width:100%;height:34px!important;border-radius:17px!important;background:linear-gradient(90deg,var(--acc) var(--v,0%),#2E2822 var(--v,0%))!important}
+html body .op .op-rng[data-dim]::-webkit-slider-thumb{width:12px;height:34px;border-radius:8px;background:transparent;box-shadow:none;border:0}
+html body .op .op-g:has(.lv-dots) .op-row{flex-direction:column;align-items:stretch;border:0;padding:0;gap:10px}
+html body .op .op-g:has(.lv-skies){background:none;border:0;padding:0}
+html body .op .lv-skies{gap:14px}html body .op .lv-skies button{height:calc(var(--u)*92)}
+
+/* теки */
+html body .op .op-g:has(.fd-two){background:none;border:0;padding:0}
+html body .op .op-g:has(.fd-two)>:first-child:not(.fd-two){display:none}
+html body .op .fd-two{grid-template-columns:1.32fr 1fr;margin:0 0 14px;gap:14px}
+html body .op .fd-panel{min-height:calc(var(--u)*470);display:flex;flex-direction:column;padding:24px}
+html body .op .fd-panel.allowed{border-color:color-mix(in srgb,var(--acc) 35%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 8%,#1B1714),#1B1714)}
+html body .op .fd-panel h4{font-size:19px}
+html body .op .fd-grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:18px 12px}
+html body .op .fd svg{width:92px;height:70px}
+html body .op .fd small{direction:ltr}
+html body .op .fd-panel .fd-note{margin-top:auto;padding:14px 16px;border:1px solid var(--line);border-radius:16px;color:var(--ink)}
+
+/* клавіші: на всю сторінку */
+html body .op:has(.kb-card) .op-in-wrap{grid-template-columns:minmax(0,calc(var(--u)*1300));justify-content:center}
+html body .op:has(.kb-card) .op-nav{position:static;display:flex;flex-wrap:wrap;gap:4px;order:2;justify-content:center;margin-top:24px}
+html body .op:has(.kb-card) .op-nav .op-q{display:none}
+html body .op:has(.kb-card) .kb-card{background:none;border:0;padding:0;min-height:calc(var(--u)*690)}
+
+/* пошук налаштувань: велике поле по центру */
+html body .op:has(.op-q:not(:placeholder-shown)) .op-in-wrap{grid-template-columns:minmax(0,calc(var(--u)*780));justify-content:center;align-content:start;gap:18px;padding-top:calc(var(--u)*86)}
+html body .op:has(.op-q:not(:placeholder-shown)) .op-nav{position:static}
+html body .op:has(.op-q:not(:placeholder-shown)) .op-nav button{display:none}
+html body .op:has(.op-q:not(:placeholder-shown)) .op-nav .op-q{height:74px;border-radius:37px;font-size:24px;padding:0 30px;border:1.5px solid var(--acc);margin:0;width:100%;box-shadow:0 0 40px color-mix(in srgb,var(--acc) 16%,transparent)}
+
+/* режими */
+html body .md .md-name{font-size:calc(var(--u)*124)}
+html body .md .md-top{padding-top:calc(var(--u)*72)}html body .md .md-top p{font-size:16px}
+html body .md .md-cards{margin-top:calc(var(--u)*40);gap:24px}
+html body .md .md-card{border:0;background:none;padding:0}
+html body .md .md-wheel{position:relative;min-height:calc(var(--u)*330)}
+html body .md .md-wheel svg{width:min(100%,1100px)}
+.md-mas{position:absolute;left:50%;bottom:calc(var(--u)*-8);width:calc(var(--u)*170);translate:-50% 0;pointer-events:none}
+
+/* кульки: підказка */
+.lv-hint{position:absolute;right:calc(var(--u)*71);top:calc(var(--u)*96);width:calc(var(--u)*290);padding:18px 22px;border-radius:24px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-align:left;font:inherit;font-size:14px;line-height:1.5;cursor:pointer;display:grid;gap:8px;justify-items:start}
+.lv-hint svg{width:20px;height:20px}
+html body .op .kb-card .kb-head{align-items:flex-start;margin-bottom:calc(var(--u)*56)}
+html body .op .kb-card .kb-head b{font-size:calc(var(--u)*42);line-height:1.2;font-weight:600}
+html body .op .kb-card .kb-head span{font-size:calc(var(--u)*42);line-height:1.2;font-weight:600;color:var(--ink);letter-spacing:-.025em}
+html body .op .kb-card .kb-apps button{height:40px;padding:0 20px;border-radius:14px;font-size:14px}
+html body .op .kb-card .kb,html body .op .kb-card .kb-row{gap:10px}
+html body .op .kb-card .kb-row button{height:calc(var(--u)*68);border-radius:14px;padding:9px 11px}
+html body .op .kb-card .kb-row i{font-size:13px}html body .op .kb-card .kb-row small{font-size:11px;max-height:28px}
+html body .op .kb-card .kb-tip{font-size:14px;margin-top:22px}
