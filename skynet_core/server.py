@@ -174,7 +174,13 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
 
-        app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
+        class FreshFiles(StaticFiles):  # без цього вікно після оновлення могло показувати старі скрипти з кешу
+            async def get_response(self, path: str, scope: Any) -> Any:
+                response = await super().get_response(path, scope)
+                response.headers["Cache-Control"] = "no-cache"
+                return response
+
+        app.mount("/ui", FreshFiles(directory=ui_dir, html=True), name="ui")
 
     @app.get("/health")
     async def health() -> dict[str, Any]:
