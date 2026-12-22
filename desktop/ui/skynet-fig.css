@@ -342,3 +342,7 @@ html body .sn{min-height:calc(var(--u)*540)}
 .notesHost .nt .nt-stack{top:calc(var(--u)*70);bottom:auto}
 .nt-tpl{max-width:calc(var(--u)*410)}
 html body .chat-v7 .welc{max-width:700px}
+
+/* скільки б не було папок, стос вміщується над карткою */
+.notesHost .nt .nt-back{height:calc(var(--u) * min(48, 240 / var(--n, 5)));width:calc(var(--u)*(680 - (var(--d) - 1) * min(60, 300 / var(--n, 5))));min-height:0;touch-action:none;cursor:grab;transition:translate .24s cubic-bezier(.22,1,.36,1),transform .2s}
+.notesHost .nt .nt-back.held{cursor:grabbing;transition:none;z-index:3;filter:brightness(1.15)}

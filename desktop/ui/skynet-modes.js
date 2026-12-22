@@ -4,9 +4,10 @@
   "use strict";
   const MODES = [
     { id: "work", name: "Робота", icon: "M4 8h16v11H4zM9 8V5h6v3M4 13h16", def: { vol: 24, eve: false, hue: null, isle: true, scn: "" } },
-    { id: "game", name: "Гра", icon: "M7 8h10a5 5 0 0 1 4 8c-1 2-3 2-4 0l-1-1H8l-1 1c-1 2-3 2-4 0a5 5 0 0 1 4-8zM8 10v4M6 12h4M16 11h.01M18 13h.01", def: { vol: 70, eve: true, hue: 268, isle: false, scn: "" } },
-    { id: "chill", name: "Чіл", icon: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3", def: { vol: 36, eve: true, hue: 150, isle: true, scn: "" } },
-    { id: "night", name: "Ніч", icon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", def: { vol: 10, eve: true, hue: 222, isle: true, scn: "" } },
+    { id: "game", name: "Гра", icon: "M7 8h10a5 5 0 0 1 4 8c-1 2-3 2-4 0l-1-1H8l-1 1c-1 2-3 2-4 0a5 5 0 0 1 4-8zM8 10v4M6 12h4M16 11h.01M18 13h.01", def: { vol: 70, eve: true, hue: null, isle: false, scn: "" } },
+    { id: "chill", name: "Чіл", icon: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3", def: { vol: 36, eve: true, hue: null, isle: true, scn: "" } },
+    { id: "night", name: "Ніч", icon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", def: { vol: 10, eve: true, hue: null, isle: true, scn: "" } },
+    { id: "own", name: "Своя", icon: "M12 5v14M5 12h14", def: { vol: 40, eve: false, hue: null, isle: true, scn: "" } },
   ];
   const HUES = [null, 95, 150, 190, 222, 268, 330];
   const STEP = 46, ICON = "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3";
@@ -36,11 +37,12 @@
     el.querySelectorAll(".md-seg").forEach((s) => { const far = Math.abs(+s.dataset.k - pos); s.classList.toggle("on", far === 0); s.classList.toggle("far", far > 2); });
     const h = el.querySelector(".md-name");
     if (h.textContent !== m.name) { h.textContent = m.name; if (!matchMedia("(prefers-reduced-motion:reduce)").matches) h.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.23,1,.32,1)" }); }
+    const scn = (scns.find((s) => String(s.id) === String(c.scn)) || {}).name;
     el.querySelector(".md-cards").innerHTML = `
-      <div class="md-card"><small>Гучність</small><b data-volv>${c.vol}%</b><input class="op-rng" type="range" min="0" max="100" step="2" value="${c.vol}" data-md="vol" aria-label="Гучність"></div>
-      <div class="md-card"><small>Вигляд</small><b>${c.eve ? "Вечірній" : "Звичайний"}</b><div class="md-row"><button type="button" class="op-sw" role="switch" data-md="eve" aria-checked="${c.eve}" aria-label="Вечірня тема"><i></i></button><span class="md-dots">${HUES.map((x) => `<button type="button" data-hueq="${x == null ? "" : x}" aria-pressed="${c.hue === x}" style="--c:hsl(${x == null ? 26 : x} 70% 70%)" aria-label="Колір"></button>`).join("")}</span></div></div>
-      <div class="md-card"><small>Острівець</small><b>${c.isle ? "На місці" : "Сховати"}</b><button type="button" class="op-sw" role="switch" data-md="isle" aria-checked="${c.isle}" aria-label="Показувати острівець"><i></i></button></div>
-      <div class="md-card"><small class="agent">Агент зробить</small><b>${esc((scns.find((s) => String(s.id) === String(c.scn)) || {}).name || "Нічого")}</b><select class="op-in" data-md="scn" aria-label="Сценарій"><option value="">без сценарію</option>${scns.map((s) => `<option value="${esc(s.id)}"${String(s.id) === String(c.scn) ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>`;
+      <div class="md-card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v6h4l5 4V5L9 9zM17 9c1.5 2 1.5 4 0 6"/></svg><b>Гучність <span data-volv>${c.vol}%</span></b><input class="op-rng" type="range" min="0" max="100" step="2" value="${c.vol}" data-md="vol" aria-label="Гучність"></div>
+      <button type="button" class="md-card" data-md="eve" role="switch" aria-checked="${c.eve}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><b>${c.eve ? "Вечірній екран" : "Денний екран"}</b><small>${c.eve ? "Тепліші гори на фоні" : "Звичайний фон"}</small></button>
+      <button type="button" class="md-card" data-md="isle" role="switch" aria-checked="${c.isle}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M8 6v3a4 4 0 0 0 8 0V6M7 18h10"/></svg><b>Острівець</b><small>${c.isle ? "Лишається зверху" : "Ховається, не заважає"}</small></button>
+      <label class="md-card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b>${esc(scn || "Свої дії")}</b><select data-md="scn" aria-label="Сценарій"><option value="">без сценарію</option>${scns.map((s) => `<option value="${esc(s.id)}" ${String(s.id) === String(c.scn) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`;
     el.querySelector(".md-go").textContent = on ? "Увімкнено ✓" : "Увімкнути";
     el.querySelector(".md-go").classList.toggle("done", on);
     el.querySelector(".md-back").hidden = !before;
@@ -67,7 +69,7 @@
   function turn(el, to) { if (to === pos) return; pos = to; note = ""; sync(el); }
   function mount(el) {
     if (pos == null) pos = Math.max(0, MODES.findIndex((m) => m.id === ST.modeNow));
-    el.innerHTML = `<div class="md-top"><h2 class="md-name" aria-live="polite"></h2><p>Крути коліщатко, тягни або тисни стрілки.<br>Комп'ютер сам підлаштується.</p></div>
+    el.innerHTML = `<div class="md-top"><h2 class="md-name" aria-live="polite"></h2><p>Крути коліщатко або скажи «йду грати».<br>Комп'ютер сам підлаштується.</p></div>
       <div class="md-cards"></div>
       <div class="md-acts"><button type="button" class="md-go"></button><button type="button" class="op-b md-back" hidden>Повернути як було</button><span class="md-note" role="status"></span></div>
       <div class="md-wheel" tabindex="0">${wheelSvg()}<img class="md-mas" src="look/mascot.png" alt=""></div>`;

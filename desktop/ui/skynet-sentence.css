@@ -34,3 +34,8 @@
 @media(prefers-reduced-motion:reduce){.sn-menu{animation:none}}
 .sn .sn-in{field-sizing:content;width:auto!important;min-width:2ch!important;height:auto!important}
 .sn .sn-in::-webkit-inner-spin-button{display:none}
+
+@media (min-width:1100px){.sn-line{font-size:calc(var(--u,.9px)*44);line-height:1.65}}
+.sn .sn-line{font-size:clamp(24px,2.6vw,44px)!important;line-height:1.65!important;max-width:calc(100% - 250px);min-height:5em}
+.sn .sn-rules{margin-top:48px}
+.sn-rules+*,.sn~.skl-h{margin-top:200px!important}

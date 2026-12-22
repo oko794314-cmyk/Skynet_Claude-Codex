@@ -1,4 +1,4 @@
-/* Бокова панель як у Notion: усе, що є в Skynet, в одному місці. Згорнута поступається докові знизу. */
+/* Бокова панель як у Notion: усе, що є в Skynet, в одному місці. Згорнута стає смужкою значків; доку знизу немає. */
 (() => {
   "use strict";
   if (/\/(island|toast|zone|overlay)\.html$/.test(location.pathname) || !document.getElementById("dock")) return;
@@ -23,7 +23,7 @@
       { id: "chat", name: "Чат", go: () => tab("chat"), kids: async () => [
         { name: "Новий чат", icon: "add", go: () => { tab("chat"); later(() => { const t = TABS.find((x) => x.app === "chat"); if (t) newChatIn(t.id); }); } },
         ...chatList().filter((c) => (c.msgs || []).length).slice(0, 5).map((c) => ({ name: c.t || c.title || "Чат", go: () => { tab("chat"); later(() => { const t = TABS.find((x) => x.app === "chat"); if (t) openChatIn(t.id, c.id); }); } })),
-        { name: "Усі чати й пошук", icon: "search", go: () => { tab("chat"); document.body.classList.toggle("sd-chats"); dispatchEvent(new Event("resize")); } },
+        { name: "Сховати чи показати список", icon: "search", go: () => { tab("chat"); document.body.classList.toggle("sd-nochats"); dispatchEvent(new Event("resize")); } },
       ] },
       { id: "notes", name: "Нотатки", go: () => tab("notes"), kids: async () => NB.map((n, i) => ({ name: n.t, dot: !!String(n.x || "").trim(), go: () => { tab("notes"); later(() => { const b = document.querySelector(`.nt-back[data-n="${i}"]`); if (b) b.click(); }); } })) },
       { id: "cmd", name: "Команди", go: () => tab("cmd"), kids: async () => [
@@ -46,8 +46,7 @@
   side.innerHTML = `<header><img src="look/mascot.png" alt=""><b>SkyNet</b><button data-fold aria-label="Згорнути панель" title="Згорнути (Ctrl+\\)">${I(P.fold)}</button></header>
     <label class="sd-find">${I(P.search)}<input type="search" placeholder="Знайти сторінку" autocomplete="off" aria-label="Знайти сторінку"></label><nav></nav>
     <button class="sd-me" data-me><span></span><div><b></b><small>Пропуск у Skynet</small></div>${I(P.more)}</button>`;
-  const handle = document.createElement("button"); handle.id = "skSideOpen"; handle.innerHTML = I(P.open); handle.title = "Бокова панель (Ctrl+\\)"; handle.setAttribute("aria-label", "Показати бокову панель");
-  document.body.append(side, handle);
+  document.body.append(side);
   const nav = side.querySelector("nav"), find = side.querySelector("input");
 
   const match = (s) => !query || String(s).toLowerCase().includes(query);
@@ -57,7 +56,7 @@
         const sub = kids[it.id] || [], hit = sub.map((k, i) => [k, i]).filter(([k]) => query && match(k.name)), isOpen = query ? hit.length > 0 : opened.includes(it.id);
         if (!match(it.name) && !hit.length) return "";
         const list = !isOpen ? "" : `<div class="sd-kids">${(query ? hit : sub.map((k, i) => [k, i])).map(([k, i]) => `<button data-kid="${it.id}:${i}">${k.icon ? I(P[k.icon]) : ""}<span>${esc(k.name)}</span>${k.dot ? "<i></i>" : ""}</button>`).join("")}</div>`;
-        return `<div class="sd-row" data-row="${it.id}"><button data-go="${it.id}">${I(P[it.id])}<span>${it.name}</span></button>${it.kids ? `<button class="sd-more" data-more="${it.id}" aria-expanded="${isOpen}" aria-label="Розгорнути ${it.name}">${I(P.more)}</button>` : ""}</div>${list}`;
+        return `<div class="sd-row" data-row="${it.id}"><button data-go="${it.id}" title="${it.name}">${I(P[it.id])}<span>${it.name}</span></button>${it.kids ? `<button class="sd-more" data-more="${it.id}" aria-expanded="${isOpen}" aria-label="Розгорнути ${it.name}">${I(P.more)}</button>` : ""}</div>${list}`;
       }).join("");
       return rows ? `${group ? `<h6>${group}</h6>` : "<hr>"}${rows}` : "";
     }).join("") || `<p>Такої сторінки немає</p>`;
@@ -75,16 +74,18 @@
     const p = window.SkAccount ? SkAccount.get() : {}, name = (p.name || "").trim();
     side.querySelector(".sd-me b").textContent = name || "Без імені"; side.querySelector(".sd-me span").textContent = (name || "S").charAt(0).toUpperCase();
   }
-  function show(v) {
+  function show(v) { // v — широка панель чи смужка значків
     shown = v; localStorage.setItem("skynet.side", JSON.stringify(v));
-    document.body.classList.toggle("has-side", v); document.documentElement.style.setProperty("--side", v ? "268px" : "0px");
+    document.body.classList.add("has-side"); document.body.classList.toggle("side-min", !v); document.documentElement.style.setProperty("--side", v ? "268px" : "88px");
+    const fold = side.querySelector("[data-fold]"); fold.innerHTML = I(v ? P.fold : P.open); fold.title = (v ? "Згорнути" : "Розгорнути") + " (Ctrl+\\)"; fold.setAttribute("aria-label", fold.title);
     dispatchEvent(new Event("resize"));
   }
   side.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
-    if ("fold" in d) return show(false);
+    if ("fold" in d) return show(!shown);
     if ("me" in d) { tab("me"); return setTimeout(mark, 80); }
+    if (d.go && !shown) b.blur();
     if (d.more) { opened = opened.includes(d.more) ? opened.filter((x) => x !== d.more) : [...opened, d.more]; localStorage.setItem("skynet.side.open", JSON.stringify(opened)); return opened.includes(d.more) ? load(d.more) : draw(); }
     if (d.kid) { const [id, i] = d.kid.split(":"); closeNodes(); kids[id][+i].go(); }
     else if (d.go) { closeNodes(); ALL.find((x) => x.id === d.go).go(); }
@@ -96,10 +97,9 @@
   });
   // раніше за інші обробники Esc: інакше пошук лишався з набраним словом
   addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target === find) { e.preventDefault(); e.stopImmediatePropagation(); find.value = query = ""; find.blur(); draw(); } }, true);
-  handle.onclick = () => show(true);
   addEventListener("keydown", (e) => { if (e.ctrlKey && e.code === "Backslash") { e.preventDefault(); show(!shown); } });
   show(shown);
   draw();
   setTimeout(() => opened.forEach(load), 1200);
-  setInterval(() => { if (shown && !document.hidden) mark(); }, 500);
+  setInterval(() => { if (!document.hidden) mark(); }, 500);
 })();

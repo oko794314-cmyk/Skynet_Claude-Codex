@@ -1,4 +1,4 @@
-/* Бокова панель: матове «рідке скло». Поки вона відкрита, все інше відступає на --side, а док ховається. */
+/* Бокова панель: матове «рідке скло». Усе інше відступає на --side; згорнута панель — смужка значків. */
 :root{--side:0px}
 #skSide{position:fixed;left:12px;top:12px;bottom:12px;width:244px;z-index:1200;display:none;flex-direction:column;padding:12px 10px 10px;border-radius:26px;
   background:linear-gradient(165deg,rgba(72,58,47,.55),rgba(34,28,23,.72) 40%,rgba(28,23,19,.8));backdrop-filter:blur(30px) saturate(1.5);-webkit-backdrop-filter:blur(30px) saturate(1.5);
@@ -36,15 +36,26 @@ body.has-side #skSide{display:flex;animation:sdIn .3s cubic-bezier(.22,1,.36,1)}
 #skSide .sd-me>span{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,238,220,.1);font-weight:700}
 #skSide .sd-me div{flex:1;min-width:0}#skSide .sd-me b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#skSide .sd-me small{color:var(--mut);font-size:11.5px}
 #skSide .sd-me svg{width:14px;height:14px;color:var(--mut)}
-#skSideOpen{position:fixed;left:14px;bottom:18px;z-index:1200;width:40px;height:40px;border-radius:14px;display:grid;place-items:center;border:1px solid var(--line);background:color-mix(in srgb,#1F1A16 85%,transparent);color:var(--mut);cursor:pointer}
-#skSideOpen:hover{color:var(--ink);border-color:var(--acc)}
-body.has-side #skSideOpen,body:has(.skdrop) #skSideOpen{display:none}
-
+#skSide{transition:width .28s cubic-bezier(.22,1,.36,1),padding .28s}
+body.side-min #skSide{width:64px;padding:12px 7px 10px;overflow:hidden}
+body.side-min #skSide header{flex-direction:column;gap:6px;padding:0 0 8px}
+body.side-min #skSide header b,body.side-min #skSide .sd-find,body.side-min #skSide h6,body.side-min #skSide .sd-more,body.side-min #skSide .sd-kids,body.side-min #skSide .sd-row span,body.side-min #skSide .sd-me div,body.side-min #skSide .sd-me svg{display:none}
+body.side-min #skSide nav{margin:4px 0;padding:0;scrollbar-width:none}
+body.side-min #skSide .sd-row [data-go]{justify-content:center;padding:0;height:36px}
+body.side-min #skSide hr{margin:6px}
+body.side-min #skSide .sd-me{justify-content:center;padding:9px 0 2px}
 html body.has-side{--u:min(calc((100vw - var(--side)) / 1440),.111111vh)}
 html body.has-side.has-side.has-side.has-side #dock,html body.has-side.has-side.has-side.has-side .lv-entry{display:none!important}
 html body.has-side.has-side.has-side.has-side .win.main,html body.has-side.has-side.has-side.has-side main.home,html body.has-side.has-side.has-side.has-side #homeWidgets,html body.has-side.has-side.has-side.has-side .lv-view,html body.has-side.has-side.has-side.has-side .skn{left:var(--side)!important}
 html body.has-side.has-side.has-side.has-side .win.main .body{margin-bottom:18px!important}
-html body.has-side.has-side.has-side.has-side:not(.sd-chats) #skChats,html body.has-side.has-side.has-side.has-side #skEdgeL,html body.has-side.has-side.has-side.has-side #skRailZone,html body.has-side.has-side.has-side.has-side #skRail{display:none!important}
+html body.has-side.has-side.has-side.has-side.sd-nochats #skChats,html body.has-side.has-side.has-side.has-side #skEdgeL,html body.has-side.has-side.has-side.has-side #skRailZone,html body.has-side.has-side.has-side.has-side #skRail{display:none!important}
 html body.has-side.has-side.has-side.has-side .win.main{width:calc(100vw - var(--side))!important;right:0!important}
 html body.has-side.has-side.has-side.has-side .notesHost .rfm .nt{left:var(--side);width:calc(100vw - var(--side))}
 html body.has-side.has-side.has-side.has-side #skChats{left:var(--side)!important}
+
+#skTop{position:fixed;top:-1px;left:calc(var(--side) + (100vw - var(--side)) / 2);translate:-50% 0;z-index:4300;display:flex;align-items:center;justify-content:center;gap:16px;height:44px;min-width:200px;padding:0 24px;pointer-events:none;
+  border-radius:0 0 24px 24px;background:linear-gradient(180deg,#100D0B,#1C1613);border:1px solid #6A503C;box-shadow:0 10px 40px color-mix(in srgb,var(--acc) 16%,transparent);color:var(--mut);font-size:13.5px;font-variant-numeric:tabular-nums;transition:translate .3s cubic-bezier(.22,1,.36,1),opacity .2s}
+#skTop b{color:var(--ink)}#skTop [hidden]{display:none}
+#skTop.off{opacity:0;translate:-50% -100%}
+body:has(.skdrop) #skTop{display:none}
+html body #home .clock:not([data-face]),html body #home .clock[data-face=digits]{font-weight:700;letter-spacing:-.035em}

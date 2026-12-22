@@ -53,3 +53,17 @@
 .md-card>*{min-width:0;max-width:100%}
 .md-card{overflow:visible}
 .md .md-card .uddb,.md .md-card .uddb-btn{width:100%!important;min-width:0!important}
+
+/* чотири підписи під назвою режиму, як на прев'ю */
+.md .md-cards{gap:24px;margin-top:min(5cqh,40px)}
+.md .md-card{border:0;background:none;padding:0;gap:6px;text-align:left;font:inherit;color:inherit;border-radius:12px;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .2s}
+.md button.md-card{cursor:pointer}.md button.md-card:hover{transform:translateY(-2px)}
+.md button.md-card[aria-checked=false]{opacity:.62}
+.md .md-card>svg{width:20px;height:20px;fill:none;stroke:var(--mdc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+.md .md-card b{font-size:15px;font-weight:600;letter-spacing:0}
+.md .md-card small{font-size:13px;font-weight:400;color:var(--mut)}
+.md .md-card select{background:none;border:0;padding:0;color:var(--mut);font:inherit;font-size:13px;max-width:100%;cursor:pointer}
+.md .md-card select option{background:#211C18;color:#F4EADF}
+.md .md-card .op-rng{max-width:190px}
+.md .md-go{animation:mdIn .25s ease both}
+@keyframes mdIn{from{opacity:0}}

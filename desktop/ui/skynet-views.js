@@ -290,14 +290,14 @@
   function draw(el) {
     cur = Math.max(0, Math.min(cur, NB.length - 1));
     const n = NB[cur], lines = String(n.x || "").split("\n").filter((l) => l.trim());
-    const back = NB.map((_, k) => k).filter((k) => k !== cur), show = back.slice(0, 5);
-    el.innerHTML = `<div class="nt"><header class="nf-head"><h1>Нотатки</h1><p>Тягни за корінець, і картка вилазить зі стосу.</p></header><button class="nf-new">+&nbsp; Нова картка</button><div class="nt-stack">${show.map((k, i) => `<button class="nt-back" data-n="${k}" style="--d:${show.length - i};--x:${(i * 37) % 70}%"><span>${esc(NB[k].t)}</span></button>`).join("")}</div>
+    const show = NB.map((_, k) => k).filter((k) => k !== cur); // видно всі папки, а не лише п'ять
+    el.innerHTML = `<div class="nt"><header class="nf-head"><h1>Нотатки</h1><p>Тягни за корінець, і картка вилазить зі стосу.</p></header><button class="nf-new">+&nbsp; Нова картка</button><div class="nt-stack" style="--n:${show.length}">${show.map((k, i) => `<button class="nt-back" data-n="${k}" style="--d:${show.length - i};--x:${(i * 37) % 70}%"><span>${esc(NB[k].t)}</span></button>`).join("")}</div>
       <article class="nt-card" tabindex="0" aria-label="Відкрити «${esc(n.t)}»"><em>${esc(n.t)}</em><h3>${esc(lines[0] ? lines[0].replace(BOX, "$3") : "Тут ще порожньо")}</h3>
       <div class="nt-lines">${lines.slice(1, 7).map((l) => { const m = l.match(BOX); if (!m) return `<p>${esc(l)}</p>`; const on = /[xх]/i.test(m[1] || m[2] || ""); return `<label class="${on ? "on" : ""}"><input type="checkbox" data-line="${esc(l)}"${on ? " checked" : ""}${RICH.test(n.h || "") ? " disabled" : ""}><span>${esc(m[3])}</span></label>`; }).join("") || (lines[0] ? "" : "<p>Натисни на картку і пиши. Рядок, що починається з [ ], стане галочкою.</p>")}</div>
       ${lines.length ? "" : '<div class="nt-tpl"><span>Почни з готового</span><button data-tpl="0">Список покупок</button><button data-tpl="1">Справи на сьогодні</button><button data-tpl="2">Ідея</button></div>'}<footer><button data-open>Відкрити</button>${lines.length ? '<button class="ai" data-ai>✦&nbsp; Напиши сценарій за цим</button>' : ""}</footer><figure class="nf-shot"><i></i><span>${esc(n.t)}</span></figure></article></div>`;
     el.onclick = (e) => {
       if (e.target.closest(".nf-new")) { const b = el.closest(".notesHost, body").querySelector("[data-addfolder]"); if (b) b.click(); return; }
-      const tab = e.target.closest("[data-n]"); if (tab) { cur = +tab.dataset.n; return draw(el); }
+      const tab = e.target.closest("[data-n]"); if (tab) { if (e.detail === 0 || !pulled) pull(el, +tab.dataset.n); pulled = false; return; }
       const box = e.target.closest("input[data-line]");
       if (box) {
         const all = String(n.x || "").split("\n"), i = all.indexOf(box.dataset.line);
@@ -311,6 +311,23 @@
       if (e.target.closest(".nt-card")) openSheet(cur, el);
     };
     el.onkeydown = (e) => { if (e.key === "Enter" && e.target.classList.contains("nt-card")) openSheet(cur, el); };
+    // тягнеш корінець угору — папка їде за рукою; відпустив вище порога — картка витягується
+    el.onpointerdown = (e) => {
+      const tab = e.target.closest(".nt-back"); if (!tab || e.button) return;
+      const y = e.clientY; let dy = 0; pulled = false; tab.setPointerCapture(e.pointerId); tab.classList.add("held");
+      tab.onpointermove = (m) => { dy = Math.max(-140, Math.min(0, m.clientY - y)); tab.style.translate = `0 ${dy}px`; };
+      tab.onpointerup = tab.onpointercancel = () => {
+        tab.onpointermove = tab.onpointerup = tab.onpointercancel = null; tab.classList.remove("held"); tab.style.translate = "";
+        if (dy < -8) { pulled = true; if (dy < -36) pull(el, +tab.dataset.n); }
+      };
+    };
+  }
+  let pulled = false;
+  function pull(el, k) {
+    cur = k; draw(el);
+    const card = el.querySelector(".nt-card");
+    if (card && !matchMedia("(prefers-reduced-motion:reduce)").matches)
+      card.animate([{ opacity: 0, transform: "translateY(-90px) scale(.9)" }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 420, easing: "cubic-bezier(.22,.9,.24,1)" });
   }
   mountRiffle = function (el) { el._gs = null; el._go = () => draw(el); draw(el); };
   const add = document.addEventListener.bind(document);
