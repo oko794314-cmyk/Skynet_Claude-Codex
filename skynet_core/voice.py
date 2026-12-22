@@ -170,7 +170,9 @@ class Transcriber:
         for dev, compute in attempts:
             try:
                 # SKYNET_MODELS_DIR: where Whisper models are downloaded (e.g. a roomier disk than C:)
-                self.model = WhisperModel(model, device=dev, compute_type=compute,
+                # CPU threads are capped: the local Qwen (llama.cpp) needs the rest of the processor
+                threads = int(os.environ.get("SKYNET_STT_THREADS") or min(4, max(1, (os.cpu_count() or 4) // 2)))
+                self.model = WhisperModel(model, device=dev, compute_type=compute, cpu_threads=threads if dev == "cpu" else 0,
                                           download_root=os.environ.get("SKYNET_MODELS_DIR") or None)
                 if dev == "cuda":  # CUDA may load but fail on first use if cuDNN is missing
                     list(self.model.transcribe(np.zeros(RATE, dtype=np.float32), language=self.language)[0])

@@ -29,7 +29,8 @@ from .desktop_media import add_media_routes
 from .providers import BY_ID, PROVIDERS, Provider, expand, has_key
 from .tools.base import SENSITIVE_PREFIX
 
-LOCAL_ENV = "SKYNET_UI_LOCAL_PROVIDERS"  # keyless providers the person switched on in the window (ollama, lmstudio)
+LOCAL_ENV = "SKYNET_UI_LOCAL_PROVIDERS"
+QWEN = "qwen"  # the local Qwen4-35B (llama.cpp) of the new core, also through the laptop's token tunnel  # keyless providers the person switched on in the window (ollama, lmstudio)
 
 OPENAI_STYLE = {
     "openai": "https://api.openai.com/v1/models",
@@ -162,14 +163,18 @@ class Run:
     events: list[tuple[int, str, Any]] = field(default_factory=list)
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     approvals: dict[str, asyncio.Future[bool]] = field(default_factory=dict)
+    sensitive: set[str] = field(default_factory=set)  # approvals for money/sending: never "до кінця сесії"
     task: asyncio.Task[Any] | None = None
+    engine: str = "classic"  # "full": the new core (skynet package) answers this run
+    on_answer: Callable[[str, bool, bool], None] | None = None  # the new core takes approvals itself
+    on_cancel: Callable[[], None] | None = None
 
     def emit(self, kind: str, data: Any) -> None:
         self.events.append((len(self.events) + 1, kind, data))
         self.changed.set()
 
     def out(self) -> dict[str, Any]:
-        return {"id": self.id, "model": self.model, "status": self.status}
+        return {"id": self.id, "model": self.model, "status": self.status, "engine": self.engine}
 
 
 TOOL_ICONS = {"find_app": "search", "open_app": "app", "find_files": "search", "open_file": "file", "type_text": "keyboard",
@@ -192,12 +197,16 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
 
     @router.get("/providers")
     async def providers_list() -> list[dict[str, Any]]:
-        return [{"id": p.id, "name": p.title, "connected": is_connected(p), "key_required": bool(p.key_env) and p.id != "custom",
-                 "base_url": p.url, "free": p.free, "note": p.note}
-                for p in PROVIDERS if p.id != "custom"]  # the window has its own "＋ Свій провайдер" entry
+        out = [{"id": p.id, "name": p.title, "connected": is_connected(p), "key_required": bool(p.key_env) and p.id != "custom",
+                "base_url": p.url, "free": p.free, "note": p.note}
+               for p in PROVIDERS if p.id != "custom"]  # the window has its own "＋ Свій провайдер" entry
+        qwen = qwen_entry()
+        return ([qwen] if qwen else []) + out
 
     @router.put("/providers/{pid}")
     async def providers_connect(pid: str, body: ConnectIn) -> dict[str, Any]:
+        if pid == QWEN:
+            return await qwen_connect(body)
         if pid not in BY_ID and body.base_url:  # "＋ Свій провайдер" in the window: any OpenAI-compatible API
             pid = "custom"
         p = provider(pid)
@@ -222,6 +231,16 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
 
     @router.delete("/providers/{pid}")
     async def providers_disconnect(pid: str) -> dict[str, Any]:
+        if pid == QWEN:
+            rest = _local_on() - {QWEN}
+            save_env(LOCAL_ENV, ",".join(sorted(rest)) if rest else None)
+            try:
+                from . import full_engine
+
+                full_engine.qwen_forget_remote()  # a tunnel token does not stay behind
+            except Exception:  # noqa: BLE001
+                pass
+            return {"id": QWEN, "connected": False}
         p = provider(pid)
         if p.id == "custom":
             save_env("SKYNET_CUSTOM_BASE_URL", None)
@@ -237,6 +256,11 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     @router.get("/models")
     async def models(refresh: bool = False) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
+        if QWEN in _local_on() and qwen_entry():
+            out.append(qwen_model())
+            out.append(sky_model())  # the own model; without the small Qwen on this PC it is the big Qwen alone
+            if os.environ.get("SKYNET_UI_QWEN_ONLY", "1") != "0":
+                return out  # our own provider is the only one offered; others stay connected but hidden (SKYNET_UI_QWEN_ONLY=0 shows them)
         for p in PROVIDERS:
             if not is_connected(p):
                 continue
@@ -260,16 +284,22 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         def handle(kind: str, data: Any) -> None:
             if kind == "tool_call":
                 name = str(data.get("name", ""))
-                run.emit("tool.started", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool")})
+                run.emit("tool.started", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool"),
+                                          "args": _short_args(data.get("args"))})
             elif kind == "tool_result":
                 name, result = str(data.get("name", "")), str(data.get("result", ""))
                 bad = result.startswith(("ПОМИЛКА", "ВІДМОВА", "ПАУЗА", "ЗУПИНЕНО"))
                 run.emit("tool.finished", {"label": name, "icon": TOOL_ICONS.get(name.split(":")[-1].strip(), "tool"),
                                            "ok": not bad, "summary": result[:1500], "args": {}})
             elif kind == "plan":
-                run.emit("agent.status", {"label": "Планую", "icon": "list"})
+                run.emit("agent.status", {"label": "Планую", "icon": "list", "steps": [str(x)[:200] for x in (data or [])][:12]})
             elif kind == "retry":
                 run.emit("agent.status", {"label": "Ще одна спроба", "icon": "refresh"})
+            elif kind == "check":  # the checker's verdict (shown in Skynet Lab)
+                run.emit("agent.check", {"done": bool((data or {}).get("done")), "problem": str((data or {}).get("problem", ""))[:500]})
+            elif kind == "delegate":
+                run.emit("agent.status", {"label": f"Субагент {data.get('agent', '')}", "icon": "list",
+                                          "task": str(data.get("task", ""))[:500]})
         return handle
 
     async def execute(run: Run, task: str, persona: str = "") -> None:
@@ -320,8 +350,29 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         run = Run(id=f"run{next(ids)}", model=body.model)
         runs[run.id] = run
         persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())
-        run.task = asyncio.create_task(execute(run, user.content, persona))
+        engine, overrides = new_core(body.model) if run_state.get("new_core", True) else (None, {})
+        if engine is not None:
+            run.engine = "full"
+            overrides["persona"] = persona[:2000]
+            dialog = [m for m in body.messages if m.role in ("user", "assistant")]
+            run.task = asyncio.create_task(execute_full(engine, run, dialog, user.content, overrides))
+        else:
+            run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
+
+    async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: str, overrides: dict[str, Any]) -> None:
+        try:
+            async with lock:  # one task at a time: the agent owns the PC
+                engine.follow_chat(dialog)
+                run_state["run"] = run
+                try:
+                    await engine.execute(run, task, overrides)
+                finally:
+                    run_state["run"] = None
+        except asyncio.CancelledError:  # Stop while still waiting for the previous task: the chat must not hang
+            if run.status == "running":
+                run.status = "cancelled"
+                run.emit("run.status", {"status": run.status})
 
     def get_run(run_id: str) -> Run:
         if run_id not in runs:
@@ -336,6 +387,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     async def cancel(run_id: str) -> dict[str, Any]:
         run = get_run(run_id)
         CONTROL.stop()  # the Stop switch: no new actions even if the model call cannot be interrupted at once
+        if run.on_cancel:
+            run.on_cancel()
         if run.task and not run.task.done():
             run.task.cancel()
         return run.out()
@@ -346,7 +399,14 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         fut = run.approvals.get(call_id)
         if fut is None:
             raise HTTPException(404, {"message": "Запит на дозвіл уже закрито"})
+        if run.on_answer is not None:  # the new core: it decides about «до кінця сесії» itself
+            if not fut.done():
+                fut.set_result(body.approved)
+                run.on_answer(call_id, body.approved, body.remember and call_id not in run.sensitive)
+            return {"ok": True}
         if not fut.done():
+            if body.approved and body.remember and call_id not in run.sensitive:
+                a = get_agent(); (getattr(a, "all_tools", None) or a.tools).session_ok = True  # "Дозволяти до кінця сесії": no more questions for ordinary actions
             fut.set_result(body.approved)
         return {"ok": True}
 
@@ -357,12 +417,16 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         async def stream() -> AsyncIterator[str]:
             seen = after
             while True:
+                # clear first, then read: an event emitted while we were sending sets the flag again, so it is not
+                # lost (clearing after the read used to hold new events back for the 15 s ping)
+                run.changed.clear()
                 for seq, kind, data in run.events[seen:]:
                     seen = seq
                     yield f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
                 if run.status != "running" and seen >= len(run.events):
                     return
-                run.changed.clear()
+                if seen < len(run.events):
+                    continue
                 try:
                     await asyncio.wait_for(run.changed.wait(), 15)
                 except asyncio.TimeoutError:
@@ -375,12 +439,29 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     async def empty_list() -> list[Any]:
         return []
 
-    for path in ("/notifications", "/ui/commands"):
-        router.add_api_route(path, empty_list, methods=["GET"])
+    router.add_api_route("/notifications", empty_list, methods=["GET"])
+
+    # What the agent asks the window to do (theme, tab, notes): the window polls, does it and reports back.
+    from skynet.tools import appctl
+
+    @router.get("/ui/commands")
+    async def ui_commands() -> list[dict[str, Any]]:
+        return appctl.take()
+
+    @router.post("/ui/commands/{cid}/result")
+    async def ui_result(cid: str, body: dict[str, Any]) -> dict[str, bool]:
+        return {"ok": appctl.done(cid, body)}
 
     add_media_routes(router)
 
     return router
+
+
+def _short_args(args: Any) -> dict[str, Any]:
+    """Arguments for the window's step list: already redacted by the agent, long text cut."""
+    if not isinstance(args, dict):
+        return {}
+    return {str(k): (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v) for k, v in list(args.items())[:8]}
 
 
 async def ask_in_window(run: Run, description: str) -> bool:
@@ -389,10 +470,91 @@ async def ask_in_window(run: Run, description: str) -> bool:
     fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     run.approvals[call_id] = fut
     sensitive = description.startswith(SENSITIVE_PREFIX)
+    if sensitive:
+        run.sensitive.add(call_id)
     run.emit("approval.requested", {"id": call_id, "tool": "action", "label": description.removeprefix(SENSITIVE_PREFIX),
                                     "icon": "card" if sensitive else "shield", "risk": "high" if sensitive else "medium",
-                                    "args": {}, "always_confirm": True})
+                                    "args": {}, "always_confirm": sensitive})
     try:
         return await fut
     finally:
         run.emit("approval.resolved", {"id": call_id})
+
+
+# ---------------- the new core (skynet package) ----------------
+
+def new_core(model: str) -> tuple[Any, dict[str, Any]]:
+    """(engine, settings) when the new core answers this model, else (None, {})."""
+    try:
+        from . import full_engine
+
+        overrides = full_engine.route(model)
+        if overrides is None:
+            return None, {}
+        engine = full_engine.get()
+        return (engine, overrides) if engine is not None else (None, {})
+    except Exception:  # noqa: BLE001 - a broken new core must not take the chat down
+        import logging
+
+        logging.getLogger(__name__).exception("new core failed to start; classic engine answers")
+        return None, {}
+
+
+def qwen_entry() -> dict[str, Any] | None:
+    """The Qwen row of the window's provider list (only when the new core can load)."""
+    try:
+        from . import full_engine
+
+        if not full_engine.enabled() or not full_engine.available()[0]:
+            return None
+        from skynet import llm
+
+        base = full_engine.qwen_settings()["base"]
+    except Exception:  # noqa: BLE001
+        return None
+    where = "через тунель" if llm.is_remote(base) else "на цьому ПК"
+    return {"id": QWEN, "name": f"Qwen4 35B (локально, {where})", "connected": QWEN in _local_on(), "key_required": False,
+            "base_url": base, "free": True, "note": "llama.cpp на ноуті; через інтернет потрібен API-ключ провайдера"}
+
+
+def sky_model() -> dict[str, Any]:
+    """Sky 1.0: small Qwen «hands» on this PC for routine steps, the big Qwen for plans and failures."""
+    from . import full_engine
+
+    return {"id": full_engine.SKY_MODEL, "provider": QWEN, "name": "Sky 1.0", "context_window": 16384,
+            "reasoning": False, "reasoning_levels": [], "tool_calling": True, "vision": True}
+
+
+def qwen_model() -> dict[str, Any]:
+    from . import full_engine
+
+    return {"id": full_engine.QWEN_MODEL, "provider": QWEN, "name": "qwen4-35b", "context_window": 16384,
+            "reasoning": False, "reasoning_levels": [], "tool_calling": True, "vision": True}
+
+
+async def qwen_connect(body: ConnectIn) -> dict[str, Any]:
+    """«Перевірити» for Qwen: address (empty = this PC) and the tunnel token, saved only on this PC."""
+    from . import full_engine
+
+    if not full_engine.enabled() or not full_engine.available()[0]:
+        raise HTTPException(400, {"message": "Нове ядро не встановлено: запусти setup.bat ще раз"})
+    from skynet import config, llm
+
+    base = (body.base_url or "").strip().rstrip("/") or config.DEFAULTS["local_base"]
+    if not re.match(r"^https?://[^\s/]+", base):
+        raise HTTPException(400, {"message": "Адреса має бути на кшталт http://127.0.0.1:8080/v1"})
+    if not base.endswith("/v1"):
+        base += "/v1"
+    key = body.api_key.strip()
+    if llm.is_remote(base) and not key:
+        key = full_engine.qwen_settings()["key"] if llm.is_remote(full_engine.qwen_settings()["base"]) else ""
+        if not key:
+            raise HTTPException(400, {"message": "Потрібен API-ключ: на ноуті ярлик «Skynet - новий ключ» (або keys.py new pc-home)"})
+    if not llm.is_remote(base) and not key:
+        key = config.read_key_file(config.load().get("local_key_file") or "")
+    ok, text = await full_engine.qwen_check(base, key)
+    if not ok:
+        raise HTTPException(400, {"message": text})
+    full_engine.qwen_save(base, key if llm.is_remote(base) else (body.api_key.strip() or ""))
+    save_env(LOCAL_ENV, ",".join(sorted(_local_on() | {QWEN})))
+    return {"id": QWEN, "connected": True, "models": 1, "note": text}

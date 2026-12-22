@@ -54,7 +54,7 @@ def test_tool_rules_and_mode(cfg, tmp_path):
         r = c.post("/chat", json={"message": "запиши a.txt", "allow_actions": True}).json()
         assert not (cfg.workspace / "a.txt").exists() and "заборонив" in r["actions"][0]["result"]
         assert c.get("/agent/permissions").json()["mode"] == "smart"
-        assert c.put("/agent/permissions", json={"mode": "trusted"}).json() == {"mode": "trusted", "trusted": None, "core": "auto"}
+        assert c.put("/agent/permissions", json={"mode": "trusted"}).json() == {"mode": "trusted", "trusted": None, "core": "auto", "session": False}
         assert c.post("/agent/trusted", json={"minutes": 5, "categories": []}).status_code == 400
         assert c.get("/agent/journal").json()[-1]["tool"] == "write_file"
 

@@ -379,6 +379,8 @@
       el.append(wrap); try { voiceCard(wrap); } catch (_) {}
     });
   }
+  // справжні картки (кожна сама ходить у backend) — для нового екрана налаштувань (skynet-settings-v3.js)
+  window.SkAgentCards = { modesCard, toolsCard, voiceCard, telegramCard, customCard, activationCard };
   new MutationObserver(() => { try { mount(); } catch (_) {} try { mountNew(); } catch (_) {} }).observe(document.body, { childList: true, subtree: true });
   mount(); mountNew();
 })();

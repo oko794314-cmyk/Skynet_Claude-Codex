@@ -123,6 +123,7 @@
   /* ---------- розмови й нотатки ---------- */
   const SKEY = "skynet.sync", BIG = 3500000;
   let M = null, syncing = false, lastPull = 0;
+  const alive = new Set(); // чати, які це вікно справді бачило: лише їхнє зникнення означає видалення
   const loadM = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (_) { return {}; } };
   const saveM = () => { try { localStorage.setItem(SKEY, JSON.stringify(M)); } catch (_) {} };
   const chatSig = (c) => { let n = 0; (c.msgs || []).forEach((m) => { n += String((m && m[1]) || "").length + 7; }); return `${c.t}|${(c.msgs || []).length}|${n}`; };
@@ -171,7 +172,8 @@
       if (!M) M = loadM();
       if (M.acc !== S.me.id) M = { acc: S.me.id, rev: 0, seen: {}, not: { ...(M.not || {}), ...(M.acc ? Object.fromEntries(Object.keys(M.seen || {}).map((k) => [k, 1])) : {}) } }; // розмови попереднього акаунта не переходять у новий
       let mine = local();
-      if (!mine.size && Object.keys(M.seen).length > 1) { M.rev = 0; M.seen = {}; } // сховище вікна стерлося: повертаємо все з акаунта, а не видаляємо
+      mine.forEach((_, k) => alive.add(k)); (ST.chatTrash || []).forEach((c) => c && alive.add("chat/" + c.id));
+      Object.keys(M.seen).forEach((k) => { if (!mine.has(k) && !alive.has(k)) { delete M.seen[k]; M.rev = 0; force = true; } }); // сховище вікна стерлося: повертаємо з акаунта, а не видаляємо
       if (force || Date.now() - lastPull > 30000) {
         lastPull = Date.now(); let more = true, drawn = false;
         while (more) {
@@ -180,7 +182,7 @@
           M.rev = p.rev; more = p.more;
         }
         if (drawn) { try { save(); } catch (_) {} try { if (!document.querySelector(".chat-v7 textarea:focus,.chat-v7 [contenteditable]:focus")) refreshChats(); } catch (_) {} }
-        saveM(); mine = local();
+        saveM(); mine = local(); mine.forEach((_, k) => alive.add(k));
       }
       const now = Date.now() / 1000, out = [];
       mine.forEach((v, k) => { if (v.sig === M.seen[k] || M.not[k]) return; const [kind, id] = k.split(/\/(.*)/s); if (JSON.stringify(v.data).length < BIG) out.push({ k, sig: v.sig, item: { kind, id, updated: now, data: v.data } }); });
@@ -196,7 +198,7 @@
     syncing = false;
   }
   setInterval(() => { if (!document.hidden) sync(); }, 8000);
-  addEventListener("sk-session", () => { if (S.signed && (!M || !S.synced || M.acc !== (S.me && S.me.id))) sync(true); });
+  addEventListener("sk-session", () => { if (S.signed && performance.now() > 4000 && (!M || !S.synced || M.acc !== (S.me && S.me.id))) sync(true); });
 
   window.SkSession = { state: S, call, api, refresh, entered, sheet, slider, form, password, sync, profile, esc };
   refresh();

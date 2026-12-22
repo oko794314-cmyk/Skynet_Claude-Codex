@@ -333,7 +333,7 @@ class Plans:
     def safe_to_shut_down(self) -> tuple[bool, str]:
         if self.store.query("SELECT 1 FROM jobs WHERE status = 'running'"):
             return False, "зараз виконується фонова задача"
-        if CONTROL.controlling:
+        if CONTROL.busy:
             return False, "агент зараз працює над задачею"
         return True, ""
 

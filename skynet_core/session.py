@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -149,6 +151,8 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                                      "Далі на сторінці можна діяти browser_look, browser_click, browser_video.")
         agent = Agent(model, toolbox, cfg, on_event=on_event, memory=store, channel=channel)
         agent.apps = apps  # Start-menu catalogue, for the window's app tiles
+        if apps is not None and cfg.data_dir:
+            apps.custom_file = Path(cfg.data_dir) / "apps.json"
         agent.files = files  # the folders the agent may search and open; changed live from Settings → Доступ
         agent.office = office
         agent.plugins = plugins
