@@ -1,7 +1,7 @@
 // Перевірка вікна: відкриває кожен розділ і кожну вкладку налаштувань, збирає помилки сторінки.
 // Ядро має працювати на 127.0.0.1:8770 з SKYNET_API_TOKEN=tok. Запуск: node scripts/ui_smoke.js
 const { chromium } = require("playwright");
-const URL = process.env.SKYNET_UI || "http://127.0.0.1:8770/ui/index.html#skapi=http://127.0.0.1:8770&sktoken=tok";
+const URL = process.env.SKYNET_UI || "http://127.0.0.1:8770/ui/index.html?classic=1#skapi=http://127.0.0.1:8770&sktoken=tok";
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1400, height: 860 } });
   const errs = [];

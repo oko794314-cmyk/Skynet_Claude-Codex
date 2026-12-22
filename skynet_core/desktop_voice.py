@@ -34,7 +34,8 @@ STT_MODELS = {
     "large-v3-turbo": "Whisper Large v3 Turbo — найточніше для української (краще з відеокартою)",
 }
 ALIASES = {"large-v3": "large-v3-turbo", "turbo": "large-v3-turbo"}
-CLOUD_STT = {"groq": ("Groq", "GROQ_API_KEY"), "openai": ("OpenAI", "OPENAI_API_KEY")}
+CLOUD_STT = {"groq": ("Groq", "GROQ_API_KEY"), "openai": ("OpenAI", "OPENAI_API_KEY"), "mistral": ("Mistral", "MISTRAL_API_KEY"),
+             "fireworks": ("Fireworks", "FIREWORKS_API_KEY"), "deepgram": ("Deepgram", "DEEPGRAM_API_KEY")}
 MAX_AUDIO = 25 * 1024 * 1024
 
 

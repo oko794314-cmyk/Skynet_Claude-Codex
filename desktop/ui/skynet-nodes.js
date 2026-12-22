@@ -6,7 +6,7 @@
   "use strict";
   if (/[?&]win=/.test(location.search)) return; // винесені вікна (чат/нотатки) редактора не мають
 
-  { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "skynet-nodes.css"; document.head.append(l); }
+  { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = new URL("skynet-nodes.css", (document.currentScript && document.currentScript.src) || location.href).href; document.head.append(l); }
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const B = () => window.SkBackend;
@@ -697,7 +697,7 @@
     const i = await (async () => { build(); return dialog("Новий сценарій", "Почни з порожнього або з прикладу:", [...TEMPLATES.map((t, k) => ({ label: t.name, primary: k === 0 })), { label: "Скасувати" }]); })();
     if (i >= TEMPLATES.length) return; open(TEMPLATES[i].build());
   }
-  async function refreshLists() { $$("[data-scenlist]").forEach(mountList); }
+  async function refreshLists() { $$("[data-scenlist]").forEach(mountList); try { dispatchEvent(new Event("sk-scenarios")); } catch (_) {} }
   const newHotkeyScenario = () => { const act = DEFS["tool:open_app"] ? { type: "tool:open_app", params: { query: "" } } : { type: "notify", params: { title: "Хоткей", text: "Спрацював", kind: "info" } };
     return { ...newScenario("Новий хоткей"), nodes: [{ id: "n1", type: "hotkey", name: "", x: 80, y: 120, params: { keys: "ctrl+alt+1" } }, { id: "n2", name: "", x: 360, y: 120, ...act }], edges: [{ id: "e1", from: "n1", port: "out", to: "n2" }] }; };
   async function mountList(host) {
@@ -735,5 +735,5 @@
     }
   }
   hook();
-  window.SkNodes = { open, close, refresh: refreshLists, get state() { return S; }, labels: TOOL_UA };
+  window.SkNodes = { open, close, refresh: refreshLists, create: newFromTemplate, async createHotkey() { await loadCatalog(); return open(newHotkeyScenario()); }, get state() { return S; }, labels: TOOL_UA };
 })();
