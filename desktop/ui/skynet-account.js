@@ -9,6 +9,7 @@
   { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "skynet-account.css"; document.head.append(l); }
   const KEY = "skynet.account";
   const GRADS = [
+    ["Персиковий", "linear-gradient(165deg,#F9EBD6,#F0B486 55%,#8C5F6E)"],
     ["Теплий захід", "linear-gradient(135deg,#f2a65a,#b5527a 55%,#3b2a6b)"],
     ["Океан", "linear-gradient(135deg,#2b6cb0,#38b2ac 60%,#0b1f3a)"],
     ["Ліс", "linear-gradient(135deg,#2f855a,#9ae6b4 60%,#12261c)"],
@@ -23,7 +24,7 @@
 
   /* ---------- сховище профілю ---------- */
   function load() {
-    try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && typeof v === "object") return { ...DEF, ...v, banner: { ...DEF.banner, ...(v.banner || {}) } }; } catch (_) {}
+    try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && typeof v === "object") if (v.banner && String(v.banner.value).includes("#686572")) v.banner = DEF.banner; return { ...DEF, ...v, banner: { ...DEF.banner, ...(v.banner || {}) } }; } catch (_) {}
     return JSON.parse(JSON.stringify(DEF));
   }
   let P = load();
@@ -103,6 +104,14 @@
           <p class="ac-note" data-panhint>Картинку можна посунути прямо на пропуску.</p>
         </section>
         <div data-info>
+          <div class="ac-fig">
+            <h2 data-today>Сьогодні ще без справ</h2><p data-sub>Тут видно, що я зробив за тебе цього тижня.</p>
+            <div class="ac-card ac-week"><b>Справи за тиждень</b><div class="ac-bars" data-week></div></div>
+            <div class="ac-two">
+              <div class="ac-card"><small>Пішло на моделі</small><strong data-u="month">0</strong><small>токенів за 30 днів</small></div>
+              <button type="button" class="ac-card ac-defc" data-todef><small>Вхід захищено телефоном</small><span>${svg(IC.shield)}Skynet Defense</span><small data-defst></small></button>
+            </div>
+          </div>
           <div data-gate></div>
           <section><h3>Скільки токенів пішло</h3>
             <div class="ac-per"><div><span>Сьогодні</span><b data-u="today">0</b></div><div><span>7 днів</span><b data-u="week">0</b></div><div><span>30 днів</span><b data-u="month">0</b></div><div><span>Рекорд</span><b data-u="peak">0</b></div></div>
@@ -191,7 +200,7 @@
     const sum = (d) => (d ? d.input + d.output : 0), at = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d; };
     const last = (n) => Array.from({ length: n }, (_, i) => sum(data.days[dayKey(at(i))])).reduce((a, b) => a + b, 0);
     const all = Object.values(data.days), peak = Math.max(0, ...all.map(sum));
-    const set = (k, v) => { const n = el.querySelector(k); if (n) n.textContent = v; };
+    const set = (k, v) => el.querySelectorAll(k).forEach((n) => (n.textContent = v));
     set('[data-u="today"]', short(last(1))); set('[data-u="week"]', short(last(7))); set('[data-u="month"]', short(last(30))); set('[data-u="peak"]', short(peak));
     const today = (new Date().getDay() + 6) % 7, cells = [];
     for (let back = 25 * 7 + today; back >= 0; back--) {
@@ -380,6 +389,18 @@
     if (document.querySelector("[data-skaccount].editing") || (next.name === P.name && next.avatar === P.avatar && JSON.stringify(next.banner) === JSON.stringify(P.banner))) return;
     save(next, true); document.querySelectorAll("[data-skaccount][data-m]").forEach((el) => { paint(el); el.querySelector("[data-name]").value = P.name; });
   });
+  async function week(el) { // справи агента по днях, з його журналу
+    let rows = [];
+    try { rows = (await api("/agent/journal?limit=200")) || []; } catch (_) {}
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+    const stamp = (r) => { const t = r.at ?? r.ts ?? r.time ?? r.t; const d = new Date(typeof t === "number" && t < 1e12 ? t * 1000 : t); return Number.isNaN(+d) ? "" : dayKey(d); };
+    const n = days.map((d) => rows.filter((r) => stamp(r) === dayKey(d)).length), max = Math.max(1, ...n), box = el.querySelector("[data-week]");
+    if (!box) return;
+    box.innerHTML = days.map((d, i) => `<div class="${i === 6 ? "on" : ""}"><em>${n[i]}</em><i style="--h:${n[i] / max};animation-delay:${i * 45}ms"></i><small>${i === 6 ? "сьогодні" : d.toLocaleDateString("uk-UA", { weekday: "short" })}</small></div>`).join("");
+    const t = n[6], word = t % 10 === 1 && t % 100 !== 11 ? "справа" : t % 10 >= 2 && t % 10 <= 4 && (t % 100 < 10 || t % 100 > 20) ? "справи" : "справ", sum = n.reduce((a, b) => a + b, 0);
+    el.querySelector("[data-today]").textContent = t ? `${t} ${word} за сьогодні` : "Сьогодні ще без справ";
+    el.querySelector("[data-sub]").textContent = sum ? `За тиждень я зробив для тебе дій: ${sum}.` : "Попроси мене щось зробити, і тут з'являться стовпчики.";
+  }
   /* ---------- вкладка ---------- */
   function mount(el) {
     el.dataset.m = "1"; el.classList.add("ac"); el.dataset.quiet = "";
@@ -393,6 +414,9 @@
     };
     $("[data-name]").value = P.name; repaint(); swing(el); usage(el); services(el);
     if (X) gate(el);
+    week(el);
+    $("[data-defst]").textContent = SS.signed ? "увімкнено для цього акаунта" : "увійди, щоб увімкнути";
+    $("[data-todef]").addEventListener("click", () => $("[data-gate]").scrollIntoView({ behavior: calm() ? "auto" : "smooth" }));
     $("[data-edit]").addEventListener("click", (e) => {
       const on = el.classList.toggle("editing"); if (on && el.classList.contains("turned")) $("[data-turn]").click();
       $("[data-editor]").hidden = !on; $("[data-info]").hidden = on; el.scrollTop = 0;
