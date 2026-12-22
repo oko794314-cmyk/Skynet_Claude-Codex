@@ -1,0 +1,209 @@
+/* Skynet: характер маскота на робочому столі. Сам вирішує, куди йти, на яке вікно сісти й на що зреагувати.
+   Про Windows нічого не знає: рухає вікно, читає екран і курсор через «shell» (pet.html дає справжній стіл, демо-сторінка — намальований).
+
+   shell: { move(x, y, ms, ease), attach(id|null, dx), grab(on), hide(on), hit(rects), busy(on) }  // x, y — точка під ногами, пікселі екрана
+   світ:  { area: {x,y,w,h}, wins: [{id,x,y,w,h,max}] згори вниз, cursor: {x,y}, full: bool } */
+(() => {
+  "use strict";
+  const BOX = { w: 15.6, h: 17.8, foot: 2.7 }; // розмір вікна маскота в одиницях моделі; foot — запас під звислі ноги
+  const SIZES = { s: 11, m: 15, l: 21 };
+  const STEP = { walk: 4.4, run: 9.5 }; // одиниць моделі за секунду, щоб ноги не ковзали
+  const SEAT_LEFT = 3.2, SEAT_RIGHT = 3, CLOSE = 150, HEAD = 11; // справа лишаємо вільними кнопки вікна
+  const HALT = Symbol("halt");
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pick = (list) => { let s = list.reduce((n, [w]) => n + w, 0) * Math.random(); for (const [w, v] of list) if ((s -= w) <= 0) return v; return list[list.length - 1][1]; };
+
+  function create(view, shell, { size = "m", pace = 1, stay = false } = {}) {
+    const m = view.model;
+    let u = SIZES[size] || SIZES.m, W = null, token = 0, dead = false, hidden = false;
+    let from = { x: 0, y: 0 }, to = { x: 0, y: 0 }, t0 = 0, dur = 0, ease = "line";
+    let on = null; // вікно, на якому він зараз: {id, dx}; null = на підлозі
+    let mode = null, held = false, quiet = performance.now(), cursorAt = performance.now(), lastWin = null, lastScare = 0, asking = false;
+    let loose = null; // у русі: {id, y} — поверхня, по якій іде; id null = підлога або повітря
+    const now = () => performance.now();
+
+    /* ---------- рух ---------- */
+    const pos = () => {
+      const k = dur ? clamp((now() - t0) / dur, 0, 1) : 1, e = ease === "fall" ? k * k : k;
+      return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+    };
+    const move = (x, y, ms = 0, how = "line") => { from = pos(); to = { x, y }; t0 = now(); dur = ms; ease = how; shell.move(x, y, ms, how); };
+    const stop = () => { const p = pos(); if (dur && now() - t0 < dur) move(p.x, p.y); };
+    const wait = (ms, my) => new Promise((ok, no) => setTimeout(() => (my === token && !dead ? ok() : no(HALT)), ms));
+    // одна справа за раз: нова перериває стару
+    const act = (fn, falls = false) => {
+      const my = ++token;
+      stop(); if (m.busy) m.cancelPortal(); if (m.away) m.away = false;
+      if (loose && !falls) { // перервали на ходу: стаємо там, де застали, або спершу падаємо
+        const p = pos(), s = below(p.x, p.y);
+        if (s.y - p.y < 6) stand(s.id, p.x); else { const then = fn; fn = async (t) => { await drop(t); await then(t); }; }
+      }
+      Promise.resolve().then(() => fn(my)).then(() => { if (my === token) idle(); }, (e) => { if (e !== HALT) { console.error(e); if (my === token) setTimeout(() => my === token && idle(), 1500); } });
+    };
+
+    /* ---------- що є на екрані ---------- */
+    const floorY = () => W.area.y + W.area.h;
+    const winOf = (id) => W.wins.find((w) => w.id === id);
+    // чи видно верхній край вікна в цьому місці, чи його закриває інше вікно
+    const open = (w, x) => { for (const o of W.wins) { if (o === w) return true; if (o.x < x + 2 * u && o.x + o.w > x - 2 * u && o.y < w.y + 12 && o.y + o.h > w.y - 2) return false; } return false; };
+    const span = (w) => [Math.max(w.x, W.area.x) + SEAT_LEFT * u, Math.min(w.x + w.w - CLOSE, W.area.x + W.area.w) - SEAT_RIGHT * u];
+    const roomy = (w) => { const [a, b] = span(w); return !w.max && b - a > u && w.y - W.area.y > HEAD * u && w.y < floorY() - 4 * u; };
+    const seats = () => W.wins.filter((w) => roomy(w) && open(w, clamp((span(w)[0] + span(w)[1]) / 2, ...span(w))));
+    const floorSpan = () => [W.area.x + 5 * u, W.area.x + W.area.w - 5 * u];
+    const range = () => { const w = on && winOf(on.id); return w ? span(w) : floorSpan(); };
+    const level = () => { const w = on && winOf(on.id); return w ? w.y : floorY(); };
+    // найближча опора під точкою: край вікна або підлога
+    const below = (x, y) => { let best = { y: floorY(), id: null }; for (const w of W.wins) if (roomy(w) && w.y >= y - 4 && w.y < best.y && x > span(w)[0] - u && x < span(w)[1] + u && open(w, x)) best = { y: w.y, id: w.id }; return best; };
+    const stand = (id, x) => { const w = id == null ? null : winOf(id); on = w ? { id, dx: x - w.x } : null; if (w) lastWin = id; loose = null; shell.attach(on ? id : null, on ? on.dx : 0); };
+    const leave = (walking) => { loose = { id: walking && on ? on.id : null, y: level() }; on = null; m.ctx.ledge = false; shell.attach(null, 0); };
+
+    /* ---------- уміння ---------- */
+    const face = (x) => { const d = x - pos().x; m.ctx.face = d > 0 ? 1 : -1; return d; };
+    async function go(x, fast, my) {
+      const [a, b] = range(); x = clamp(x, a, b); const d = face(x); if (Math.abs(d) < u * 0.6) return;
+      const ms = (Math.abs(d) / ((fast ? STEP.run : STEP.walk) * u)) * 1000;
+      const id = on && on.id, y = level(); leave(true); m.play(fast ? "run" : "walk"); move(x, y, ms);
+      await wait(ms, my); m.play("idle"); stand(id, x);
+    }
+    async function sit(my) { m.ctx.ledge = !!on; m.play("sit"); await wait(450, my); }
+    // портал: зайшов тут, вийшов біля лівого чи правого краю іншого вікна
+    async function portal(target, my) {
+      const w = target && winOf(target.id), side = Math.random() < 0.5 ? 1 : -1;
+      if (m.state === "sit" || m.state === "sleep") { m.play("idle"); await wait(400, my); }
+      leave(false); await m.portalIn(side); if (my !== token) throw HALT;
+      await wait(260 / pace, my);
+      const fresh = w && winOf(w.id), place = fresh && roomy(fresh) ? fresh : null, [a, b] = place ? span(place) : floorSpan();
+      const out = place ? (a > W.area.x + 7 * u && (Math.random() < 0.5 || b > W.area.x + W.area.w - 9 * u) ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
+      const x = place ? (out < 0 ? a : b) : rnd(a + 4 * u, b - 4 * u), y = place ? place.y : floorY();
+      move(x, y); await wait(120, my);
+      await m.portalOut(out); if (my !== token) throw HALT;
+      stand(place && place.id, x);
+      if (place) { await go(clamp(x - out * rnd(2, 9) * u, a, b), false, my); await wait(250, my); }
+    }
+    async function drop(my, scared) {
+      const p = pos(), land = below(p.x, p.y), h = land.y - p.y; leave(false); m.ctx.sway = 0;
+      const [a, b] = land.id == null ? floorSpan() : span(winOf(land.id)), x = clamp(p.x, a, b);
+      if (h > 6) { m.play("fall"); if (scared) m.emote("scared", 1); const ms = Math.sqrt((2 * h) / (55 * u)) * 1000; move(x, land.y, ms, "fall"); await wait(ms, my); } else move(x, land.y, 120);
+      stand(land.id, x); m.play("land"); await wait(500, my);
+      if (h > 30 * u) { m.emote("dizzy", 2.2); await wait(2200, my); } else if (h > 12 * u) { m.emote("wink", 1.4); await wait(900, my); }
+    }
+
+    /* ---------- вільний час ---------- */
+    const rest = (a, b) => rnd(a, b) * 1000 / pace;
+    async function sleepy(my) {
+      if (m.state !== "sit") await sit(my);
+      m.emote("sleepy", 2.4); await wait(2600, my); m.ctx.ledge = !!on; m.play("sleep"); quiet = now();
+      for (let i = 0; i < 30 || now() - cursorAt > 60000; i++) await wait(5000, my); // раніше будить курсор, клік або новина
+    }
+    async function wander(my) {
+      if (!/^(idle|sit|sleep)$/.test(m.state)) m.play("idle");
+      if (mode && (mode.kind !== "dance" || Math.random() < 0.45)) { await modes[mode.kind](my); return; }
+      if (now() - cursorAt > 240000 / pace || (now() - quiet > 420000 / pace && Math.random() < 0.3)) return sleepy(my);
+      if (stay) { if (m.state !== "sit") await sit(my); await wait(rest(6, 14), my); await mood(my); return; }
+      const others = seats().filter((w) => !on || w.id !== on.id), next = others.find((w) => w.id !== lastWin) || others[0];
+      await pick([
+        [next ? (on ? 3 : 6) : 0, async () => { await portal(next, my); await sit(my); await wait(rest(9, 22), my); }],
+        [on ? 0.8 : 1.2, async () => { const [a, b] = range(); await go(rnd(a, b), false, my); await wait(rest(1, 3), my); }],
+        [on ? 0.4 : 1.4, async () => { const [a, b] = range(); await go(pos().x > (a + b) / 2 ? a : b, true, my); m.emote("happy", 1.5); await wait(rest(1.5, 3), my); }],
+        [2, async () => { await sit(my); await wait(rest(5, 14), my); await mood(my); await wait(rest(3, 7), my); }],
+        [on ? 0.5 : 0, async () => { await portal(null, my); await wait(rest(1, 2), my); }],
+        [0.6, async () => { m.play("think"); await wait(rest(3, 5), my); m.play("idle"); }],
+        [0.4, async () => { m.play("wave"); await wait(2700, my); }],
+      ])();
+    }
+    const mood = async (my) => { m.emote(pick([[3, "happy"], [2, "wink"], [2, "proud"], [1.5, "bored"], [1, "confused"], [1, "sleepy"], [0.6, "love"], [0.6, "shy"]]), 2.4); await wait(2500, my); };
+    const modes = {
+      work: async (my) => { m.ctx.ledge = false; m.play("work"); await wait(rest(6, 9), my); m.play("think"); await wait(3200, my); },
+      dance: async (my) => { m.ctx.ledge = false; m.play("dance"); await wait(rest(9, 14), my); await sit(my); await wait(rest(12, 25), my); },
+      listen: async (my) => { m.play(m.state === "sit" ? "sit" : "idle"); m.emote(mode.think ? "confused" : "surprised", 1.4); await wait(4000, my); },
+    };
+    const idle = () => { if (dead || held || hidden || !W) return; act(asking ? EVENTS.ask : wander); };
+
+    /* ---------- події ---------- */
+    // тривалі: агент працює, грає музика, його слухають
+    function setMode(kind, extra) {
+      if ((mode && mode.kind) === (kind || null) && !!(mode && mode.think) === !!(extra && extra.think)) return;
+      const was = mode; mode = kind ? { kind, ...extra } : null; quiet = now(); if (held || hidden || asking) return;
+      if (kind === "dance" && m.state === "sleep") return;
+      if (kind || (was && m.state !== "sit")) act(async () => {});
+    }
+    // разові: показав емоцію й повернувся до своїх справ
+    const EVENTS = {
+      done: async (my) => { m.ctx.ledge = false; m.play("celebrate"); await wait(3000, my); m.emote("proud", 2); await wait(1600, my); },
+      error: async (my) => { m.play("startle"); m.emote("sad", 4.5); await wait(4600, my); },
+      alert: async (my) => { m.play("startle"); m.emote("surprised", 2.2); await wait(1200, my); m.play("wave"); await wait(2700, my); },
+      message: async (my) => { m.play("startle"); m.emote("surprised", 1.6); await wait(1500, my); m.emote("happy", 2); await wait(1800, my); },
+      ask: async (my) => { for (let i = 0; i < 40; i++) { m.play("wave"); m.emote("surprised", 2.4); await wait(6000, my); } }, // чекає дозволу, поки не вирішать
+      hello: async (my) => { m.away = true; await m.portalOut(-1); if (my !== token) throw HALT; m.play("wave"); m.emote("happy", 2.4); await wait(2700, my); },
+    };
+    function react(kind) {
+      if (kind === "ask") asking = true;
+      if (kind === "answered") { if (!asking) return; asking = false; if (m.emotion) m.emote("happy", 1.5); quiet = now(); if (!held) act(async () => {}); return; }
+      if (!EVENTS[kind] || held || hidden || (W && W.full)) return; quiet = now(); act(EVENTS[kind]);
+    }
+
+    /* ---------- миша ---------- */
+    let pokes = 0, pokeAt = 0, stroke = 0, lastStroke = null;
+    const hand = {
+      poke() {
+        quiet = cursorAt = now(); pokes = now() - pokeAt < 1600 ? pokes + 1 : 1; pokeAt = now();
+        const n = pokes;
+        act(async (my) => {
+          if (n >= 6) { m.emote("angry", 2.6); m.play(m.state === "sit" ? "sit" : "idle"); await wait(1500, my); const [a, b] = range(); await go(pos().x > (a + b) / 2 ? a : b, true, my); return; }
+          if (m.state === "sleep" || n === 1) { m.play("startle"); await wait(650, my); }
+          m.emote(n >= 3 ? "laugh" : pick([[2, "happy"], [2, "laugh"], [1, "wink"], [1, "shy"]]), 2.2); if (n < 3 && Math.random() < 0.4) m.play("wave");
+          await wait(2400, my);
+        });
+      },
+      // гладять: курсор водить по капюшону туди-сюди
+      stroke(x, y) {
+        const t = now(); if (lastStroke && t - lastStroke.t < 300) stroke += Math.abs(x - lastStroke.x) + Math.abs(y - lastStroke.y); else stroke = 0;
+        lastStroke = { x, y, t };
+        if (stroke > u * 24 && !held) { stroke = 0; quiet = t; if (m.emotion !== "love") { if (m.state === "sleep") { m.emote("love", 2); return; } act(async (my) => { m.emote("love", 3); await wait(3000, my); }); } }
+      },
+      grab() { held = true; ++token; stop(); if (m.busy) m.cancelPortal(); leave(false); m.play("held"); shell.grab(true); },
+      drag(vx) { m.ctx.sway += (clamp(vx * 0.0011, -0.6, 0.6) - m.ctx.sway) * 0.25; },
+      drop(x, y) { held = false; shell.grab(false); from = to = { x, y }; dur = 0; quiet = cursorAt = now(); act((my) => drop(my, false), true); },
+    };
+
+    /* ---------- світ змінився ---------- */
+    function world(next) {
+      const c = W && W.cursor, first = !W; W = next;
+      if (first || (c && Math.hypot(c.x - W.cursor.x, c.y - W.cursor.y) > 3)) { if (m.state === "sleep" && now() - cursorAt > 60000 / pace) react("alert"); cursorAt = now(); }
+      if (first) { const [a, b] = floorSpan(); from = to = { x: a + (b - a) * 0.72, y: floorY() }; shell.move(to.x, to.y, 0); if (!hidden && !W.full) react("hello"); return; }
+      const off = !!W.full; if (off !== hidden) { hidden = off; shell.hide(off); if (off) { ++token; stop(); if (m.busy) m.cancelPortal(); view.pause(); } else { view.resume(); m.away = false; act((my) => drop(my, false), true); } }
+      if (hidden || held) return;
+      // погляд за курсором, якщо той близько й рухається
+      const p = pos(), dx = (W.cursor.x - p.x) / u, dy = (p.y - 6.5 * u - W.cursor.y) / u, near = Math.hypot(dx, dy);
+      if (m.state !== "sleep" && near < 45 && now() - cursorAt < 4000) m.look(clamp(dx / 9, -1.3, 1.3), clamp(dy / 9, -1.1, 1.1)); else m.lookFree();
+      // опора зрушила, зникла або її закрили
+      if (on) {
+        const w = winOf(on.id), x = w ? w.x + on.dx : p.x;
+        if (!w || !roomy(w) || !open(w, x) || x > w.x + w.w) { act((my) => drop(my, true), true); return; }
+        const speed = Math.hypot(x - p.x, w.y - p.y);
+        if (speed > 0.5) { from = to = { x, y: w.y }; dur = 0; m.ctx.sway += (clamp((p.x - x) * 0.012, -0.35, 0.35) - m.ctx.sway) * 0.5; if (speed > 40 && now() - lastScare > 6000) { lastScare = now(); m.emote("scared", 1.4); } } else m.ctx.sway *= 0.6;
+      } else {
+        m.ctx.sway *= 0.6;
+        const w = loose && loose.id != null && winOf(loose.id);
+        if (loose ? loose.id != null && (!w || Math.abs(w.y - loose.y) > 4) : Math.abs(p.y - floorY()) > 2) act((my) => drop(my, !!loose), true);
+      }
+    }
+
+    return {
+      world, react, setMode, hand, BOX,
+      get unit() { return u; }, get pos() { return pos(); }, get on() { return on && on.id; }, get mode() { return mode && mode.kind; }, get held() { return held; },
+      get stay() { return stay; }, set stay(v) { stay = !!v; act(async () => {}); },
+      resize(s) { u = SIZES[s] || u; const p = pos(); move(p.x, p.y); act((my) => drop(my, false), true); },
+      goTo(id) { const w = winOf(id); if (w) act(async (my) => { await portal(w, my); await sit(my); await wait(rest(9, 22), my); }); },
+      do(name, ms = 2500) { act(async (my) => { m.ctx.ledge = !!on; m.play(name); await wait(ms, my); }); },
+      run(x) { act((my) => go(x, true, my)); },
+      dispose() { dead = true; ++token; },
+    };
+  }
+
+  // камера так, щоб одиниця моделі = u пікселів, а ноги стояли на висоті BOX.foot
+  const fit = (view) => { Object.assign(view.view, { yaw: 0, pitch: 0.03, zoom: 1, x: 0, y: BOX.h / 2 - BOX.foot, half: BOX.w / 2 }); view.render(); };
+  // тіло маскота у вікні, пікселі CSS: решта вікна пропускає мишу
+  const body = (u, sitting) => [(BOX.w / 2 - 4.6) * u, (BOX.h - BOX.foot - 11) * u, 8.4 * u, (sitting ? 10.8 : 11) * u];
+  window.SkPetBrain = { create, fit, body, BOX, SIZES };
+})();

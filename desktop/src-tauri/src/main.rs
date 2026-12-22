@@ -4,6 +4,8 @@
 // він стежить за своїм stdin, який тримає відкритим цей процес.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod pet;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::net::TcpListener;
@@ -187,12 +189,17 @@ async fn desk_window(
     w: Option<u32>,
     h: Option<u32>,
     rects: Option<Vec<[i32; 4]>>,
+    ms: Option<u32>,
+    hwnd: Option<i64>,
 )-> Result<(), String> {
     // острівець на столі та фокус на головне вікно — окремо від керування винесеними вікнами
+    if let Some(done) = pet::action(&window, &action, name.as_deref(), taskbar, x, y, w, h, ms, hwnd) {
+        return done;
+    }
     match action.as_str() {
-        "island_hit" | "toast_hit" => {
+        "island_hit" | "toast_hit" | "pet_hit" => {
             // сторінка повідомляє, де зараз видимі острівець / картки (фізичні пікселі відносно вікна); решта вікна — наскрізна
-            let label = if action == "island_hit" { "island" } else { "toast" };
+            let label = action.trim_end_matches("_hit");
             if window.label() != label {
                 return Err(format!("лише для вікна {label}"));
             }
@@ -238,6 +245,20 @@ async fn desk_window(
         "island_hide" => {
             if let Some(i) = app.get_webview_window("island") {
                 let _ = i.hide();
+            }
+            return Ok(());
+        }
+        "pet_show" => {
+            if !state.url.is_empty() {
+                pet::open(app.clone(), &state.url, &state.token);
+                watch_island(app.clone());
+            }
+            return Ok(());
+        }
+        "pet_hide" => {
+            // вимкнений маскот не лишає по собі нічого: ні вікна, ні потоку, ні відеопам'яті
+            if let Some(p) = app.get_webview_window(pet::LABEL) {
+                let _ = p.destroy();
             }
             return Ok(());
         }
@@ -527,7 +548,7 @@ fn watch_island(handle: tauri::AppHandle) {
         let mut ignoring: HashMap<&'static str, Option<bool>> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64)] {
+            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), (pet::LABEL, 0.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
                     ignoring.insert(label, None);
@@ -547,6 +568,7 @@ fn watch_island(handle: tauri::AppHandle) {
                     }
                     _ => false,
                 };
+                let inside = inside || (label == pet::LABEL && pet::grabbed()); // поки маскота тягнуть, миша лишається його
                 let want = !inside; // true = пропускати події миші крізь вікно
                 if ignoring.get(label).copied().flatten() != Some(want) && w.set_ignore_cursor_events(want).is_ok() {
                     ignoring.insert(label, Some(want));
@@ -707,7 +729,7 @@ fn main() {
                 if let tauri::WindowEvent::Destroyed = event {
                     window.app_handle().exit(0);
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == pet::LABEL {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();

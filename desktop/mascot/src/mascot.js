@@ -2,19 +2,35 @@
 //   const m = createMascot(елемент, { state: 'idle' });
 //   m.play('wave', { once: true }); m.lookAt(x, y); m.dispose();
 import {
-  Scene, PerspectiveCamera, WebGLRenderer, Group, Bone, Skeleton, SkinnedMesh, Mesh, InstancedMesh, Object3D, Vector3, Matrix4, Quaternion, Euler, Color,
-  DirectionalLight, HemisphereLight, PMREMGenerator, SphereGeometry, BoxGeometry, PlaneGeometry, MeshBasicMaterial, ShaderMaterial,
+  Scene, PerspectiveCamera, Plane, Sprite, SpriteMaterial, CanvasTexture, NearestFilter, WebGLRenderer, Group, Bone, Skeleton, SkinnedMesh, Mesh, InstancedMesh, Object3D, Vector3, Matrix4, Quaternion, Euler, Color,
+  DirectionalLight, HemisphereLight, PMREMGenerator, SphereGeometry, BoxGeometry, PlaneGeometry, MeshBasicMaterial, DoubleSide, ShaderMaterial,
   BackSide, NormalBlending, PCFShadowMap, NeutralToneMapping, SRGBColorSpace, DynamicDrawUsage,
 } from 'three';
 import { createMaterials, random } from './materials.js';
 import * as parts from './parts.js';
-import { REST, ANIMATIONS } from './poses.js';
+import { REST, ANIMATIONS, EMOTIONS } from './poses.js';
 
-export { ANIMATIONS };
+export { ANIMATIONS, EMOTIONS };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const UP = V(0, 1, 0), DOWN = V(0, -1, 0);
-const ONCE = { wave: 2.6, celebrate: 3.45 };
-const QUALITY = { high: 0.072, low: 0.1 };
+const ONCE = { wave: 2.6, celebrate: 3.45, land: 0.7, startle: 0.9, cast: 1.2 };
+const QUALITY = { high: { cell: 0.072, shells: 7 }, low: { cell: 0.1, shells: 5 }, tiny: { cell: 0.135, shells: 3 } };
+
+// Піксельні значки над головою, 7×7
+const GLYPHS = {
+  heart: ['#e07ab0', ' ## ## ', '#######', '#######', ' ##### ', '  ###  ', '   #   ', ''],
+  bang: ['#f0b486', '  ##   ', '  ##   ', '  ##   ', '  ##   ', '       ', '  ##   ', '  ##   '],
+  question: ['#b98af0', ' ####  ', '##  ## ', '    ## ', '  ###  ', '       ', '  ##   ', '  ##   '],
+  spark: ['#fff0c8', '   #   ', '   #   ', '  ###  ', '#######', '  ###  ', '   #   ', '   #   '],
+  sweat: ['#8fb4ff', '   #   ', '  ##   ', '  ###  ', ' ####  ', ' ##### ', ' ##### ', '  ###  '],
+  anger: ['#e06a5c', ' #  #  ', ' #  #  ', '##  ###', '       ', '##  ###', ' #  #  ', ' #  #  '],
+  dots: ['#cbb8d8', '', '', '', '## ## #', '## ## #', '', ''],
+  z: ['#cdb4f4', '###### ', '    ## ', '   ##  ', '  ##   ', ' ##    ', '###### ', ''],
+  note: ['#b98af0', '   ####', '   #  #', '   #  #', '   #  #', ' ### ##', ' ### ##', ''],
+};
+const STATE_BADGE = { sleep: 'z', dance: 'note' };
+// портал стоїть упівоберта до глядача: сюди маскот іде, коли заходить (side = 1 праворуч, -1 ліворуч)
+const PORTAL = { x: 0.82, z: -0.57, far: 3.2, open: 0.55, walk: 1.15, shut: 0.35 };
 
 // Вузол ковпака чи подолу, що запізнюється за рухом тіла.
 class Follower {
@@ -37,7 +53,7 @@ class Follower {
 }
 
 export function buildMascot({ quality = 'high' } = {}) {
-  const cell = QUALITY[quality] || QUALITY.high, M = createMaterials();
+  const { cell, shells } = QUALITY[quality] || QUALITY.high, M = createMaterials({ shells });
   const root = new Group(), body = new Group(), torso = new Group(), head = new Group();
   root.add(body); body.add(torso, head);
   const mesh = (geo, mat, parent, shadow = true) => { const m = new Mesh(geo, mat); m.castShadow = m.receiveShadow = shadow; parent.add(m); return m; };
@@ -47,13 +63,19 @@ export function buildMascot({ quality = 'high' } = {}) {
     m.bind(new Skeleton(bones, bones.map((b) => new Matrix4().copy(b.matrixWorld).invert())), new Matrix4());
     return m;
   };
+  // ворс: ті самі форма й кістки, лише інший матеріал
+  const furry = (base, layers) => { for (const mat of layers) {
+    const m = base.isSkinnedMesh ? new SkinnedMesh(base.geometry, mat) : new Mesh(base.geometry, mat);
+    if (base.isSkinnedMesh) { m.bind(base.skeleton, base.bindMatrix); m.frustumCulled = false; }
+    m.receiveShadow = true; base.parent.add(m);
+  } return base; };
 
   // голова й каптур
   const skull = mesh(parts.skull(), M.skull, head);
   const hatBase = new Bone(); head.add(hatBase);
   const hat = [hatBase];
   for (let i = 0; i < 4; i++) { const b = new Bone(), p = V(...parts.HAT_BONES[i]); if (i) p.sub(V(...parts.HAT_BONES[i - 1])); b.position.copy(p); hat[i].add(b); hat.push(b); }
-  const hood = skinned(parts.hood(cell), M.hood, hat, head);
+  furry(skinned(parts.hood(cell), M.hood, hat, head), M.hoodFur);
   const hatSprings = hat.slice(1).map((b, i) => new Follower(b, V(...parts.HAT_BONES[i + 1]).sub(V(...parts.HAT_BONES[i])), 260 - i * 45, 9 - i));
 
   // плащ
@@ -63,8 +85,8 @@ export function buildMascot({ quality = 'high' } = {}) {
     const a = (i / parts.HEMS) * Math.PI * 2, b = new Bone(); b.position.set(Math.sin(a) * 0.9, parts.WAIST, Math.cos(a) * 0.75); torsoBone.add(b); hems.push(b);
     const s = new Follower(b, V(Math.sin(a) * 1.5, -parts.WAIST, Math.cos(a) * 1.3), 150, 8); s.out = V(Math.sin(a), 0, Math.cos(a)); hemSprings.push(s);
   }
-  skinned(parts.cloak(), M.cloak, hems, torso);
-  const collar = parts.collar(); mesh(collar, M.cloak, torso);
+  furry(skinned(parts.cloak(), M.cloak, hems, torso), M.cloakFur);
+  furry(mesh(parts.collar(), M.cloak, torso), M.cloakFur);
   const cl = parts.clasp(0.045), clasp = mesh(cl.frame, M.stone, torso);
   clasp.position.set(0.12, 2.64, 1.44); clasp.rotation.set(-0.42, 0.05, 0.08);
   const plate = mesh(new BoxGeometry(0.42, 0.42, 0.06), M.dark, clasp); plate.position.z = 0.03;
@@ -72,7 +94,7 @@ export function buildMascot({ quality = 'high' } = {}) {
   // руки: кістки ставить IK, тож вони лежать просто в body
   const arm = (side, L1, L2, flare, droop, fat) => {
     const a = new Bone(), b = new Bone(); b.position.y = -L1; a.add(b); body.add(a);
-    skinned(parts.sleeve(L1, L2, flare, droop, fat), M.cloak, [a, b], body);
+    furry(skinned(parts.sleeve(L1, L2, flare, droop, fat), M.cloak, [a, b], body), M.cloakFur);
     return { a, b, L1, L2, shoulder: V(side * 1.02, 2.3, side < 0 ? 0.05 : -0.2) };
   };
   const armS = arm(-1, 1.45, 1.35, 0.64, 0.2, 0.74), armW = arm(1, 1.05, 1.45, 0.98, 1.7, 0.6);
@@ -122,10 +144,69 @@ export function buildMascot({ quality = 'high' } = {}) {
       const a = rnd() * 6.283, u = rnd(); b.p.set(x, y, z); b.v.set(Math.cos(a) * force * (0.3 + u), force * (0.5 + rnd()), Math.sin(a) * force * 0.6); b.life = 1 + rnd() * 0.7; b.s = 0.12 + Math.floor(rnd() * 3) * 0.06; }
   };
 
+  // значок над головою
+  const badgeCanvas = document.createElement('canvas'); badgeCanvas.width = badgeCanvas.height = 9;
+  const badgeTex = new CanvasTexture(badgeCanvas); badgeTex.magFilter = NearestFilter; badgeTex.minFilter = NearestFilter; badgeTex.colorSpace = SRGBColorSpace;
+  const badge = new Sprite(new SpriteMaterial({ map: badgeTex, transparent: true, depthTest: false, toneMapped: false })); badge.renderOrder = 5; badge.visible = false; root.add(badge);
+  let badgeName = '', badgeSize = 0;
+  const drawBadge = (name) => {
+    const c = badgeCanvas.getContext('2d'), [color, ...rows] = GLYPHS[name]; c.clearRect(0, 0, 9, 9);
+    const dot = (x, y) => rows[y]?.[x] === '#';
+    for (let y = -1; y < 8; y++) for (let x = -1; x < 8; x++) {
+      if (dot(x, y)) c.fillStyle = color;
+      else if (dot(x - 1, y) || dot(x + 1, y) || dot(x, y - 1) || dot(x, y + 1)) c.fillStyle = '#2a1a30';
+      else continue;
+      c.fillRect(x + 1, y + 1, 1, 1);
+    }
+    badgeTex.needsUpdate = true; badgeName = name;
+  };
+
+  // портал
+  const clip = new Plane(V(0, 0, 1), 1e6);
+  for (const m of M.list) m.clippingPlanes = [clip];
+  const portalMat = new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, uniforms: { t: { value: 0 }, k: { value: 0 } },
+    vertexShader: 'varying vec2 q; void main(){ q = position.xy * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 q; uniform float t, k;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        vec2 p = q * 1.22; float r = length(p), a = atan(p.y, p.x);
+        float edge = .97 + .035 * sin(a * 5. + t * 3.) + .03 * sin(a * 9. - t * 4.3), d = r / max(k * edge, 1e-3);
+        float s = a + (1.6 / (r + .22)) + t * 1.9;
+        float sw = n(vec2(cos(s), sin(s)) * 2.2 + r * 3.) * .6 + .4 * n(vec2(cos(s * 1. + 2.), sin(s + 2.)) * 5. + t * .4);
+        vec3 c = mix(vec3(.07, .02, .16), vec3(.42, .16, .86), smoothstep(.3, .8, sw) * smoothstep(.05, .9, d));
+        c = mix(c, vec3(.8, .55, 1.), smoothstep(.72, .97, d) * .85); c += vec3(.95, .85, 1.) * smoothstep(.9, .985, d) * .5;
+        float in1 = 1. - smoothstep(.985, 1.01, d);
+        vec2 g = floor(q * 26.); float px = step(.62 + (d - 1.) * 2.2, h(g + floor(t * 9.))) * step(1., d) * step(d, 1.17);
+        float glow = exp(-max(d - 1., 0.) * 11.) * .5 * step(1., d);
+        float al = max(in1, max(px * .9, glow)) * smoothstep(0., .08, k);
+        vec3 o = mix(vec3(.62, .34, 1.), vec3(.86, .66, 1.), px); gl_FragColor = vec4(mix(o, c, in1) * al, al);
+      }`,
+  });
+  const portal = new Mesh(new PlaneGeometry(1, 1), portalMat); portal.scale.set(9.4, 14.6, 1); portal.visible = false; portal.renderOrder = 1; root.add(portal);
+  let door = null, away = false;
+  const travel = (kind, side) => new Promise((done) => {
+    door?.done(false);
+    const n = V(-PORTAL.x * side, 0, -PORTAL.z), c = n.clone().multiplyScalar(-PORTAL.far);
+    door = { kind, side, t: 0, n, done, walking: false }; ctx.face = kind === 'in' ? side : -side;
+    portal.position.set(c.x, 5.75, c.z); portal.rotation.set(0, Math.atan2(n.x, n.z), 0);
+    clip.normal.copy(n); clip.constant = PORTAL.far;
+    if (kind === 'in') play('cast'); else { away = false; play('walk'); }
+  });
+
   // ---------- стан ----------
+  let ground = 1; // наскільки видно тінь під ногами
+  const ctx = { face: 0.5, ledge: false, sway: 0 };
+  let emo = null, emoK = 0;
+  const emote = (name, seconds = 3) => {
+    if (!EMOTIONS[name]) return false;
+    emo = { name, left: seconds, t: 0, ...EMOTIONS[name] }; return true;
+  };
   const keys = Object.keys(REST), pose = { ...REST }, from = { ...REST };
   let state = 'idle', time = 0, clock = 0, blend = 1, blendLen = 0.45, nextBlink = 2.2, blink = 0, fired = -1, onceLeft = 0;
-  const look = { x: 0, y: 0, tx: 0, ty: 0, k: 0, tk: 0 };
+  const look = { x: 0, y: 0, tx: 0, ty: 0, k: 0, tk: 0, hx: 0, hy: 0 }; // очі встигають перші, голова наздоганяє
+  const dart = { x: 0, y: 0, tx: 0, ty: 0, next: 1 };
   const listeners = new Set();
 
   const play = (name, { once = false } = {}) => {
@@ -158,12 +239,17 @@ export function buildMascot({ quality = 'high' } = {}) {
 
   function solve(p, dt) {
     const k = 1 + p.squash; body.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k));
-    body.position.set(p.x, p.y, 0); body.rotation.y = p.yaw;
+    const roll = p.roll + ctx.sway;
+    body.rotation.set(0, p.yaw, roll, 'ZYX'); body.position.set(p.x + Math.sin(roll) * 9, p.y + (1 - Math.cos(roll)) * 9, 0);
+    if (door) { // іде крізь портал
+      const s = door.s * (PORTAL.far + 3.1), want = door.kind === 'in' ? Math.atan2(-door.n.x, -door.n.z) : Math.atan2(door.n.x, door.n.z);
+      body.rotation.y = p.yaw + (want - p.yaw) * door.turn; body.position.addScaledVector(door.n, -s);
+    }
     torso.position.set(p.tx, p.ty, p.tz); torso.rotation.set(p.tPitch, p.tYaw, p.tRoll, 'ZXY');
     torso.updateMatrix();
     head.position.set(p.hx, p.hy, p.hz).applyMatrix4(torso.matrix);
     head.rotation.set(p.hPitch + p.tPitch, p.hYaw + p.tYaw, p.hRoll + p.tRoll, 'ZXY');
-    skull.rotation.set(p.skullPitch - look.y * 0.07 * look.k, p.skullYaw + look.x * 0.12 * look.k, 0);
+    skull.rotation.set(p.skullPitch - look.hy * 0.1, p.skullYaw + look.hx * 0.17, 0);
     staff.position.set(p.sx, p.sy, p.sz); staff.rotation.set(p.sPitch, p.sYaw, p.sRoll);
     const f = V(p.fx, p.fy, p.fz).normalize(), n = V(p.nx, p.ny, p.nz); n.addScaledVector(f, -n.dot(f)).normalize();
     palm.position.set(p.wx, p.wy, p.wz); palm.quaternion.setFromRotationMatrix(tmp.m.makeBasis(V().crossVectors(f, n), f, n));
@@ -199,7 +285,8 @@ export function buildMascot({ quality = 'high' } = {}) {
     const F = M.face, lid = (y, lo) => { const c = (lo > -0.9 ? lo : -0.16); return [y + (c - y) * blink, lo + (c - lo) * blink]; };
     const [ya, la] = lid(p.lidA, p.lowA), [yb, lb] = lid(p.lidB, p.lowB);
     F.uLidA.value.set(ya, p.slopeA * (1 - blink), p.bendA + (blink * -0.25), la); F.uLidB.value.set(yb, p.slopeB * (1 - blink), p.bendB + (blink * -0.25), lb);
-    F.uGaze.value.set(p.gx + (look.x - p.gx) * look.k, p.gy + (look.y - p.gy) * look.k);
+    F.uGaze.value.set(p.gx + (look.x * 1.15 - p.gx) * look.k + dart.x, p.gy + (look.y * 1.4 - p.gy) * look.k + dart.y);
+    F.uFx.value.set(emo && emoK > 0.5 ? emo.shape || 0 : 0, p.pupil, p.blush, p.tear); F.uTime.value = clock;
     F.uMouth.value.set(p.mx, p.mw, p.mc, p.mt); F.uMouthOpen.value = p.mo;
 
     root.updateMatrixWorld(true);
@@ -218,13 +305,50 @@ export function buildMascot({ quality = 'high' } = {}) {
   function update(dt) {
     dt = Math.min(dt, 0.1); time += dt; clock += dt;
     if (onceLeft > 0 && (onceLeft -= dt) <= 0) play('idle');
-    const goal = ANIMATIONS[state](time);
+    const goal = ANIMATIONS[state](time, ctx);
     blend = Math.min(1, blend + dt / blendLen); const b = blend * blend * (3 - 2 * blend);
     for (const key of keys) { const g = goal[key] ?? REST[key]; pose[key] = from[key] + (g - from[key]) * b; }
+    // емоція поверх пози
+    if (emo) {
+      emo.t += dt; emo.left -= dt;
+      emoK = Math.max(0, Math.min(1, emoK + (emo.left > 0 ? dt : -dt) / 0.22));
+      for (const key in emo.face) pose[key] += (emo.face[key] - pose[key]) * emoK;
+      if (emo.head) { const h = emo.head(emo.t); for (const key in h) pose[key] += h[key] * emoK; }
+      if (emo.left <= 0 && emoK === 0) emo = null;
+    }
+    // портал
+    if (door) {
+      const d = door, P = PORTAL; d.t += dt;
+      const go = Math.max(0, Math.min(1, (d.t - P.open) / P.walk)), shut = Math.max(0, (d.t - P.open - P.walk) / P.shut);
+      if (d.kind === 'in' && !d.walking && d.t > P.open - 0.12) { d.walking = true; play('walk'); }
+      d.s = d.kind === 'in' ? go * go * (1.6 - 0.6 * go) : 1 - go; d.turn = d.kind === 'in' ? Math.min(1, Math.max(0, d.t - P.open + 0.2) * 4) : 1 - Math.min(1, shut * 1.2);
+      const o = Math.min(1, d.t / P.open), k = shut > 0 ? 1 - shut * shut : 1 - (1 - o) ** 3 * Math.cos(o * 7);
+      portal.visible = true; portalMat.uniforms.k.value = Math.max(0, k); portalMat.uniforms.t.value = clock;
+      if (rnd() < dt * 26 && shut <= 0) { const a = rnd() * 6.283; burst(portal.position.x + Math.cos(a) * 2.2, 5.75 + Math.sin(a) * 6, portal.position.z, 1, 1.3); }
+      if (shut >= 1) { portal.visible = false; clip.constant = 1e6; away = d.kind === 'in'; door = null; play('idle'); d.done(true); }
+    }
+    body.visible = !away; spark.visible = spark.visible && !door; ground = away || state === 'held' || state === 'fall' || (ctx.ledge && state === 'sit') ? 0 : door ? 1 - Math.min(1, Math.max(0, door.s * 2 - 0.5)) : 1;
+    // значок
+    const wanted = (emo && emo.left > 0 && emo.badge) || STATE_BADGE[state] || '';
+    if (wanted && wanted !== badgeName && badgeSize < 0.05) drawBadge(wanted);
+    badgeSize += ((wanted && wanted === badgeName && !away ? 1 : 0) - badgeSize) * Math.min(1, dt * 12);
+    badge.visible = badgeSize > 0.04;
+    const loop = state === 'sleep' && !emo ? (clock * 0.45) % 1 : 0, size = 2 * badgeSize * (1 + 0.06 * Math.sin(clock * 5)) * (1 - loop * 0.55);
+    badge.scale.set(size, size, 1); badge.material.opacity = loop > 0.75 ? (1 - loop) * 4 : 1;
+    badge.position.set(pose.hx + body.position.x + 3.9 + loop * 1.4, pose.hy + pose.ty + 2.9 + pose.y + loop * 2.6 + Math.sin(clock * 3) * 0.1, 2);
+    // зіниці живуть самі: короткі стрибки погляду
+    if ((dart.next -= dt) < 0) {
+      const wide = look.tk ? 0.12 : state === 'idle' && time > 3 && !emo ? 0.55 : 0.3;
+      dart.tx = rnd() < 0.35 ? 0 : (rnd() * 2 - 1) * wide * (state === 'idle' && pose.gx < -0.5 ? Math.max(0.3, rnd()) : 1); dart.ty = rnd() < 0.35 ? 0 : (rnd() * 2 - 1) * wide * 0.8;
+      if (state === 'idle' && !look.tk && !emo && rnd() < 0.3) dart.tx = 1 + rnd() * 0.8;
+      dart.next = 0.45 + rnd() * 1.9;
+    }
+    const jump = 1 - Math.exp(-dt * 26); dart.x += (dart.tx - dart.x) * jump; dart.y += (dart.ty - dart.y) * jump;
     // кліпання
     nextBlink -= dt; if (nextBlink < 0) nextBlink = 2.4 + rnd() * 3;
-    blink = state === 'celebrate' ? 0 : Math.max(0, 1 - Math.abs(nextBlink - 0.09) / 0.09);
-    const e = 1 - Math.exp(-dt * 9); look.x += (look.tx - look.x) * e; look.y += (look.ty - look.y) * e; look.k += (look.tk - look.k) * e;
+    blink = state === 'celebrate' || state === 'dance' || state === 'sleep' || (emo && emo.face.lowA > -0.9) ? 0 : Math.max(0, 1 - Math.abs(nextBlink - 0.09) / 0.09);
+    const e = 1 - Math.exp(-dt * 18), slow = 1 - Math.exp(-dt * 4.5); look.x += (look.tx - look.x) * e; look.y += (look.ty - look.y) * e; look.k += (look.tk - look.k) * e;
+    look.hx += (look.tx * look.tk - look.hx) * slow; look.hy += (look.ty * look.tk - look.hy) * slow;
     if (state === 'celebrate') { const hop = Math.floor((time - 0.34) / 1.15); if (hop > fired) { fired = hop; burst(0, 9.6, -0.6, 34, 5.2); } }
     solve(pose, dt);
     bits.forEach((q, i) => {
@@ -237,11 +361,15 @@ export function buildMascot({ quality = 'high' } = {}) {
 
   return {
     object: root, feet: legs.map((l) => l.foot), update, play, materials: M, pose,
+    cancelPortal() { const d = door; if (!d) return; portal.visible = false; clip.constant = 1e6; away = false; door = null; ground = 1; play('idle'); d.done(false); },
+    emote, ctx, portalIn: (side = 1) => travel('in', side), portalOut: (side = 1) => travel('out', side),
+    get emotion() { return emo && emo.left > 0 ? emo.name : null; }, get away() { return away; }, set away(v) { away = v; },
+    get ground() { return ground; }, get busy() { return !!door; },
     get state() { return state; },
     onState(f) { listeners.add(f); return () => listeners.delete(f); },
     look(x, y) { look.tx = Math.max(-1.3, Math.min(1.3, x)); look.ty = Math.max(-1.3, Math.min(1.3, y)); look.tk = 1; },
     lookFree() { look.tk = 0; },
-    dispose() { root.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); }); M.dispose(); haloMat.dispose(); confMat.dispose(); confetti.dispose(); },
+    dispose() { root.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); }); M.dispose(); haloMat.dispose(); badgeTex.dispose(); badge.material.dispose(); portalMat.dispose(); confMat.dispose(); confetti.dispose(); },
   };
 }
 
@@ -258,22 +386,22 @@ function studio(renderer) {
 export function createMascot(host, { state = 'idle', quality = 'high', background = null, shadow = true, followPointer = true, maxFps = 60, pixelRatio = 2, manual = false, preserve = false } = {}) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: preserve });
   renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 0.94;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+  renderer.localClippingEnabled = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   const canvas = renderer.domElement; canvas.style.cssText = 'display:block;width:100%;height:100%'; host.appendChild(canvas);
   const scene = new Scene(), env = studio(renderer); scene.environment = env.texture; scene.environmentIntensity = 0.8;
   if (background) scene.background = new Color(background);
   const key = new DirectionalLight('#fff0e2', 2.5); key.position.set(-5, 13, 20); key.target.position.set(0, 5, 0); key.castShadow = true;
-  key.shadow.mapSize.setScalar(quality === 'low' ? 1024 : 1536); key.shadow.radius = 7; key.shadow.intensity = 0.72; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.05;
+  key.shadow.mapSize.setScalar(quality === 'high' ? 1536 : 1024); key.shadow.radius = 7; key.shadow.intensity = 0.72; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.05;
   Object.assign(key.shadow.camera, { left: -8, right: 8, top: 9, bottom: -8, near: 4, far: 42 });
   const rim = new DirectionalLight('#ead6f2', 1.5); rim.position.set(9, 9, -10);
   scene.add(key, key.target, rim, new HemisphereLight('#fff1e6', '#8a6a60', 0.55));
   // м'яка пляма під ногами замість жорсткої тіні: однаково добре лежить на будь-якому тлі
   const floorMat = new ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { a: { value: new Vector3() }, b: { value: new Vector3() }, c: { value: new Vector3() } },
+    transparent: true, depthWrite: false, uniforms: { on: { value: 1 }, a: { value: new Vector3() }, b: { value: new Vector3() }, c: { value: new Vector3() } },
     vertexShader: 'varying vec2 q; void main(){ vec4 w = modelMatrix * vec4(position, 1.); q = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec2 q; uniform vec3 a, b, c;
+    fragmentShader: `varying vec2 q; uniform vec3 a, b, c; uniform float on;
       float s(vec3 f, float r){ float d = length((q - f.xy) / vec2(1., 1.15)); float h = f.z; return exp(-d * d / (r * r * (1. + h))) / (1. + h * 1.6); }
-      void main(){ float k = 1. - (1. - .62 * s(a, .95)) * (1. - .62 * s(b, .95)) * (1. - .3 * s(c, 2.9)); gl_FragColor = vec4(.17, .09, .07, k * .8); }`,
+      void main(){ float k = 1. - (1. - .62 * s(a, .95)) * (1. - .62 * s(b, .95)) * (1. - .3 * s(c, 2.9)); gl_FragColor = vec4(.17, .09, .07, k * .8 * on); }`,
   });
   const floor = new Mesh(new PlaneGeometry(22, 22), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.visible = shadow; scene.add(floor);
@@ -296,7 +424,7 @@ export function createMascot(host, { state = 'idle', quality = 'high', backgroun
   const render = () => {
     spot(floorMat.uniforms.a.value, mascot.feet[0]); spot(floorMat.uniforms.b.value, mascot.feet[1]);
     const { a, b, c } = floorMat.uniforms; c.value.addVectors(a.value, b.value).multiplyScalar(0.5);
-    frame(); renderer.render(scene, camera); };
+    floorMat.uniforms.on.value = mascot.ground; frame(); renderer.render(scene, camera); };
 
   // Не працює, коли його не видно: згорнуте вікно, інша вкладка, прокручено.
   let raf = 0, last = 0, onScreen = true, paused = false, dead = false;
@@ -319,8 +447,8 @@ export function createMascot(host, { state = 'idle', quality = 'high', backgroun
 
   return {
     canvas, renderer, scene, camera, view, render, model: mascot, floor,
-    play: mascot.play, onState: mascot.onState, lookAt: mascot.look, lookFree: mascot.lookFree,
-    get state() { return mascot.state; }, get running() { return !!raf; },
+    play: mascot.play, emote: mascot.emote, portalIn: mascot.portalIn, portalOut: mascot.portalOut, ctx: mascot.ctx, onState: mascot.onState, lookAt: mascot.look, lookFree: mascot.lookFree,
+    get state() { return mascot.state; }, get running() { return !!raf; }, set fps(v) { maxFps = v; },
     pause() { paused = true; sync(); }, resume() { paused = false; sync(); },
     step(dt) { mascot.update(dt); render(); },
     dispose() {
