@@ -104,7 +104,7 @@ async def test_full_screen_loop(monkeypatch, tmp_path):
     await agent.handle(TASK, emit, {"chat_model": "test", "task_model": "test"})
     print("full captures", capture.call_count, "model", model.calls)
     assert capture.call_count == 2
-    assert model.calls == 3
+    assert model.calls == 5  # refused looks go back to the model as «зміни підхід» a few times, then the run ends
     assert not agent.finished and "знім" in agent.answer_text
     assert agent.history[-1]["role"] == "tool"
     assert events[-1]["type"] == "end"

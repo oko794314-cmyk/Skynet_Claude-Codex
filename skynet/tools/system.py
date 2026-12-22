@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .. import winenv
 from .base import FREE, SESSION, ToolError, tool, section
 
 section(__name__, "system")
@@ -93,7 +94,7 @@ def open_settings(page: str) -> str:
     if IS_WIN:
         import os
 
-        os.startfile(uri)  # type: ignore[attr-defined]
+        winenv.shell_open(uri)
     return f"відкрив налаштування: {page}"
 
 
@@ -103,7 +104,7 @@ def save_screenshot() -> str:
     from .screen import grab
 
     data, *_ = grab(max_w=10000, quality=90)
-    d = Path.home() / "Pictures" / "Skynet"
+    d = winenv.folder("Pictures") / "Skynet"
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"скрін {datetime.now():%Y-%m-%d %H-%M-%S}.jpg"
     p.write_bytes(data)

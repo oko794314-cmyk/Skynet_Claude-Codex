@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .. import winenv
 from .base import ALWAYS, FREE, SESSION, Context, ToolError, section, tool
 
 section(__name__, "system")
@@ -97,7 +98,7 @@ def _decode(b: bytes) -> str:
 async def run_command(command: str, ctx: Context, shell: str = "powershell", folder: str = "", seconds: int = 60) -> str:
     from .files import _expand
 
-    cwd = _expand(folder) if folder else Path.home()
+    cwd = _expand(folder) if folder else winenv.home()
     if not cwd.is_dir():
         raise ToolError(f"немає такої теки: {cwd}")
     flags = 0x08000000 if IS_WIN else 0  # no console window popping up
@@ -105,7 +106,7 @@ async def run_command(command: str, ctx: Context, shell: str = "powershell", fol
         proc = await asyncio.create_subprocess_exec(
             *_argv(command, shell), cwd=str(cwd), stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags,
-            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            env={**winenv.child_env(), "PYTHONIOENCODING": "utf-8"})
     except FileNotFoundError as e:
         raise ToolError(f"не знайшов оболонку: {e}") from None
 

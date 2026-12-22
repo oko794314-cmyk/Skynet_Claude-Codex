@@ -19,7 +19,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .base import ALWAYS, FREE, SESSION, Context, ToolError, section, tool
+from .. import winenv
+from .base import ALWAYS, FREE, SESSION, Context, ToolError, check_stop, section, tool
 
 section(__name__, "files")
 
@@ -35,9 +36,9 @@ SHORTCUTS = {"робочий стіл": "Desktop", "рабочий стол": "D
 
 
 def user_folders() -> list[Path]:
-    h = Path.home()
+    h = winenv.home()
     names = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "OneDrive"]
-    out = [h / n for n in names if (h / n).exists()]
+    out = list(dict.fromkeys(d for n in names if (d := winenv.folder(n)).exists()))
     return out or [h]
 
 
@@ -52,11 +53,13 @@ def _expand(path: str) -> Path:
     raw = (path or "").strip().strip('"').strip("'")
     low = raw.lower().rstrip("\\/")
     if low in SHORTCUTS:
-        return Path.home() / SHORTCUTS[low]
+        return winenv.folder(SHORTCUTS[low])
     # «Завантаження/фото.jpg»: a spoken folder at the start of a relative path
     parts = re.split(r"[\\/]", raw, maxsplit=1)
     if len(parts) == 2 and parts[0].lower() in SHORTCUTS:
-        return Path.home() / SHORTCUTS[parts[0].lower()] / parts[1]
+        return winenv.folder(SHORTCUTS[parts[0].lower()]) / parts[1]
+    if raw.startswith("~") and winenv.isolated():
+        raw = str(winenv.home()) + raw[1:]
     p = Path(os.path.expandvars(os.path.expanduser(raw)))
     if not p.is_absolute() and not raw.startswith("~"):
         p = work_dir() / p
@@ -69,7 +72,7 @@ def _protected(p: Path) -> str | None:
         r = p.resolve()
     except OSError:
         r = p
-    home = Path.home().resolve()
+    home = winenv.home().resolve()
     if r == Path(r.anchor) or len(r.parts) <= 1:
         return "це корінь диска"
     if r == home or r in {f.resolve() for f in user_folders()} or r == home / "OneDrive":
@@ -107,17 +110,71 @@ def _must_exist(p: Path) -> None:
 
 # ---- finding and reading ------------------------------------------------------
 
-@tool("find_files", "Знайти файли чи теки за частиною назви (у Робочому столі, Документах, Завантаженнях тощо).",
+SEARCHABLE = {".txt", ".md", ".csv", ".log", ".json", ".docx", ".xlsx", ".xlsm", ".pptx", ".pdf", ".html", ".py", ".js", ".ini", ".yaml", ".yml"}
+
+
+def _stems(text: str) -> list[str]:
+    """Words cut short, so «договору» finds «договір»-like endings."""
+    return [w[:5] if len(w) > 6 else w[:-1] if len(w) > 4 else w for w in re.findall(r"[\w'’]+", text.casefold())]
+
+
+def _search_inside(roots: list[Path], text: str, name: str, seconds: float = 20) -> str:
+    """Files whose content has every word of `text`, the best first: how many times, when changed, the line around."""
+    want = _stems(text)
+    if not want:
+        raise ToolError("порожній text")
+    names = name.casefold().split()
+    found: list[tuple[int, float, Path, str]] = []
+    looked, deadline = 0, time.time() + seconds
+    candidates: list[tuple[float, Path]] = []
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+            for n in filenames:
+                p = Path(dirpath) / n
+                if p.suffix.casefold() in SEARCHABLE and all(w in n.casefold() for w in names) and not secret_file(p):
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    if st.st_size <= 8_000_000:
+                        candidates.append((st.st_mtime, p))
+            if time.time() > deadline - seconds / 2:
+                break
+    for mtime, p in sorted(candidates, reverse=True):  # the newest first: that is usually the one meant
+        check_stop()
+        if time.time() > deadline or len(found) >= 40:
+            break
+        looked += 1
+        try:
+            body = read_any(p, 200_000)
+        except Exception:  # noqa: BLE001 - a locked, broken or scanned file
+            continue
+        low = f"{p.name}\n{body}".casefold()
+        if all(w in low for w in want):
+            at = max(0, body.casefold().find(want[0]) - 40)
+            found.append((sum(low.count(w) for w in want), mtime, p, " ".join(body[at:at + 140].split())))
+    if not found:
+        return f"у вмісті нічого не знайшов за «{text}» (переглянув файлів: {looked}). Спробуй інші слова або теку."
+    found.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    lines = [f"{p}  [{datetime.fromtimestamp(m):%d.%m.%Y}, збігів {c}] «{s}»" for c, m, p, s in found[:8]]
+    return f"Знайдено за вмістом (переглянув {looked}), найімовірніші зверху. Прочитай і перевір, що це той:\n" + "\n".join(lines)
+
+
+@tool("find_files", "Знайти файли: за частиною назви (query) і/або за словами ВСЕРЕДИНІ (text: docx, pdf, xlsx, txt…).",
       {"query": {"type": "string", "description": "частина назви"},
-       "folder": {"type": "string", "description": "де шукати (необов'язково)"}}, ["query"], timeout=25)
-def find_files(query: str, folder: str = "") -> str:
+       "text": {"type": "string", "description": "слова, які мають бути у вмісті"},
+       "folder": {"type": "string", "description": "де шукати (необов'язково)"}}, [], timeout=40)
+def find_files(query: str = "", folder: str = "", text: str = "") -> str:
     query = query.strip("*? ")
-    if not query:
+    if not query and not text.strip():
         raise ToolError("порожній запит: щоб побачити вміст теки, клич list_folder")
     roots = [_expand(folder)] if folder else user_folders()
     for r in roots:
         if folder and not r.is_dir():
             raise ToolError(f"немає такої теки: {r}")
+    if text.strip():
+        return _search_inside(roots, text, query)
     words = [w for w in query.lower().split() if w]
     hits: list[Path] = []
     deadline = time.time() + 15
@@ -133,7 +190,7 @@ def find_files(query: str, folder: str = "") -> str:
         if len(hits) >= 30 or time.time() > deadline:
             break
     if not hits:
-        return f"нічого не знайшов за «{query}»"
+        return f"за назвою нічого не знайшов за «{query}». Пошукай у вмісті: find_files text=«{query}»"
 
     def mtime(p: Path) -> float:
         try:
@@ -183,7 +240,7 @@ def open_path(path: str) -> str:
     p = _expand(path)
     _must_exist(p)
     if IS_WIN:
-        os.startfile(str(p))  # type: ignore[attr-defined]
+        winenv.shell_open(str(p))
     else:
         opener = shutil.which("xdg-open") or shutil.which("open")
         if not opener:
@@ -259,7 +316,8 @@ def read_file(path: str) -> str:
     why = secret_file(p)
     if why:
         raise ToolError(f"не читаю: {why}. Ключі й паролі не йдуть до моделі")
-    return read_any(p)
+    body = read_any(p)
+    return f"Файл: {p} (змінений {datetime.fromtimestamp(p.stat().st_mtime):%d.%m.%Y}, символів {len(body)})\n{body}"
 
 
 _SECRET_NAMES = re.compile(r"(^\.env(\..*)?$|\.env$|^id_(rsa|ed25519|ecdsa)|\.(pem|key|pfx|p12|kdbx|ppk)$|"
@@ -527,7 +585,7 @@ def _drives() -> list[str]:
         import string
 
         return [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
-    return ["/"] + [str(Path.home())]
+    return ["/"] + [str(winenv.home())]
 
 
 @tool("disk_space", "Скільки місця вільно на дисках.", {}, [], timeout=10)
@@ -604,7 +662,7 @@ async def download_file(url: str, ctx: Context, folder: str = "", name: str = ""
 
     if not re.match(r"^https?://", url.strip()):
         raise ToolError("потрібне посилання http(s)://")
-    d = _expand(folder) if folder else Path.home() / "Downloads"
+    d = _expand(folder) if folder else winenv.folder("Downloads")
     d.mkdir(parents=True, exist_ok=True)
     max_bytes = int(ctx.cfg.get("max_download_gb", 30) * 1024 ** 3)
     try:

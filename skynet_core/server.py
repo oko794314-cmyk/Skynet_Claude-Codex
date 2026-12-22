@@ -93,7 +93,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
-            from .scenarios.protocols import protocol_tools, seed_protocols
+            from .scenarios.protocols import protocol_tools, reseed_missing, seed_protocols
 
             full = getattr(agent, "all_tools", None)
             for tool in protocol_tools(scenarios.service):  # "створи протокол робота: телеграм, vs code"
@@ -101,7 +101,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 if full is not None and full is not agent.tools:
                     full.add(tool)  # local mode and subagents see them too
             if cfg.data_dir is not None:
-                seed_protocols(scenarios.service, cfg.data_dir / "scenarios" / ".protocols_seeded")
+                marker = cfg.data_dir / "scenarios" / ".protocols_seeded"
+                if not seed_protocols(scenarios.service, marker) and scenarios.core() is not None:
+                    reseed_missing(scenarios.service, marker)
+            scenarios.share_with_agent()
             scenarios.loop = asyncio.get_running_loop()
             scenarios.sync_hotkeys()  # «Ctrl+Alt+1» starts a scenario even when the window is hidden
             agent.plugins.mcp = mcp_conn
@@ -147,7 +150,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     if token:  # started by the window: every API call must carry its launch token; the pages under /ui do not
         @app.middleware("http")
         async def require_token(request: Request, call_next: Any) -> Any:
-            if request.url.path.startswith("/ui/") or request.method == "OPTIONS":
+            path = request.url.path  # /ui/commands is the agent's control of the window, not a page: it needs the token
+            if (path.startswith("/ui/") and not path.startswith("/ui/commands")) or request.method == "OPTIONS":
                 return await call_next(request)
             scheme, _, value = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):
@@ -189,6 +193,13 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         from fastapi.staticfiles import StaticFiles
 
         app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
+
+        @app.middleware("http")
+        async def fresh_pages(request: Request, call_next: Any) -> Any:
+            response = await call_next(request)
+            if request.url.path.startswith("/ui/"):
+                response.headers["Cache-Control"] = "no-cache"  # the window must not keep yesterday's design
+            return response
 
     @app.get("/health")
     async def health() -> dict[str, Any]:

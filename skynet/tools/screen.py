@@ -36,7 +36,8 @@ _state: dict[str, Any] = {"scale": 1.0, "left": 0, "top": 0, "size": (0, 0), "el
 # Buttons whose click sends, pays or deletes: always ask, whatever the session allows.
 RISKY = re.compile(r"надісл|відправ|\bsend\b|submit|оплат|сплат|\bpay\b|pay now|купит|\bкупи\b|\bbuy\b|checkout|"
                    r"оформ\w* замовл|place order|переказ|transfer|видал|delete|удал|стерти|erase|формат|"
-                   r"очист\w* кошик|empty recycle|uninstall|опублік|publish|відписат|unsubscribe|підтвердит\w* (оплат|платіж|замовл)",
+                   r"очист\w* кошик|empty recycle|uninstall|опублік|publish|відписат|unsubscribe|підтвердит\w* (оплат|платіж|замовл|брон)|"
+                   r"заброн|зарезерв|забронир|\bbook\b|\breserve\b|complete booking",
                    re.I)
 # Windows where Enter sends a message.
 MESSENGERS = re.compile(r"telegram|viber|whatsapp|discord|signal|messenger|slack|teams|skype|gmail|outlook|"
@@ -188,13 +189,61 @@ def fg_window() -> tuple[int, str]:
 
 
 def remember_window() -> None:
-    _state["hwnd"], _state["title"] = fg_window()
+    h, title = fg_window()
+    if h and IS_WIN and is_own(h, title):
+        return
+    _state["hwnd"], _state["title"], _state["hwnd_at"] = h, title, time.time()
+
+
+OWN_PROCS = ("skynet-desktop.exe",)
+TARGET_TTL = 1800
+
+
+def is_own(hwnd: int, title: str) -> bool:
+    """Skynet's own window, approval card, island or toast."""
+    if title.strip().lower() in ("скайнет", "скайнет лаб", "skynet", "skynet island", "skynet toast"):
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        import psutil
+
+        pid = wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))  # type: ignore[attr-defined]
+        return psutil.Process(pid.value).name().lower() in OWN_PROCS
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def new_run() -> None:
+    """A window remembered long ago says nothing about the new task."""
+    if time.time() - float(_state.get("hwnd_at") or 0) > TARGET_TTL:
+        _state["hwnd"] = 0
+
+
+def leave_own_window() -> None:
+    """The person answers a card or types in the chat, so Skynet's window is in front: go back to the window being
+    worked in (or to the one right behind the chat), instead of failing or photographing the chat itself."""
+    if not IS_WIN:
+        return
+    h, title = fg_window()
+    if not h or not is_own(h, title):
+        return
+    from . import windows as W
+
+    target = int(_state.get("hwnd") or 0)
+    if not (target and W.user32.IsWindow(target) and W.user32.IsWindowVisible(target)):
+        target = next((w for w, t, _ in W.windows() if not W.user32.IsIconic(w) and not W.is_sensitive(t) and not is_own(w, t)), 0)
+    if target:
+        W.focus(target)
 
 
 def check_lock() -> None:
     """Refuse to act when another window came to the front since Skynet last looked."""
     if not IS_WIN or not _state.get("hwnd"):
         return
+    leave_own_window()
     h, title = fg_window()
     if h and h != _state["hwnd"]:
         old = _state.get("title") or "?"
@@ -223,9 +272,9 @@ def before_action(lock: bool = True) -> None:
     stop_if_corner()
     from .windows import guard_foreground
 
-    guard_foreground()
     if lock:
         check_lock()
+    guard_foreground()
 
 
 # ---- UI Automation: the window's controls as text --------------------------------------
@@ -258,6 +307,7 @@ def _root(auto, window: str = ""):
     else:
         from .windows import guard_foreground
 
+        leave_own_window()
         guard_foreground()
         root = auto.GetForegroundControl()
     if root is None:
@@ -397,6 +447,7 @@ def observe(marks: bool = True, local: bool = False) -> dict:
     if IS_WIN:
         from .windows import guard_foreground
 
+        leave_own_window()
         guard_foreground()
     check_stop()
     items: list[dict[str, Any]] = []

@@ -59,12 +59,14 @@ _index_time = 0.0
 
 
 def _shortcut_dirs() -> list[Path]:
-    env = os.environ
+    from .. import winenv
+
+    env = winenv.child_env()  # the person's own Start menu, not the private profile's empty one
     dirs = []
     for base in (env.get("APPDATA"), env.get("PROGRAMDATA")):
         if base:
             dirs.append(Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
-    dirs.append(Path.home() / "Desktop")
+    dirs.append(winenv.folder("Desktop"))
     if env.get("PUBLIC"):
         dirs.append(Path(env["PUBLIC"]) / "Desktop")
     return [d for d in dirs if d.exists()]
@@ -113,6 +115,8 @@ def find_app(name: str, index: dict[str, str] | None = None) -> tuple[str, str] 
     if not idx:
         return None
     # the raw name first: Windows in Ukrainian calls Notepad «Блокнот»
+    if want == "chrome" and "google chrome" in idx:  # not a desktop shortcut of one of its profiles
+        return "google chrome", idx["google chrome"]
     variants = list(dict.fromkeys([raw, want, want.translate(_TRANSLIT), raw.translate(_TRANSLIT)]))
     for v in variants:
         if v in idx:
@@ -131,12 +135,9 @@ def find_app(name: str, index: dict[str, str] | None = None) -> tuple[str, str] 
 
 
 def _launch(target: str) -> None:
-    if target.startswith("shell:AppsFolder"):
-        subprocess.Popen(["explorer.exe", target])
-    elif IS_WIN:
-        os.startfile(target)  # type: ignore[attr-defined]
-    else:
-        subprocess.Popen(["xdg-open", target])
+    from .. import winenv
+
+    winenv.shell_open(target)
 
 
 @tool("open_app", "Відкрити програму на ПК за назвою (Telegram, Chrome, Steam, Word…).",
@@ -284,4 +285,9 @@ async def open_url(url: str) -> str:
     from . import browser
 
     p = await browser.goto(url)
-    return f"відкрито {p.url}"
+    try:  # what is really on the screen, so «відкрив» is not said about a wrong or empty page
+        title = await p.title()
+        text = " ".join((await p.evaluate("document.body ? document.body.innerText.slice(0, 600) : ''")).split())[:300]
+    except Exception:  # noqa: BLE001 - still loading
+        title, text = "", ""
+    return f"відкрито {p.url}\nНа сторінці: «{title}» {text}\nЦе те, що просили? Ні: інший спосіб (find_places, web_search, browser_open)"

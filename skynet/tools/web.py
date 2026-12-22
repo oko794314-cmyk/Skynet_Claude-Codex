@@ -1,8 +1,11 @@
 """Web search (Perplexity, or Google search through Gemini) and page reading."""
 from __future__ import annotations
 
+import asyncio
 import html
 import re
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -48,6 +51,9 @@ async def web_search(query: str, ctx: Context) -> str:
             return await llm.grounded_search(ctx.cfg, query)
         except ToolError:
             pass  # free Google-search quota runs out fast: fall back to DuckDuckGo
+    found = await live_search(query)
+    if found:
+        return found
     snippets = ""
     for engine in (duckduckgo, bing, wikipedia):
         try:
@@ -58,6 +64,65 @@ async def web_search(query: str, ctx: Context) -> str:
     if not snippets:
         raise ToolError("пошук зараз недоступний: пошуковики не відповіли або не дали відповідних результатів")
     return snippets + await read_top(snippets, query)
+
+
+async def live_search(query: str) -> str:
+    """Free and current: Google News headlines with their dates, plus Bing's RSS web results.
+    The scraped pages below often answer with a bot check or unrelated links; these two feeds do not need a key."""
+    jobs = [google_news(query, "uk", "UA"), google_news(query, "en-US", "US"), bing_rss(query)]
+    got = await asyncio.gather(*jobs, return_exceptions=True)
+    news = sorted([n for part in got[:2] if isinstance(part, list) for n in part], key=lambda n: n[0], reverse=True)
+    pages = got[2] if isinstance(got[2], list) else []
+    out = []
+    if news:
+        out.append("Новини (найсвіжіші зверху):\n" + "\n".join(f"• {d:%d.%m.%Y}: {t}" for d, t in news[:10]))
+    if pages:
+        out.append("Сторінки:\n" + "\n".join(f"• {t}: {sn[:200]} ({u})" for u, t, sn in pages[:5]))
+    if not out:
+        return ""
+    text = "\n\n".join(out)
+    if pages:
+        text += await read_top("".join(f"({u})" for u, _, _ in pages[:2]), query)
+    return text
+
+
+def rss_items(xml: str) -> list[tuple[str, str, str, str]]:
+    """(title, link, description, pubDate) of each feed item."""
+    def field(block: str, tag: str) -> str:
+        m = re.search(rf"(?s)<{tag}[^>]*>(.*?)</{tag}>", block)
+        if not m:
+            return ""
+        raw = m.group(1).strip().removeprefix("<![CDATA[").removesuffix("]]>")
+        return html_to_text(html.unescape(raw))
+
+    return [(field(b, "title"), field(b, "link"), field(b, "description"), field(b, "pubDate"))
+            for b in re.findall(r"(?s)<item>(.*?)</item>", xml)]
+
+
+async def google_news(query: str, lang: str, country: str) -> list[tuple[datetime, str]]:
+    params = {"hl": lang, "gl": country, "ceid": f"{country}:{lang.split('-')[0]}"}
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": UA}) as c:
+        r = await c.get("https://news.google.com/rss/search", params={**params, "q": f"{query} when:90d"})
+        items = rss_items(r.text)
+        if len(items) < 3:  # a rare subject: take older news too
+            r = await c.get("https://news.google.com/rss/search", params={**params, "q": query})
+            items = rss_items(r.text)
+    out = []
+    for title, _, _, date in items[:8]:  # the feed's own order is relevance
+        try:
+            out.append((parsedate_to_datetime(date), title))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+async def bing_rss(query: str) -> list[tuple[str, str, str]]:
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": UA}) as c:
+        r = await c.get("https://www.bing.com/search", params={"q": query, "format": "rss"})
+    stems = {w[:5] for w in re.findall(r"[^\W\d]{3,}", query.lower())}
+    need = 2 if len(stems) >= 3 else 1  # one common word («best») also matches unrelated shops and dictionaries
+    return [(link, title, desc) for title, link, desc, _ in rss_items(r.text)
+            if link.startswith("http") and sum(st in f"{title} {desc} {link}".lower() for st in stems) >= need]
 
 
 async def read_top(snippets: str, query: str, limit: int = 1500) -> str:

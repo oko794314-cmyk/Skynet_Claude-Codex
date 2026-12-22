@@ -10,7 +10,7 @@ import os
 import re
 from typing import Any
 
-from .. import config
+from .. import config, winenv
 from .base import ALWAYS, STOP, Stopped, ToolError, tool, section
 
 section(__name__, "web")
@@ -65,7 +65,9 @@ async def page():
             channel = cfg.get("browser_channel") or "chrome"
             kwargs: dict[str, Any] = dict(headless=False, no_viewport=True,
                                           args=["--start-maximized", "--autoplay-policy=no-user-gesture-required"],
-                                          ignore_default_args=["--enable-automation"])
+                                          ignore_default_args=["--enable-automation"], timeout=20000)
+            if winenv.isolated():
+                kwargs["env"] = winenv.child_env()  # Chrome does not start with a foreign USERPROFILE
             exe = os.environ.get("SKYNET_BROWSER_PATH")
             if exe:
                 kwargs["executable_path"] = exe
@@ -79,6 +81,33 @@ async def page():
         pages = [p for p in _ctx.pages if not p.is_closed()]
         _page = pages[-1] if pages else await _ctx.new_page()
         return _page
+
+
+BLOCKER_JS = r"""
+() => {
+  const seen = e => { const r = e.getBoundingClientRect(); return r.width > 60 && r.height > 15 && getComputedStyle(e).visibility !== 'hidden'; };
+  if ([...document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"]')].some(seen)) return 'капча';
+  if ([...document.querySelectorAll('input[type=password]')].some(seen)) return 'вхід або реєстрація';
+  if (document.querySelector('canvas') && /\bQR\b/.test(document.body.innerText.slice(0, 2000))) return 'вхід через QR';
+  if (/\/(login|log-in|signin|sign-in|signup|sign-up|register|registration)\b|accounts\.google\./i.test(location.href)) return 'вхід або реєстрація';
+  return '';
+}
+"""
+
+
+async def blocker(p) -> str:
+    """What only the person can get past on this page, or ""."""
+    try:
+        return str(await asyncio.wait_for(p.evaluate(BLOCKER_JS), 3) or "")
+    except Exception:  # noqa: BLE001 - a page that is loading
+        return "?"
+
+
+async def open_blocker() -> str:
+    """The same for the browser that is already open (never starts one). "?" = closed: that is not «passed»."""
+    if _ctx is None or _page is None or _page.is_closed():
+        return "?"
+    return await blocker(_page)
 
 
 def _on_close(*_: Any) -> None:
@@ -99,7 +128,7 @@ async def goto(url: str, wait: str = "domcontentloaded"):
         url = "https://" + url
     p = await page()
     try:
-        await p.goto(url, wait_until=wait, timeout=25000)
+        await p.goto(url, wait_until=wait, timeout=12000)
     except Exception as e:
         if "Timeout" not in str(e):
             raise ToolError(f"не відкрилось: {str(e)[:150]}") from None
@@ -107,7 +136,7 @@ async def goto(url: str, wait: str = "domcontentloaded"):
     return p
 
 
-async def settle(p=None, max_wait: float = 8.0) -> None:
+async def settle(p=None, max_wait: float = 4.0) -> None:
     """Waits for the page instead of a fixed pause: loaded, network quiet, and the text stopped changing."""
     p = p or await page()
     loop = asyncio.get_running_loop()
@@ -117,7 +146,7 @@ async def settle(p=None, max_wait: float = 8.0) -> None:
     except Exception:
         pass
     try:
-        await p.wait_for_load_state("networkidle", timeout=2500)
+        await p.wait_for_load_state("networkidle", timeout=1000)
     except Exception:
         pass
     prev = -1
@@ -153,6 +182,9 @@ async def snapshot(p=None, text_chars: int = 1500) -> str:
     p = p or await page()
     _last_url = p.url
     lines = [f"Сторінка: {await p.title()} — {p.url}"]
+    kind = await blocker(p)
+    if kind and kind != "?":
+        lines.append(f"⚠ Тут {kind}: паролі не вводь і не обходь, клич wait_for_user, потім продовжуй")
     for i, fr in enumerate(p.frames):
         try:
             items = await asyncio.wait_for(fr.evaluate(SNAPSHOT_JS, "" if i == 0 else f"f{i}-"), 4)
@@ -326,6 +358,30 @@ async def _videos(frames) -> list[dict]:
         except Exception:
             continue
     return vids
+
+
+SEEK_JS = """(t) => { const v = [...document.querySelectorAll('video')].filter(v => v.duration > 30)
+    .sort((a, b) => b.duration - a.duration)[0]; if (!v) return null; v.currentTime = Math.min(t, v.duration - 1); v.play().catch(() => {});
+    return v.duration; }"""
+
+
+@tool("video_seek", "Перемотати відео в браузері Скайнета на час «1:12:30», «12:05» чи секунди.",
+      {"time": {"type": "string"}}, ["time"], timeout=20)
+async def video_seek(time: str) -> str:
+    parts = [x for x in re.split(r"[:.]", time.strip()) if x]
+    if not parts or len(parts) > 3 or not all(x.isdigit() for x in parts):
+        raise ToolError("час має вигляд 1:12:30, 12:05 або секунди")
+    sec = 0
+    for x in parts:
+        sec = sec * 60 + int(x)
+    p = await page()
+    for fr in p.frames:
+        try:
+            if await asyncio.wait_for(fr.evaluate(SEEK_JS, sec), 3):
+                return f"перемотав на {time.strip()}"
+        except Exception:  # noqa: BLE001 - an ad frame
+            continue
+    raise ToolError("на сторінці немає відео: спершу увімкни його (play_film, play_youtube)")
 
 
 async def find_player(p):

@@ -90,7 +90,7 @@ async def test_approval_card_and_session(engine):
                                                         ("engine_session_test", {"x": "b"}), "Готово."])
     run = Run(id="r2", model="local/qwen4-35b")
     engine.follow_chat([MessageIn(role="user", content="зроби двічі")])
-    task = asyncio.create_task(engine.execute(run, "зроби двічі", {"chat_model": "local/qwen4-35b"}))
+    task = asyncio.create_task(engine.execute(run, "зроби двічі", {"chat_model": "local/qwen4-35b", "autonomy": "ask"}))
     for _ in range(100):
         await asyncio.sleep(0.01)
         if any(k == "approval.requested" for k, _ in events(run)):

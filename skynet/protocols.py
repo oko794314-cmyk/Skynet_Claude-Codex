@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from . import config
 from .tools import base
@@ -16,6 +16,10 @@ from .tools.base import FREE, ToolError, tool, section
 section(__name__, "memory")
 
 _lock = threading.Lock()
+# The window keeps protocols as node scenarios («Команди»): then save_protocol stores them there, so the person sees and
+# edits the same thing the agent made. (name, phrases, steps, say) -> message
+SINK: Callable[[str, list[str], list[dict[str, Any]], str], str] | None = None
+LISTING: Callable[[], str] | None = None
 
 DEFAULT_PROTOCOLS: list[dict[str, Any]] = [
     {"name": "Навчання", "phrases": ["режим навчання", "протокол навчання", "навчання"],
@@ -63,7 +67,7 @@ def match(text: str, items: list[dict[str, Any]] | None = None) -> dict[str, Any
     for p in items if items is not None else load():
         names = [x.lower() for x in p.get("phrases", [])] + [p["name"].lower(),
                  "протокол " + p["name"].lower(), "режим " + p["name"].lower()]
-        if t in names:
+        if t in names or re.sub(r"^(запусти|увімкни|включи|активуй|вмикай) (мені )?", "", t) in names:
             return p
     return None
 
@@ -78,9 +82,45 @@ CAPABILITY_PHRASES = {"що ти вмієш", "що вмієш", "що ти мо
 RESTORE_ALL = {"поверни вікна", "розгорни все", "розгорни всі вікна", "поверни всі вікна"}
 
 
+from .tools.daily import ASK_CITY  # noqa: E402  the one quick answer that is a question
+from .tools import daily  # noqa: E402
+
+BROWSER = r"(?:хром|chrome|гугл хром|google chrome|браузер|гугл|google)"
+
+
+def _chain(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """«відкрий хром і знайди X», «запусти discord, постав гучність 40 і згорни все»: every part must be understood."""
+    from . import modes
+
+    m = (re.fullmatch(rf"(?:відкрий|запусти|зайди в) {BROWSER}(?:,| і| й| та)+ ?(?:там )?(?:знайди|пошукай|загугли)(?: там| мені)? (.{{2,200}})", t)
+         or re.fullmatch(rf"(?:загугли|погугли|(?:знайди|пошукай) (?:в|у) {BROWSER}[іуе]?) (.{{2,200}})", t))
+    if m:
+        ask = m.group(1)
+        fact = daily.quick(ask) or daily.quick("курс " + ask)
+        return [("google", {"query": ask}), *([fact[0]] if fact else [])]
+    parts, unknown = modes.clauses(t)
+    if unknown or not parts or len(parts) > 8:
+        return None
+    return parts
+
+
+KEEP_ME = re.compile(r",? ?(?:а |але )?(?:себе не (?:згортай|чіпай)|не згортай (?:себе|скайнет)|(?:окрім|крім|кроме) (?:себе|тебе|скайнет\w*|skynet))")
+
+
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
-    t = clean(text)
+    from . import modes
+
+    t = modes.tidy(clean(text))
+    bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
+    if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay
+        steps = quick(bare)
+        if not steps or not any(n == "window" and a.get("action") == "minimize_all" for n, a in steps):
+            return None
+        return [(n, {**a, "name": "skynet"} if n == "window" else a) for n, a in steps]
+    fact = daily.quick(t)
+    if fact:
+        return fact
     if t in CAPABILITY_PHRASES:
         return [("capabilities", {})]
     m = re.fullmatch(r"(?:постав |зроби |встанови )?(?:гучність|звук)(?: на)? (\d{1,3})(?: ?%| відсотків)?", t)
@@ -120,7 +160,7 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
         names = [n for n in SPLIT.split(m.group(1)) if n]
         if names and len(names) <= 6 and all(find_app(n) for n in names):
             return [("open_app", {"name": n}) for n in names]
-    return None
+    return _chain(t)
 
 
 async def run(p: dict[str, Any], ctx: base.Context) -> list[tuple[str, str]]:
@@ -166,6 +206,8 @@ def save_protocol(name: str, steps: list, phrases: list | None = None, say: str 
             s["args"] = base.check_args(base.REGISTRY[s["tool"]], s.get("args") or {})
         except ToolError as e:
             raise ToolError(f"дія {s['tool']}: {e}") from None
+    if SINK is not None:
+        return SINK(name, [x.lower() for x in (phrases or [])], steps, say)
     items = [p for p in load() if p["name"].lower() != name.lower()]
     items.append({"name": name, "phrases": [x.lower() for x in (phrases or [])], "steps": steps, "say": say})
     save_all(items)
@@ -174,4 +216,6 @@ def save_protocol(name: str, steps: list, phrases: list | None = None, say: str 
 
 @tool("list_protocols", "Показати протоколи людини.", {}, [], timeout=5)
 def list_protocols() -> str:
+    if LISTING is not None:
+        return LISTING()
     return "\n".join(f"{p['name']}: " + ", ".join(s["tool"] for s in p.get("steps", [])) for p in load()) or "немає"

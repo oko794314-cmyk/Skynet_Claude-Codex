@@ -9,6 +9,7 @@ terminal commands and deletions still ask on a card; a scheduled run cannot ask,
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
 import itertools
 import json
@@ -21,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from ..control import CONTROL
 from ..tools.base import PREAPPROVED, UNATTENDED, tool_category
 from .engine import Env, RunResult, ScenarioEngine
 from .nodes import CATEGORIES, NODES
@@ -75,6 +77,26 @@ class ScenarioRunner:
         self._hk_ids = itertools.count(100)  # ids 1 and 2 are Stop and the agent zone
         self.loop: asyncio.AbstractEventLoop | None = None
         self.service.on_change = self.sync_hotkeys
+        self._core: Any = None
+
+    def core(self) -> Any:
+        """The chat agent's own tools (corebox.py), only inside the app on the person's PC; None in tests and elsewhere."""
+        from skynet import winenv
+
+        if not winenv.isolated():
+            return None
+        if self._core is None:
+            from .corebox import CoreBox
+
+            self._core = CoreBox()
+        return self._core
+
+    def tools(self) -> dict[str, Any]:
+        """Every tool a node can be, by name."""
+        mine, core = dict(self.box().tools), self.core()
+        if core is not None:
+            mine.update({n: t for n, t in core.tools.items() if n not in mine or n in core.first})
+        return mine
 
     # ---- global hotkeys of scenarios (Windows) ----
 
@@ -114,13 +136,13 @@ class ScenarioRunner:
         return getattr(a, "all_tools", None) or a.tools
 
     def tool_names(self) -> set[str]:
-        return set(self.box().tools)
+        return set(self.tools())
 
     def catalog(self) -> dict[str, Any]:
         tools = [{"type": f"tool:{t.name}", "label": t.name, "category": "tool:" + (tool_category(t) or t.source or "general"),
                   "icon": "tool", "desc": t.description[:260], "risk": RISK_TO_UI.get(t.risk, "high"),
                   "always_confirm": t.risk == "sensitive" or t.sensitive_if is not None, "schema": t.parameters, "ports": ["out"]}
-                 for t in self.box().tools.values() if t.name not in HIDDEN_TOOLS]
+                 for t in self.tools().values() if t.name not in HIDDEN_TOOLS]
         return {"categories": CATEGORIES, "nodes": NODES, "tools": tools, "tool_categories": sorted({t["category"] for t in tools})}
 
     # ---- running ----
@@ -128,11 +150,13 @@ class ScenarioRunner:
     def _env(self, scenario: dict[str, Any], run: Any, interactive: bool) -> Env:
         author = str(scenario.get("author", "user"))
         user_made = author == "user" or author.startswith("plugin:")  # the person installed the plugin
-        box = self.box()
+        box, core, tools = self.box(), self.core(), self.tools()
 
         async def call_tool(name: str, args: dict[str, Any], nid: str) -> ToolResult:
-            if name not in box.tools:
+            if name not in tools:
                 return ToolResult(False, f"Інструмента «{name}» немає")
+            if core is not None and tools[name] is core.tools.get(name):
+                return await core.call(name, args, user_made=user_made, ask=confirm if interactive else None)
             pre = PREAPPROVED.set(user_made)
             unattended = UNATTENDED.set(not interactive)
             try:
@@ -158,7 +182,7 @@ class ScenarioRunner:
                 await asyncio.sleep(min(left, 0.5))
 
         def schema(name: str) -> dict[str, Any] | None:
-            t = box.tools.get(name)
+            t = tools.get(name)
             return t.parameters if t is not None else None
 
         return Env(call_tool=call_tool, http=http_call if user_made else None, sleep=sleep, load=self.service.get,
@@ -170,7 +194,10 @@ class ScenarioRunner:
             return f"Сценарій «{scenario['name']}» скасовано."
         if not res.ok:
             return f"Сценарій «{scenario['name']}» зупинився: {res.error}"
-        return res.text or f"Сценарій «{scenario['name']}» виконано ({res.steps} кроків, {res.ms} мс)."
+        failed = [f"{n.get('name') or n['type']} ({r['error'][:120]})" for n in scenario.get("nodes", [])
+                  if (r := res.nodes.get(n["id"])) and r.get("status") == "error"]
+        text = res.text or f"Сценарій «{scenario['name']}» виконано ({res.steps} кроків, {res.ms} мс)."
+        return text + ("\nНе вдалося: " + "; ".join(failed) if failed else "")
 
     def _record(self, scenario: dict[str, Any], run_id: str, trigger: str, res: RunResult, text: str) -> None:
         sid = scenario.get("id")
@@ -188,6 +215,14 @@ class ScenarioRunner:
         run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}")
         self.state["runs"][run.id] = run
         sid = str(scenario.get("id") or run.id)
+        core = self.core()
+        if core is not None:  # «Стоп» also stops a step that is already typing or clicking
+            def stop() -> None:
+                core.base.STOP.set()
+                if run.task is not None:
+                    run.task.cancel()
+
+            run.on_cancel = stop
 
         async def go() -> None:
             self._active.add(sid)
@@ -195,10 +230,16 @@ class ScenarioRunner:
             try:
                 async with self.lock:  # one thing drives the PC at a time, the agent or a scenario
                     self.state["run"] = run if interactive else None
+                    if interactive:
+                        CONTROL.begin_task()  # the person started it: an old Stop must not refuse every step
+                    if core is not None:
+                        core.base.STOP.clear()
                     try:
                         res = await asyncio.wait_for(ScenarioEngine(self._env(scenario, run, interactive)).run(scenario, inputs), MAX_RUN_S)
                     finally:
                         self.state["run"] = None
+                        if interactive:
+                            CONTROL.end_task()
                 text = self._summary(scenario, res)
                 self._record(scenario, run.id, trigger, res, text)
                 run.emit("message.delta", {"text": text})
@@ -225,12 +266,83 @@ class ScenarioRunner:
         return sid in self._active
 
     def chat_hook(self, text: str) -> Any:
-        """A chat message that matches a scenario's phrase starts that scenario instead of the model."""
+        """A chat message that matches a scenario's phrase starts that scenario instead of the model. «збери ігровий
+        режим: Discord, гучність 40, Steam» builds the scenario first (also without the model) and runs it."""
+        if self.core() is not None:
+            made = self.make_mode(text)
+            if made is not None:
+                return self.start(made, {"text": text, "trigger": "chat"}, "chat")
         hit = self.service.match_chat(text)
+        if hit is None:  # «запусти мені ігровий режим»: the same phrase after a verb
+            short = re.sub(r"^\s*(скайнет|skynet)[\s,!.:]*", "", text, flags=re.I)
+            short = re.sub(r"^\s*(запусти|увімкни|включи|вмикай|активуй|постав)\s+(мені\s+|нам\s+|мій\s+)?", "", short, flags=re.I)
+            short = re.sub(r"[\s,]*(будь ласка|пліз|плз)?[\s.!?]*$", "", short, flags=re.I)
+            if short != text and re.search(r"режим|протокол|сценарі", short, re.I):
+                hit = self.service.match_chat(short)
         if hit is None:
             return None
         scenario, inputs = hit
         return self.start(dict(scenario), inputs, "chat")
+
+    # ---- modes said in words ----
+
+    def save_steps(self, name: str, steps: list[tuple[str, dict[str, Any]]], phrases: list[str], say: str) -> tuple[dict[str, Any], bool]:
+        """(saved scenario, was there one with this name). The phrase now belongs to this scenario only."""
+        from .corebox import to_nodes
+
+        want = [p.strip().lower() for p in phrases if p.strip()]
+        same = next((s for s in self.service.list() if s["name"].strip().lower() == name.strip().lower()), None)
+        for s in self.service.list():
+            old = s.get("triggers", {}).get("phrases", [])
+            left = [p for p in old if p.strip().lower() not in want]
+            if (same is None or s["id"] != same["id"]) and left != old:
+                self.service.save({**s, "triggers": {**s["triggers"], "phrases": left}}, s["id"], str(s.get("author", "user")))
+        raw = {"name": name, "description": "Зібрано зі слів у чаті, працює без ШІ", "triggers": {"phrases": want, "schedule": []},
+               **to_nodes(steps, say)}
+        if same is not None:
+            raw["triggers"] = {**same.get("triggers", {}), "phrases": list(dict.fromkeys([*want, *same["triggers"].get("phrases", [])]))}
+        return self.service.save(raw, same["id"] if same else None, "user"), same is not None
+
+    def make_mode(self, text: str) -> dict[str, Any] | None:
+        from skynet import modes
+
+        m = modes.parse_mode(text)
+        if m is None:
+            return None
+        did = ", ".join(modes.say(s) for s in m["steps"])
+        phrase = m["name"].lower()
+        try:
+            saved, again = self.save_steps(m["name"], m["steps"], [phrase], f"{m['name']}: {did}.")
+        except AppError:
+            return None  # the model will sort it out
+        note = f"{'Оновив' if again else 'Зібрав'} і запустив «{m['name']}»: {did}."
+        if m["unknown"]:
+            note += " Не знайшов на ПК або не зрозумів: " + ", ".join(m["unknown"]) + "."
+        note += f" Далі кажи «{phrase}», працює без ШІ; змінити можна в «Командах»."
+        run = json.loads(json.dumps(saved))
+        run["nodes"][-1]["params"]["text"] = note  # this once; later runs answer shortly
+        return run
+
+    def share_with_agent(self) -> None:
+        """What the agent saves with save_protocol appears in «Команди» as nodes, and it sees those made by hand."""
+        if self.core() is None:
+            return
+        from skynet import protocols
+
+        def sink(name: str, phrases: list[str], steps: list[dict[str, Any]], say: str) -> str:
+            low = name.lower()
+            said = phrases or [low if re.search("режим|протокол|сценарі", low) else f"протокол {low}"]
+            try:
+                _, again = self.save_steps(name, [(s["tool"], s.get("args") or {}) for s in steps], said, say or f"«{name}» виконано.")
+            except AppError as e:
+                raise protocols.ToolError(e.message) from None
+            return f"сценарій «{name}» {'оновлено' if again else 'збережено'} у «Командах», {len(steps)} дій, запуск: «{said[0]}»"
+
+        def listing() -> str:
+            return "\n".join(f"{s['name']}: фрази {', '.join(s['triggers'].get('phrases', [])) or 'немає'}; "
+                             + ", ".join(n.get("name") or n["type"].removeprefix("tool:") for n in s["nodes"][1:]) for s in self.service.list()) or "немає"
+
+        protocols.SINK, protocols.LISTING = sink, listing
 
     async def tick(self) -> int:
         started = 0

@@ -154,6 +154,116 @@ def log_task(user_text: str, answer: str, tools: list[str], cfg: dict[str, Any] 
             fh.write(line + "\n")
 
 
+# ---- what Skynet knows about the person: a web of small linked notes, filled without any model call ----
+
+ABOUT = re.compile(r"\b(люблю|обожнюю|подобаєт\w+|подобают\w+|ненавиджу|улюблен\w+|граю|слухаю|дивлюсь|дивлюся|мене звати|я живу)\b", re.I)
+TOPICS = (("Ігри", ("гра", "грат", "грі", "граю", "ігр", "steam", "роблокс", "майнкрафт", "доту", "кс")),
+          ("Музика", ("музик", "пісн", "трек", "слуха", "плейлист", "альбом", "soundcloud", "саундклауд")),
+          ("Фільми", ("фільм", "серіал", "аніме", "мульт", "дивит", "дивлю", "кіно")))
+MAIN = "Вподобання"
+
+
+def _topic(text: str) -> str:
+    low = text.lower()
+    return next((t for t, words in TOPICS if any(w in low for w in words)), MAIN)
+
+
+def _bump(note: str, thing: str, cfg: dict[str, Any] | None) -> None:
+    """«- [[thing]] ×N» in Людина/<note>, and a note for the thing that links back: that is the web."""
+    thing = re.sub(r"[\\/:*?\"<>|\[\]#^\n]+", " ", thing).strip(" .")[:60]
+    if len(thing) < 2:
+        return
+    p = root(cfg) / "Людина" / f"{note}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    lines = p.read_text("utf-8").splitlines() if p.exists() else [f"# {note}", "", "[[Головна]]", ""]
+    for i, ln in enumerate(lines):
+        m = re.match(r"- \[\[(.+?)\]\] ×(\d+)", ln)
+        if m and m.group(1).lower() == thing.lower():
+            lines[i] = f"- [[{m.group(1)}]] ×{int(m.group(2)) + 1} ({datetime.now():%d.%m})"
+            break
+    else:
+        lines.append(f"- [[{thing}]] ×1 ({datetime.now():%d.%m})")
+        page = root(cfg) / "Людина" / "Речі" / f"{thing}.md"
+        if not page.exists():
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_text(f"# {thing}\n\n[[{note}]]\n", "utf-8")
+    p.write_text("\n".join(lines) + "\n", "utf-8")
+
+
+def learn(text: str, steps: list[dict[str, Any]] | None = None, cfg: dict[str, Any] | None = None) -> None:
+    """From the person's own words («я люблю…») and from what they ask to play or open."""
+    with _lock:
+        for sentence in re.split(r"(?<=[.!?\n])\s*", text):
+            s = " ".join(sentence.split()).strip(" .!,")
+            if not s or s.endswith("?") or len(s) > 160 or not ABOUT.search(s):
+                continue
+            if not re.match(r"(а |і |ну |ще |також )?(я|мені|мене|мій|моя|моє|мої|не|люблю|обожнюю|ненавиджу|улюблен)\b", s, re.I):
+                continue
+            note = _topic(s)
+            p = root(cfg) / "Людина" / f"{note}.md"
+            old = p.read_text("utf-8") if p.exists() else f"# {note}\n\n[[Головна]]\n\n"
+            clean = redact(s)
+            if clean.lower() not in old.lower():
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(old.rstrip("\n") + f"\n- {clean}\n", "utf-8")
+        for m in steps or []:
+            for c in m.get("calls", []) if m.get("role") == "assistant" else []:
+                args = c.get("args") or {}
+                if c["name"] == "play_film":
+                    _bump("Фільми", str(args.get("title") or args.get("query") or ""), cfg)
+                elif c["name"] == "play_youtube" and _topic(text) != "Фільми":
+                    _bump("Музика", str(args.get("query") or ""), cfg)
+                elif c["name"] == "open_app":
+                    _bump("Програми", str(args.get("name") or "").lower(), cfg)
+
+
+def profile(cfg: dict[str, Any] | None = None, limit: int = 600) -> str:
+    """A few lines about the person for every request: their own words first, then what they use most."""
+    said, used = [], []
+    for note in (MAIN, "Ігри", "Музика", "Фільми", "Програми"):
+        p = root(cfg) / "Людина" / f"{note}.md"
+        if not p.exists():
+            continue
+        lines = [ln[2:] for ln in p.read_text("utf-8").splitlines() if ln.startswith("- ")]
+        said += [ln for ln in lines if not ln.startswith("[[")][-4:]
+        counted = sorted((int(m.group(2)), m.group(1)) for ln in lines if (m := re.match(r"\[\[(.+?)\]\] ×(\d+)", ln)))
+        if counted:
+            used.append(f"{note}: " + ", ".join(name for _, name in counted[::-1][:4]))
+    text = "; ".join(said + used)
+    return f"\n[Про людину (з пам'яті, не завдання): {text[:limit]}]" if text else ""
+
+
+LESSONS = "Знання/Уроки з виправлень.md"
+
+
+def add_lesson(asked: str, correction: str, cfg: dict[str, Any] | None = None) -> None:
+    """What was asked and how the person corrected the attempt, so the same miss is not repeated."""
+    line = redact(f"- «{' '.join(asked.split())[:140]}» → людина виправила: «{' '.join(correction.split())[:160]}»")
+    with _lock:
+        p = root(cfg) / LESSONS
+        p.parent.mkdir(parents=True, exist_ok=True)
+        old = p.read_text("utf-8").splitlines() if p.exists() else ["# Уроки з виправлень", "", "[[Головна]]", ""]
+        if line not in old:
+            lessons_ = [x for x in old if x.startswith("- ")][-59:] + [line]
+            p.write_text("\n".join([x for x in old if not x.startswith("- ")] + lessons_) + "\n", "utf-8")
+
+
+def lessons(text: str, cfg: dict[str, Any] | None = None, k: int = 3) -> str:
+    """Past corrections that share words with this request."""
+    p = root(cfg) / LESSONS
+    if not p.exists():
+        return ""
+    want = {w[:5] for w in re.findall(r"\w{4,}", text.casefold())}
+    scored = []
+    for i, line in enumerate(p.read_text("utf-8").splitlines()):
+        if line.startswith("- "):
+            score = len(want & {w[:5] for w in re.findall(r"\w{4,}", line.casefold())} - {"людин", "випра"})
+            if score:
+                scored.append((score, i, line))
+    best = [line for _, _, line in sorted(scored, reverse=True)[:k]]
+    return "\n[Уроки з минулих виправлень, врахуй:\n" + "\n".join(best) + "]" if best else ""
+
+
 def recent_journal(cfg: dict[str, Any] | None = None, lines: int = 6) -> str:
     """The last few journal lines: enough to answer «що ми робили?» after the chat window was trimmed."""
     d = root(cfg) / "Журнал"

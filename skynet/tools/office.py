@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .. import config
+from .. import config, winenv
 from .base import Context, SESSION, ToolError, section, tool
 
 section(__name__, "office")
@@ -32,7 +32,7 @@ def _open(p: Path, open_it: bool) -> None:
         return
     try:
         if sys.platform == "win32":
-            os.startfile(str(p))  # type: ignore[attr-defined]
+            winenv.shell_open(str(p))
         else:
             subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
@@ -118,7 +118,7 @@ def _num(v):
     if isinstance(v, (int, float)):
         return v
     s = str(v).strip().replace(" ", "").replace(" ", "")
-    if re.fullmatch(r"-?\d+([.,]\d+)?", s):
+    if re.fullmatch(r"-?(0|[1-9]\d*)([.,]\d+)?", s):  # «0955…» is a phone or a code: it keeps its zero
         return float(s.replace(",", ".")) if re.search(r"[.,]", s) else int(s)
     return v
 

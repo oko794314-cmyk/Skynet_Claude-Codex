@@ -22,7 +22,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from .tools.base import ToolError
+from .tools.base import STOP, ToolError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
 PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base"),
@@ -58,6 +58,7 @@ class Turn:
     raw: Any = None
     model: str = ""
     usage: dict[str, int] = field(default_factory=dict)
+    stop: str = ""  # why the answer ended, when the provider says: "length", "content_filter"
 
 
 class ModelError(Exception):
@@ -71,6 +72,11 @@ def split_model(name: str) -> tuple[str, str]:
         if prov in PROVIDERS:
             return prov, model
     return "gemini", name
+
+
+def rejects_images(message: str) -> bool:
+    """A text-only model refused a request that carried a screenshot (OpenRouter answers 404, others 400)."""
+    return bool(re.search(r"image|vision|multimodal", message, re.I))
 
 
 def make_call_id() -> str:
@@ -233,8 +239,8 @@ class Gemini:
                     continue
                 if code == 429 and "ліміт ключа" in str(e):  # the provider's daily/minute limit of this key
                     m = re.search(r"ліміт ключа[^\"}]*", str(e))
-                    raise ModelError(f"{self.provider}: {m.group(0) if m else 'ліміт ключа'}") from None
-                if code in RETRY_STATUS and retries < 2:
+                    raise ModelError(f"gemini: {m.group(0) if m else 'ліміт ключа'}") from None
+                if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: модель перевантажена, пробую ще раз"}
                     await asyncio.sleep(retries)
@@ -250,7 +256,7 @@ class Gemini:
 
 # ---- OpenAI-compatible (Coarena) ----------------------------------------------
 
-def to_openai(system: str, history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def to_openai(system: str, history: list[dict[str, Any]], model: str = "") -> list[dict[str, Any]]:
     msgs: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for m in history:
         if m["role"] == "user":
@@ -261,6 +267,9 @@ def to_openai(system: str, history: list[dict[str, Any]]) -> list[dict[str, Any]
                 a["tool_calls"] = [{"id": c["id"], "type": "function",
                                     "function": {"name": c["name"], "arguments": json.dumps(c["args"], ensure_ascii=False)}}
                                    for c in m["calls"]]
+            raw = m.get("raw")
+            if isinstance(raw, dict) and raw.get("rd") and raw.get("model") == model:
+                a["reasoning_details"] = raw["rd"]  # Gemini 3 through OpenRouter keeps its train of thought only with these
             if a["content"] is None and "tool_calls" not in a:
                 a["content"] = ""
             msgs.append(a)
@@ -279,6 +288,20 @@ def to_openai(system: str, history: list[dict[str, Any]]) -> list[dict[str, Any]
                     {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}}
                     for i in images]})
     return msgs
+
+
+def merge_reasoning(into: dict[tuple, dict[str, Any]], part: dict[str, Any]) -> None:
+    """Streamed reasoning blocks arrive in pieces: the same block's text is joined, in the order they first came."""
+    key = (part.get("index", len(into)), part.get("type"))
+    old = into.get(key)
+    if old is None:
+        into[key] = dict(part)
+        return
+    for k, v in part.items():
+        if k in ("text", "summary", "data") and isinstance(v, str):
+            old[k] = (old.get(k) or "") + v
+        elif v is not None:
+            old[k] = v
 
 
 def is_remote(base: str) -> bool:
@@ -336,10 +359,13 @@ class OpenAICompat:
                      tools: list[dict[str, Any]]) -> AsyncIterator[dict[str, Any]]:
         if not self.key and not self.local:
             raise ModelError(f"немає ключа {self.provider}: додай його в Налаштуваннях")
-        body: dict[str, Any] = {"model": model, "messages": to_openai(system, history), "stream": True,
+        body: dict[str, Any] = {"model": model, "messages": to_openai(system, history, model), "stream": True,
                                 "stream_options": {"include_usage": True}}
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
+        if "openrouter" in self.base and "gemini" in model and thinking:
+            # Without this a Gemini Pro thinks at its highest level on every step, which is most of the waiting.
+            body["reasoning"] = {"effort": "low" if thinking == "minimal" and "pro" in model else thinking}
         if self.local:
             # Qwen thinks by default; for chat and tools it only costs time. Turn it on for medium/high.
             think = (thinking or "") in LOCAL_THINKING
@@ -363,11 +389,16 @@ class OpenAICompat:
             if n_images:
                 turn.usage["images"] = n_images
             calls: dict[int, dict[str, Any]] = {}
+            thoughts: dict[tuple, dict[str, Any]] = {}
             got_any = False
             try:
                 async with asyncio.timeout(self.timeout):
                     async with httpx.AsyncClient(timeout=self.timeout) as http:
                         async with http.stream("POST", f"{self.base}/chat/completions", json=body, headers=headers) as r:
+                            if r.status_code == 400 and "reasoning" in body:
+                                body.pop("reasoning")  # a gateway that will not take it: better a slower answer than none
+                                body["messages"] = to_openai(system, history)
+                                continue
                             if r.status_code != 200:
                                 text = (await r.aread()).decode("utf-8", "replace")[:300]
                                 raise httpx.HTTPStatusError(text, request=r.request, response=r)
@@ -395,11 +426,15 @@ class OpenAICompat:
                                 if isinstance(ev.get("timings"), dict):
                                     turn.usage.update(llama_timings(ev["timings"]))
                                 for ch in ev.get("choices") or []:
+                                    if ch.get("finish_reason") in ("length", "content_filter"):
+                                        turn.stop = ch["finish_reason"]
                                     d = ch.get("delta") or {}
                                     if d.get("content"):
                                         got_any = True
                                         turn.text += d["content"]
                                         yield {"type": "text", "text": d["content"]}
+                                    for part in d.get("reasoning_details") or []:
+                                        merge_reasoning(thoughts, part)
                                     for tc in d.get("tool_calls") or []:
                                         slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
                                         if tc.get("id"):
@@ -411,17 +446,27 @@ class OpenAICompat:
                                             slot["args"] += fn["arguments"]
                 for i in sorted(calls):
                     c = calls[i]
+                    bad = ""
                     try:
                         args = json.loads(c["args"]) if c["args"].strip() else {}
                     except ValueError:
-                        args = loose_json(c["args"])
-                    turn.calls.append({"id": c["id"] or make_call_id(), "name": c["name"], "args": args})
+                        # repair a stray comma, but never run a call that the answer limit cut in half
+                        args = {} if turn.stop == "length" else loose_json(c["args"])
+                        bad = "" if args else c["args"][:200]
+                    if not isinstance(args, dict):
+                        args, bad = {}, c["args"][:200]
+                    call = {"id": c["id"] or make_call_id(), "name": c["name"], "args": args}
+                    if bad:
+                        call["bad"] = bad
+                    turn.calls.append(call)
                 if not turn.calls and ("<tool_call>" in turn.text or "<function=" in turn.text):
                     # The server did not parse the model's call (a long answer, a template quirk): parse it here.
                     known = {t["name"] for t in tools}
                     clean, found = parse_text_calls(turn.text, known)
                     if found:
                         turn.text, turn.calls = clean, found
+                if thoughts:
+                    turn.raw = {"model": model, "rd": list(thoughts.values())}
                 yield {"type": "done", "turn": turn}
                 return
             except TimeoutError:
@@ -430,7 +475,7 @@ class OpenAICompat:
                 code = e.response.status_code
                 if got_any:
                     raise ModelError(f"обрив відповіді: {code}") from None
-                if code in RETRY_STATUS and retries < 2:
+                if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: {self.provider} перевантажений або ліміт, пробую ще раз"}
                     await asyncio.sleep(retries * 1.5)
@@ -441,13 +486,17 @@ class OpenAICompat:
                     raise ModelError(f"{self.provider}: спершу прийми умови Model API на сайті ({str(e)[:120]})") from None
                 if code in (401, 403):
                     raise ModelError(f"ключ {self.provider} не підходить ({code}): {str(e)[:150]}") from None
+                if code == 402:
+                    raise ModelError(f"{self.provider}: закінчились кредити або ліміт ключа (402)") from None
+                if code == 429:
+                    raise ModelError(f"overloaded 429: ліміт запитів {self.provider}, зачекай і спробуй ще") from None
                 if code == 404:
                     raise ModelError(f"немає моделі {model} у {self.provider}: {str(e)[:150]}") from None
                 if code in RETRY_STATUS:
                     raise ModelError(f"overloaded {code}: {self.provider}/{model} {str(e)[:150]}") from None
                 raise ModelError(f"{self.provider} {code}: {str(e)[:300]}") from None
             except httpx.HTTPError as e:
-                if got_any or retries >= 1:
+                if got_any or retries >= 1 or STOP.is_set():
                     raise ModelError(f"немає зв'язку з {self.provider}: {str(e)[:150]}") from None
                 retries += 1
                 await asyncio.sleep(1)

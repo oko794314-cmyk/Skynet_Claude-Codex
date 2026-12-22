@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from . import winenv
+
 DEFAULTS: dict[str, Any] = {
     "gemini_key": "",
     "perplexity_key": "",
@@ -50,12 +52,17 @@ DEFAULTS: dict[str, Any] = {
     "task_model": "gemini-3.1-flash-lite",
     "task_thinking": "low",
     "film_site": "uaserials.com",
-    "max_steps": 30,  # computer-use tasks take many small steps (look, click, look)
+    "max_steps": 1000,  # computer-use tasks take many small steps (look, click, look)
+    "max_task_seconds": 86400,  # a long job may run a day; loops are cut by the run rules, not by the clock  # the whole run, not counting the time a permission card waits for the person
     # After a click or typing Skynet looks again by itself: "image" (screenshot with marks), "text" (UI Automation,
     # cheap), "off", or "auto": image for cloud models, text for the local one (each picture costs it ~25 s).
     "auto_look": "auto",
     "local_screen_thinking": "medium",  # local Qwen thinks on screen tasks (checking clicks); off for chat
     "coord_mode": "pixels",  # "norm1000" for models that answer coordinates on a 0..1000 grid
+    # "auto": ordinary steps (clicks, typing, closing a program, moving files) run without a card; a terminal command asks
+    # once per session; sending, money and deleting ask every time. "ask": every changing step asks once per session.
+    "autonomy": "auto",
+    "home_city": "",  # for «яка погода»; remembered from the first question that names a city
     "stop_hotkey": "ctrl+alt+s",  # works without the model, even while Skynet holds the mouse
     # Memory vault (Obsidian-style Markdown notes); empty = Documents/Skynet/Пам'ять
     "vault_dir": "",
@@ -148,6 +155,6 @@ def public(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def documents_dir(cfg: dict[str, Any] | None = None) -> Path:
     cfg = cfg or load()
-    d = Path(cfg["documents_dir"]) if cfg.get("documents_dir") else Path.home() / "Documents" / "Skynet"
+    d = Path(cfg["documents_dir"]) if cfg.get("documents_dir") else winenv.folder("Documents") / "Skynet"
     d.mkdir(parents=True, exist_ok=True)
     return d

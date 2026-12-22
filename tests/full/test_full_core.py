@@ -112,7 +112,7 @@ async def test_session_permission_asks_once():
         ev.append(e)
         if e["type"] == "approve":
             a.answer(e["id"], "session")
-    await a.handle("тест", emit)
+    await a.handle("тест", emit, {"autonomy": "ask"})
     assert len([e for e in ev if e["type"] == "approve"]) == 1
     assert all(e["ok"] for e in ev if e["type"] == "step_done")
 
@@ -126,7 +126,7 @@ async def test_denied_permission():
         ev.append(e)
         if e["type"] == "approve":
             a.answer(e["id"], "no")
-    await a.handle("тест", emit)
+    await a.handle("тест", emit, {"autonomy": "ask"})
     d = [e for e in ev if e["type"] == "step_done"][0]
     assert not d["ok"] and "не дозволила" in d["result"]
 
@@ -439,7 +439,7 @@ async def test_more_tools_adds_group_mid_request():
     fm.stream = spy
     a = agent_mod.Agent(lambda cfg: fm)
     ev, emit = collect()
-    await a.handle("привіт", emit)
+    await a.handle("тест", emit)
     assert "make_presentation" not in seen[0] and "make_presentation" in seen[1]
 
 

@@ -74,6 +74,13 @@ LABELS = {
     "kill_process": ("Завершую програму", "x"), "power": ("Живлення ПК", "desktop"), "network_info": ("Мережа", "globe"),
     "run_command": ("Команда в терміналі", "terminal"), "clipboard": ("Буфер обміну", "doc"), "lock_pc": ("Блокую ПК", "desktop"),
     "set_brightness": ("Яскравість", "desktop"), "open_settings": ("Налаштування Windows", "desktop"),
+    "find_places": ("Шукаю на карті", "search"), "play_soundcloud": ("Вмикаю SoundCloud", "play"),
+    "wait_for_user": ("Потрібен ти: увійди чи зареєструйся", "shield"), "video_seek": ("Перемотую відео", "play"),
+    "plan": ("План", "plan"), "find_leads": ("Шукаю клієнтів на картах", "search"),
+    "message_draft": ("Набираю повідомлення", "keyboard"), "message_send": ("Надсилаю повідомлення", "keyboard"),
+    "message_batch": ("Розсилка", "keyboard"), "check_messages": ("Переглядаю повідомлення", "eye"),
+    "app_control": ("Керую SkyNet", "app"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
+    "google": ("Відкриваю пошук", "globe"),
     "calculate": ("Рахую", "tool"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
     "memory_search": ("Згадую", "memory"), "memory_read": ("Читаю пам'ять", "memory"),
     "memory_write": ("Записую в пам'ять", "memory"), "memory_list": ("Пам'ять", "memory"),
@@ -138,6 +145,16 @@ def short_args(args: Any) -> dict[str, Any]:
     if not isinstance(args, dict):
         return {}
     return {str(k): (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v) for k, v in list(args.items())[:8]}
+
+
+def full_args(args: Any) -> dict[str, Any]:
+    """For the approval card: what is sent is shown whole, and a batch as one readable list."""
+    if isinstance(args, dict) and isinstance(args.get("messages"), list):
+        rows = [f"{i}. {m.get('to', '?')}: {m.get('text', '')}" for i, m in enumerate(args["messages"], 1) if isinstance(m, dict)]
+        return {"месенджер": args.get("app", ""), f"повідомлень {len(rows)}": "\n\n".join(rows)}
+    if not isinstance(args, dict):
+        return {}
+    return {str(k): (v[:4000] if isinstance(v, str) else v) for k, v in list(args.items())[:12]}
 
 
 class Engine:
@@ -239,6 +256,15 @@ class Engine:
         run.on_answer = on_answer
         run.on_cancel = self.stop
 
+        naming = None
+        from skynet import llm as skynet_llm
+
+        if self.agent.model_factory is skynet_llm.Router and self.turns <= 1:  # a new chat gets a name next to the answer
+            from skynet import config, titles
+
+            cfg = {**config.load(), **{k: v for k, v in overrides.items() if v is not None}}
+            naming = asyncio.create_task(titles.make(skynet_llm.Router(cfg), cfg["chat_model"], text))
+
         async def emit(ev: dict[str, Any]) -> None:
             kind = ev.get("type")
             if kind == "text":
@@ -254,7 +280,7 @@ class Engine:
                 lab, icon = label(name)
                 run.emit("tool.finished", {"label": lab, "icon": icon, "ok": bool(ev.get("ok")),
                                            "summary": str(ev.get("result", ""))[:1500], "args": args,
-                                           "ms": ev.get("ms")})
+                                           "ms": ev.get("ms"), "status": ev.get("status")})
             elif kind == "approve":
                 aid, name, level = str(ev["id"]), str(ev.get("tool", "")), str(ev.get("level", ""))
                 levels[aid] = level
@@ -265,13 +291,27 @@ class Engine:
                 run.emit("approval.requested", {
                     "id": aid, "tool": name, "label": lab, "icon": "card" if level == base.ALWAYS else icon,
                     "risk": "critical" if name in CRITICAL else ("high" if level == base.ALWAYS else "low"),
-                    "args": short_args(base.redact_any(ev.get("args") or {})), "always_confirm": level == base.ALWAYS})
+                    "args": full_args(base.redact_any(ev.get("args") or {})), "always_confirm": level == base.ALWAYS})
+            elif kind == "approve_done":  # the page let through: the «зроби це» card closes by itself
+                aid = str(ev.get("id"))
+                fut = run.approvals.get(aid)
+                if fut and not fut.done():
+                    fut.set_result(True)
+                run.emit("approval.resolved", {"id": aid})
+            elif kind == "plan":
+                plan = ev.get("plan") or []
+                cur = next((i for i, x in enumerate(plan) if x["state"] == "todo"), None)
+                lab = f"Крок {cur + 1}/{len(plan)}: {plan[cur]['text']}" if cur is not None else "План виконано"
+                run.emit("agent.status", {"label": lab[:160], "icon": "plan", "steps": [x["text"] for x in plan],
+                                          "plan": plan})  # plan: [{text, state: todo|done|dropped}]
             elif kind in ("note", "route"):
                 lab = ev.get("text") or (f"Протокол «{ev.get('name')}»" if ev.get("name") else str(ev.get("how", "")))
                 if lab:
                     run.emit("agent.status", {"label": str(lab)[:160], "icon": "plan" if kind == "route" else "brain"})
             elif kind == "model":
                 run.emit("agent.status", {"label": "Думаю", "icon": "brain", "model": ev.get("model")})
+            elif kind == "stopped":
+                failed["stopped"] = "1"
             elif kind == "error":
                 failed["err"] = str(ev.get("text", "Модель не відповіла"))
                 run.emit("error", {"message": failed["err"][:500]})
@@ -279,7 +319,9 @@ class Engine:
         run.emit("agent.status", {"label": "Думаю", "icon": "brain"})
         try:
             await self.agent.handle(text, emit, overrides)
-            run.status = "failed" if failed["err"] else "completed"
+            run.status = "cancelled" if failed.get("stopped") else "failed" if failed["err"] else "completed"
+            if naming is not None and run.status == "completed":
+                run.emit("chat.title", {"title": await naming})
             if run.status == "completed":
                 run.emit("message.completed", {"text": getattr(self.agent, "answer_text", ""), "finish_reason": "stop"})
         except asyncio.CancelledError:
@@ -288,6 +330,8 @@ class Engine:
             run.emit("error", {"message": f"{type(e).__name__}: {str(e)[:500]}"})
             run.status = "failed"
         finally:
+            if naming is not None and not naming.done():
+                naming.cancel()
             run.on_answer = None
             run.on_cancel = None
             for aid, fut in run.approvals.items():

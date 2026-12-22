@@ -228,13 +228,21 @@ def list_windows() -> str:
 
 @tool("window", "Вікна: minimize_all (робочий стіл), restore_all, або для одного вікна focus, minimize, maximize, restore, close.",
       {"action": {"type": "string", "enum": ["minimize_all", "restore_all", "focus", "minimize", "maximize", "restore", "close"]},
-       "name": {"type": "string", "description": "назва програми чи частина заголовка вікна (для одного вікна)"}},
+       "name": {"type": "string", "description": "вікно; для minimize_all: яке лишити (skynet = себе)"}},
       ["action"], level=FREE, timeout=15, danger=lambda a: SESSION if a.get("action") == "close" else None)
 def window(action: str, name: str = "") -> str:
     _need_win()
     if action in ("minimize_all", "restore_all"):
         # Win+D toggles the desktop; Win+M / Win+Shift+M is the explicit pair.
         keys = [VKEYS["win"], 0x4D]
+        if action == "minimize_all" and name:  # Win+M would take the kept window too: one by one
+            keep = name.casefold()
+            _minimized.clear()
+            for h, title, pname in windows():
+                if not user32.IsIconic(h) and keep not in f"{title} {pname}".casefold():
+                    _minimized.append(h)
+                    user32.ShowWindow(h, SW["minimize"])
+            return f"згорнуто вікон: {len(_minimized)}, «{name}» лишив"
         if action == "minimize_all":
             _minimized.clear()
             for h, _, _ in windows():
@@ -260,12 +268,22 @@ def window(action: str, name: str = "") -> str:
         raise ToolError(f"не бачу вікна «{name}»")
     h, title, _ = w
     if action == "focus":
+        from .screen import remember_window
+
         focus(h)
+        remember_window()  # Skynet chose this window itself
     elif action == "close":
         user32.PostMessageW(h, 0x0010, 0, 0)  # WM_CLOSE: the app may still ask to save
     else:
         user32.ShowWindow(h, SW[action])
-    return f"{action}: {title}"
+    checks = {"focus": lambda: user32.GetForegroundWindow() == h, "close": lambda: not user32.IsWindow(h)
+              or not user32.IsWindowVisible(h), "minimize": lambda: bool(user32.IsIconic(h)),
+              "maximize": lambda: bool(user32.IsZoomed(h)), "restore": lambda: not user32.IsIconic(h)}
+    for _ in range(10):
+        if checks[action]():
+            return f"{action}: {title}"
+        time.sleep(0.15)
+    return f"{action}: {title} (не підтверджено: вікно не змінило стан, можливо програма щось питає)"
 
 
 NEW_DOC = ("без имени", "без імені", "untitled", "безымянный", "новий документ", "new document")
@@ -343,6 +361,11 @@ def type_text(text: str, window: str, enter: bool = False) -> str:
     if not w:
         raise ToolError(f"не бачу вікна «{window}», спершу відкрий програму")
     h, title, pname = w
+    from .screen import MESSENGERS
+
+    if enter and MESSENGERS.search(f"{title} {pname}"):
+        raise ToolError("у месенджері так не можна: Enter відправить текст у той чат, що випадково відкритий. "
+                        "Клич message_draft (to: кому), звір чат на екрані, тоді message_send")
     check_stop()
     focus(h)
     if user32.GetForegroundWindow() != h:

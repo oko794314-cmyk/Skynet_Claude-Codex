@@ -358,13 +358,18 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         return run.out()
 
     async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: str, overrides: dict[str, Any]) -> None:
-        async with lock:  # one task at a time: the agent owns the PC
-            engine.follow_chat(dialog)
-            run_state["run"] = run
-            try:
-                await engine.execute(run, task, overrides)
-            finally:
-                run_state["run"] = None
+        try:
+            async with lock:  # one task at a time: the agent owns the PC
+                engine.follow_chat(dialog)
+                run_state["run"] = run
+                try:
+                    await engine.execute(run, task, overrides)
+                finally:
+                    run_state["run"] = None
+        except asyncio.CancelledError:  # Stop while still waiting for the previous task: the chat must not hang
+            if run.status == "running":
+                run.status = "cancelled"
+                run.emit("run.status", {"status": run.status})
 
     def get_run(run_id: str) -> Run:
         if run_id not in runs:
@@ -431,8 +436,18 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     async def empty_list() -> list[Any]:
         return []
 
-    for path in ("/notifications", "/ui/commands"):
-        router.add_api_route(path, empty_list, methods=["GET"])
+    router.add_api_route("/notifications", empty_list, methods=["GET"])
+
+    # What the agent asks the window to do (theme, tab, notes): the window polls, does it and reports back.
+    from skynet.tools import appctl
+
+    @router.get("/ui/commands")
+    async def ui_commands() -> list[dict[str, Any]]:
+        return appctl.take()
+
+    @router.post("/ui/commands/{cid}/result")
+    async def ui_result(cid: str, body: dict[str, Any]) -> dict[str, bool]:
+        return {"ok": appctl.done(cid, body)}
 
     @router.get("/system/media")
     async def media() -> None:
