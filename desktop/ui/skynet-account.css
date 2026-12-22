@@ -1,0 +1,80 @@
+/* Акаунт: пропуск на шнурку й спокійна колонка з цифрами. У вузькому вікні одне під одним. */
+.win .body:has(>.me-page){position:relative;padding:0!important;overflow:hidden}
+.me-page{position:absolute;inset:0}
+.ac{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;container-type:inline-size;font-size:14px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 16%,transparent) transparent}
+.ac *{box-sizing:border-box}
+.ac [hidden]{display:none!important}
+.ac-wrap{display:grid;grid-template-columns:280px minmax(0,560px);justify-content:center;gap:40px;padding:0 24px 28px;min-height:100%}
+
+/* шнурок і картка */
+.ac-stage{position:sticky;top:0;align-self:start;display:flex;flex-direction:column;align-items:center;gap:18px;padding-bottom:8px}
+.ac-rig{display:flex;flex-direction:column;align-items:center;transform-origin:50% 0}
+.ac-strap{width:120px;height:96px;overflow:visible;margin-bottom:-12px;position:relative;z-index:1;pointer-events:none}
+.ac-strap path{fill:none;stroke:color-mix(in srgb,var(--acc) 70%,var(--surf));stroke-width:9}
+.ac-strap rect{fill:color-mix(in srgb,var(--ink) 62%,var(--surf))}
+.ac-strap .ac-ring{stroke:color-mix(in srgb,var(--ink) 62%,var(--surf));stroke-width:3}
+.ac-pass{position:relative;width:228px;padding:0 0 14px;display:flex;flex-direction:column;align-items:center;border-radius:18px;background:color-mix(in srgb,var(--ink) 7%,var(--surf));border:1px solid var(--line);box-shadow:0 22px 34px -20px #000d;cursor:grab;touch-action:none;user-select:none;transform-origin:50% 0;overflow:hidden}
+.ac-pass.held{cursor:grabbing}
+.ac-hole{position:absolute;z-index:2;top:9px;left:50%;width:34px;height:8px;margin-left:-17px;border-radius:8px;background:#0009}
+.ac-banner{align-self:stretch;height:86px}
+.ac-ava{position:relative;width:82px;height:82px;margin-top:-42px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:4px solid color-mix(in srgb,var(--ink) 7%,var(--surf));background:color-mix(in srgb,var(--acc) 30%,#1a140f);font-size:32px;font-weight:700}
+.ac-ava img{width:100%;height:100%;object-fit:cover}
+.ac-name{max-width:200px;margin-top:8px;font-size:19px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ac-role{font-size:12px;color:var(--mut)}
+.ac-nums{display:grid;grid-template-columns:repeat(3,1fr);align-self:stretch;margin:12px 12px 0;padding-top:10px;border-top:1px solid var(--line);text-align:center}
+.ac-nums div{display:grid;gap:1px;min-width:0}
+.ac-nums b{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-nums span{font-size:10.5px;color:var(--mut)}
+.ac-code{width:148px;height:22px;margin-top:12px;opacity:.45;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 9px,var(--ink) 9px 12px,transparent 12px 14px)}
+
+/* права колонка */
+.ac-side{min-width:0;padding-top:24px}
+.ac-side section{margin-bottom:28px}
+.ac-side h3{margin:0 0 12px;font-size:16px;font-weight:600}
+.ac-per{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
+.ac-per div{display:grid;gap:3px;padding:0 12px}
+.ac-per div:first-child{padding-left:0}
+.ac-per div+div{border-left:1px solid var(--line)}
+.ac-per span{font-size:12px;color:var(--mut)}
+.ac-per b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ac-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,auto);grid-auto-columns:1fr;gap:3px;margin-bottom:12px}
+.ac-heat i{aspect-ratio:1;border-radius:3px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.ac-heat [data-l="1"]{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.ac-heat [data-l="2"]{background:color-mix(in srgb,var(--acc) 50%,transparent)}
+.ac-heat [data-l="3"]{background:color-mix(in srgb,var(--acc) 74%,transparent)}
+.ac-heat [data-l="4"]{background:var(--acc)}
+.ac-model{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:6px 0;font-size:13px}
+.ac-model span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-model u{grid-column:1/-1;height:4px;border-radius:9px;background:color-mix(in srgb,var(--ink) 7%,transparent);overflow:hidden;text-decoration:none}
+.ac-model s{display:block;height:100%;background:var(--acc)}
+.ac-svc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-top:1px solid var(--line)}
+.ac-svc:first-child{border-top:0;padding-top:0}
+.ac-svc b{font-weight:500}
+.ac-svc em{font-style:normal;font-size:13px;color:var(--mut)}
+.ac-svc em.ok{color:var(--acc)}
+.ac-svc small{grid-column:1/-1;font-size:12.5px;color:var(--mut);overflow-wrap:anywhere}
+.ac-svc small.err{color:#ec937c}
+.ac [data-svcs]{margin-bottom:12px}
+.ac-note{margin:6px 0;font-size:12.5px;color:var(--mut);line-height:1.5}
+
+/* кнопки й поля */
+.ac-b{height:34px;padding:0 15px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background .15s}
+.ac-b:active{transform:scale(.97)}
+.ac-b:disabled{opacity:.5}
+.ac-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
+.ac-editor h3+.ac-row{border-top:0}
+.ac-row>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ac-in{width:100%;max-width:260px;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,var(--surf));color:var(--ink);font:inherit;font-size:13px}
+.ac-row input[type=color]{width:52px;height:34px;padding:0;border:0;background:none;cursor:pointer}
+.ac-row input[type=range]{width:200px;accent-color:var(--acc)}
+.ac-sw button{width:30px;height:30px;padding:0;border:0;border-radius:50%;cursor:pointer;outline:1px solid var(--line)}
+.ac-sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--ink)}
+.editing .ac-banner{cursor:move}
+
+@media(hover:hover) and (pointer:fine){.ac-b:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}}
+@container (max-width:680px){
+  .ac-wrap{grid-template-columns:minmax(0,1fr);gap:8px}
+  .ac-stage{position:static}
+  .ac-per{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0}
+  .ac-per div:nth-child(3){border-left:0;padding-left:0}
+}
