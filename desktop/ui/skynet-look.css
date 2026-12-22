@@ -84,3 +84,35 @@ html body #dock.dock .ico[aria-current="page"]:is(*,:hover),html body #dock.dock
   .lk-app i{width:44px;height:44px;border-radius:14px}
 }
 @media (prefers-reduced-motion:reduce){.lk-hi,.lk-pick,.lk-pick>div,.lk-app.busy i{animation:none}.lk-app i{transition:none}}
+
+/* повноекранні сторінки: замість смужки вікна великий заголовок */
+html body .win.main,html body .win.main .body{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html body .win.main .tbar{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html body .win.main .tbar .tab,html body .win.main .tbar .tab span,html body .win.main .tbar .tname,html body .win.main .tbar [class*=title]{font-size:24px!important;font-weight:600!important;letter-spacing:-.02em;background:none!important;border:0!important;max-width:none!important;color:var(--ink)}
+
+/* чат */
+html body .chat-v7{background:transparent!important}
+html body .chat-v7 .m.u,html body .chat-v7 .mline.u .m{background:var(--peach-g)!important;color:#1C1510!important;border:0!important;border-radius:20px 20px 6px 20px!important;font-weight:500}
+html body .chat-v7 .mline.b .m,html body .chat-v7 .m.b{background:transparent!important;border:0!important;padding-left:0;color:var(--ink)}
+html body .chat-v7 .mline{animation:lkmsg .24s var(--out)}
+@keyframes lkmsg{from{opacity:0;transform:translateY(8px)}}
+html body .sk-card{background:var(--panel)!important;border:1px solid var(--line)!important}
+html body .sk-card:focus-within{border-color:color-mix(in srgb,var(--acc) 65%,transparent)!important}
+html body .sk-cmp .sk-act[data-mode=up],html body .sk-cmp .sk-act[data-mode=stop]{background:var(--peach-g)!important;color:#1C1510!important}
+html body .welc>.skdrop-eyes,html body .skdrop .skdrop-eyes{width:170px!important;height:170px!important;background:url(look/mascot.png) center/contain no-repeat!important;margin:0 auto 10px!important;display:block!important;animation:lkfloat 4s ease-in-out infinite alternate}
+html body .welc>.skdrop-eyes>*,html body .skdrop .skdrop-eyes>*{display:none!important}
+@keyframes lkfloat{from{transform:translateY(-3px) rotate(-.6deg)}to{transform:translateY(5px) rotate(.6deg)}}
+/* маскот сидить над полем, коли є розмова */
+html body .chat-v7 .sk-cmp{position:relative}
+html body .chat-v7:has(.mline) .sk-cmp::before{content:"";position:absolute;right:-6px;bottom:calc(100% - 8px);width:104px;height:104px;background:url(look/mascot.png) center/contain no-repeat;pointer-events:none}
+@media (max-height:700px){html body .welc>.skdrop-eyes{width:104px!important;height:104px!important}html body .chat-v7:has(.mline) .sk-cmp::before{display:none}}
+@media (prefers-reduced-motion:reduce){html body .welc>.skdrop-eyes,html body .skdrop .skdrop-eyes,html body .chat-v7 .mline{animation:none}}
+/* на сторінках фон спокійний, гори лише вдома */
+html body .scene{transition:opacity .35s var(--out)}
+html body:has(.win.main:not([style*="display: none"])) .scene{opacity:0!important}
+html body div.win.win.main>.tbar.tbar{background:transparent!important;border:0!important;box-shadow:none!important}
+html body div.win.win.main>.body.body,html body div.win.win.main .chat-v7,html body div.win.win.main .chat-v7 .cbody,html body div.win.win.main .chat-v7 .msgs{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html body div.win.win.main .chat-v7 .bookmark-rail{background:transparent!important;border:0!important;border-right:1px solid #2B2520!important;border-radius:0!important}
+html body .win.main:not(#_):not(#__)>.tbar{background:none!important;border:0!important;box-shadow:none!important;outline:0!important}
+html body .win.main:not(#_):not(#__)>.body,html body .win.main:not(#_):not(#__) :is(.chatwrap,.chat-v7,.cbody,.msgs){background:none!important;border-color:transparent!important;box-shadow:none!important}
+html body .win.main:not(#_):not(#__) .bookmark-rail{background:none!important;border:0!important;border-right:1px solid #2B2520!important;border-radius:0!important}
