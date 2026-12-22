@@ -26,8 +26,26 @@
   /* Положення віджета зберігається ЧАСТКОЮ вільного місця (fx, fy від 0 до 1), а не пікселями: розставлений у малому вікні
      віджет у повноекранному лишається на тому ж відносному місці, а не «злипається» до центру. */
   const X0 = 70, Y0 = 56, RX = 10, RY = 80;
-  const spanOf = (w) => { const [ww, hh] = SIZES[w.s]; return [Math.max(1, innerWidth - ww - X0 - RX), Math.max(1, innerHeight - hh - Y0 - RY)]; };
+  const spanOf = (w) => { const [ww, hh] = sizeXY(w); return [Math.max(1, innerWidth - ww - X0 - RX), Math.max(1, innerHeight - hh - Y0 - RY)]; };
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  // Розмір картки: у рівній розстановці колонка сама задає ширину й висоту (aw, ah), інакше — звичайний S/M/L.
+  const sizeXY = (w) => (w.aw ? [w.aw, w.ah] : SIZES[w.s]);
+  const pinned = () => !!(ST.skwPin || {})[ST.desk]; // людина сама розставила віджети цього стола
+  /* Рівна розстановка: дві колонки дзеркально від годинника, що самі підлаштовуються під вікно. Годинник і поле вгорі
+     лишаються вільні за будь-якої ширини. Діє, поки віджети не пересунули руками. */
+  function columns(list) {
+    const W = innerWidth, H = innerHeight, mid = W < 1240 ? Math.max(380, W * 0.42) : 600, side = W < 1240 ? 26 : Math.max(48, Math.round(W * 0.05)), gap = 18;
+    document.documentElement.style.setProperty("--home-mid", Math.round(mid - 40) + "px");
+    const cw = Math.round(Math.min(W >= 1800 ? 360 : 320, (W - mid) / 2 - side - 8)), top0 = 72, bottom = 104;
+    const rank = { time: 0, weather: 1, tasks: 2, music: 3 }, sorted = [...list].sort((a, b) => (rank[a.t] ?? 9) - (rank[b.t] ?? 9));
+    const cols = [[], []]; sorted.forEach((w, i) => cols[i % 2].push(w));
+    cols.forEach((col, c) => {
+      const n = col.length; if (!n) return;
+      const hh = Math.max(120, Math.min(W >= 1800 ? 236 : 210, Math.floor((H - top0 - bottom - gap * (n - 1)) / n)));
+      const y0 = Math.max(top0, Math.round((H - bottom + top0 - (hh * n + gap * (n - 1))) / 2) - 20);
+      col.forEach((w, i) => { w.aw = cw; w.ah = hh; w.x = c ? W - side - cw : side; w.y = y0 + i * (hh + gap); });
+    });
+  }
   function frac(w) { const [sx, sy] = spanOf(w); w.fx = +clamp01((w.x - X0) / sx).toFixed(4); w.fy = +clamp01((w.y - Y0) / sy).toFixed(4); }
   function layout(w) { if (w.fx == null || w.fy == null) frac(w); const [sx, sy] = spanOf(w); w.x = Math.round(X0 + clamp01(w.fx) * sx); w.y = Math.round(Y0 + clamp01(w.fy) * sy); }
 
@@ -105,7 +123,7 @@
     [["weather", "m"], ["music", "m"], ["time", "s"], ["tasks", "s"]].forEach(([t, s]) => { const p = spot(s, out); const w = { id: uid(), t, s, x: p[0], y: p[1] }; frac(w); out.push(w); });
     return out;
   }
-  function rectOf(w) { const [ww, hh] = SIZES[w.s]; return { l: w.x, t: w.y, r: w.x + ww, b: w.y + hh }; }
+  function rectOf(w) { const [ww, hh] = sizeXY(w); return { l: w.x, t: w.y, r: w.x + ww, b: w.y + hh }; }
   function spot(size, list) {
     const [w, h] = SIZES[size], W = innerWidth, H = innerHeight, cx = W / 2, taken = list.map(rectOf);
     const free = (x, y) => !taken.some((r) => x < r.r + 14 && x + w > r.l - 14 && y < r.b + 14 && y + h > r.t - 14);
@@ -128,7 +146,7 @@
   let editing = false;
 
   function cardHTML(w, i) {
-    const T = TYPES[w.t], [ww, hh] = SIZES[w.s];
+    const T = TYPES[w.t], [ww, hh] = sizeXY(w);
     return `<div class="skw sz-${w.s}" data-id="${w.id}" data-t="${w.t}" style="left:${w.x}px;top:${w.y}px;width:${ww}px;height:${hh}px;--d:${i * 55}ms">
       <div class="skw-in"><div class="skw-h">${ic(T.icon, 14)}<span>${T.name}</span><i class="sp"></i><span class="skw-x" data-x></span></div><div class="skw-b"></div></div>
       <div class="skw-edit"><button data-size="s" class="${w.s === "s" ? "on" : ""}">S</button><button data-size="m" class="${w.s === "m" ? "on" : ""}">M</button><button data-size="l" class="${w.s === "l" ? "on" : ""}">L</button><button data-rm aria-label="Прибрати">${ic('<path d="M6 6l12 12M18 6 6 18"/>', 13)}</button></div></div>`;
@@ -136,7 +154,9 @@
   /* Позиції з часток під поточний розмір вікна. Якщо віджети через тісноту наклались — пізніший тимчасово відсувається
      на вільне місце; збережені частки (fx, fy) при цьому не змінюються, тож у більшому вікні все повертається на місце. */
   function arrange(list) {
-    list.forEach(layout);
+    if (!pinned()) return columns(list);
+    document.documentElement.style.removeProperty("--home-mid");
+    list.forEach((w) => { delete w.aw; delete w.ah; layout(w); });
     const overlap = (p, r) => p.l < r.r + 10 && p.r > r.l - 10 && p.t < r.b + 10 && p.b > r.t - 10;
     list.forEach((w, i) => { const prev = list.slice(0, i); if (prev.some((o) => overlap(rectOf(w), rectOf(o)))) { const p = spot(w.s, prev); w.x = p[0]; w.y = p[1]; } });
   }
@@ -144,7 +164,7 @@
     if (fitSizes()) return renderAll(false);
     const L = root(); if (!L) return;
     const list = deskList(); arrange(list);
-    qa(".skw", L).forEach((el) => { const w = list.find((x) => x.id === el.dataset.id); if (w) { el.style.left = w.x + "px"; el.style.top = w.y + "px"; } });
+    qa(".skw", L).forEach((el) => { const w = list.find((x) => x.id === el.dataset.id); if (w) { const [ww, hh] = sizeXY(w); Object.assign(el.style, { left: w.x + "px", top: w.y + "px", width: ww + "px", height: hh + "px" }); } });
   }
   function renderAll(anim) {
     const L = root(); if (!L) return;
@@ -314,6 +334,7 @@
 
   /* ---------------- розстановка: перетягування й розмір ---------------- */
   function resizeCard(card, w) {
+    if (!pinned()) { (ST.skwPin = ST.skwPin || {})[ST.desk] = 1; deskList().forEach((x) => { delete x.aw; delete x.ah; frac(x); }); persist(); reflow(); }
     const [ww, hh] = SIZES[w.s];
     layout(w);
     Object.assign(card.style, { width: ww + "px", height: hh + "px", left: w.x + "px", top: w.y + "px" });
@@ -327,14 +348,14 @@
     if (!editing && !e.target.closest(".skw-h")) return; // поза режимом розстановки тягнемо за заголовок
     e.preventDefault();
     const w = deskList().find((x) => x.id === card.dataset.id); if (!w) return;
-    const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y, [ww, hh] = SIZES[w.s];
+    const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y, [ww, hh] = sizeXY(w);
     card.classList.add("drag"); card.setPointerCapture(e.pointerId);
     const mv = (m) => {
       w.x = Math.round(Math.max(X0, Math.min(innerWidth - ww - RX, ox + m.clientX - sx)) / 10) * 10;
       w.y = Math.round(Math.max(Y0, Math.min(innerHeight - hh - RY, oy + m.clientY - sy)) / 10) * 10;
       card.style.left = w.x + "px"; card.style.top = w.y + "px";
     };
-    const up = () => { card.removeEventListener("pointermove", mv); card.removeEventListener("pointerup", up); card.classList.remove("drag"); frac(w); persist(); };
+    const up = () => { card.removeEventListener("pointermove", mv); card.removeEventListener("pointerup", up); card.classList.remove("drag"); if (w.x === ox && w.y === oy) return; const pin = !pinned(); if (pin) (ST.skwPin = ST.skwPin || {})[ST.desk] = 1; deskList().forEach((x) => { if (pin || x === w) { delete x.aw; delete x.ah; frac(x); } }); persist(); if (pin) reflow(); };
     card.addEventListener("pointermove", mv); card.addEventListener("pointerup", up);
   });
   const bar = document.createElement("div"); bar.id = "skwBar";
@@ -362,6 +383,7 @@
     showCtx(e.clientX, e.clientY, [
       ...(w ? [["size-s", "Розмір S", w.s === "s"], ["size-m", "Розмір M", w.s === "m"], ["size-l", "Розмір L", w.s === "l"], ["rm", "Прибрати віджет"], "-"] : []),
       ["add", "Додати віджет…"], ["edit", editing ? "Завершити розстановку" : "Розставити віджети"],
+      ...(pinned() ? [["even", "Вирівняти як було"]] : []),
     ]);
   });
   document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#skwCtx")) hideCtx(); }, true);
@@ -371,6 +393,7 @@
     const b = e.target.closest("[data-c]"); if (!b) return; const c = b.dataset.c; hideCtx();
     if (c === "add") openGallery();
     else if (c === "edit") setEdit(!editing);
+    else if (c === "even") { delete ST.skwPin[ST.desk]; persist(); renderAll(true); }
     else if (ctxCard) {
       const list = deskList(), i = list.findIndex((x) => x.id === ctxCard.dataset.id); if (i < 0) return;
       if (c === "rm") { list.splice(i, 1); persist(); renderAll(false); }

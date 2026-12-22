@@ -693,14 +693,14 @@
   const eb = h("div"); eb.id = "skEdgeB"; const el = h("div"); el.id = "skEdgeL"; body.append(eb, el);
   const isFull = () => WINS.some((w) => w.state === "open" && (w.main ? w.active !== "home" : w.el.classList.contains("full")));
   let wasFull = false;
-  const syncFull = () => { body.classList.toggle("sk-idle", !WINS.some((w) => w.state === "open")); const f = isFull(); if (f !== wasFull) { wasFull = f; body.classList.toggle("sk-full", f); if (!f) body.classList.remove("sk-dock-show", "sk-rail-show"); hidePop(true); } };
+  const syncFull = () => { body.classList.toggle("sk-idle", !WINS.some((w) => w.state === "open")); const f = isFull(); if (f !== wasFull) { wasFull = f; body.classList.toggle("sk-full", f); body.classList.toggle("sk-dock-show", f); if (!f) body.classList.remove("sk-rail-show"); hidePop(true); } };
   new MutationObserver(syncFull).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
   let dockT = 0, railT = 0;
   addEventListener("pointermove", (e) => {
     if (!wasFull) return;
     const nearB = e.clientY > innerHeight - 72 && Math.abs(e.clientX - innerWidth / 2) < innerWidth * 0.3, inDock = !!e.target.closest?.("#dock");
     if (nearB || inDock) { clearTimeout(dockT); dockT = 0; body.classList.add("sk-dock-show"); }
-    else if (body.classList.contains("sk-dock-show") && !dockT) dockT = setTimeout(() => { body.classList.remove("sk-dock-show"); dockT = 0; }, 500);
+    // у розділах док видно завжди, ховати його більше не треба
     const nearL = e.clientX < 56 && e.clientY > innerHeight * 0.1 && e.clientY < innerHeight * 0.9, inRail = !!e.target.closest?.("#skRail,#skPop");
     if (nearL || inRail) { clearTimeout(railT); railT = 0; body.classList.add("sk-rail-show"); }
     else if (body.classList.contains("sk-rail-show") && !railT) railT = setTimeout(() => { body.classList.remove("sk-rail-show"); railT = 0; }, 500);

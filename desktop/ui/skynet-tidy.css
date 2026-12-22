@@ -1,0 +1,28 @@
+/* Причесаний старий дизайн: відступи, док, шапка розділу, малі вікна. Підключається останнім. */
+:root{--t-out:cubic-bezier(.23,1,.32,1);--t-io:cubic-bezier(.77,0,.175,1)}
+/* Головна */
+#home .start{width:min(520px,var(--home-mid,520px))!important}
+#home .quick{max-width:var(--home-mid,560px)}
+.dock{opacity:.72}
+@media(max-height:700px){#home .htop{transform:scale(.84);transform-origin:50% 0}}
+/* невидимі смуги по краях більше не перехоплюють кліки */
+#skEdgeL,#skEdgeB,#skEdgeR{pointer-events:none!important}
+/* док: внизу, видимий у кожному розділі, спокійний */
+html body.sk-full.sk-full.sk-full.sk-full #dock{left:50%!important;right:auto!important;top:auto!important;bottom:12px!important;flex-direction:row!important;transform:translateX(-50%)!important;opacity:1!important;pointer-events:auto!important;transition:none!important;z-index:940;padding:5px;gap:4px;border-radius:17px;background:color-mix(in srgb,var(--surf) 96%,var(--ink) 4%)!important;backdrop-filter:none!important}
+html body.sk-full.sk-full.sk-full #dock .ico{width:40px;height:40px;border-radius:12px;background:transparent}
+html body #dock.dock .ico:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)!important;color:var(--ink)!important;transform:none}
+#dock .ico:active{transform:scale(.96)!important}
+html body #dock.dock .ico[aria-current="page"]:is(*,:hover){color:var(--acc)!important;background:color-mix(in srgb,var(--acc) 15%,transparent)!important}
+/* вміст закінчується над доком, а не під ним */
+html body.sk-full .win.main :is(.body,.body.flush){margin-bottom:76px!important}
+html body.sk-full .win.main .body:not(.flush){padding-bottom:20px!important}
+html body.sk-full.sk-dock-show .chat-v7 :is(.sk-cmp,.composer-preview){transform:none!important}
+/* шапка: назва зліва, кнопки справа */
+html body.sk-full .win.main .tbar{justify-content:space-between!important;backdrop-filter:none!important}
+html body.sk-full .win.main .tabs{flex:1 1 0!important}
+html body.sk-full .win.main .wb{margin-left:auto!important}
+.win.main .sep2,.win.main .cnt{display:none!important}
+/* розмиття лише там, де під ним щось рухається: на майже непрозорих панелях його не видно, а кадр воно з'їдає */
+.win.main,.win.main .body,.win.main .tbar,.skw-in,.hw .wcard{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.skw-in{background:color-mix(in srgb,var(--surf) 93%,transparent)}
+:is(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid color-mix(in srgb,var(--acc) 75%,transparent);outline-offset:2px}

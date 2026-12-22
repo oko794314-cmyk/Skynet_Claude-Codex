@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="skynet-hub.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скайнет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2348,7 +2349,7 @@ dockEl.addEventListener('pointermove',e=>{if(!dd)return;
   const dx=e.clientX-dd.sx,dy=e.clientY-dd.sy;
   if(!dd.active&&Math.hypot(dx,dy)>10){dd.active=true;dd.ghost=ghostAt(dd.el);dd.ghost.style.width='46px';dd.ghost.style.height='46px'}
   if(dd.active)moveGhost(dd.ghost,e.clientX,e.clientY)});
-function dockToggle(app){const det=WINS.find(w=>!w.main&&w.tabIds.some(id=>tabById(id).app===app));if(det){if(det.state==='min')restoreWin(det);else minimizeWin(det);return;}const m=WINS.find(w=>w.main);if(m&&m.tabIds.some(id=>tabById(id).app===app)){if(m.state==='min')restoreWin(m);else focusWin(m);renderDock();return;}openApp(app);}
+function dockToggle(app){const det=WINS.find(w=>!w.main&&w.tabIds.some(id=>tabById(id).app===app));if(det){if(det.state==='min')restoreWin(det);else minimizeWin(det);return;}const m=WINS.find(w=>w.main),mt=m&&m.tabIds.find(id=>tabById(id).app===app);if(mt){if(m.active!==mt){m.active=mt;renderWin(m)}if(m.state==='min')restoreWin(m);else focusWin(m);renderDock();return;}openApp(app);}
 dockEl.addEventListener('pointerup',e=>{if(!dd)return;const d=dd;dd=null;
   if(!d.active){dockToggle(d.app);return}
   const gr=d.ghost.getBoundingClientRect();d.ghost.remove();
@@ -5743,7 +5744,7 @@ body{transition:background 1.4s var(--ease)}
 <script src="skynet-backend-bridge.js"></script><script src="skynet-tasks-sync.js"></script><script src="skynet-files.js"></script><script src="skynet-palette.js"></script><link rel="stylesheet" href="skynet-polish.css"><script src="skynet-polish.js"></script><script src="skynet-widgets.js"></script>
 <script src="skynet-update.js"></script><script src="skynet-activity.js"></script><script src="skynet-widgets-extra.js"></script><script src="skynet-widgets-more.js"></script>
 <script src="skynet-agent-settings.js"></script>
-<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"><link rel="stylesheet" href="skynet-perf.css"><script src="skynet-perf.js"></script><script src="skynet-settings-clean.js"></script></html>
+<script src="skynet-widgets-work.js"></script><script src="skynet-chatdock.js"></script><script src="skynet-popout.js"></script><script src="skynet-island-desk.js"></script><script src="skynet-ui-bridge.js"></script><script src="skynet-nodes.js"></script><script src="skynet-notify-speak.js"></script><script src="skynet-account.js"></script><link rel="stylesheet" href="skynet-harmony.css"><link rel="stylesheet" href="skynet-perf.css"><script src="skynet-perf.js"></script><script src="skynet-settings-clean.js"></script><link rel="stylesheet" href="skynet-tidy.css"><script src="skynet-tidy.js"></script></html>
 
 
 

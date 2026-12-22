@@ -80,9 +80,9 @@ function makeRoomForBookmarks(){
 function followWindowMotion(){
   if(panel.parentElement!==document.body)document.body.append(panel);
   makeRoomForBookmarks();
-  requestAnimationFrame(followWindowMotion);
+  setTimeout(followWindowMotion, document.hidden ? 1000 : 200); // раніше крутилось кожен кадр
 }
-requestAnimationFrame(followWindowMotion);
+followWindowMotion();
 
 // Close the chat list as soon as the title bar is grabbed.
 document.addEventListener('pointerdown', event => {
