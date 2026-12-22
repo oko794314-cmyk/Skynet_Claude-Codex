@@ -12,14 +12,14 @@
   let box = null;
   function close() { if (!box) return; const b = box; box = null; b.classList.add("out"); setTimeout(() => b.remove(), 200); removeEventListener("keydown", onKey, true); }
   function onKey(e) { if (e.key === "Escape" && box) { e.stopPropagation(); e.preventDefault(); close(); } }
-  function open(kind) {
+  function open(kind, ask) {
     close();
     box = document.createElement("div"); box.className = "lv-view " + kind; box.setAttribute("role", "dialog");
     box.innerHTML = '<div class="lv-mount"></div><button class="lv-x" aria-label="Закрити" title="Закрити (Esc)">×</button><div class="lv-body"><p class="lv-wait">Хвилинку…</p></div>';
     document.body.appendChild(box);
     addEventListener("keydown", onKey, true);
     box.querySelector(".lv-x").onclick = close;
-    VIEWS[kind](box.querySelector(".lv-body"), box).catch((e) => { if (box) box.querySelector(".lv-body").innerHTML = `<p class="lv-wait">Не вийшло: ${esc(e.message)}</p>`; });
+    VIEWS[kind](box.querySelector(".lv-body"), box, ask).catch((e) => { if (box) box.querySelector(".lv-body").innerHTML = `<p class="lv-wait">Не вийшло: ${esc(e.message)}</p>`; });
   }
 
   /* ---------- програми: чим частіше відкриваєш, тим більша кулька ---------- */
@@ -200,7 +200,64 @@
     };
   }
 
-  const VIEWS = { bubbles, morning, evening, feed, tidy };
+  /* ---------- «зроби тихіше і екран тепліший»: дві смуги, видно «було» і «стане» ---------- */
+  async function tune(el, view, ask) {
+    const q = (ask || "зроби тихіше і екран тепліший").toLowerCase();
+    const [vol, warm] = await Promise.all([got("/system/volume"), got("/system/warmth")]);
+    const was = { vol: vol && vol.level != null ? Math.round(vol.level * 100) : null, warm: warm && warm.available ? warm.percent : null };
+    const to = (v, down, up, step) => (v == null ? null : Math.max(0, Math.min(100, down.test(q) ? v - step : up.test(q) ? v + step : v)));
+    const now = { vol: to(was.vol, /тихіше/, /гучніше|голосніше/, 25), warm: to(was.warm, /холодніш/, /тепліш/, 45) };
+    const put = { vol: (v) => api("/system/volume", { method: "POST", body: JSON.stringify({ level: v }) }), warm: (v) => api("/system/warmth", { method: "PUT", body: JSON.stringify({ percent: v }) }) };
+    const card = (k, name, d, x) => now[k] == null ? "" : `<div class="fig-card tc" style="left:${x}px"><header><svg viewBox="0 0 24 24"><path d="${d}"/></svg><b>${name}</b><span>${was[k]} → <strong data-v="${k}">${now[k]}</strong></span></header>
+      <div class="tc-bar" style="--v:${now[k]}%"><u></u><em style="left:${was[k]}%"></em><input type="range" min="0" max="100" value="${now[k]}" data-k="${k}" aria-label="${name}"></div></div>`;
+    const words = esc(ask || "зроби тихіше і екран тепліший").replace(/(тихіше|гучніше|голосніше|тепліший|тепліше|холодніший|холодніше)/gi, "<em>$1</em>");
+    el.innerHTML = `<div class="fig ftn"><div class="panel"></div><h1>${words}</h1><svg class="links" viewBox="0 0 1440 900"><path d="M545 305C545 350 478 345 478 396"/><path d="M1015 305C1015 350 962 345 962 396"/></svg>
+      ${card("vol", "Гучність", "M4 9v6h4l5 4V5L8 9zM17 9c1.5 2 1.5 4 0 6", 248)}${card("warm", "Тепло екрана", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.500 17.500 19 19M19 5l-1.500 1.500M6.500 17.500 5 19", 732)}
+      <div class="row"><button class="fig-btn p" data-keep>↵&nbsp; Залишити так</button><button class="fig-btn" data-undo>Повернути</button><button class="fig-btn" data-eve aria-pressed="${!!ST.eveTune}">${ST.eveTune ? "✓ Так щовечора" : "Завжди так увечері"}</button></div>
+      <p>${now.warm == null ? "Тепло екрана на цьому комп'ютері недоступне." : "Зміни видно одразу. Повзунок можна потягнути рукою."}</p></div>`;
+    const apply = async (k, v) => { try { await put[k](v); } catch (e) { say(e.message); } };
+    for (const k of ["vol", "warm"]) if (now[k] != null && now[k] !== was[k]) apply(k, now[k]);
+    let timer = 0;
+    el.oninput = (e) => { const k = e.target.dataset.k; if (!k) return; now[k] = +e.target.value; e.target.parentElement.style.setProperty("--v", now[k] + "%"); el.querySelector(`[data-v="${k}"]`).textContent = now[k]; clearTimeout(timer); timer = setTimeout(() => apply(k, now[k]), 90); };
+    el.onclick = async (e) => {
+      if (e.target.closest("[data-keep]")) return close();
+      if (e.target.closest("[data-undo]")) { for (const k of ["vol", "warm"]) if (was[k] != null) await apply(k, was[k]); return close(); }
+      const b = e.target.closest("[data-eve]");
+      if (b) { ST.eveTune = ST.eveTune ? null : { vol: now.vol, warm: now.warm }; save(); b.textContent = ST.eveTune ? "✓ Так щовечора" : "Завжди так увечері"; b.setAttribute("aria-pressed", !!ST.eveTune); }
+    };
+  }
+
+  /* ---------- квитки: лише приклад, як виглядатиме підтвердження. Нічого не купується ---------- */
+  async function tickets(el) {
+    const COLS = [[300, 3], [523, 7], [971, 2]], taken = new Set([0, 17, 33, 41, 46, 58, 63, 70]);
+    let n = 0, seats = "";
+    for (let row = 0; row < 7; row++) for (const [x, count] of COLS) for (let i = 0; i < count; i++, n++) {
+      const pick = row === 4 && x === 523 && (i === 2 || i === 3), bow = x === 523 ? -10 : 0;
+      seats += `<button class="seat${pick ? " on" : ""}" ${taken.has(n) && !pick ? "disabled" : ""} style="left:${(x + i * 56) * 0.75}px;top:${(497 + row * 56 + bow) * 0.75}px" data-seat="${row + 1}:${n}" aria-label="Ряд ${row + 1}" aria-pressed="${pick}"></button>`;
+    }
+    el.innerHTML = `<div class="fig ftk"><div class="hall"><div class="bar">←&nbsp;&nbsp;↻<span>приклад, вибір місць</span></div><h2>Субота, 19:20</h2><p>Зал 3, український дубляж</p>
+        <svg viewBox="0 0 900 40" class="screen"><path d="M60 32Q450 -4 840 32"/></svg></div>${seats}<p class="foot" data-where></p><strong class="sum" data-sum></strong>
+      <div class="tk-side"><h1>Квитки на суботу</h1><ol><li class="ok">Знайшов сеанси</li><li class="ok">Ти вибрав 19:20</li><li class="ok">Вибрав два місця поруч</li><li class="now">Чекаю на твоє слово</li><li>Надішлю квитки в чат</li></ol>
+        <img src="look/mascot.png" alt=""><div class="fig-card pay"><h3 data-ask></h3><p>Це приклад: оплату не підключено.</p><div class="slide"><span>Потягни, щоб оплатити</span><button aria-label="Потягни, щоб оплатити">»</button></div></div></div></div>`;
+    const count = () => {
+      const on = [...el.querySelectorAll(".seat.on")], sum = on.length * 180;
+      el.querySelector("[data-sum]").textContent = sum + " ₴"; el.querySelector("[data-ask]").textContent = sum ? `Оплатити ${sum} ₴?` : "Обери місця";
+      el.querySelector("[data-where]").textContent = on.length ? "Ряд " + [...new Set(on.map((s) => s.dataset.seat.split(":")[0]))].join(" і ") + ", місць: " + on.length : "Місця не вибрані";
+    };
+    el.onclick = (e) => { const s = e.target.closest(".seat"); if (!s) return; s.classList.toggle("on"); s.setAttribute("aria-pressed", s.classList.contains("on")); count(); };
+    const knob = el.querySelector(".slide button"), track = el.querySelector(".slide");
+    const done = () => { track.classList.add("done"); track.querySelector("span").textContent = "Не списано нічого: це приклад"; };
+    knob.onpointerdown = (e) => {
+      const x0 = e.clientX, k = track.getBoundingClientRect().width / track.offsetWidth, max = track.offsetWidth - knob.offsetWidth - 10;
+      let at = 0; knob.setPointerCapture(e.pointerId);
+      knob.onpointermove = (m) => { at = Math.max(0, Math.min(max, (m.clientX - x0) / k)); knob.style.translate = at + "px 0"; };
+      knob.onpointerup = () => { knob.onpointermove = knob.onpointerup = null; if (at > max * 0.9) done(); else knob.style.translate = "0 0"; };
+    };
+    knob.onkeydown = (e) => { if (e.key === "Enter") { knob.style.translate = track.offsetWidth - knob.offsetWidth - 10 + "px 0"; done(); } };
+    count();
+  }
+
+  const VIEWS = { bubbles, morning, evening, feed, tidy, tune, tickets };
   window.SkViews = { open, close };
   // щоп'ятниці лише відкриває екран: переносить тільки натиск кнопки
   setTimeout(() => { const d = new Date(), key = d.toDateString(); if (ST.tidyFriday && d.getDay() === 5 && ST.tidyAsked !== key) { ST.tidyAsked = key; save(); open("tidy"); } }, 4000);
@@ -212,12 +269,12 @@
   document.body.appendChild(bar);
   bar.onclick = (e) => { const b = e.target.closest("[data-view]"); if (b) open(b.dataset.view); };
   addEventListener("keydown", (e) => { if (e.altKey && e.code === "Space") { e.preventDefault(); box && box.classList.contains("bubbles") ? close() : open("bubbles"); } });
-  const PHRASE = [[/^(я )?вдома[.!]?$/i, "evening"], [/^(доброго ранку|ранок|брифінг)[.!]?$/i, "morning"], [/^(стрічка( дня)?|що ти зробив)[?.!]?$/i, "feed"], [/^прибери( мій)?( робочий)? стіл[.!]?$/i, "tidy"]];
+  const PHRASE = [[/^(я )?вдома[.!]?$/i, "evening"], [/^(доброго ранку|ранок|брифінг)[.!]?$/i, "morning"], [/^(стрічка( дня)?|що ти зробив)[?.!]?$/i, "feed"], [/^прибери( мій)?( робочий)? стіл[.!]?$/i, "tidy"], [/^(зроби )?.*(тихіше|гучніше|тепліш|холодніш).*(екран|тихіше|гучніше)?[.!]?$/i, "tune"], [/^(квитки|квитки в кіно)[.!]?$/i, "tickets"]];
   const catchPhrase = (e) => {
     if (e.type === "keydown" && e.key !== "Enter") return;
     const a = document.getElementById("ask"), hit = PHRASE.find(([re]) => re.test(a.value.trim()));
     if (!hit) return;
-    e.preventDefault(); e.stopImmediatePropagation(); a.value = ""; a.blur(); open(hit[1]);
+    e.preventDefault(); e.stopImmediatePropagation(); const said = a.value.trim(); a.value = ""; a.blur(); open(hit[1], said);
   };
   document.addEventListener("keydown", (e) => { if (e.target.id === "ask") catchPhrase(e); }, true);
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#go")) catchPhrase(e); }, true);

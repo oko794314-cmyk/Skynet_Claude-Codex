@@ -25,6 +25,13 @@
   async function tick() {
     const now = new Date(), today = now.toDateString();
     if (on("plan") && now.getHours() >= 8 && now.getHours() < 11 && state().planDay !== today && window.SkViews) { state().planDay = today; save(); window.SkViews.open("morning"); tell("Skynet", "Ось твій план на сьогодні"); }
+    if (ST.eveTune && now.getHours() >= 19 && state().tuneDay !== today && window.SkBackend) {
+      state().tuneDay = today; save();
+      const t = ST.eveTune;
+      if (t.vol != null) window.SkBackend.api("/system/volume", { method: "POST", body: JSON.stringify({ level: t.vol }) }).catch(() => {});
+      if (t.warm != null) window.SkBackend.api("/system/warmth", { method: "PUT", body: JSON.stringify({ percent: t.warm }) }).catch(() => {});
+      tell("Skynet", "Вечірні гучність і тепло екрана увімкнені");
+    }
     if (on("battery") && navigator.getBattery) {
       const b = await navigator.getBattery(), low = !b.charging && b.level < 0.2;
       if (low && !warned) tell("Skynet", `Заряд ${Math.round(b.level * 100)}%, під'єднай зарядку`);

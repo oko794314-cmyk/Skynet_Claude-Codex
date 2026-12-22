@@ -41,9 +41,14 @@ MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
-from . import tidy
+from . import tidy, warmth
 from .access import ACCESS
 from .undo import UNDO
+class VolumeIn(BaseModel):  # at module level: a model defined inside the router is read as a query parameter
+    level: float | None = None
+    muted: bool | None = None
+
+
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     date: str | None = None
@@ -610,10 +615,6 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         except Exception as e:  # noqa: BLE001
             raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
 
-    class VolumeIn(BaseModel):
-        level: float | None = None
-        muted: bool | None = None
-
     @router.put("/system/volume")
     async def set_volume(body: VolumeIn) -> dict[str, Any]:
         import asyncio
@@ -624,6 +625,16 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             return await asyncio.to_thread(volume_put, body.level, body.muted)
         except Exception as e:  # noqa: BLE001
             raise HTTPException(400, {"message": f"Гучність недоступна: {type(e).__name__}"}) from None
+
+    @router.get("/system/warmth")
+    async def warmth_state() -> dict[str, Any]:
+        return warmth.get()
+
+    @router.put("/system/warmth")
+    async def warmth_set(body: dict[str, int]) -> dict[str, Any]:
+        if not warmth.put(body.get("percent", 0)):
+            raise HTTPException(400, {"message": "Цей екран не дає змінити тепло кольорів"})
+        return warmth.get()
 
     @router.get("/system/update")
     async def update() -> dict[str, Any]:
