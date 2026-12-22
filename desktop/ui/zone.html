@@ -193,7 +193,7 @@ body.live .live-only{display:flex}
 
   async function openCard() {
     feed.innerHTML = ""; status.innerHTML = ""; $("title").textContent = "Що зробити із зоною?";
-    card.classList.add("on"); placeCard(); $("q").focus();
+    card.classList.add("on"); placeCard(); $("q").focus(); try { const pre = localStorage.getItem("sk-zone-q"); if (pre) { $("q").value = pre; localStorage.removeItem("sk-zone-q"); } } catch (_) {}
     try { S.dest = await api("/zone/destination"); } catch (_) { S.dest = null; }
     const d = $("dest"), al = $("allow");
     if (!S.dest || !S.dest.available) { d.textContent = "недоступно"; d.className = "badge block"; }

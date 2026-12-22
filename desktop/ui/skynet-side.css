@@ -59,3 +59,7 @@ html body.has-side.has-side.has-side.has-side #skChats{left:var(--side)!importan
 #skTop.off{opacity:0;translate:-50% -100%}
 body:has(.skdrop) #skTop{display:none}
 html body #home .clock:not([data-face]),html body #home .clock[data-face=digits]{font-weight:700;letter-spacing:-.035em}
+
+/* сторінок побільшало: на невисокому екрані рядки щільніші, щоб «Налаштування» не ховались під низ */
+@media (max-height:1040px){#skSide header{margin-bottom:0}#skSide nav{margin:4px -4px}#skSide h6{margin:5px 10px 2px}#skSide hr{margin:4px 8px}#skSide .sd-row [data-go],body.side-min #skSide .sd-row [data-go]{height:29px}#skSide .sd-row svg{width:16px;height:16px}}
+@media (max-height:860px){#skSide .sd-row [data-go],body.side-min #skSide .sd-row [data-go]{height:27px;font-size:13px}#skSide h6{display:none}}
