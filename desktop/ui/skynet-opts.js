@@ -161,9 +161,10 @@
     const one = (b) => `<div class="op-row op-bind"><button class="op-keys" data-act="bkey" data-v="${esc(b.id)}" aria-label="Змінити комбінацію">${grab === b.id ? "<em>Натисни комбінацію…</em>" : caps(b.keys)}</button>
       ${pick(`data-bact="${esc(b.id)}"`, "Дія", ACTS, b.action)}${btn("bdel", "Прибрати", `data-v="${esc(b.id)}"`)}
       ${b.action === "phrase" ? `<input class="op-in op-wide" data-bx="${esc(b.id)}" value="${esc(b.extra || "")}" placeholder="Яку фразу надіслати" aria-label="Фраза">` : ""}</div>`;
-    el.innerHTML = group("Працюють у будь-якій програмі", (bs.length ? bs.map(one).join("") : none("Поки жодної комбінації")) + `<div class="op-foot">${btn("badd", "Додати комбінацію", MAIN)}</div>`)
+    el.innerHTML = '<section class="op-g kb-card" data-kbd></section>' + group("Працюють у будь-якій програмі", (bs.length ? bs.map(one).join("") : none("Поки жодної комбінації")) + `<div class="op-foot">${btn("badd", "Додати комбінацію", MAIN)}</div>`)
       + group("У вікні Скайнета", [["Ctrl+N", "Новий чат"], ["Ctrl+B", "Шторка дня"], ["Escape", "Закрити те, що відкрито"]].map(([k, n]) => row(n, `<span class="op-keys op-still">${caps(k)}</span>`)).join(""))
-      + none("Комбінацію для сценарію задають у самому сценарії.");
+      + none("Комбінацію для сценарію задають у самому сценарії.");
+    if (window.SkKeys) window.SkKeys.mount(el.querySelector("[data-kbd]"));
   });
   function capture(id, done, cancel) { // чекаємо на натискання просто в сторінці, без окремого вікна
     grab = id; draw();

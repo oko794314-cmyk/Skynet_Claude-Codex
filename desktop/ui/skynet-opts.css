@@ -144,3 +144,37 @@ button.op-keys:active kbd{transform:translateY(1px)}
   .op-nav .op-q{height:32px;min-height:0;margin-bottom:4px}
   .op-nav{gap:1px}
 }
+
+/* клавіатура з підказками */
+.kb-card{padding:16px}
+.kb-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.kb-head b{display:block;font-size:19px;font-weight:700;letter-spacing:-.02em}
+.kb-head span{font-size:12.5px;color:var(--mut)}
+.kb-apps{display:flex;gap:4px;flex-wrap:wrap}
+.kb-apps button{height:28px;min-width:30px;padding:0 11px;border:0;border-radius:9px;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--mut);font:inherit;font-size:12.5px;cursor:pointer;transition:background .15s,color .15s,transform .16s var(--t-out)}
+.kb-apps button:active{transform:scale(.95)}
+.kb-apps button[aria-pressed=true]{background:var(--acc);color:#1b140f;font-weight:600}
+.kb-new{height:28px;width:130px}
+.kb{display:grid;gap:4px}
+.kb-row{display:flex;gap:4px}
+.kb-row button{flex:var(--w) 1 0;min-width:0;height:44px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:4px 5px;border:1px solid var(--line);border-bottom-color:color-mix(in srgb,#000 45%,var(--surf));border-bottom-width:2px;border-radius:8px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font:inherit;text-align:left;cursor:pointer;overflow:hidden;transition:background .18s,color .18s,border-color .18s,transform .12s var(--t-out)}
+.kb-row i{font-style:normal;font-size:10.5px;font-weight:600;line-height:1}
+.kb-row small{display:block;width:100%;font-size:8.5px;line-height:1.1;font-weight:600;overflow:hidden;overflow-wrap:anywhere;max-height:19px}
+.kb-row button:active{transform:translateY(1px)}
+.kb-row button.has{background:color-mix(in srgb,var(--acc) 17%,transparent);border-color:color-mix(in srgb,var(--acc) 42%,transparent);color:var(--ink)}
+.kb-row button.has i{color:var(--acc)}
+.kb-row button.own{border-style:dashed;border-bottom-style:solid}
+.kb-row button.edit{outline:2px solid var(--ink);outline-offset:1px}
+.kb-row button.hold{background:var(--acc);border-color:transparent;color:#1b140f}
+.kb-row button.hold i,.kb-row button.hold small{color:#1b140f}
+.kb-tip{margin:12px 0 0;font-size:12px;color:var(--mut)}
+.kb-edit{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.kb-edit kbd{padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--ink) 10%,var(--surf));font:inherit;font-size:12.5px;font-weight:600}
+.kb-edit .op-in{flex:1 1 180px;max-width:none}
+
+@container (max-width:980px){
+  .kb-card{padding:14px 12px}
+  .kb,.kb-row{gap:3px}
+  .kb-row button{padding:3px 3px}
+  .kb-row small{font-size:7.5px;letter-spacing:-.02em}
+}
