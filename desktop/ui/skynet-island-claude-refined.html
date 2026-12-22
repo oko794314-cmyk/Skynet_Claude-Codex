@@ -257,6 +257,7 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
     <div class="seg" id="mainSeg" role="tablist">
       <span class="ind" id="mainInd"></span>
       <button role="tab" data-v="home" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 10v9h12v-9"/></svg>Головна</button>
+      <button role="tab" data-v="music" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>Музика</button>
       <button role="tab" data-v="events" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>Події</button>
       <button role="tab" data-v="weather" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3.2"/><path d="M9 19h8.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.4 1.3A3 3 0 0 0 9 19z"/></svg>Погода</button>
       <button role="tab" data-v="time" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Час</button>
@@ -274,7 +275,7 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
     <div class="view" data-view="weather"><div id="skWx"></div></div>
 
     <!-- Музика: те, що справді грає в системі -->
-    <div class="view" data-view="music"><div id="skNp"></div></div>
+    <div class="view" data-view="music"><div id="skNp"></div><div id="skMu"></div></div>
 
     <!-- Час: годинник, секундомір, таймер -->
     <div class="view" data-view="time">
@@ -830,7 +831,7 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
   if(box.dataset.sig!==sig){box.dataset.sig=sig;
    if(on){box.innerHTML='<div class="np"><div class="np-cover">'+(n.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="np-info"><b>'+esc(n.title)+'</b><span>'+esc(n.artist||n.app||'')+'</span><div class="np-bar"><i></i></div></div><div class="np-ctl"><button data-m="prev" aria-label="Попередній">'+ic('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-m="toggle" aria-label="Пауза або грати">'+ic(n.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-m="next" aria-label="Наступний">'+ic('M17 5v14M5 5l9 7-9 7z')+'</button></div></div>';
     if(n.cover)box.querySelector('.np-cover').style.backgroundImage='url("'+String(n.cover).replace(/"/g,'%22')+'")';}
-   else box.innerHTML='<div class="sk-none">'+('Нічого не грає. Додай музику в лівій панелі.')+'</div>';}
+   else box.innerHTML='<div class="sk-none">'+('Нічого не грає. Увімкни щось у браузері чи плеєрі.')+'</div>';}
   const bar=box.querySelector('.np-bar i');if(bar&&on&&n.duration)bar.style.width=Math.min(100,n.position/n.duration*100)+'%';}
  addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='skynet-media')return;media={now:e.data.now,ok:!!e.data.ok};paintNp()});
  document.addEventListener('click',e=>{const b=e.target.closest('#skNp [data-m]');if(b&&host())host().postMessage({type:'skynet-media-control',action:b.dataset.m},location.origin)});
@@ -1074,48 +1075,13 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
 .bar.quiet>#ev{display:none}.bar.quiet{justify-content:center}
 /* контур острова стає еквалайзером: малюється на canvas (див. скрипт нижче) */
 .np-eq{display:none!important}
-#islandWave{position:fixed;top:0;z-index:49;pointer-events:none}
+#islandWave{position:fixed;top:0;z-index:9;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.act-ev .evi{animation:none}}
 </style>
 <script id="sk-island-live-js">
 (()=>{
  const $=s=>document.querySelector(s), isl=$('#island'), bar=$('#bar'), evt=$('#evt');
  if(!isl||!bar) return;
-  /* Рідкий контур: поки грає музика, межа острова «дихає» як еквалайзер — хвилі по боках і знизу */
- const cv=document.createElement('canvas');cv.id='islandWave';document.body.append(cv);const g=cv.getContext('2d');
- const PAD=22,N=16;let amp=0,want=0,bands=Array(N).fill(0),tgt=Array(N).fill(0),nextT=0,raf=0,W=0,H=0,dpr=1;
- const fit=()=>{const r=isl.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=Math.ceil(r.width+PAD*2);H=Math.ceil(r.height+PAD);cv.style.left=(r.left-PAD)+'px';cv.style.width=W+'px';cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)};
- try{new ResizeObserver(()=>{document.body.style.setProperty('--iw-live',isl.getBoundingClientRect().width+'px');fit()}).observe(isl)}catch(_){}
- addEventListener('resize',fit);fit();
- function outline(){ // точки нижнього контуру острова (зліва зверху → вниз → вправо → вгору) з нормалями назовні
-  const r=isl.getBoundingClientRect(),cs=getComputedStyle(isl),R=Math.min(parseFloat(cs.borderBottomLeftRadius)||18,r.height/2,r.width/2);
-  const x0=PAD,x1=PAD+r.width,yb=r.height,pts=[],step=4;
-  for(let y=0;y<=yb-R;y+=step)pts.push({x:x0,y,nx:-1,ny:0,k:y/yb});
-  for(let a=Math.PI;a>=Math.PI/2;a-=step/R){pts.push({x:x0+R+Math.cos(a)*R,y:yb-R+Math.sin(a)*R,nx:Math.cos(a),ny:Math.sin(a),k:1})}
-  for(let x=x0+R;x<=x1-R;x+=step)pts.push({x,y:yb,nx:0,ny:1,k:1});
-  for(let a=Math.PI/2;a>=0;a-=step/R){pts.push({x:x1-R+Math.cos(a)*R,y:yb-R+Math.sin(a)*R,nx:Math.cos(a),ny:Math.sin(a),k:1})}
-  for(let y=yb-R;y>=0;y-=step)pts.push({x:x1,y,nx:1,ny:0,k:y/yb});
-  return pts;
- }
- function frame(t){
-  raf=0;amp+=(want-amp)*(want>amp?.12:.07);
-  if(amp<.01&&!want){g.clearRect(0,0,W,H);return}
-  if(t>nextT){nextT=t+110;const beat=.45+.55*Math.abs(Math.sin(t/260));for(let i=0;i<N;i++)tgt[i]=Math.random()*(i<4?1:i<10?.8:.55)*beat}
-  for(let i=0;i<N;i++)bands[i]+=(tgt[i]-bands[i])*.28;
-  const pts=outline(),n=pts.length;g.clearRect(0,0,W,H);if(n<3)return;
-  const css=getComputedStyle(document.documentElement),peach=(css.getPropertyValue('--peach')||'#e8a77c').trim()||'#e8a77c';
-  // еквалайзер уздовж контуру: тонкі заокруглені «стовпчики», що ростуть назовні, у ритмі музики; без заливок
-  g.lineCap='round';g.lineWidth=2.4;g.strokeStyle=peach;g.shadowColor=peach;g.shadowBlur=7;
-  for(let i=0;i<n;i+=2){const p=pts[i],u=i/(n-1),f=u*(N-1),a=Math.floor(f),b=Math.min(N-1,a+1),v=bands[a]+(bands[b]-bands[a])*(f-a);
-   const len=(1.5+9.5*v)*amp*(.4+.6*p.k);if(len<.8)continue;
-   g.globalAlpha=Math.min(1,.35+.65*v)*Math.min(1,amp*1.4);
-   g.beginPath();g.moveTo(p.x+p.nx*3,p.y+p.ny*3);g.lineTo(p.x+p.nx*(3+len),p.y+p.ny*(3+len));g.stroke()}
-  g.globalAlpha=1;g.shadowBlur=0;
-  raf=requestAnimationFrame(frame);
- }
- const wave=on=>{want=on?1:0;if(!raf)raf=requestAnimationFrame(frame)};
- new MutationObserver(()=>wave(document.body.classList.contains('np-play')&&!isl.classList.contains('is-open'))).observe(document.body,{attributes:true,attributeFilter:['class']});
- new MutationObserver(()=>wave(document.body.classList.contains('np-play')&&!isl.classList.contains('is-open'))).observe(isl,{attributes:true,attributeFilter:['class']});
  const act=document.createElement('span');act.className='ev act-ev';act.setAttribute('aria-live','polite');act.innerHTML='<span class="evi"></span><span class="at"></span>';
  bar.insertBefore(act,$('#ev').nextSibling);
  const I={agent:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',timer:'<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5"/>',stopwatch:'<circle cx="12" cy="13" r="7.5"/><path d="M12 13V9M9.5 3h5M18.5 6.5l1.5-1.5"/>',focus:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',countdown:'<path d="M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4"/>',voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'};
@@ -1178,4 +1144,136 @@ input[type=date]{background:var(--glass-3);border:1px solid var(--line);border-r
 #mainSeg [data-v="tasks"] { order: 1; } #mainSeg [data-v="events"] { order: 2; }
 .view[data-view="home"] .hm-acts { grid-template-columns: repeat(3, 1fr) !important; }
 </style>
+<style id="sk-island-v4-css">
+/* очі: стежать за курсором; під час гри на весь екран просто дивляться */
+.eyes{display:flex;gap:4px;flex:none;animation:blink 6s infinite}
+.eyes[hidden]{display:none}
+.eyes i{width:11px;height:13px;border-radius:50%;background:var(--cream);display:grid;place-items:center;overflow:hidden}
+.eyes b{width:5px;height:5px;border-radius:50%;background:#171310;transform:translate(var(--ex,0px),var(--ey,0px));transition:transform .16s cubic-bezier(.23,1,.32,1)}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96.5%{transform:scaleY(.1)}}
+.bar.quiet{gap:14px}
+/* поки грає музика, смужка ширшає, а не росте вниз */
+.mini-np{display:none;align-items:center;gap:9px;min-width:0;flex:1}
+.mini-np .mc{width:30px;height:30px;border-radius:9px;flex:none;background:var(--glass-3) center/cover}
+.mini-np .ml{min-width:0;flex:1;font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ly-w{color:var(--cream-3);transition:color .18s ease}.ly-w.on{color:var(--cream)}.ly-w.now{color:var(--peach)}
+.island.has-np:not(.is-open),.gsil.has-np:not(.is-open){--iw:min(470px,calc(100vw - 20px))}
+.island.has-np .bar>.ev,.island.has-np .bar .weather-mini,.island.has-np .bar #batt{display:none}
+.island.has-np .bar>.mini-np{display:flex}
+.island.has-np .bar.quiet{justify-content:space-between}
+/* розділ «Музика» */
+.mu-top{display:flex;gap:14px;align-items:center}
+.mu-cover{width:104px;height:104px;border-radius:18px;flex:none;background:var(--glass-3) center/cover;display:grid;place-items:center;color:var(--cream-3)}
+.mu-cover svg{width:34px;height:34px}
+.mu-info{flex:1;min-width:0}
+.mu-info b,.mu-info>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-info b{font-size:17px;font-weight:800;letter-spacing:-.02em}.mu-info>span{margin-top:2px;font-size:12px;font-weight:600;color:var(--cream-3)}
+.mu-info .np-bar{margin:10px 0}
+.mu-ly{margin-top:12px;text-align:center;font-weight:700;line-height:1.35}
+.mu-ly p{margin:0;padding:2px 6px;font-size:12px;color:var(--cream-3);min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-ly p.cur{font-size:18px;white-space:normal;color:var(--cream);padding:6px}
+.mu-ly .btn{height:30px;font-size:12px}
+.mu-ly small{display:block;margin-top:6px;font-size:10.5px;font-weight:600;color:var(--cream-3)}
+/* рідкий край малюється під островом */
+body.liquid .island{box-shadow:none!important}
+@media(prefers-reduced-motion:reduce){.eyes{animation:none}.eyes b{transition:none}}
+</style>
+<script id="sk-island-v4-js">
+(()=>{
+ const $=s=>document.querySelector(s), isl=$('#island'), gsil=$('#gsil'), bar=$('#bar'), mu=$('#skMu');
+ if(!isl||!bar||!mu) return;
+ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const flag=(k,def)=>(localStorage.getItem('skynet.island.'+k)??def)==='1';
+ const host=()=>{try{return parent&&parent!==window?parent:null}catch(_){return null}};
+ const api=p=>{const h=host();return h&&h.SkBackend?h.SkBackend.api(p):Promise.reject(new Error('no backend'))};
+ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+ /* ---------- очі ---------- */
+ const eyes=document.createElement('span');eyes.className='eyes';eyes.setAttribute('aria-hidden','true');eyes.innerHTML='<i><b></b></i><i><b></b></i>';bar.prepend(eyes);
+ const look=(x,y)=>{eyes.style.setProperty('--ex',(x*3).toFixed(2)+'px');eyes.style.setProperty('--ey',(y*3.5).toFixed(2)+'px')};
+ let busy=false;
+ setInterval(async()=>{const show=flag('eyes','1');eyes.hidden=!show;
+  if(!show||busy||isl.classList.contains('is-open')||document.hidden||!host()||!host().SkBackend)return;busy=true;
+  try{const c=await api('/system/cursor');if(c.full)look(0,0);else{const dx=c.x-.5,dy=c.y+.02,d=Math.hypot(dx*1.8,dy)||1;look(Math.max(-1,Math.min(1,dx*1.8/d)),Math.max(-.2,Math.min(1,dy/d)))}}catch(_){}
+  busy=false},160);
+
+ /* ---------- музика й тексти ---------- */
+ const mini=document.createElement('span');mini.className='mini-np';mini.innerHTML='<span class="mc"></span><span class="ml"></span>';bar.insertBefore(mini,$('#ev'));
+ let now=null,lines=[],key='',state='off',shown='',lineKey='';
+ const pos=()=>now?now.position+(now.playing?(Date.now()-(now.at||Date.now()))/1000:0):0;
+ async function wantLyrics(){
+  if(!now||!flag('lyrics','0'))return;
+  const k=now.title+'|'+(now.artist||'');if(k===key)return;key=k;lines=[];state='wait';paint();
+  try{const r=await api('/system/lyrics?title='+encodeURIComponent(now.title)+'&artist='+encodeURIComponent(now.artist||''));if(k!==key)return;lines=r.lines||[];state=lines.length?'ok':'none'}catch(_){if(k!==key)return;state='err'}
+  paint();
+ }
+ function words(i){ // lrclib дає час лише для рядка: слова в ньому розподіляємо за довжиною
+  const t0=lines[i][0],t1=i+1<lines.length?lines[i+1][0]:t0+5,list=String(lines[i][1]||'♪').split(/\s+/).filter(Boolean);
+  const total=list.reduce((n,w)=>n+w.length+1,0),span=Math.max(.4,Math.min(t1-t0,total*.14+.8)),p=(pos()-t0)/span;
+  let acc=0;return list.map(w=>{const a=acc/total;acc+=w.length+1;const b=acc/total;return '<span class="ly-w'+(p>=b?' on':p>=a?' now':'')+'">'+esc(w)+'</span>'}).join(' ');
+ }
+ function paint(){
+  const on=!!(now&&now.title), showLy=on&&flag('lyrics','0')&&state==='ok';
+  const np=on&&now.playing&&!bar.classList.contains('has-act')&&!isl.classList.contains('listening');
+  [isl,gsil].forEach(e=>e.classList.toggle('has-np',!!np));
+  const sig=on?[now.title,now.artist,now.playing,now.cover||'',flag('lyrics','0'),state].join('|'):'none';
+  if(sig!==shown){shown=sig;lineKey='';
+   if(!on)mu.innerHTML='<div class="sk-none">Нічого не грає. Увімкни щось у браузері чи плеєрі.</div>';
+   else{
+    const P=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+    mu.innerHTML='<div class="mu-top"><div class="mu-cover">'+(now.cover?'':'<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>')+'</div><div class="mu-info"><b>'+esc(now.title)+'</b><span>'+esc(now.artist||'')+'</span><div class="np-bar"><i></i></div><div class="np-ctl"><button data-mu="prev" aria-label="Попередній">'+P('M7 5v14M19 5l-9 7 9 7z')+'</button><button class="main" data-mu="toggle" aria-label="Пауза або грати">'+P(now.playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z')+'</button><button data-mu="next" aria-label="Наступний">'+P('M17 5v14M5 5l9 7-9 7z')+'</button></div></div></div><div class="mu-ly">'+
+     (!flag('lyrics','0')?'<button type="button" class="btn ghost" data-mu="lyrics">Показувати текст пісні</button><small>Назва й виконавець підуть на lrclib.net</small>':state==='wait'?'<p>Шукаю текст…</p>':state==='ok'?'<p></p><p class="cur"></p><p></p>':state==='err'?'<p>Немає зв’язку з lrclib.net</p>':'<p>Тексту з часом для цієї пісні не знайшлось</p>')+'</div>';
+    if(now.cover){mu.querySelector('.mu-cover').style.backgroundImage=mini.firstChild.style.backgroundImage='url("'+String(now.cover).replace(/"/g,'%22')+'")'}else mini.firstChild.style.backgroundImage='';
+   }
+   if(window.__fit)window.__fit();
+  }
+  if(!on)return;
+  const b=mu.querySelector('.np-bar i');if(b&&now.duration)b.style.width=Math.min(100,pos()/now.duration*100)+'%';
+  let i=-1;if(showLy){const t=pos();while(i+1<lines.length&&lines[i+1][0]<=t+.05)i++}
+  const html=i>=0?words(i):esc(now.title+(now.artist?' · '+now.artist:''));
+  if(html!==lineKey){lineKey=html;mini.lastChild.innerHTML=html;
+   const p=mu.querySelectorAll('.mu-ly p');if(showLy&&p.length===3){p[0].textContent=i>0?lines[i-1][1]:'';p[1].innerHTML=i>=0?html:'♪';p[2].textContent=i+1<lines.length?lines[i+1][1]:'';if(window.__fit)window.__fit()}}
+ }
+ addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='skynet-media')return;now=e.data.now&&e.data.now.title?e.data.now:null;if(!now){key='';state='off';lines=[]}wantLyrics();paint();liquid()});
+ setInterval(()=>{if(now&&now.playing){wantLyrics();paint()}},200);
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-mu]');if(!b)return;const a=b.dataset.mu;
+  if(a==='lyrics'){localStorage.setItem('skynet.island.lyrics','1');key='';wantLyrics();paint()}else if(host())host().postMessage({type:'skynet-media-control',action:a},location.origin)});
+ new MutationObserver(()=>{paint();liquid()}).observe(isl,{attributes:true,attributeFilter:['class']});
+
+ /* ---------- рідкий край: поки грає музика, контур острова хвилюється ---------- */
+ const cv=document.createElement('canvas');cv.id='islandWave';document.body.append(cv);const g=cv.getContext('2d');
+ const PAD=22;let amp=0,want=0,raf=0;
+ function outline(r,R){ // лівий бік згори вниз → низ → правий бік угору, з нормалями назовні
+  const x0=PAD,x1=PAD+r.width,yb=r.height,pts=[],step=9;
+  for(let y=0;y<yb-R;y+=step)pts.push([x0,y,-1,0]);
+  for(let a=Math.PI;a>Math.PI/2;a-=step/R)pts.push([x0+R+Math.cos(a)*R,yb-R+Math.sin(a)*R,Math.cos(a),Math.sin(a)]);
+  for(let x=x0+R;x<x1-R;x+=step)pts.push([x,yb,0,1]);
+  for(let a=Math.PI/2;a>0;a-=step/R)pts.push([x1-R+Math.cos(a)*R,yb-R+Math.sin(a)*R,Math.cos(a),Math.sin(a)]);
+  for(let y=yb-R;y>=0;y-=step)pts.push([x1,y,1,0]);
+  return pts;
+ }
+ function frame(t){
+  raf=0;amp+=(want-amp)*.08;
+  const r=isl.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),W=Math.ceil(r.width+PAD*2),H=Math.ceil(r.height+PAD);
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px'}
+  cv.style.left=(r.left-PAD)+'px';g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  if(!want&&amp<.02){document.body.classList.remove('liquid');return}
+  const cs=getComputedStyle(isl),R=Math.min(parseFloat(cs.borderBottomLeftRadius)||18,r.height/2,r.width/2),pts=outline(r,R),n=pts.length,q=[];
+  let d=0;
+  for(let i=0;i<n;i++){const p=pts[i],u=i/(n-1),edge=Math.sin(u*Math.PI)**.45;d=u*r.width;
+   const wave=.5+.27*Math.sin(d*.045+t*.0052)+.15*Math.sin(d*.093-t*.0081)+.08*Math.sin(d*.171+t*.013),beat=.7+.3*Math.sin(t*.0121)*Math.sin(t*.0043);
+   const len=1+9*wave*beat*edge*amp;q.push([p[0]+p[2]*len,p[1]+p[3]*len])}
+  const css=getComputedStyle(document.documentElement),acc=(css.getPropertyValue('--sk-acc')||css.getPropertyValue('--peach')||'#e8a77c').trim();
+  g.beginPath();g.moveTo(PAD,0);g.lineTo(q[0][0],q[0][1]);
+  for(let i=1;i<n-1;i++)g.quadraticCurveTo(q[i][0],q[i][1],(q[i][0]+q[i+1][0])/2,(q[i][1]+q[i+1][1])/2);
+  g.lineTo(q[n-1][0],q[n-1][1]);g.lineTo(PAD+r.width,0);g.closePath();
+  g.fillStyle=(css.getPropertyValue('--island-bot')||'').trim()||'#171411';g.fill();
+  g.strokeStyle=acc;g.lineWidth=1.6;g.globalAlpha=.85*amp;g.shadowColor=acc;g.shadowBlur=9;g.stroke();g.globalAlpha=1;g.shadowBlur=0;
+  raf=requestAnimationFrame(frame);
+ }
+ function liquid(){want=!calm&&flag('wave','1')&&now&&now.playing&&!isl.classList.contains('is-open')?1:0;if(want)document.body.classList.add('liquid');if((want||amp>0)&&!raf)raf=requestAnimationFrame(frame)}
+ setInterval(liquid,1000);
+ paint();
+})();
+</script>
 </body></html>
