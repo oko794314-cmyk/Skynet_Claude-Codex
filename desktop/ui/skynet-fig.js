@@ -8,3 +8,11 @@
   const bar = document.querySelector(".lv-entry");
   if (bar) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Режими"; b.onclick = (e) => { e.stopPropagation(); openApp("mode"); }; bar.append(b); }
 })();
+/* Полотно 1440×900, як на макеті: екрани на ньому стоять піксель у піксель і масштабуються під вікно. */
+(() => {
+  const fit = () => {
+    const z = Math.min(innerWidth / 1440, innerHeight / 900), s = document.documentElement.style;
+    s.setProperty("--z", z); s.setProperty("--zx", (innerWidth - 1440 * z) / 2 + "px"); s.setProperty("--zy", (innerHeight - 900 * z) / 2 + "px");
+  };
+  fit(); addEventListener("resize", fit);
+})();

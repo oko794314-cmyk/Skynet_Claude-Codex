@@ -69,3 +69,86 @@ html body #dock.dock .ico svg{width:20px;height:20px;stroke-width:1.7}
   html body.lk-greet #home .start{top:calc(var(--u)*529)!important;bottom:auto!important;margin-top:0!important}
   html body.lk-greet #home #quick.lk-apps{top:calc(var(--u)*592)!important;bottom:auto!important;margin-top:0!important}
 }
+
+/* ---------- полотно макета ---------- */
+.fig{position:fixed;left:var(--zx,0px);top:var(--zy,0px);width:1440px;height:900px;transform:scale(var(--z,1));transform-origin:0 0;text-align:left}
+.fig h1{margin:0;font-weight:600;letter-spacing:-.025em;line-height:1.12}
+.fig p{margin:0}
+.fig .at{position:absolute}
+body:has(.lv-view) #dock{z-index:1150!important}
+body:has(.lv-view) .lv-entry{display:none}
+.fig-btn{height:44px;padding:0 20px;border-radius:22px;border:1px solid #463C33;background:linear-gradient(180deg,#322A24,#25201B);font-weight:600;font-size:14px;color:var(--ink);cursor:pointer;transition:transform .16s,filter .16s;white-space:nowrap}
+.fig-btn:hover{filter:brightness(1.12)}.fig-btn:active{transform:scale(.96)}
+.fig-btn.p{border:0;background:var(--peach-g);color:#1C1510;box-shadow:0 14px 30px color-mix(in srgb,var(--acc) 26%,transparent)}
+.fig-card{background:var(--panel);border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 48px rgba(0,0,0,.32)}
+
+/* ---------- плагіни ---------- */
+.fp h1{position:absolute;left:71px;top:92px;font-size:46px}
+.fp>p{position:absolute;left:300px;top:118px;width:760px;font-size:15px;color:var(--mut)}
+.fp>.fig-btn{position:absolute;right:71px;top:100px}
+.fp svg.wires{position:absolute;left:0;top:0;width:1440px;height:900px;pointer-events:none}
+.fp svg.wires path{fill:none;stroke-linecap:round;stroke-width:9;stroke:var(--acc)}
+.fp svg.wires path.lil{stroke:#BBA0DC}
+.fp svg.wires path.flow{stroke:#fff;stroke-opacity:.45;stroke-width:2.5;stroke-dasharray:4 26;animation:pbflow 1.4s linear infinite}
+.fp .tile{position:absolute;top:196px;width:200px;height:196px;padding:22px 22px;text-align:left;cursor:pointer;display:block;color:var(--ink);transition:transform .2s,border-color .2s}
+.fp .tile:hover{transform:translateY(-6px);border-color:var(--acc)}.fp .tile:active{transform:scale(.97)}
+.fp .tile i{position:absolute;right:22px;top:30px;width:9px;height:9px;border-radius:5px;background:#5a4d42}
+.fp .tile.on i{background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.fp .tile em{display:block;font-style:normal;font-size:26px;font-weight:700;color:var(--mut);line-height:1.1}.fp .tile.on em{color:var(--acc)}
+.fp .tile b{display:block;margin-top:22px;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp .tile small{display:block;margin-top:4px;color:var(--mut);font-size:13px}
+.fp .jack{position:absolute;width:42px;height:42px;margin:-21px;border-radius:50%;background:#0E0C0A;border:3px solid #55483C;pointer-events:none}
+.fp .plug{position:absolute;width:17px;height:34px;margin:-9px -8.5px;border-radius:7px;background:#F9D4B4;pointer-events:none}
+.fp .plug.lil{background:#DCCBF3}
+.fp .hub{position:absolute;left:380px;top:624px;width:680px;height:139px;padding:0 33px;display:flex;justify-content:space-between;align-items:flex-start;padding-top:46px}
+.fp .hub b{font-size:24px}.fp .hub span{font-size:13px;color:var(--mut)}
+.fp .mas{position:absolute;left:1166px;top:555px;width:175px}
+.fp .tip{position:absolute;left:1100px;top:750px;width:280px;height:auto;min-height:70px;max-height:96px;overflow:hidden;padding:16px 24px;font-size:13px;color:var(--mut);line-height:1.6;border-radius:24px}
+.fp .tip b{display:block;color:var(--ink)}
+.fp-back{position:relative;z-index:2;margin-bottom:12px}
+@keyframes pbflow{to{stroke-dashoffset:-60}}
+
+/* ---------- «Я вдома» ---------- */
+.lv-view.evening .lv-x,.lv-view.morning .lv-x,.lv-view.feed .lv-x{opacity:.45}.lv-view .lv-x:hover{opacity:1}
+.fe h1{position:absolute;left:71px;top:96px;font-size:54px}
+.fe>p{position:absolute;left:73px;top:246px;font-size:16px;color:var(--mut)}
+.fe>svg{position:absolute;inset:0;width:1440px;height:900px;pointer-events:none}
+.fe>svg path{fill:none;stroke:var(--acc);stroke-opacity:.55;stroke-width:3;stroke-dasharray:2 12;stroke-linecap:round}
+.fe>svg circle{fill:var(--acc)}.fe>svg circle.lil{fill:#BBA0DC}
+.fe .opt{position:absolute;width:300px;height:151px;padding:24px;text-align:left;cursor:pointer;color:var(--ink);animation:figup .45s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i)*.08s);transition:translate .2s,box-shadow .2s}
+.fe .opt b{display:flex;align-items:center;gap:12px;font-size:19px;margin-bottom:14px}.fe .opt b svg{width:22px;height:22px;fill:none;stroke:var(--acc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fe .opt span{display:block;font-size:14px;line-height:1.55;color:var(--mut)}
+.fe .opt:hover{translate:0 -6px}
+.fe .opt.mid{background:linear-gradient(180deg,#CDB2EC,#A98BD2);color:#1B1424;border:0}.fe .opt.mid b svg{stroke:#1B1424}.fe .opt.mid span{color:#3A2C4C}
+.fe .opt.chosen{box-shadow:0 0 0 4px var(--acc),0 20px 48px rgba(0,0,0,.4)}
+.fe img{position:absolute;left:637px;top:500px;width:168px}
+.fe time{position:absolute;top:706px;font-weight:600;font-size:15px}
+.fe .row{position:absolute;left:0;right:0;top:732px;display:flex;justify-content:center;gap:12px}
+@keyframes figup{from{opacity:0;transform:translateY(18px)}}
+
+/* ---------- ранок ---------- */
+.fm h1{position:absolute;left:71px;top:104px;font-size:70px}
+.fm .sub{position:absolute;left:73px;top:204px;width:560px;font-size:17px;line-height:1.55;color:#D9CBBA}
+.fm>.fig-btn{position:absolute;right:71px;top:104px}
+.fm>svg{position:absolute;inset:0;width:1440px;height:900px;pointer-events:none}
+.fm>svg .fill{fill:rgba(240,180,134,.14)}.fm>svg .line{fill:none;stroke:var(--acc);stroke-width:3;stroke-linejoin:round;stroke-dasharray:2200;animation:figdraw 1.4s ease-out both}
+.fm>svg .nowdot{fill:#BBA0DC;stroke:#14110F;stroke-width:3}
+.fm .pin{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;background:#FBE5CF;animation:figup .5s .5s both}
+.fm .pin::before{content:"";position:absolute;left:7px;bottom:12px;width:2px;height:var(--up);background:color-mix(in srgb,#FBE5CF 75%,transparent)}
+.fm .pin .fig-card{position:absolute;left:-6px;bottom:calc(var(--up) + 12px);min-width:150px;max-width:220px;padding:13px 18px;border-radius:20px;white-space:nowrap}
+.fm .pin b{display:block;font-size:13px;color:var(--acc)}.fm .pin span{display:block;margin-top:4px;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.fm .info{position:absolute;top:706px;width:420px;height:88px;padding:0 24px;display:flex;align-items:center;gap:16px;font-size:14.5px;line-height:1.45}
+.fm .info svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.fm .info span{overflow:hidden;max-height:44px}
+@keyframes figdraw{from{stroke-dashoffset:2200}}
+
+/* ---------- стрічка дня ---------- */
+.ff .lv-detail{position:absolute;left:71px;top:98px;width:860px;height:487px;max-width:none;padding:40px 44px;flex:none}
+.ff .ffside{position:absolute;left:981px;top:118px;width:390px}
+.ff .ffside h1{font-size:42px}.ff .ffside p{margin-top:20px;font-size:15px;line-height:1.6;color:var(--mut)}
+.ff .acts{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:28px}
+.ff .lv-tape{position:absolute;left:71px;top:628px;width:1298px;margin:0;padding:6px 0;gap:16px}
+.ff .lv-tape button{width:170px;height:104px}
+.ff .ruler{position:absolute;left:71px;top:762px;width:1298px;height:24px;background:repeating-linear-gradient(90deg,#6b5a4a 0 2px,transparent 2px 13px) bottom/100% 10px no-repeat,repeating-linear-gradient(90deg,#8a7560 0 2px,transparent 2px 130px) bottom/100% 18px no-repeat}
+.ff .ruler i{position:absolute;bottom:-4px;width:3px;height:36px;margin-left:-1.5px;border-radius:2px;background:var(--acc);transition:left .35s cubic-bezier(.2,.9,.3,1.1)}
+.fp .tile em svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}

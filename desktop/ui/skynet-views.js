@@ -67,15 +67,27 @@
     const first = timed[0], temp = /\d/.test(wx) ? ` За вікном ${wx}.` : "";
     const text = (n ? `${n} ${word} на сьогодні${first ? `, перша о ${first.at.slice(11, 16)}` : ""}.` : "На сьогодні нічого не заплановано.") + temp;
     const hello = h >= 5 && h < 12 ? "Доброго ранку" : h < 18 ? "Твій день" : "Добрий вечір";
-    // хребет: час доби зліва направо, з 6:00 до 24:00
-    const ridge = [[0, 78], [8, 70], [16, 52], [24, 64], [33, 72], [42, 40], [50, 58], [58, 78], [66, 62], [76, 55], [86, 66], [100, 60]];
-    const yAt = (x) => { for (let i = 1; i < ridge.length; i++) if (x <= ridge[i][0]) { const [a, b] = [ridge[i - 1], ridge[i]]; return a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); } return 60; };
-    const path = "M" + ridge.map(([x, y]) => `${x * 10} ${y * 3}`).join("L");
-    el.innerHTML = `<header><h1>${hello}</h1><p>${esc(text)}</p></header><button class="lv-btn p" data-say>Розкажи вголос</button>
-      <div class="lv-ridge"><svg viewBox="0 0 1000 300" preserveAspectRatio="none"><path d="${path}L1000 300L0 300Z" fill="rgba(240,180,134,.14)"/><path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
-      ${[9, 12, 15, 18, 21].map((t) => `<time style="left:${((t - 6) / 18) * 100}%">${t}:00</time>`).join("")}<i class="lv-now" title="Зараз" style="left:${Math.min(98, Math.max(2, ((new Date().getHours() + new Date().getMinutes() / 60 - 6) / 18) * 100))}%"></i>
-      ${timed.slice(0, 6).map((t, i) => { const m = +t.at.slice(11, 13) + +t.at.slice(14, 16) / 60, x = Math.min(94, Math.max(6, ((m - 6) / 18) * 100)); return `<div class="lv-pin" style="left:${x}%;top:${yAt(x)}%;--up:${i % 2 ? 96 : 54}px"><b>${t.at.slice(11, 16)}</b><span>${esc(t.title)}</span></div>`; }).join("")}</div>
-      <div class="lv-row">${todo.filter((t) => !t.at).slice(0, 3).map((t) => `<div class="lv-card">${esc(t.title)}</div>`).join("")}</div>`;
+    // хребет гір: час доби зліва направо, з 6:00 до 24:00, картки справ стоять на ньому
+    const ridge = [[0, 725], [40, 712], [110, 690], [170, 684], [225, 655], [300, 620], [360, 595], [412, 552], [470, 580], [520, 592], [570, 625], [620, 640], [680, 600], [750, 560], [822, 512], [880, 560], [930, 610], [990, 660], [1030, 678], [1085, 655], [1135, 625], [1190, 615], [1240, 605], [1290, 620], [1340, 628], [1390, 660], [1440, 690]];
+    const yAt = (x) => { for (let i = 1; i < ridge.length; i++) if (x <= ridge[i][0]) { const [p, q] = [ridge[i - 1], ridge[i]]; return p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]); } return 690; };
+    const X = (h) => Math.min(1330, Math.max(110, 120 + ((h - 6) / 18) * 1200)), path = "M" + ridge.map((p) => p.join(" ")).join("L");
+    const clock = new Date().getHours() + new Date().getMinutes() / 60;
+    let last = -999, high = false;
+    const pins = timed.slice(0, 6).map((t) => { const x = X(+t.at.slice(11, 13) + +t.at.slice(14, 16) / 60), y = yAt(x); high = x - last < 190 ? !high : false; last = x;
+      return `<div class="pin" style="left:${x}px;top:${y}px;--up:${high ? 160 : 70}px"><div class="fig-card"><b>${t.at.slice(11, 16)}</b><span>${esc(t.title)}</span></div></div>`; }).join("");
+    const deg = parseInt(wx, 10), dress = isNaN(deg) ? "" : deg < 0 ? " Вдягни теплу куртку." : deg < 10 ? " Візьми куртку." : deg > 24 ? " Буде спекотно." : "";
+    const free = todo.filter((t) => !t.at);
+    const info = [
+      ["M4 6h16v12H4zM4 7l8 6 8-6", free.length ? "Без часу: " + free.slice(0, 2).map((t) => t.title).join(", ") : n ? "Усі справи мають свій час" : "Додай справу в плані дня або скажи мені"],
+      ["M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.7 1.2A3.4 3.4 0 0 1 17 18z", isNaN(deg) ? "Погода зараз недоступна" : `За вікном ${wx}.${dress}`],
+      ["M3 8h15v8H3zM21 11v2M11 9l-2 3h3l-2 3", "Заряд дивлюся…"],
+    ];
+    el.innerHTML = `<div class="fig fm"><h1>${hello}</h1><p class="sub">${esc(text)}</p><button class="fig-btn p" data-say>Розкажи вголос</button>
+      <svg viewBox="0 0 1440 900"><path class="fill" d="${path}L1440 900L0 900Z"/><path class="line" d="${path}"/><circle class="nowdot" cx="${X(clock)}" cy="${yAt(X(clock))}" r="6"/></svg>
+      ${pins}${info.map(([d, t], i) => `<div class="fig-card info" style="left:${71 + i * 439}px"><svg viewBox="0 0 24 24"><path d="${d}"/></svg><span data-info="${i}">${esc(t)}</span></div>`).join("")}</div>`;
+    const power = el.querySelector('[data-info="2"]');
+    if (navigator.getBattery) navigator.getBattery().then((b) => { const k = Math.round(b.level * 100); power.textContent = b.charging ? (k >= 99 ? "Комп'ютер заряджений, живиться від мережі" : `Заряджається, зараз ${k}%`) : `Заряд ${k}%${k < 25 ? ", варто під'єднати зарядку" : ""}`; });
+    else power.textContent = "Заряд цей комп'ютер не повідомляє";
     el.querySelector("[data-say]").onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true;
       try {
@@ -98,11 +110,13 @@
     (scn || []).filter((s) => s.enabled).slice(0, next ? 2 : 3).forEach((s) => cards.push({ t: s.name, d: "Запущу твій сценарій.", id: s.id }));
     cards.push({ t: "Поговорити", d: "Напиши, що хочеться, і придумаємо.", act: "chat" });
     const list = cards.slice(0, 3);
-    el.innerHTML = `<header><h1>Ти вдома.<br>Вечір твій до 23:00.</h1><p>${next ? "Спершу справа з плану, далі як захочеш." : "На сьогодні нічого термінового."}</p></header>
-      <div class="lv-arc"><svg viewBox="0 0 1000 340" preserveAspectRatio="none"><path d="M60 330C60 -60 940 -60 940 330" fill="none" stroke="var(--acc)" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 9" vector-effect="non-scaling-stroke"/></svg>
-      ${list.map((c, i) => `<button class="lv-opt${i === 1 || list.length === 1 ? " mid" : ""} n${i}" data-i="${i}"><b>${esc(c.t)}</b><span>${esc(c.d)}</span></button>`).join("")}
-      <img src="look/mascot.png" alt=""><time class="a">${now}</time><time class="b">23:00</time></div>
-      <div class="lv-row"><button class="lv-btn p" data-pickone>Обери сам</button><button class="lv-btn" data-no>Не сьогодні</button></div>`;
+    const ICON = { study: "M12 6c-2-1.500-5-1.500-8-.500v13c3-1 6-1 8 .500 2-1.500 5-1.500 8-.500v-13c-3-1-6-1-8 .500zM12 6v13", work: "M4 8h16v11H4zM9 8V5h6v3M4 13h16", plan: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3", chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z", run: "M7 8h10a5 5 0 0 1 4 8c-1 2-3 2-4 0l-1-1H8l-1 1c-1 2-3 2-4 0a5 5 0 0 1 4-8zM8 10v4M6 12h4M16 11h.01M18 13h.01" };
+    const AT = list.length === 1 ? [[570, 300]] : [[160, 470], [570, 300], [980, 470]];
+    el.innerHTML = `<div class="fig fe"><h1>Ти вдома.<br>Вечір твій до 23:00.</h1><p>${next ? "Спершу справа з плану, далі як захочеш." : "На сьогодні нічого термінового."}</p>
+      <svg viewBox="0 0 1440 900"><path d="M200 690C200 116 1240 116 1240 690"/><circle cx="310" cy="425" r="8"/><circle cx="720" cy="260" r="8" class="lil"/><circle cx="1120" cy="415" r="8"/></svg>
+      ${list.map((c, i) => `<button class="fig-card opt${i === 1 || list.length === 1 ? " mid" : ""}" style="left:${AT[i][0]}px;top:${AT[i][1]}px;--i:${i}" data-i="${i}"><b><svg viewBox="0 0 24 24"><path d="${ICON[!c.id ? c.act : /навч|урок|study/i.test(c.t) ? "study" : /робот|work/i.test(c.t) ? "work" : "run"]}"/></svg>${esc(c.t)}</b><span>${esc(c.d)}</span></button>`).join("")}
+      <img src="look/mascot.png" alt=""><time style="left:180px">${now}</time><time style="left:1222px">23:00</time>
+      <div class="row"><button class="fig-btn p" data-pickone>Обери сам</button><button class="fig-btn" data-no>Не сьогодні</button></div></div>`;
     const run = async (c) => {
       close();
       if (c.id) { try { await api(`/scenarios/${c.id}/run`, { method: "POST", body: JSON.stringify({ text: "" }) }); say("Запущено: " + c.t); } catch (er) { say(er.message); } }
@@ -112,7 +126,7 @@
     el.onclick = (e) => {
       const o = e.target.closest("[data-i]"); if (o) return run(list[+o.dataset.i]);
       if (e.target.closest("[data-no]")) return close();
-      if (e.target.closest("[data-pickone]")) { const all = [...el.querySelectorAll(".lv-opt")], k = Math.floor(Math.random() * all.length); all.forEach((x, i) => x.classList.toggle("chosen", i === k)); setTimeout(() => run(list[k]), 800); }
+      if (e.target.closest("[data-pickone]")) { const all = [...el.querySelectorAll(".opt")], k = Math.floor(Math.random() * all.length); all.forEach((x, i) => x.classList.toggle("chosen", i === k)); setTimeout(() => run(list[k]), 800); }
     };
   }
 
@@ -125,14 +139,16 @@
     const list = (today.length ? today : rows).slice(-40);
     const names = (t) => { const l = window.SkNodes && window.SkNodes.labels && window.SkNodes.labels[t]; return (l && l[0]) || t.replace(/_/g, " "); };
     const head = today.length ? "Що я зробив сьогодні" : list.length ? "Сьогодні ще нічого. Ось останнє" : "Поки порожньо";
-    el.innerHTML = `<header><h1>${head}</h1><p>${list.length ? "Тисни на картку, щоб побачити, чим усе скінчилось." : "Щойно агент щось зробить на комп'ютері, це з'явиться тут."}</p></header>
-      <div class="lv-detail"></div><div class="lv-tape">${list.map((r, i) => `<button data-i="${i}" class="${r.outcome === "ok" ? "" : "bad"}"><time>${hhmm(stamp(r.at))}</time><b>${esc(names(r.tool))}</b></button>`).join("")}</div>`;
+    el.innerHTML = `<div class="fig ff"><div class="fig-card lv-detail"></div><div class="ffside"><h1>${head}</h1><p>${list.length ? "Тисни на картку внизу, щоб побачити, чим усе скінчилось." : "Щойно агент щось зробить на комп'ютері, це з'явиться тут."}</p><div class="acts"></div></div>
+      <div class="lv-tape">${list.map((r, i) => `<button data-i="${i}" class="${r.outcome === "ok" ? "" : "bad"}"><time>${hhmm(stamp(r.at))}</time><b>${esc(names(r.tool))}</b></button>`).join("")}</div><div class="ruler"><i></i></div></div>`;
     const show = (i) => {
       const r = list[i]; if (!r) return;
       el.querySelectorAll(".lv-tape button").forEach((b, k) => b.setAttribute("aria-pressed", k === i));
       const state = r.outcome === "ok" ? "Зроблено" : { "відмова": "Не дозволено", "помилка": "Помилка", "пауза": "Пауза", "зупинено": "Зупинено" }[r.outcome] || r.outcome;
       const note = r.outcome === "зупинено" ? "Ти натиснув «Стоп», тому цього не зроблено." : r.outcome === "пауза" ? "Агента було поставлено на паузу, тому цього не зроблено." : r.summary.replace(/^(OK|ПОМИЛКА|ВІДМОВА):?\s*/, "");
-      el.querySelector(".lv-detail").innerHTML = `<small>${hhmm(stamp(r.at))} · ${state}</small><h2>${esc(names(r.tool))}</h2><p>${esc(note)}</p>${r.undo ? '<button class="lv-btn p" data-undo>Повернути, як було</button>' : ""}`;
+      el.querySelector(".lv-detail").innerHTML = `<small>${hhmm(stamp(r.at))} · ${state}</small><h2>${esc(names(r.tool))}</h2><p>${esc(note)}</p>`;
+      el.querySelector(".acts").innerHTML = r.undo ? '<button class="fig-btn p" data-undo>↶&nbsp; Повернути, як було</button>' : "";
+      el.querySelector(".ruler i").style.left = (list.length > 1 ? (i / (list.length - 1)) * 100 : 50) + "%";
       const u = el.querySelector("[data-undo]");
       if (u) u.onclick = async () => { u.disabled = true; try { await api("/agent/journal/undo/" + r.undo, { method: "POST" }); r.undo = null; u.textContent = "Повернуто"; say("Повернуто, як було"); } catch (er) { u.disabled = false; say(er.message); } };
       el.querySelector(`.lv-tape [data-i="${i}"]`).scrollIntoView({ inline: "center", block: "nearest" });
@@ -143,6 +159,7 @@
 
   const VIEWS = { bubbles, morning, evening, feed };
   window.SkViews = { open, close };
+  document.getElementById("dock").addEventListener("click", close, true);
 
   /* входи: кнопки вгорі Головної, Alt+Пробіл і прості фрази в полі */
   const bar = document.createElement("nav"); bar.className = "lv-entry";
