@@ -46,9 +46,11 @@
   function board(list) {
     const inst = list.filter((p) => p.installed), live = inst.filter((p) => p.enabled).length;
     if (!inst.length) return `<div class="pboard empty"><div class="phub">Скайнет</div><svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="loose" d="M0 10C30 10 30 18 62 16"/></svg><span>Поки нічого не під’єднано. Встанови плагін нижче, і сюди потягнеться кабель.</span></div>`;
-    const row = 46, h = Math.max(row * inst.length, 92);
-    const cables = inst.map((p, i) => { const y = (h - row * inst.length) / 2 + row * i + row / 2, c = `M0 ${h / 2}C50 ${h / 2} 45 ${y} ${p.enabled ? 100 : 82} ${y}`; return p.enabled ? `<path d="${c}"/><path class="flow" d="${c}" style="animation-delay:-${i * 0.37}s"/>` : `<path class="off" d="${c}"/>`; }).join("");
-    return `<div class="pboard"><div class="phub">Скайнет<small>${live} з ${inst.length} під’єднано</small></div><svg viewBox="0 0 100 ${h}" style="height:${h}px" preserveAspectRatio="none" aria-hidden="true">${cables}</svg><div class="pplugs">${inst.map((p) => `<button type="button" class="${p.enabled ? "on" : ""}" data-pact="${p.enabled ? "off" : "on"}" data-pid="${p.id}" aria-pressed="${p.enabled}" title="${p.enabled ? "Вийняти (вимкнути)" : "Вставити (увімкнути)"}"><i></i>${esc(p.name)}</button>`).join("")}</div></div>`;
+    const top = inst.slice(0, 6), n = top.length, w = 1000;
+    const x = (i) => ((i + 0.5) / n) * w, into = (i) => w / 2 + (n === 1 ? 0 : (i / (n - 1) - 0.5) * Math.min(440, 110 * n));
+    const cables = top.map((p, i) => { const c = `M${x(i)} 0C${x(i)} 62 ${into(i)} 40 ${into(i)} 100`; return p.enabled ? `<path d="${c}"/><path class="flow" d="${c}"/>` : `<path class="off" d="M${x(i)} 0c0 30 12 40 6 56"/>`; }).join("");
+    return `<div class="pboard2"><div class="pb-row" style="max-width:${n * 190}px">${top.map((p) => `<button class="pb-tile ${p.enabled ? "on" : ""}" data-pact="${p.enabled ? "off" : "on"}" data-pid="${p.id}" title="${p.enabled ? "Витягнути кабель (вимкнути)" : "Вставити кабель (увімкнути)"}"><i></i><b>${esc(p.name)}</b><small>${p.enabled ? "підключено" : "вільний"}</small></button>`).join("")}</div>
+      <svg viewBox="0 0 ${w} 100" preserveAspectRatio="none" style="max-width:${n * 190}px" aria-hidden="true">${cables}</svg><div class="pb-hub">Скайнет<small>${live} з ${inst.length} під’єднано${inst.length > n ? ", решта в списку нижче" : ""}</small></div></div>`;
   }
   window.pluginsHtml = function () {
     if (S.list === null) { load(); return '<div class="muted" style="padding:20px">Завантажую плагіни…</div>'; }
