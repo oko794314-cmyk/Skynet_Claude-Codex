@@ -21,7 +21,7 @@
 (() => {
   "use strict";
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const S = { list: null, err: "", ask: null, busy: null };
+  const S = { list: null, err: "", ask: null, busy: null, q: "" };
   const rerender = () => { try { const w = WINS.find((x) => x.main); if (w) renderMain(w); } catch (_) {} };
   async function load() {
     try { S.list = await window.SkBackend.api("/plugins"); S.err = ""; } catch (e) { S.err = e.message; S.list = S.list || []; }
@@ -42,6 +42,14 @@
     } catch (e) { try { toast(e.message); } catch (_) {} }
     S.busy = null; S.ask = null; await load();
   }
+  /* щиток: увімкнені плагіни під’єднані кабелем, по якому біжить струм; тисни на плагін, щоб вийняти чи вставити */
+  function board(list) {
+    const inst = list.filter((p) => p.installed), live = inst.filter((p) => p.enabled).length;
+    if (!inst.length) return `<div class="pboard empty"><div class="phub">Скайнет</div><svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="loose" d="M0 10C30 10 30 18 62 16"/></svg><span>Поки нічого не під’єднано. Встанови плагін нижче, і сюди потягнеться кабель.</span></div>`;
+    const row = 46, h = Math.max(row * inst.length, 92);
+    const cables = inst.map((p, i) => { const y = (h - row * inst.length) / 2 + row * i + row / 2, c = `M0 ${h / 2}C50 ${h / 2} 45 ${y} ${p.enabled ? 100 : 82} ${y}`; return p.enabled ? `<path d="${c}"/><path class="flow" d="${c}" style="animation-delay:-${i * 0.37}s"/>` : `<path class="off" d="${c}"/>`; }).join("");
+    return `<div class="pboard"><div class="phub">Скайнет<small>${live} з ${inst.length} під’єднано</small></div><svg viewBox="0 0 100 ${h}" style="height:${h}px" preserveAspectRatio="none" aria-hidden="true">${cables}</svg><div class="pplugs">${inst.map((p) => `<button type="button" class="${p.enabled ? "on" : ""}" data-pact="${p.enabled ? "off" : "on"}" data-pid="${p.id}" aria-pressed="${p.enabled}" title="${p.enabled ? "Вийняти (вимкнути)" : "Вставити (увімкнути)"}"><i></i>${esc(p.name)}</button>`).join("")}</div></div>`;
+  }
   window.pluginsHtml = function () {
     if (S.list === null) { load(); return '<div class="muted" style="padding:20px">Завантажую плагіни…</div>'; }
     const f = ST.pf || "all", all = S.list, cnt = all.filter((p) => p.installed).length;
@@ -60,11 +68,13 @@
       const sc = p.installed && p.scenarios.length ? `<div class="muted" style="font-size:11.5px">Команди: ${esc(p.scenarios.join(", "))}</div>` : "";
       return `<div class="pcard2 ${p.installed ? "inst" : ""}"><div class="ptop"><div class="plogo" style="background:color-mix(in srgb,var(--ink) 10%,transparent)">${esc(p.letter)}</div><div class="pinfo2"><b>${esc(p.name)}</b><small>${esc(p.description)}</small></div></div>${perms}${mcpInfo}${sc}${foot}</div>`;
     };
-    return `<div class="pbar"><div class="pseg">${[["all", "Усі " + all.length], ["inst", "Встановлені " + cnt], ["free", "Доступні " + (all.length - cnt)]].map(([v, l]) => `<button data-pf="${v}" class="${f === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    return `${board(all)}<div class="pbar"><input class="psearch" type="search" placeholder="Знайти плагін…" value="${esc(S.q)}" aria-label="Знайти плагін"><div class="pseg">${[["all", "Усі " + all.length], ["inst", "Встановлені " + cnt], ["free", "Доступні " + (all.length - cnt)]].map(([v, l]) => `<button data-pf="${v}" class="${f === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       ${S.err ? `<div class="muted" style="color:var(--err,#e66);padding:8px 0">${esc(S.err)}</div>` : ""}
       <div class="pgrid">${shown.map(card).join("") || '<div class="muted">Тут порожньо</div>'}</div>`;
   };
   window.wirePlugins = function (body) {
+    const find = body.querySelector(".psearch"), filter = () => body.querySelectorAll(".pcard2").forEach((c) => { c.hidden = !c.textContent.toLowerCase().includes(S.q.trim().toLowerCase()); });
+    if (find) { find.addEventListener("input", () => { S.q = find.value; filter(); }); filter(); }
     body.querySelectorAll("[data-pf]").forEach((b) => b.addEventListener("click", () => { ST.pf = b.dataset.pf; try { save(); } catch (_) {} rerender(); }));
     body.querySelectorAll("[data-pact]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.pid, a = b.dataset.pact;

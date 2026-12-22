@@ -1,0 +1,25 @@
+/* порожній чат і щиток плагінів */
+.welc>.skdrop-eyes{justify-content:center;margin:0 auto 18px}
+.welc .chips{flex-wrap:wrap;justify-content:center}
+.pboard{display:grid;grid-template-columns:auto minmax(60px,1fr) auto;align-items:center;margin:0 0 14px;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.pboard svg{width:100%;overflow:visible}
+.pboard path{fill:none;stroke:color-mix(in srgb,var(--acc) 40%,transparent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round}
+.pboard path.flow{stroke:var(--acc);stroke-width:3;stroke-dasharray:6 26;animation:pflow 1.1s linear infinite}
+.pboard path.off,.pboard path.loose{stroke:color-mix(in srgb,var(--ink) 20%,transparent);stroke-dasharray:4 6}
+@keyframes pflow{to{stroke-dashoffset:-32}}
+.phub{display:grid;place-items:center;gap:2px;min-width:112px;padding:14px 16px;border:1px solid var(--acc);border-radius:16px;font-weight:700}
+.phub small{font-weight:400;font-size:11.5px;color:var(--mut)}
+.pplugs{display:grid;gap:8px}
+.pplugs button{display:flex;align-items:center;gap:10px;height:38px;min-width:150px;padding:0 14px;border:1px solid var(--line);border-radius:11px;background:none;color:var(--mut);font:inherit;font-size:13px;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),border-color .15s,color .15s}
+.pplugs button i{width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--ink) 25%,transparent)}
+.pplugs button.on{color:var(--ink);border-color:color-mix(in srgb,var(--acc) 55%,transparent)}
+.pplugs button.on i{background:var(--acc)}
+.pplugs button:hover{border-color:var(--acc)}
+.pplugs button:active{transform:scale(.97)}
+.pboard.empty>span{font-size:13px;color:var(--mut);max-width:260px}
+.psearch{height:34px;min-width:180px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--ink);font:inherit;font-size:13px}
+.psearch:focus{outline:0;border-color:var(--acc)}
+.pcard2[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.pboard path.flow{animation:none}}
+.pboard{max-width:1060px;margin-inline:auto;width:100%;box-sizing:border-box}
+.pboard.empty svg{height:44px}
