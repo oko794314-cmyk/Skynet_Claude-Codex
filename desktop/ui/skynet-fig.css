@@ -204,3 +204,29 @@ html body .sn .sn-b{height:44px;padding:0 20px;border-radius:22px;font-size:14px
 .sn-sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#8f8277;transition:translate .2s}
 .sn-sw[aria-checked=true]{background:var(--peach-g,#F0B486)}.sn-sw[aria-checked=true]::after{translate:18px 0;background:#1C1510}
 @media (max-width:1100px){.sn-mascot{display:none}.sn-rules{grid-template-columns:1fr}}
+
+/* ---------- чат, як на макеті ---------- */
+html body .chatwrap.chat-v7 .msgs{padding:calc(var(--u)*70) calc(var(--u)*24) 12px;gap:16px;align-items:stretch}
+html body .chatwrap.chat-v7 .msgs>*{width:100%;max-width:calc(var(--u)*900);margin-left:auto;margin-right:auto}
+html body .chatwrap.chat-v7 .msgs .m.u,html body .chatwrap.chat-v7 .msgs .m.u:hover{width:fit-content;max-width:min(calc(var(--u)*560),80%);margin-right:max(0px,calc(50% - var(--u)*450));background:var(--peach-g,#F0B486);color:#1C1510;border:0;border-radius:22px 22px 6px 22px;font-weight:600}
+html body .chatwrap.chat-v7 .msgs .m.u .mact{color:var(--ink)}
+html body .chatwrap.chat-v7 .msgs .m.b{background:none;border:0;box-shadow:none;padding-left:0;padding-right:0;line-height:1.65}
+html body .chatwrap.chat-v7 .sk-cmp,html body .chatwrap.chat-v7 .sk-cmp.open{width:min(calc(var(--u)*920),calc(100% - 32px));max-width:none;margin-left:auto;margin-right:auto}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card{height:auto!important;min-height:64px;display:flex;align-items:center;gap:10px;padding:8px 12px 8px 10px;border-radius:32px;overflow:visible;cursor:text}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card textarea{position:static;order:1;flex:1;width:auto;min-width:0;height:auto!important;max-height:130px;field-sizing:content;padding:12px 8px;opacity:1;transform:none;pointer-events:auto}
+html body .chatwrap.chat-v7 .sk-cmp .sk-ph,html body .chatwrap.chat-v7 .sk-cmp .sk-fade{display:none}
+html body .chatwrap.chat-v7 .sk-cmp .sk-tools{position:static;order:2;left:auto;right:auto;bottom:auto;opacity:1;filter:none;transform:none;pointer-events:auto;gap:8px;flex:none}
+html body .chatwrap.chat-v7 .sk-cmp .sk-plus{margin-left:0}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-act{position:relative;inset:auto;order:3;flex:none;width:46px;height:46px;background:var(--peach-g,#F0B486);color:#1C1510;border-radius:50%}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-mute{order:2}
+html body .chatwrap.chat-v7{position:relative}
+html body .chatwrap.chat-v7:has(.msgs>.m)::after{content:"";position:absolute;right:max(12px,calc(50% - var(--u)*520));bottom:calc(var(--u)*150);width:calc(var(--u)*120);height:calc(var(--u)*120);background:url(look/mascot.png) center/contain no-repeat;pointer-events:none;opacity:.95}
+html body #skChats{border:0;border-right:1px solid var(--line);border-radius:0;background:none;box-shadow:none;padding:calc(var(--u)*70) 16px 16px 24px}
+html body #skChats>:first-child b,html body #skChats h3{font-size:22px}
+html body #skChats .it{min-height:52px;border-radius:14px}
+html body .chatwrap.chat-v7 .msgs{justify-content:flex-start;align-content:flex-start}
+html body .chatwrap.chat-v7 .msgs>*{flex:0 0 auto}
+html body .chatwrap.chat-v7 .sk-cmp.sk-cmp{width:min(calc(var(--u)*920),calc(100% - 32px))!important;max-width:none!important;min-width:0}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-act .i{color:#1C1510!important}
+html body .chatwrap.chat-v7 .sk-cmp .sk-card .sk-act .i svg{width:17px;height:17px}
+html body.sk-full .win.main .chatwrap.chat-v7 .sk-cmp.sk-cmp{max-width:none!important;margin-bottom:26px}
