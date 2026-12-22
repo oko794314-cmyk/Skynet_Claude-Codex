@@ -23,6 +23,9 @@
     ["about", "Про Скайнет", '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'],
   ];
   const known = (id) => (NAV.some((t) => t[0] === id) ? id : "agent");
+  const SUB = { agent: "Хто він для тебе і як відповідає", models: "Чим агент думає", voice: "Як ви розмовляєте вголос", access: "Що йому можна без запитань", iface: "Кольори, шпалери, вікна", island: "Смужка вгорі екрана", binds: "Комбінації клавіш", memory: "Що він бачить і пам'ятає", integr: "Зв'язок з іншими сервісами", about: "Версія та твої дані" };
+  const headHtml = (id) => `<h2>${NAV.find((t) => t[0] === id)[1]}</h2><p>${SUB[id]}</p>`;
+  const tile = (go, k, v, note) => `<button class="op-tile" data-act="go" data-v="${go}"><small>${k}</small><b>${v}</b><span>${note}</span></button>`;
 
   /* ---------- цеглинки ---------- */
   const row = (name, ctl, note = "") => `<div class="op-row"><div class="op-n"><span>${name}</span>${note ? `<small>${note}</small>` : ""}</div><div class="op-c">${ctl}</div></div>`;
@@ -71,11 +74,8 @@
   const getProv = async () => { C.prov = await api("/providers").catch(() => []); };
   page("agent", (el) => {
     const m = ST.amodel && ST.amodel.m, cu = C.custom || [], modes = { ask: "питає про кожну дію", smart: "дрібне робить сам", trusted: "має довіру на час" };
-    const go = (v) => btn("go", "Змінити", `data-v="${v}"`);
-    el.innerHTML = group("Зараз", row("Модель", `<span class="op-v">${esc(m ? String(m).split("/").pop() : "не обрана")}</span>${go("models")}`)
-        + row("Самостійність", `<span class="op-v">${esc(C.perm ? modes[C.perm.mode] || C.perm.mode : "…")}</span>${go("access")}`)
-        + row("Розмова голосом", `<span class="op-v">${{ button: "за кнопкою", ptt: "рація", phrase: "за фразою" }[vmode()]}</span>${go("voice")}`))
-      + group("Як відповідати", `<textarea class="op-in op-ta" data-persona rows="4" placeholder="Наприклад: відповідай коротко, жартуй, звертайся на «ти»" aria-label="Як відповідати">${esc(ST.persona || "")}</textarea>`)
+    el.innerHTML = `<div class="op-tiles">${tile("models", "Модель", esc(m ? String(m).split("/").pop() : "Не обрана"), "думає й відповідає")}${tile("access", "Самостійність", esc(C.perm ? { ask: "Питає все", smart: "Розумно", trusted: "Довіряю" }[C.perm.mode] || C.perm.mode : "…"), esc(C.perm ? modes[C.perm.mode] || "" : ""))}${tile("voice", "Розмова", { button: "Кнопка", ptt: "Рація", phrase: "Фраза" }[vmode()], "як почати говорити")}</div>`
+      + group("Як відповідати", `<div class="op-chips">${["Коротко", "По-простому", "З гумором", "На «ти»", "Без води"].map((c) => `<button type="button" data-chip="${c}">${c}</button>`).join("")}</div><textarea class="op-in op-ta" data-persona rows="4" placeholder="Наприклад: відповідай коротко, жартуй, звертайся на «ти»" aria-label="Як відповідати">${esc(ST.persona || "")}</textarea>`)
       + (cu.length ? group("Інструменти, які агент зробив сам", cu.map((t) => row(esc(t.name), btn("cdel", "Видалити", `data-v="${esc(t.name)}"`), esc(String(t.description || "").slice(0, 120)))).join("")) : "");
   }, async () => {
     const [perm, custom] = await Promise.all([api("/agent/permissions").catch(() => C.perm), api("/agent/custom-tools").catch(() => [])]);
@@ -98,7 +98,7 @@
     const tg = C.tg;
     const bot = !tg ? wait : tg.connected ? row("Бот" + (tg.bot ? " @" + esc(tg.bot) : ""), `<span class="op-ok">підключено</span>${btn("tgoff", "Відключити")}`, "повідомлення надсилає лише з твого дозволу")
       : `<div class="op-form"><input class="op-in" data-tok type="password" placeholder="Токен бота від @BotFather" autocomplete="off" spellcheck="false" aria-label="Токен бота">${btn("tgon", "Підключити", MAIN)}</div><div class="op-msg" data-msg></div>`;
-    el.innerHTML = group("Telegram", bot);
+    el.innerHTML = group("Telegram", bot) + (tg && !tg.connected ? `<ol class="op-steps"><li><b>1</b><span>Напиши в Telegram боту <em>@BotFather</em> команду <em>/newbot</em></span></li><li><b>2</b><span>Придумай назву й скопіюй токен, який він дасть</span></li><li><b>3</b><span>Встав токен сюди й натисни «Підключити»</span></li></ol>` : "");
   }, async () => { C.tg = await api("/integrations/telegram").catch(() => ({})); });
 
   /* ================= Голос ================= */
@@ -183,7 +183,8 @@
   const ISLE = [["eyes", "Очі", "стежать за курсором, а під час гри просто дивляться", "1"], ["wave", "Рідкі краї під музику", "край хвилюється, поки щось грає", "1"], ["lyrics", "Тексти пісень", "назва й виконавець ідуть на lrclib.net", "0"]];
   page("island", (el) => {
     const on = !(window.SkIslandDesk && !window.SkIslandDesk.enabled);
-    el.innerHTML = group("Острівець", row("Показувати", sw("isle", on, "Показувати острівець"), "угорі екрана, поверх інших програм"))
+    el.innerHTML = `<div class="op-isle${on ? "" : " off"}${flag("eyes", "1") ? " eyes" : ""}${flag("wave", "1") ? " wave" : ""}${flag("lyrics", "0") ? " ly" : ""}" aria-hidden="true"><div class="isl"><span class="e"><i></i><i></i></span><span class="c"></span><span class="t"><span>Назва пісні · Виконавець</span><span>рядок із <em>пісні</em> під музику</span></span><span class="h">${new Date().toTimeString().slice(0, 5)}</span></div></div>`
+      + group("Острівець", row("Показувати", sw("isle", on, "Показувати острівець"), "угорі екрана, поверх інших програм"))
       + group("Що в ньому", ISLE.map(([k, n, h, def]) => row(n, sw("isle:" + k, flag(k, def), n), h)).join(""));
   });
 
@@ -191,7 +192,7 @@
   page("about", (el) => {
     const s = (window.SkUpdate && window.SkUpdate.state) || {}, i = s.info || {};
     const txt = s.busy ? s.msg || "Оновлюю…" : s.err || (s.available ? "Є нова версія" : s.msg || (i.current ? "Версія " + i.current : i.note || "Остання версія"));
-    el.innerHTML = group("Оновлення", row(esc(txt), btn("updcheck", "Перевірити") + (s.available && !s.busy ? btn("updgo", "Встановити", MAIN) : "")))
+    el.innerHTML = `<div class="op-tiles">${tile("memory", "Пам'ять", "Теки й факти", "що агент бачить")}${tile("binds", "Клавіші", "Комбінації", "швидкий доступ")}${tile("island", "Острівець", "Смужка вгорі", "музика, очі, текст")}</div>` + group("Оновлення", row(esc(txt), btn("updcheck", "Перевірити") + (s.available && !s.busy ? btn("updgo", "Встановити", MAIN) : "")))
       + group("Де лежать дані", none("Чати, нотатки й пам'ять зберігаються на цьому комп'ютері. Ключі лежать у файлі .env поруч із програмою або у сховищі Windows."));
   });
 
@@ -236,7 +237,7 @@
     ST.settab = known(id); keep(); if (!pane()) return;
     query = ""; const box = host.querySelector("[data-q]"); if (box) box.value = "";
     host.querySelectorAll("[data-nav]").forEach((b) => { if (b.dataset.nav === ST.settab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-    grab = ""; host.scrollTop = 0; const el = pane(); PAGES[ST.settab].view(el);
+    grab = ""; host.scrollTop = 0; const el = pane(); host.querySelector(".op-head").innerHTML = headHtml(ST.settab); PAGES[ST.settab].view(el);
     if (anim && !matchMedia("(prefers-reduced-motion:reduce)").matches) el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" });
     reload();
   }
@@ -279,11 +280,13 @@
   function click(e) {
     const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
     if (d.nav) return open(d.nav, true);
+    if (d.chip) { const box = pane().querySelector("[data-persona]"), v = box.value.trim(); if (!v.toLowerCase().includes(d.chip.toLowerCase())) box.value = v ? v.replace(/[.,]?$/, ", ") + d.chip.toLowerCase() : d.chip; ST.persona = box.value; keep(); return; }
     if (d.hit) return jump(d.hit, d.n);
     if (d.sw === "speak") return flip(t, (v) => { speak(v); setTimeout(draw, 170); });
     if (d.sw === "lite") return flip(t, (v) => window.SkPerf.lite(v));
-    if (d.sw === "isle") return flip(t, (v) => window.SkIslandDesk && window.SkIslandDesk.set(v));
-    if (d.sw && d.sw.startsWith("isle:")) return flip(t, (v) => localStorage.setItem("skynet.island." + d.sw.slice(5), v ? "1" : "0"));
+    const isle = () => pane().querySelector(".op-isle");
+    if (d.sw === "isle") return flip(t, (v) => { isle().classList.toggle("off", !v); return window.SkIslandDesk && window.SkIslandDesk.set(v); });
+    if (d.sw && d.sw.startsWith("isle:")) return flip(t, (v) => { isle().classList.toggle({ eyes: "eyes", wave: "wave", lyrics: "ly" }[d.sw.slice(5)], v); localStorage.setItem("skynet.island." + d.sw.slice(5), v ? "1" : "0"); });
     if (d.sw) return flip(t, async (v) => { const i = +d.sw.split(":")[1]; C.folders[i].on = v; try { await put("/agent/folders", { paths: C.folders.filter((f) => f.on).map((f) => f.path) }); } catch (err) { C.folders[i].on = !v; throw err; } });
     if (d.seg) return act(() => SEG[d.seg](d.v), t);
     if (d.hue) { desk()[d.hue] = d.v === "" ? null : +d.v; deskDone(); return draw(); }
@@ -315,7 +318,7 @@
   }
   function mount(el) {
     host = el;
-    el.innerHTML = `<div class="op-in-wrap"><nav class="op-nav" aria-label="Розділи налаштувань"><input class="op-in op-q" data-q type="search" placeholder="Пошук" autocomplete="off" aria-label="Пошук у налаштуваннях">${NAV.map(([id, n, ic]) => `<button data-nav="${id}" title="${n}">${I(ic)}<span>${n}</span></button>`).join("")}</nav><div class="op-pane"></div></div>`;
+    el.innerHTML = `<div class="op-in-wrap"><nav class="op-nav" aria-label="Розділи налаштувань"><input class="op-in op-q" data-q type="search" placeholder="Пошук" autocomplete="off" aria-label="Пошук у налаштуваннях">${NAV.map(([id, n, ic]) => `<button data-nav="${id}" title="${n}">${I(ic)}<span>${n}</span></button>`).join("")}</nav><div class="op-main"><header class="op-head"></header><div class="op-pane"></div></div></div>`;
     el.addEventListener("click", click); el.addEventListener("change", change); el.addEventListener("input", input);
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target.dataset.tok != null) el.querySelector('[data-act="tgon"]').click();

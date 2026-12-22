@@ -1,16 +1,45 @@
-/* Налаштування: одна колонка рядків без зайвих рамок, меню збоку; у вузькому вікні меню стає смугою зверху */
+/* Налаштування: заголовок, картки й плитки, меню збоку; у вузькому вікні меню стає смугою зверху */
 .op{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;container-type:inline-size;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 16%,transparent) transparent;font-size:14px}
 .win .body:has(>.op){position:relative;padding:0!important;overflow:hidden}
 .op *{box-sizing:border-box}
-.op-in-wrap{display:grid;grid-template-columns:184px minmax(0,680px);gap:44px;justify-content:center;padding:26px 24px 40px;min-height:100%}
+.op-in-wrap{display:grid;grid-template-columns:184px minmax(0,720px);gap:36px;justify-content:center;padding:26px 24px 40px;min-height:100%}
 .op-nav{position:sticky;top:26px;align-self:start;display:grid;gap:2px}
 .op-nav button{display:flex;align-items:center;gap:11px;height:38px;padding:0 12px;border:0;border-radius:11px;background:none;color:var(--mut);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;white-space:nowrap;transition:color .15s,background .15s}
 .op-nav svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .op-nav button[aria-current]{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--ink)}
 .op-nav button[aria-current] svg{color:var(--acc)}
-.op-pane{min-width:0}
-.op-g{margin:0 0 30px}
-.op-g h3{margin:0 0 6px;font-size:16px;font-weight:600;color:var(--ink);text-wrap:balance}
+.op-main,.op-pane{min-width:0}
+.op-head{margin:0 0 18px}
+.op-head h2{margin:0;font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.1;color:var(--ink)}
+.op-head p{margin:5px 0 0;font-size:13.5px;color:var(--mut)}
+.op-g{margin:0 0 14px;padding:14px 18px 8px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.op-g h3{margin:0 0 4px;font-size:12.5px;font-weight:600;color:var(--acc);text-wrap:balance}
+.op-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.op-tile{display:grid;align-content:start;gap:6px;min-height:112px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:transform .2s var(--t-out),border-color .2s}
+.op-tile small{font-size:12.5px;font-weight:600;color:var(--acc)}
+.op-tile b{font-size:19px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.2}
+.op-tile span{font-size:12px;color:var(--mut);line-height:1.4}
+.op-tile:active{transform:scale(.97)}
+.op-chips{display:flex;flex-wrap:wrap;gap:7px;padding:6px 0 4px}
+.op-chips button{height:30px;padding:0 12px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--mut);font:inherit;font-size:12.5px;cursor:pointer;transition:transform .16s var(--t-out),color .15s,border-color .15s}
+.op-chips button:active{transform:scale(.95)}
+.op-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.op-steps li{display:grid;align-content:start;gap:8px;padding:14px 16px;border:1px dashed var(--line);border-radius:18px;font-size:12.5px;line-height:1.5;color:var(--mut)}
+.op-steps b{width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.op-steps em{font-style:normal;color:var(--ink)}
+/* живий макет острівця */
+.op-isle{display:flex;justify-content:center;align-items:flex-start;height:96px;margin:0 0 14px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(160deg,color-mix(in srgb,var(--acc) 22%,var(--surf)),var(--surf) 70%);overflow:hidden}
+.op-isle .isl{display:flex;align-items:center;gap:10px;width:min(340px,90%);height:44px;padding:0 12px;border-radius:0 0 22px 22px;background:#171310;color:#f3e9d6;font-size:12px;font-weight:600;transition:opacity .25s,transform .35s var(--t-out),box-shadow .25s}
+.op-isle.off .isl{opacity:.25;transform:translateY(-22px)}
+.op-isle .e{display:none;gap:3px}.op-isle.eyes .e{display:flex}
+.op-isle .e i{width:10px;height:12px;border-radius:50%;background:radial-gradient(circle at 50% 62%,#171310 2.5px,#f3e9d6 3px)}
+.op-isle .c{width:26px;height:26px;flex:none;border-radius:8px;background:linear-gradient(135deg,#e8a77c,#5b46a8)}
+.op-isle .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op-isle .t span:last-child,.op-isle.ly .t span:first-child{display:none}.op-isle.ly .t span:last-child{display:inline}
+.op-isle .t em{font-style:normal;color:var(--acc)}
+.op-isle .h{font-variant-numeric:tabular-nums}
+.op-isle.wave:not(.off) .isl{animation:opLiquid 2.4s ease-in-out infinite;box-shadow:0 0 0 1.5px var(--acc),0 0 14px color-mix(in srgb,var(--acc) 55%,transparent)}
+@keyframes opLiquid{0%,100%{border-radius:0 0 22px 22px}33%{border-radius:0 0 30px 16px/0 0 26px 20px}66%{border-radius:0 0 17px 28px/0 0 20px 26px}}
 .op-row{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
 .op-g h3+.op-row,.op-g h3+div>.op-row:first-child,.op-list>.op-row:first-child{border-top:0}
 .op-col{flex-direction:column;align-items:stretch;justify-content:center;gap:10px;padding:13px 0}
@@ -81,13 +110,15 @@ button.op-keys:active kbd{transform:translateY(1px)}
 @keyframes opFlash{0%,40%{background:color-mix(in srgb,var(--acc) 22%,transparent)}100%{background:transparent}}
 
 @media(hover:hover) and (pointer:fine){
+  .op-tile:hover{border-color:color-mix(in srgb,var(--acc) 55%,transparent);transform:translateY(-2px)}
+  .op-chips button:hover{color:var(--ink);border-color:var(--acc)}
   .op-nav button:not([aria-current]):hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 5%,transparent)}
   .op-b:not([data-main]):hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
   .op-b[data-main]:hover{background:color-mix(in srgb,var(--acc) 88%,#fff)}
   .op-seg button:hover{color:var(--ink)}
 }
 @container (max-width:980px){
-  .op-in-wrap{grid-template-columns:176px minmax(0,680px);gap:28px}
+  .op-in-wrap{grid-template-columns:176px minmax(0,720px);gap:24px}
 }
 @container (max-width:800px){
   .op-in-wrap{grid-template-columns:minmax(0,1fr);align-content:start;gap:18px;padding:0 20px 28px}
@@ -97,6 +128,7 @@ button.op-keys:active kbd{transform:translateY(1px)}
   .op-nav svg{width:16px;height:16px}
 }
 @container (max-width:600px){
+  .op-tiles,.op-steps{grid-template-columns:minmax(0,1fr)}
   .op-nav button:not([aria-current]) span{display:none}
   .op-nav .op-q{width:120px}
   .op-row{flex-wrap:wrap;gap:8px 14px}
@@ -105,6 +137,9 @@ button.op-keys:active kbd{transform:translateY(1px)}
 
 /* невисоке вікно: усі розділи мають уміщатися без прокрутки */
 @media (max-height:660px){
+  .op-head h2{font-size:23px}
+  .op-head{margin-bottom:12px}
+  .op-tile{min-height:92px}
   .op-nav button{height:32px;min-height:0;font-size:13px}
   .op-nav .op-q{height:32px;min-height:0;margin-bottom:4px}
   .op-nav{gap:1px}
