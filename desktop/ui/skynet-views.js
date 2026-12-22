@@ -31,8 +31,29 @@
     el.innerHTML = `<h1>Чим частіше відкриваєш,<br>тим більша кулька</h1><div class="lv-bubbles">${names.map((n, i) => {
       const any = names.some((x) => use[x]), s = any ? Math.round(104 + 96 * Math.sqrt((use[n] || 0) / top)) : 132;
       return `<button data-app="${esc(n)}" class="${i === 0 && use[n] ? "top" : ""}" style="left:${PLACES[i][0]}%;top:${PLACES[i][1]}%;width:${s}px;height:${s}px;--i:${i}">${window.SkApps.mark(n)}<span>${esc(window.SkApps.short(n))}</span></button>`;
-    }).join("")}</div><footer><small>Alt і Пробіл відкривають це з будь-якої сторінки Скайнета.</small><button class="lv-btn" data-pins>Закріпити свої</button></footer>`;
+    }).join("")}</div><footer><small>Тягай кульки, як зручно. Alt і Пробіл відкривають це з будь-якої сторінки Скайнета.</small><button class="lv-btn" data-pins>Закріпити свої</button></footer>`;
+    /* кульки можна тягати: стають, де відпустиш, і місце запам'ятовується */
+    const field = el.querySelector(".lv-bubbles"), spots = ST.bubbles || (ST.bubbles = {});
+    let drag = null, moved = false;
+    field.querySelectorAll("[data-app]").forEach((b) => { const at = spots[b.dataset.app]; if (at) { b.style.left = at[0] + "%"; b.style.top = at[1] + "%"; } });
+    field.onpointerdown = (e) => {
+      const b = e.target.closest("[data-app]"); moved = false; if (!b || e.button) return;
+      const r = field.getBoundingClientRect(), s = b.getBoundingClientRect();
+      drag = { b, r, x: e.clientX, y: e.clientY, dx: s.x + s.width / 2 - e.clientX, dy: s.y + s.height / 2 - e.clientY, half: s.width / 2 };
+      b.setPointerCapture(e.pointerId);
+    };
+    field.onpointermove = (e) => {
+      if (!drag || (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6)) return;
+      moved = true; drag.b.classList.add("drag");
+      const fit = (v, size) => Math.max(drag.half, Math.min(size - drag.half, v)) / size * 100;
+      drag.b.style.left = fit(e.clientX + drag.dx - drag.r.x, drag.r.width) + "%"; drag.b.style.top = fit(e.clientY + drag.dy - drag.r.y, drag.r.height) + "%";
+    };
+    field.onpointerup = field.onpointercancel = () => {
+      if (drag && moved) { spots[drag.b.dataset.app] = [parseFloat(drag.b.style.left), parseFloat(drag.b.style.top)]; save(); drag.b.classList.remove("drag"); }
+      drag = null;
+    };
     el.onclick = (e) => {
+      if (moved) { moved = false; return; }
       const b = e.target.closest("[data-app]"); if (b) { close(); return window.SkApps.launch(b.dataset.app); }
       if (e.target.closest("[data-pins]")) { close(); window.SkApps.picker(); }
     };
