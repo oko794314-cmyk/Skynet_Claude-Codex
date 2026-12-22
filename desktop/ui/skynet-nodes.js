@@ -134,6 +134,8 @@
         <button class="skn-b" data-a="layout" title="Розкласти вузли акуратно">Розкласти</button>
         <button class="skn-b" data-a="save" title="Ctrl+S">Зберегти</button>
         <button class="skn-b p" data-a="run">▶ Запустити</button>
+        <button class="skn-b ic skn-t" data-a="text" title="Сценарії реченням і список">T</button>
+        <button class="skn-b ic skn-more" data-a="more" title="Ще: коли запускати, скасувати, розкласти, зберегти" aria-label="Ще">⋯</button>
       </div>
       <div class="skn-body">
         <main class="skn-cv" data-cv>
@@ -143,6 +145,7 @@
           <div class="skn-hint" data-hint><b>Порожнє полотно</b>Перетягни вузол із віконця «Вузли» або клікни по ньому. Тягни від кружечка вузла до іншого, щоб з'єднати.</div>
           <div class="skn-banner" data-banner></div>
           <svg class="skn-cut" data-cut></svg>
+          <div class="skn-quick" data-quick></div>
           <div class="skn-trash" data-trash><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Видалити</div>
           <div class="skn-tools"><button class="skn-b" data-a="pal" title="Показати чи сховати віконце з вузлами">☰ Блоки</button><button class="skn-b ic" data-a="zin" title="Збільшити">+</button><button class="skn-b ic" data-a="zout" title="Зменшити">−</button><button class="skn-b" data-a="fit">Весь граф</button></div>
           <canvas class="skn-mini" data-mini width="320" height="200"></canvas>
@@ -155,6 +158,28 @@
       <button class="skn-foot" data-a="log" title="Відкрити журнал запусків"><span data-foot></span><em>Журнал</em></button>`;
     document.body.append(root);
     bind();
+    const quick = q("[data-quick]");
+    const QB = [["when", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", "Коли запускати"], ["wait", "M6 3h12M6 21h12M7 3c0 6 5 6 5 9s-5 3-5 9M17 3c0 6-5 6-5 9s5 3 5 9", "Зачекати"],
+      ["tool:open_app", "M3 5h18v14H3zM3 9h18", "Відкрити програму"], ["tool:open_url", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18", "Відкрити сайт"],
+      ["tool:run_command", "M3 6h6l2 2h10v11H3z", "Команда в терміналі"], ["notify", "M21 4 3 11l6 2 2 6 3-4 5 4z", "Сповіщення"], ["tool:set_volume", "M4 9v6h4l5 4V5L8 9zM17 9c1.500 2 1.500 4 0 6", "Гучність"],
+      ["confirm", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z", "Спитати мене"], ["all", "M12 4l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 3v4M17 5h4", "Усі блоки"]];
+    quick.innerHTML = QB.map(([t, d, n]) => `<button data-q="${t}" title="${n}" aria-label="${n}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join("");
+    quick.onpointerdown = (e) => e.stopPropagation();
+    const palette = () => q("[data-a=pal]").click();
+    quick.onclick = (e) => {
+      const b = e.target.closest("[data-q]"); if (!b) return; e.stopPropagation();
+      const t = b.dataset.q;
+      if (t === "when") return q("[data-a=when]").click();
+      if (t === "all") return palette();
+      const last = [...S.cur.nodes].reverse().find((n) => S.sel.has(n.id)) || [...S.cur.nodes].reverse().find((n) => !S.cur.edges.some((x) => x.from === n.id) && n.type !== "comment");
+      if (last) addNode(t, last.x + 240, last.y); else addNode(t, 100, 100);
+    };
+    nodesEl().addEventListener("pointerdown", (e) => { if (e.target.closest("[data-after]")) e.stopPropagation(); }, true);
+    nodesEl().addEventListener("click", (e) => { const b = e.target.closest("[data-after]"); if (!b) return; e.stopPropagation(); S.sel = new Set([b.dataset.after]); renderNodes(); if (q("[data-palwin]").classList.contains("hid")) palette(); });
+    q("[data-a=more]").onclick = () => root.classList.toggle("tools");
+    q("[data-a=text]").onclick = async () => { await close(); if (!root.classList.contains("on")) openApp("cmds"); };
+    const dock = document.getElementById("dock");
+    if (dock) dock.addEventListener("click", () => { if (root.classList.contains("on")) close(); }, true);
   }
   const q = (s) => $(s, root);
 
@@ -197,6 +222,9 @@
   function renderNodes() {
     const host = nodesEl(); host.innerHTML = "";
     S.cur.nodes.forEach((n) => host.append(buildNode(n)));
+    S.cur.nodes.filter((n) => n.type !== "comment" && !S.cur.edges.some((e) => e.from === n.id) && portsOf(n).ports.length === 1).forEach((n) => {
+      const g = document.createElement("button"); g.className = "skn-ghost"; g.dataset.after = n.id; g.textContent = "+"; g.title = "Додати наступний крок"; g.style.cssText = `left:${n.x + 190}px;top:${n.y + 22}px`; host.append(g);
+    });
     q("[data-hint]").style.display = S.cur.nodes.length > 1 ? "none" : "";
     drawWires(); drawMini();
   }
@@ -220,7 +248,7 @@
       html += `<path class="skn-wire${S.selEdge === e.id ? " sel" : ""}${live ? " live" : ""}" d="${curve(a, b)}"/><path class="skn-spark" pathLength="100" d="${curve(a, b)}"/><path class="skn-hit" data-edge="${esc(e.id)}" d="${curve(a, b)}"/>`;
     }
     if (S.wire && S.wire.to) { const a = portPos(S.wire.from, S.wire.port, false); if (a) html += `<path class="skn-wire skn-tmp" d="${curve(a, S.wire.to)}"/>`; }
-    svg.innerHTML = html;
+    svg.innerHTML = html; svg.querySelectorAll("path.skn-wire:not(.skn-tmp)").forEach((p) => { const m = p.getPointAtLength(p.getTotalLength() / 2), c = document.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", m.x); c.setAttribute("cy", m.y); c.setAttribute("r", 7); c.setAttribute("class", "skn-mid"); svg.append(c); });
     linkedPorts();
     svg.style.pointerEvents = "none"; $$(".skn-hit", svg).forEach((p) => (p.style.pointerEvents = "stroke"));
   }
@@ -253,7 +281,7 @@
   function restore(s) { const d = JSON.parse(s); S.cur.nodes = d.nodes; S.cur.edges = d.edges; S.sel = new Set([...S.sel].filter((id) => d.nodes.some((n) => n.id === id))); renderNodes(); renderPane(); }
   function undo() { if (S.undo.length < 2) return; S.redo.push(S.undo.pop()); restore(S.undo[S.undo.length - 1]); touch(); }
   function redo() { const s = S.redo.pop(); if (!s) return; S.undo.push(s); restore(s); touch(); }
-  function setStatus(t, cls = "") { const e = q("[data-st]"); if (e) { e.textContent = t; e.className = "skn-st " + cls; } }
+  function setStatus(t, cls = "") { root.classList.toggle("dirty", !!S.dirty); const e = q("[data-st]"); if (e) { e.textContent = t; e.className = "skn-st " + cls; } }
   const nid = () => { while (S.cur.nodes.some((n) => n.id === "n" + S.nextN)) S.nextN++; return "n" + S.nextN++; };
   function defaultParams(d) { const p = {}; (d.params || []).forEach((x) => { if (x.default !== "" && x.default !== undefined && !(d.tool && !x.required)) p[x.key] = x.default; }); return p; }
 
@@ -299,7 +327,7 @@
     const c = cvEl().getBoundingClientRect(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     ns.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + 190); y1 = Math.max(y1, n.y + 110); });
     const pw = q("[data-palwin]"), ps = palState(), pad = pw && !ps.hidden && ps.x < 120 ? ps.x + ps.w : 0, free = c.width - pad; // щоб перший блок не ховався під віконцем «Блоки»
-    const k = Math.max(0.35, Math.min(1.1, Math.min((free - 80) / (x1 - x0), (c.height - 80) / (y1 - y0))));
+    const k = Math.max(0.35, Math.min(1.35, Math.min((free - 160) / (x1 - x0), (c.height - 330) / (y1 - y0))));
     S.view = { k, x: pad + (free - (x1 - x0) * k) / 2 - x0 * k, y: (c.height - (y1 - y0) * k) / 2 - y0 * k }; applyView(); drawWires();
   }
   function zoomAt(f, cx, cy) {
@@ -310,8 +338,8 @@
   /* ---------------- взаємодія з полотном ---------------- */
   const toWorld = (e) => { const c = cvEl().getBoundingClientRect(), v = S.view; return { x: (e.clientX - c.left - v.x) / v.k, y: (e.clientY - c.top - v.y) / v.k }; };
   /* віконце «Вузли»: пересувається, змінює розмір, згортається; місце запам'ятовується */
-  const PAL_KEY = "skynet.nodes.palette";
-  function palState() { try { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false }; } }
+  const PAL_KEY = "skynet.nodes.palette2";
+  function palState() { try { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: true, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false }; } }
   function palApply(st) {
     const w = q("[data-palwin]"), cv = cvEl(); if (!w || !cv) return; const c = cv.getBoundingClientRect();
     st.w = Math.max(200, Math.min(st.w, 520)); st.h = Math.max(160, Math.min(st.h, Math.max(200, c.height - 70)));

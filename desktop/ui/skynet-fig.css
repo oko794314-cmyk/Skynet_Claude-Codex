@@ -172,3 +172,14 @@ body:has(.lv-view) .lv-entry{display:none}
 .ft .ruler{position:absolute;left:71px;top:762px;width:1298px;height:24px;background:repeating-linear-gradient(90deg,#6b5a4a 0 2px,transparent 2px 13px) bottom/100% 10px no-repeat}
 .ft .ruler i{position:absolute;bottom:-4px;width:3px;height:36px;margin-left:-3px;background:var(--acc)}
 .ft .cut i{font-size:22px;line-height:1}
+
+/* редактор блоків: ці правила мають стояти після skynet-look.css */
+html body .skn-top{padding:calc(var(--u)*86) calc(var(--u)*71) 0}
+html body .skn-top .nm{width:420px;font-size:28px}
+html body .skn-top input[data-a=input]{border-radius:12px;height:36px}
+html body .skn-top .nm:not(:hover):not(:focus){border-color:transparent;background:none}
+html body .skn-node:not(.cmt) .skn-in,html body .skn-node.single .skn-out .dot{top:41px!important;margin:0!important}
+html body .skn-top>[data-a=text],html body .skn-top>[data-a=run],html body .skn-top>[data-a=more]{width:52px;height:52px}
+html body .skn-quick{gap:22px;padding:16px 22px;border-radius:30px}
+html body .skn-quick button{width:58px;height:58px;border-radius:18px}
+html body .skn-quick svg{width:26px;height:26px}
