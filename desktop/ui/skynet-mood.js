@@ -430,7 +430,7 @@
     const lateness = (d) => ((d.getHours() + 18) % 24) * 60 + d.getMinutes(); // доба починається о 6:00
     const late = mine.slice().sort((a, b) => lateness(b.d) - lateness(a.d))[0];
     const use = Object.entries((typeof ST !== "undefined" && ST.appUse) || {}).sort((a, b) => b[1] - a[1])[0];
-    const st = { time: late ? two(late.d.getHours()) + ":" + two(late.d.getMinutes()) : "—", app: use ? (use[0].length > 14 ? use[0].slice(0, 13) + "…" : use[0]) : "", uses: use ? use[1] : 0 };
+    const st = { time: late ? two(late.d.getHours()) + ":" + two(late.d.getMinutes()) : "—", app: use ? use[0] : "", uses: use ? use[1] : 0 };
     let pal = read("sk-wk-pal", 0) % PALETTES.length, hide = read("sk-wk-hide", false);
     const stars = Array.from({ length: 16 }, (_, i) => `<circle cx="${(i * 83 + 37) % 270 + 15}" cy="${(i * 137 + 30) % 280 + 20}" r="1.500" fill="#F5EBDD" opacity=".6"/>`).join("");
     el.innerHTML = `<h1>Твій тиждень</h1>
@@ -444,7 +444,7 @@
         <img alt="" src="look/mascot.png" style="position:absolute;left:104px;top:458px;width:236px;height:236px">
         <div style="left:32px;top:590px;font-size:20px;font-weight:700;color:#FFF3E4">SkyNet</div></div>
       <div class="card r"><div style="left:28px;top:44px;color:#F0B486">${svg("M7 8h10a4 4 0 0 1 4 4l-1 5c-1 2-3 1-5-2H9c-2 3-4 4-5 2l-1-5a4 4 0 0 1 4-4zM8 11v3M6.500 12.500h3M15 12h.010M17 14h.010", "i")}</div>
-        <div style="left:28px;top:196px;font-size:44px;line-height:48px;font-weight:700;letter-spacing:-2px">${st.uses ? `${st.uses} ${plural(st.uses, "запуск", "запуски", "запусків")}<br>${esc(st.app)}` : "Ще тихо"}</div>
+        <div style="left:28px;top:196px;font-size:44px;line-height:48px;font-weight:700;letter-spacing:-2px">${st.uses ? `${st.uses} ${plural(st.uses, "запуск", "запуски", "запусків")}<br><span>${esc(st.app)}</span>` : "Ще тихо"}</div>
         <div style="left:28px;top:312px;font-size:19px;line-height:27px;color:#E9C6B0">${st.uses ? "Найчастіше відкривав<br>через мене за весь час." : "Відкривай програми<br>через мене, і тут з'явиться."}</div></div>
       <div class="a acts"><button class="btn p" data-video>${svg("M12 4v11M7 11l5 5 5-5M5 20h14")}Зберегти відео 9:16</button><button class="btn" data-hide></button><button class="btn" data-pal>Змінити кольори</button></div>`;
     el.querySelector(".card.r svg").style.cssText = "width:96px;height:96px";
@@ -499,7 +499,7 @@
     later(free);
     const date = (t) => new Date(t).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
     const until = (t) => { const d = Math.ceil((t - Date.now()) / 864e5); return d <= 0 ? "вже можна відкрити" : `через ${d} ${plural(d, "день", "дні", "днів")}`; };
-    const layer = (y, fill) => `<path d="M0 ${y}C160 ${y - 14} 260 ${y + 12} 420 ${y}S720 ${y - 10} 880 ${y + 4}S1200 ${y - 16} 1440 ${y}V900H0Z" fill="${fill}"/>`;
+    const layer = (y, fill) => `<path d="M-400 ${y}H0C160 ${y - 14} 260 ${y + 12} 420 ${y}S720 ${y - 10} 880 ${y + 4}S1200 ${y - 16} 1440 ${y}H1900V1000H-400Z" fill="${fill}"/>`;
     function draw() {
       const PLACE = [[840, 412], [480, 536], [1010, 660], [420, 800]];
       el.innerHTML = `<h1>Чим глибше закопав,<br>тим пізніше відкриється</h1>${MASCOT(560, 166, 190)}
@@ -567,14 +567,14 @@
   function lens(el) {
     const doc = (title, body) => `<h2>${title}</h2><p>${body}</p>`;
     el.innerHTML = `<div class="a hint"><span>Тягни лінзу по сторінці, а кнопки відкривають її на всьому екрані</span></div>
-      <div class="a lns-win"><header><i></i><i></i><i></i></header><div class="lns-doc">${doc("Why quiet keyboards<br>became a trend", "The secret is not in the keys, but in what<br>sits underneath: two layers of foam<br>absorb the sound before the case.")}<s style="top:460px;width:480px"></s><s style="top:488px;width:410px"></s><s style="top:516px;width:450px"></s><div class="pic"></div></div></div>
-      <div class="lns-glass" tabindex="0" aria-label="Лінза, рухай стрілками"><span class="hand"></span><div class="eye"><div data-under style="position:absolute;width:1040px;height:660px">${doc("Чому тихі клавіатури<br>стали трендом", "Секрет не в самих клавішах, а в тому,<br>що під ними: два шари піни<br>гасять звук ще до корпусу.")}</div></div></div>
+      <div class="a lns-win"><header><i></i><i></i><i></i></header><div class="lns-doc">${doc("Why quiet keyboards<br>became a trend", "The secret is not in the keys, but in what<br>sits underneath: two layers of foam<br>absorb the sound before the case.")}<s style="top:460px;width:480px"></s><s style="top:488px;width:410px"></s><s style="top:516px;width:450px"></s><div class="pic"><svg width="290" height="220" style="position:absolute;left:0;top:110px"><rect x="40" y="30" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="86" y="30" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="132" y="30" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="178" y="30" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="224" y="30" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="40" y="76" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="86" y="76" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="132" y="76" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="178" y="76" width="38" height="38" rx="9" fill="#F0B486"/><rect x="224" y="76" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="40" y="122" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="86" y="122" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="132" y="122" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="178" y="122" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="224" y="122" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="40" y="168" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="86" y="168" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="132" y="168" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="178" y="168" width="38" height="38" rx="9" fill="#4D3C31"/><rect x="224" y="168" width="38" height="38" rx="9" fill="#4D3C31"/></svg></div></div></div>
+      <div class="lns-glass" tabindex="0" aria-label="Лінза, рухай стрілками"><span class="hand"></span><div class="eye"><div data-under style="position:absolute;width:1040px;height:660px">${doc("Чому тихі<br>клавіатури стали<br>трендом", "Секрет не в самих клавішах,<br>а в піні під ними.")}</div></div></div>
       ${ASK.map(([n, , x, y, d], i) => `<button class="btn do${i ? "" : " first"}" data-ask="${i}" style="left:${x}px;top:${y}px">${svg(d)}${n}</button>`).join("")}${MASCOT(1160, 616, 210)}`;
     const g = el.querySelector(".lns-glass"), under = el.querySelector("[data-under]");
-    under.querySelector("h2").style.cssText = "position:absolute;left:90px;top:120px;margin:0;font-size:44px;line-height:57px;letter-spacing:-1.500px;white-space:nowrap";
-    under.querySelector("p").style.cssText = "position:absolute;left:90px;top:270px;font-size:23px;line-height:38px;white-space:nowrap";
+    under.querySelector("h2").style.cssText = "position:absolute;left:90px;top:120px;margin:0;font-size:33px;line-height:38px;letter-spacing:-1.200px;white-space:nowrap";
+    under.querySelector("p").style.cssText = "position:absolute;left:90px;top:262px;font-size:18px;line-height:27px;white-space:nowrap";
     let x = 355, y = 225, drag = null;
-    const put = () => { g.style.transform = `translate(${x}px,${y}px)`; under.style.left = 200 - x - 10 + "px"; under.style.top = 120 - y - 10 + "px"; };
+    const put = () => { g.style.transform = `translate(${x}px,${y}px)`; under.style.left = 301 - x + "px"; under.style.top = 199 - y + "px"; };
     const clamp = () => { x = Math.max(150, Math.min(880, x)); y = Math.max(80, Math.min(480, y)); put(); };
     g.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, ox: x, oy: y }; g.setPointerCapture(e.pointerId); };
     g.onpointermove = (e) => { if (!drag) return; const s = +box.dataset.s || 1; x = drag.ox + (e.clientX - drag.x) / s; y = drag.oy + (e.clientY - drag.y) / s; clamp(); };

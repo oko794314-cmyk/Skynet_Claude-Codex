@@ -167,8 +167,6 @@ body.md8-on .lv-view,body.md8-on #side,body.md8-on #sideTrig{display:none}
 .ln .lns-doc p{position:absolute;left:90px;top:270px;margin:0;font-size:23px;line-height:38px;color:#574638;white-space:nowrap}
 .ln .lns-doc s{position:absolute;left:90px;height:12px;border-radius:6px;background:#D6C6B1}
 .ln .pic{position:absolute;left:690px;top:120px;width:290px;height:430px;border-radius:22px;background:#2A201A}
-.ln .pic::before{content:"";position:absolute;left:40px;top:140px;width:222px;height:184px;background:radial-gradient(closest-side,#4D3C31 0 0),repeating-linear-gradient(90deg,#4D3C31 0 38px,#2A201A 38px 46px)}
-.ln .pic::after{content:"";position:absolute;left:0;right:0;top:178px;height:146px;background:repeating-linear-gradient(180deg,#2A201A 0 8px,transparent 8px 46px)}
 .ln .lns-glass{position:absolute;left:0;top:0;width:410px;height:410px;cursor:grab;touch-action:none;z-index:2}
 .ln .lns-glass .hand{position:absolute;left:-70px;top:355px;width:165px;height:40px;border-radius:20px;background:#BBA0DC;border:6px solid #5B4470;transform:rotate(-45deg);transform-origin:100% 50%}
 .ln .lns-glass .eye{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#FFF9EF;border:10px solid #C9B3E6;box-shadow:0 30px 80px rgba(20,10,30,.55);color:#241A14}
@@ -186,3 +184,4 @@ body.md8-on .lv-view,body.md8-on #side,body.md8-on #sideTrig{display:none}
 #md8.sh .card .row{border:0;padding:0;margin:0;min-height:0}
 #md8.cp .soil{left:-400px}
 #md8.cp .soil{max-width:none;width:2300px;height:1000px}
+#md8.wk .r span{display:block;max-width:250px;overflow:hidden;text-overflow:ellipsis;font-size:30px;letter-spacing:-1px}
