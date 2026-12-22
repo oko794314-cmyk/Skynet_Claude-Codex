@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from . import usage
 from . import __version__
+from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
 from .chatstore import chats_router
 from .config import CORE_DIR, Config
 from .control import CONTROL
@@ -144,6 +145,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                     t.cancel()
                 clock.cancel()
                 mcp_start.cancel()
+                accounts.stop()  # closes the public address of the account server
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
 
     app = FastAPI(title="Skynet core", version=__version__, lifespan=lifespan)
@@ -152,7 +154,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         @app.middleware("http")
         async def require_token(request: Request, call_next: Any) -> Any:
             path = request.url.path  # /ui/commands is the agent's control of the window, not a page: it needs the token
-            if (path.startswith("/ui/") and not path.startswith("/ui/commands")) or request.method == "OPTIONS":
+            # Google's sign-in returns through the ordinary browser, which has no launch token; it is checked by `state`
+            if (path.startswith("/ui/") and not path.startswith("/ui/commands")) or path == GOOGLE_CALLBACK or request.method == "OPTIONS":
                 return await call_next(request)
             scheme, _, value = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):
@@ -190,6 +193,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .plugins import plugin_router
 
     app.include_router(plugin_router(lambda: app.state.agent.plugins))
+    accounts = AccountClient(cfg.data_dir)
+    app.state.accounts = accounts
+    app.include_router(account_router(accounts))
     app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
@@ -364,6 +370,9 @@ def _exit_when_parent_closes() -> None:
             while sys.stdin.buffer.read(1024):
                 pass
         finally:
+            from .accounts.share import stop_all
+
+            stop_all()
             os._exit(0)
 
     threading.Thread(target=watch, name="skynet-parent-watch", daemon=True).start()
