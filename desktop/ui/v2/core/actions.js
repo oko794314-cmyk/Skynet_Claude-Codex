@@ -40,6 +40,12 @@ export function openUrl(url) {
   toast(`Сайт: ${url.replace(/^https?:\/\//, '')}`, { label: 'Відкрити', run: () => window.open(url, '_blank', 'noopener') });
 }
 
+/** A recorded click or drag; resolves to false when it could not be done, so the chain stops there. */
+async function replay(v) {
+  if (!host.real) { toast('Мишка клацає тільки на ноутбуці'); return false; }
+  try { await api('/system/replay', 'POST', JSON.parse(v)); return true; } catch (e) { toast(e.message); return false; }
+}
+
 /** Runs one action {kind, value}. Returns a short line about what was done. */
 export function run(a, from = '') {
   const v = a.value;
@@ -63,6 +69,7 @@ export function run(a, from = '') {
       if (host.real) api('/system/keys', 'POST', { keys: v }).catch((e) => toast(e.message));
       else toast('Клавіші натискаються тільки на ноутбуці');
       return done('keyboard', `Натиснув ${v}`);
+    case 'click': case 'drag': done('mouse-pointer-click', a.kind === 'drag' ? 'Перетягнув мишкою' : 'Клацнув мишкою'); return replay(v);
     case 'url': openUrl(v); return done('globe', `Відкрив сайт ${String(v).replace(/^https?:\/\//, '')}`);
     case 'speak': speak(v); return done('message-square', `Сказав: ${v}`);
     case 'timer': timer.start(v * 60); return done('timer', `Таймер на ${v} хв`);
