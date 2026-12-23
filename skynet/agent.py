@@ -230,6 +230,7 @@ class Agent:
         self.history: list[dict[str, Any]] = []
         self.session_allowed = False
         self.autonomy = "auto"
+        self.rules: dict[str, str] = {}  # the person's own «allow / ask / deny» per tool (Settings)
         self.pending: dict[str, asyncio.Future] = {}
         self.busy = asyncio.Lock()
         self._wait_ms = 0
@@ -328,8 +329,15 @@ class Agent:
             except base.ToolError as e:
                 out, ok = f"помилка: {e}", False
         self._wait_ms = 0
+        rule = self.rules.get(name)
+        if rule == "ask_user":
+            level = base.ALWAYS
+        elif rule == "allow" and level == base.SESSION:
+            level = base.FREE
         if t is None or clean is None:
             pass
+        elif rule == "deny":
+            out, ok = "людина заборонила цей інструмент у Налаштуваннях", False
         elif base.STOP.is_set():
             out, ok = "НЕ виконано: зупинено людиною", False
         elif not (trusted and level != base.ALWAYS) and not await self._timed_permit(t, clean, emit, level):

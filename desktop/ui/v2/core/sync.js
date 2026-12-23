@@ -24,7 +24,8 @@ export async function load() {
     Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
     saved.forEach((k) => localStorage.setItem(PREFIX + k.slice(NS.length), state[k]));
   }
-  const chats = rows.map((r) => (r.messages ? r : oldToNew(r))).filter((c) => c.id && c.messages?.length)
+  // a conversation continued in the previous interface has more in «msgs» than in «messages»
+  const chats = rows.map((r) => (r.messages && r.messages.length >= (r.msgs || []).length ? r : oldToNew(r))).filter((c) => c.id && c.messages?.length)
     .sort((a, b) => (b.at || 0) - (a.at || 0));
   chats.forEach((c) => { delete c.msgs; delete c.t; c.messages.forEach((m) => { delete m.busy; delete m.approval; }); known.set(c.id, print(c)); });
   localStorage.setItem(`${PREFIX}chats`, JSON.stringify(chats));

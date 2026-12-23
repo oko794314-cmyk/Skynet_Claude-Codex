@@ -6,14 +6,19 @@ const tauri = window.__TAURI__?.core;
 let base = '', token = '';
 
 async function find() {
-  if (tauri) { const i = await tauri.invoke('backend_info'); if (i.error) throw new Error(i.error); return [i.url, i.token]; }
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('skapi') && h.get('sktoken')) {
     sessionStorage.setItem('skynet.served', JSON.stringify({ url: h.get('skapi'), token: h.get('sktoken') }));
     history.replaceState(null, '', location.pathname + location.search);
   }
   const s = JSON.parse(sessionStorage.getItem('skynet.served') || 'null');
-  return s ? [s.url, s.token] : null;
+  if (s) return [s.url, s.token];
+  if (!tauri) return null;
+  // the page built into the program: the shell moves the window to the core's own page in a moment
+  const i = await tauri.invoke('backend_info');
+  if (i.error) throw new Error(i.error);
+  await new Promise((r) => setTimeout(r, 25000));
+  throw new Error('ядро не відповідає. Закрий Скайнета і відкрий ще раз');
 }
 
 export async function api(path, method = 'GET', body) {

@@ -94,6 +94,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from .desktop_panels import load_rules
 
             load_rules(getattr(agent, "all_tools", None) or agent.tools, cfg.data_dir)
+            from . import full_engine
+
+            full_engine.PERSON = getattr(agent, "all_tools", None) or agent.tools
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
             from .scenarios.protocols import protocol_tools, reseed_missing, seed_protocols
 

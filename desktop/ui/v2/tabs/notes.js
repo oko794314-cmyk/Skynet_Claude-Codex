@@ -1,5 +1,5 @@
 // Notes as a card drawer: folder tabs stick out behind the open card.
-import { $, icon, esc, store, uid, toast, shrinkImage } from '../core/lib.js';
+import { $, icon, esc, store, uid, toast, shrinkImage, on } from '../core/lib.js';
 import { head, btn, ask } from '../core/page.js';
 import { sendToChat } from './chat.js';
 import { log } from '../core/log.js';
@@ -42,6 +42,7 @@ export function mount(main) {
     const ta = $('.text', card); ta.style.height = `${Math.max(70, ta.scrollHeight)}px`;
   }
   const draw = (anim) => { drawSpines(); drawCard(anim); };
+  const offNotes = on('notes', () => { list = notes.all(); if (!cur()) at = list[0]?.id; draw(); });
   spines.onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { at = b.dataset.id; draw(true); } };
   find.oninput = drawSpines;
   find.onkeydown = (e) => { if (e.key === 'Enter') $('[data-id]', spines)?.click(); };
@@ -74,5 +75,5 @@ export function mount(main) {
     }
   };
   draw();
-  return () => { main.onclick = null; };
+  return () => { offNotes(); main.onclick = null; };
 }

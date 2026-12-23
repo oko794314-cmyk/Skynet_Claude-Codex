@@ -732,7 +732,7 @@ fn main() {
                 std::thread::spawn(move || {
                     if let Some(window) = window {
                         if ui_ready(&url) {
-                            if let Ok(target) = format!("{url}/ui/index.html#skapi={url}&sktoken={token}").parse() {
+                            if let Ok(target) = format!("{url}/ui/v2/index.html#skapi={url}&sktoken={token}").parse() {
                                 let _ = window.navigate(target);
                             }
                             open_overlay(handle.clone(), &url, &token);

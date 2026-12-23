@@ -316,6 +316,9 @@ class Engine:
                 failed["err"] = str(ev.get("text", "Модель не відповіла"))
                 run.emit("error", {"message": failed["err"][:500]})
 
+        if PERSON is not None:  # what the person chose in Settings applies to this run
+            self.agent.rules = PERSON.rules
+            overrides = {"autonomy": "ask" if PERSON.autonomy == "ask" else "auto", **overrides}
         run.emit("agent.status", {"label": "Думаю", "icon": "brain"})
         try:
             await self.agent.handle(text, emit, overrides)
@@ -342,6 +345,7 @@ class Engine:
 
 
 _engine: Engine | None = None
+PERSON: Any = None  # the core's tool box: per-tool rules and the «ask / smart» mode (set by server.py)
 
 
 def get() -> Engine | None:

@@ -14,7 +14,6 @@ import { replaceAll } from '../core/sync.js';
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']];
 const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'];
-const TRUST = { files: 'Файли', browser: 'Браузер', windows: 'Вікна й програми', input: 'Миша й клавіатура', web: 'Інтернет', media: 'Музика й звук', tasks: 'Справи', memory: 'Пам’ять' };
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
 
@@ -88,6 +87,7 @@ const VIEW = {
     ${row('Повернути з копії', 'Замінить те, що є зараз', btn('Вибрати файл', 'upload', 'data-a="import"'), 'імпорт відновити')}
     ${row('Налаштування вікна як на початку', 'Дані лишаться', btn('Скинути', 'rotate-ccw', 'data-a="reset"'), 'скинути')}
     ${row('Стерти мої дані', 'Чати, нотатки, віджети й налаштування. Без повернення', btn('Стерти', 'trash-2', 'data-a="wipe"'), 'видалити')}
+    ${host.real ? row('Попередній інтерфейс', 'Щоб повернутися сюди, перезапусти Скайнета', btn('Відкрити', 'history', 'data-a="classic"'), 'старий класичний') : ''}
     <h3>Про програму</h3>${slot('about')}`,
 };
 
@@ -106,14 +106,11 @@ const FILL = {
   perm: async () => {
     const p = await api('/agent/permissions');
     const modes = `<div class="seg">${[['ask', 'Питати перед дією'], ['smart', 'Питати тільки про ризиковане']].map(([k, n]) => `<button type="button" data-perm="${k}" aria-pressed="${p.mode === k}">${n}</button>`).join('')}</div>`;
-    const trust = p.trusted
-      ? row('Режим довіри ввімкнений', `Ще ${Math.ceil(p.trusted.seconds_left / 60)} хв: ${p.trusted.categories.map((c) => TRUST[c] || c).join(', ')}`, btn('Вимкнути', 'x', 'data-a="untrust"', true), 'довіра')
-      : row('Довірити на якийсь час', 'Не питатиме про вибране, поки не мине час', btn('Увімкнути', 'shield', 'data-a="trust"'), 'довіра не питати');
-    return row('Дозвіл', 'Оплата, надсилання й видалення питаються завжди', modes, 'питати підтвердження') + trust;
+    return row('Дозвіл', 'Оплата, надсилання й видалення питаються завжди', modes, 'питати підтвердження');
   },
   tools: async () => {
-    const { tools } = await api('/agent/tools');
-    return `<input class="field" type="search" data-a="toolfind" placeholder="Знайти інструмент" aria-label="Знайти інструмент"><div class="toollist">${tools.map((t) => `<div class="set" data-words="інструмент ${esc(t.name)}"><span><b>${esc(t.label || t.name)}</b><small>${esc(t.description || '')}</small></span><div class="ctl">${t.always_confirm ? '<small class="muted">питає завжди</small>' : select(`data-tool="${esc(t.name)}" aria-label="${esc(t.name)}"`, t.rule, RULE)}</div></div>`).join('')}</div>`;
+    const all = (await api('/agent/tools')).tools, chat = all.filter((t) => t.chat), tools = (chat.length ? chat : all).sort((a, b) => a.name.localeCompare(b.name));
+    return `<input class="field" type="search" data-a="toolfind" placeholder="Знайти інструмент" aria-label="Знайти інструмент"><div class="toollist">${tools.map((t) => `<div class="set" data-words="інструмент ${esc(t.name)}"><span><b>${esc(t.label || t.name)}</b><small>${esc(t.description || '')}</small></span><div class="ctl">${t.always_confirm && t.rule !== 'deny' ? select(`data-tool="${esc(t.name)}" aria-label="${esc(t.name)}"`, 'ask_user', RULE.filter((r) => r[0] !== 'allow')) : select(`data-tool="${esc(t.name)}" aria-label="${esc(t.name)}"`, t.rule, RULE)}</div></div>`).join('')}</div>`;
   },
   folders: async () => {
     const f = await api('/agent/folders');
@@ -208,14 +205,9 @@ export const settings = { mount(main) {
   const access = async (change) => { const a = await api('/agent/access'); change(a); await api('/agent/access', 'PUT', { mode: a.mode, allowed: a.allowed, blocked: a.blocked, terminal: a.terminal }); };
 
   const act = {
+    classic: () => { location.href = '/ui/index.html'; },
     say: () => speak('Привіт! Я Скайнет. Так звучить мій голос.'),
     photo,
-    untrust: () => attempt(() => api('/agent/trusted', 'DELETE'), 'perm'),
-    trust: () => sheet('Довірити на якийсь час', (b, close) => {
-      b.innerHTML = `<div class="trust">${Object.entries(TRUST).map(([k, n]) => `<label><input type="checkbox" value="${k}"> ${n}</label>`).join('')}</div>
-        <label class="lab">Скільки хвилин<input class="field" type="number" min="1" max="480" value="30"></label>${btn('Довірити', 'shield', 'data-x', true)}`;
-      $('[data-x]', b).onclick = () => attempt(async () => { await api('/agent/trusted', 'POST', { categories: $$('input:checked', b).map((x) => x.value), minutes: +$('input[type=number]', b).value || 30 }); close(); }, 'perm');
-    }),
     addfolder: () => pickFolder((path) => attempt(async () => { const f = await api('/agent/folders'); await api('/agent/folders', 'PUT', { paths: [...f.folders.filter((x) => x.on).map((x) => x.path), path] }); }, 'folders')),
     telegram: async (b) => {
       if (b.dataset.on === 'true') return attempt(() => api('/integrations/telegram', 'DELETE'), 'telegram');

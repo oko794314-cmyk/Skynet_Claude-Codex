@@ -262,6 +262,16 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         a = get_agent()
         return getattr(a, "all_tools", None) or a.tools
 
+    def chat_tools() -> dict[str, Any] | None:
+        from . import full_engine
+
+        if not full_engine.enabled() or not full_engine.available()[0]:
+            return None
+        from skynet.tools import base
+
+        full_engine.get()  # importing the engine fills the registry
+        return dict(base.REGISTRY)
+
     @router.get("/agent/tools")
     async def tools() -> dict[str, Any]:
         box = full_box()
@@ -273,12 +283,24 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             out.append({"name": t.name, "description": t.description, "risk": RISK_TO_UI.get(t.risk, "high"),
                         "source": t.source, "label": t.name, "icon": "tool", "rule": effective,
                         "category": t.source, "always_confirm": t.risk == "sensitive" or t.sensitive_if is not None})
+        # the chat has its own engine with more tools: say what will really happen there, and list those too
+        by_name = {t["name"]: t for t in out}
+        for t in (chat_tools() or {}).values():
+            usual = "allow" if t.level == "free" or (t.level == "session" and box.autonomy != "ask") else "ask_user"
+            row = by_name.get(t.name)
+            if row is None:
+                row = by_name[t.name] = {"name": t.name, "description": t.description, "label": t.name, "icon": "tool",
+                                         "risk": "high" if t.level == "always" else "low", "source": "builtin", "category": "builtin"}
+                out.append(row)
+            row["rule"] = box.rules.get(t.name) or usual
+            row["always_confirm"] = t.level == "always"
+            row["chat"] = True
         return {"tools": out, "problems": []}
 
     @router.put("/agent/tools/{name}/rule")
     async def set_rule(name: str, body: RuleIn) -> dict[str, bool]:
         box = full_box()
-        if name not in box.tools:
+        if name not in box.tools and name not in (chat_tools() or {}):
             raise HTTPException(404, {"message": "Такого інструмента немає"})
         if body.decision and body.decision not in RULES:
             raise HTTPException(400, {"message": "Правило: allow, ask_user або deny"})
