@@ -14,7 +14,7 @@ const low = (x) => String(x ?? '').trim().toLowerCase().replace(/[’ʼ]/g, "'")
 const YES = /^(1|true|так|on|yes|увімк|ввімк|вмик|включ|покаж)/i, NO = /^(0|false|ні|no|off|вимк|виключ|прибер|схов|без)/i;
 
 // name, words people say, and for choices {value: name}
-const P = {
+const P = { clicks: 'Звук натискання кнопок',
   accent: { name: 'Колір кнопок', words: 'акцент кольор', type: 'color' },
   textSize: { name: 'Розмір усього', words: 'масштаб шрифт тексту інтерфейс додаток більше', min: 80, max: 150, step: 10, unit: '%' },
   motion: { name: 'Анімації', words: 'рух анімація', of: { full: 'всі', less: 'менше', off: 'без' } },

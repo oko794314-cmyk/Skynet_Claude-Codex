@@ -1,5 +1,10 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
+import { folderBoard, toolBoard, keyBoard } from './boards.js';
+import { drawClock } from './home-clock.js';
+import { fresh } from './home.js';
+import { flows } from './flows.js';
+import { click } from '../core/click.js';
 import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, calm } from '../core/lib.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
@@ -12,7 +17,7 @@ import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
 
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
-  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']];
+  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'shield'], ['keys', 'Клавіші', 'keyboard'], ['phone', 'Телефон і захист', 'smartphone'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']];
 const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'];
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
@@ -48,6 +53,7 @@ function panelRows() {
 const VIEW = {
   look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
+    <h3>Годинник на Головній</h3><div class="faces" data-words="годинник стрілки цифри словами горизонт">${[['digits', 'Цифри'], ['arrows', 'Стрілки'], ['words', 'Словами'], ['horizon', 'Горизонт']].map(([k, n]) => `<button type="button" data-clock="${k}" aria-pressed="${(store.get('home', null)?.face || 'digits') === k}"><span class="clock ${k}" data-mini="${k}" aria-hidden="true"></span><b>${n}</b></button>`).join('')}</div>
     <h3>Колір і фон</h3>
     ${row('Фон за часом доби', 'Зранку гори, вдень море, увечері дюни, вночі ніч', sw('autoScene'), 'ранок день вечір ніч авто')}
     ${scene.photo ? row('Інше фото', '', btn('Вибрати', 'image', 'data-a="photo"'), 'фон фото') : ''}
@@ -72,9 +78,7 @@ const VIEW = {
     ${row('Секунди', '', sw('isleSeconds'), 'острівець час')}
     ${row('Погода', '', sw('isleWeather'), 'острівець температура')}
     ${row('Батарея', '', sw('isleBattery'), 'острівець заряд')}
-    <h3>Клавіші</h3>
-    ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
-    ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
+`,
   chat: () => `${row('Enter надсилає', 'Інакше надсилає Ctrl+Enter, а Enter переносить рядок', sw('enterSends'), 'клавіша відправити')}
     ${row('Розмір тексту в чаті', '', range('data-num="chatSize"', pref('chatSize'), 13, 22, 1, ''), 'шрифт')}
     ${row('Ширина розмови', '', seg('chatWidth', [['normal', 'Звична'], ['wide', 'На все вікно']]), 'широкий')}
@@ -89,6 +93,7 @@ const VIEW = {
     ${row('Тепло екрана', 'Менше синього ввечері', range('data-level="warmth"', levels.get('warmth'), 0, 100, 1, '%'), 'нічне світло')}
     ${row('Щовечора о 19:00', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
+    ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
     <h3>Як Скайнет тебе чує</h3>${slot('stt')}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
     ${row('Попередити заздалегідь', 'Ще до часу справи', seg('remindBefore', [[0, 'Ні'], [5, '5 хв'], [10, '10 хв'], [30, '30 хв']]), 'нагадування раніше')}
@@ -102,8 +107,14 @@ const VIEW = {
     ${row('Скайнет сам підказує', 'Пише першим, коли є що порадити', `<label class="sw"><input type="checkbox" data-pref="proactive" ${pref('proactive') === false ? '' : 'checked'}><i></i></label>`, 'ініціатива поради')}
     ${row('Що він пам’ятає про тебе', '', btn('Відкрити пам’ять', 'brain', 'data-go-tab="memory"'), 'факти пам’ять')}
     <h3>Коли питати дозволу</h3>${slot('perm')}
-    <h3>Кожен інструмент окремо</h3>${slot('tools')}`,
-  access: () => `<h3>Де агент шукає файли</h3>${slot('folders')}<h3>Куди йому можна заходити</h3>${slot('access')}`,
+    <h3>Що може, а що ні</h3><div data-board="tools" data-words="інструменти дії дозволи заборонити"></div>`,
+  access: () => `<h3>Куди йому можна заходити</h3><div data-board="folders" data-words="теки папки доступ заборонені дозволені"></div>${slot('access')}<h3>Де шукати документи</h3>${slot('folders')}`,
+  keys: () => `<div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
+    ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
+    ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
+  phone: () => `${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
+    ${row('Під’єднати телефон', 'QR-код на перепустці в акаунті', btn('Показати', 'qr-code', 'data-go-tab="account"'), 'телефон qr')}
+    <h3>Писати з телефона</h3>${slot('telegram')}`,
   models: () => `<h3>Хто думає за Скайнета</h3>${slot('providers')}`,
   links: () => `<h3>Месенджери</h3>${slot('telegram')}<p class="muted" data-words="discord github пошта">Discord, GitHub і пошта в ядрі ще не підключаються, тому кнопок для них тут немає.</p>`,
   data: () => `${row('Зберегти копію', 'Файл з нотатками, чатами, віджетами й налаштуваннями', btn('Зберегти файл', 'download', 'data-a="export"'), 'резервна копія експорт')}
@@ -116,10 +127,11 @@ const VIEW = {
 
 /* The first screen: every section shows itself with a small moving picture. */
 const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
-  agent: 'характер і дозвіл', access: 'теки й термінал', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
+  agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', phone: 'Defense і бот', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
 const ART = {
   look: () => '', panel: () => '<i></i><i></i>', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  keys: () => '<i></i>'.repeat(8), phone: () => `${icon('smartphone', 40, 1.6)}<i></i>`,
   models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
 };
 const tiles = () => `<div class="stiles">${PAGES.map(([k, n], i) => `<button type="button" class="stile" data-page="${k}" style="--i:${i}"><span class="sart a-${k}" aria-hidden="true">${ART[k]()}</span><b>${n}</b><small>${HINT[k]}</small></button>`).join('')}</div>`;
@@ -141,10 +153,6 @@ const FILL = {
     const modes = `<div class="seg">${[['ask', 'Питати перед дією'], ['smart', 'Питати тільки про ризиковане']].map(([k, n]) => `<button type="button" data-perm="${k}" aria-pressed="${p.mode === k}">${n}</button>`).join('')}</div>`;
     return row('Дозвіл', 'Оплата, надсилання й видалення питаються завжди', modes, 'питати підтвердження');
   },
-  tools: async () => {
-    const all = (await api('/agent/tools')).tools, chat = all.filter((t) => t.chat), tools = (chat.length ? chat : all).sort((a, b) => a.name.localeCompare(b.name));
-    return `<input class="field" type="search" data-a="toolfind" placeholder="Знайти інструмент" aria-label="Знайти інструмент"><div class="toollist">${tools.map((t) => `<div class="set" data-words="інструмент ${esc(t.name)}"><span><b>${esc(t.label || t.name)}</b><small>${esc(t.description || '')}</small></span><div class="ctl">${t.always_confirm && t.rule !== 'deny' ? select(`data-tool="${esc(t.name)}" aria-label="${esc(t.name)}"`, 'ask_user', RULE.filter((r) => r[0] !== 'allow')) : select(`data-tool="${esc(t.name)}" aria-label="${esc(t.name)}"`, t.rule, RULE)}</div></div>`).join('')}</div>`;
-  },
   folders: async () => {
     const f = await api('/agent/folders');
     if (!f.available) return '<p class="muted">Пошук файлів вимкнений у цій збірці.</p>';
@@ -153,11 +161,8 @@ const FILL = {
   },
   access: async () => {
     const a = await api('/agent/access');
-    const list = (kind, items) => items.map((p) => `<div class="set" data-words="тека"><span><b>${esc(p)}</b></span><div class="ctl"><button type="button" class="round" data-unlist="${kind}" data-path="${esc(p)}" aria-label="Прибрати ${esc(p)}">${icon('x', 16)}</button></div></div>`).join('');
-    return row('Доступ', a.mode === 'all' ? 'Всюди, крім заборонених тек' : 'Тільки у вибраних теках', `<div class="seg">${[['all', 'Всюди'], ['only', 'Тільки вибрані']].map(([k, n]) => `<button type="button" data-access="${k}" aria-pressed="${a.mode === k}">${n}</button>`).join('')}</div>`, 'доступ')
-      + (a.mode === 'all' ? '' : `<h4>Дозволені теки</h4>${list('allowed', a.allowed) || '<p class="muted">Жодної</p>'}${btn('Додати дозволену', 'plus', 'data-pick="allowed"')}`)
-      + `<h4>Заборонені теки</h4>${list('blocked', a.blocked) || '<p class="muted">Жодної</p>'}${btn('Додати заборонену', 'plus', 'data-pick="blocked"')}`
-      + row('Термінал', 'Чи можна запускати команди', `<label class="sw"><input type="checkbox" data-a="terminal" ${a.terminal ? 'checked' : ''}><i></i></label>`, 'команди powershell');
+    return row('Коли теку не чіпали', a.mode === 'all' ? 'Відкрито все, крім того, що праворуч' : 'Відкрито лише те, що ліворуч', `<div class="seg">${[['all', 'Всюди'], ['only', 'Тільки вибрані']].map(([k, n]) => `<button type="button" data-access="${k}" aria-pressed="${a.mode === k}">${n}</button>`).join('')}</div>`, 'доступ')
+      + row('Термінал', 'Чи можна запускати команди, коли є закриті теки', `<label class="sw"><input type="checkbox" data-a="terminal" ${a.terminal ? 'checked' : ''}><i></i></label>`, 'команди powershell');
   },
   providers: async () => (await api('/providers')).map((p) => row(esc(p.name), esc(p.connected ? 'підключено' : p.note || 'не підключено'), btn(p.connected ? 'Від’єднати' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), 'модель ключ')).join(''),
   telegram: async () => {
@@ -211,9 +216,10 @@ export const settings = { mount(main) {
     $('.nothing', main).hidden = $$('.sec', main).some((s) => !s.hidden);
   }
   async function fill(name) {
-    if (!host.real || !alive) return;
+    if (!alive) return;
     const boxes = () => $$(`[data-slot="${name}"]`, main);
     if (!boxes().length) return;
+    if (!host.real) return boxes().forEach((b) => { b.innerHTML = '<p class="muted">Це працює в додатку на ноутбуці.</p>'; });
     try { const html = await FILL[name](); if (alive) boxes().forEach((b) => { b.innerHTML = html; }); }
     catch (e) { if (alive) boxes().forEach((b) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }); }
     filter(); glide();
@@ -249,10 +255,19 @@ export const settings = { mount(main) {
     if (!shown.length) { view().innerHTML = tiles(); return; }
     view().innerHTML = shown.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
     $$('[data-slot]', view()).forEach((s) => fill(s.dataset.slot));
+    boards(); faces();
     filter(); glide();
     if (keepScroll) main.scrollTop = top; else enter();
   }
   const redraw = () => body(true);
+  const faces = () => $$('[data-mini]', view()).forEach((c) => drawClock(c, c.dataset.mini, false));
+  function boards() {
+    $$('[data-board]', view()).forEach((b) => {
+      const k = b.dataset.board;
+      const made = k === 'folders' ? folderBoard(b, { pickFolder, changed: () => fill('access') }) : k === 'tools' ? toolBoard(b) : keyBoard(b, { flows: flows.all() });
+      made?.catch?.((e) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+    });
+  }
   const sized = new ResizeObserver(() => glide());
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
@@ -304,11 +319,13 @@ export const settings = { mount(main) {
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.page) open(d.page);
+    if (b.closest('[data-board]')) return;
+    if (d.clock) { store.set('home', { ...(store.get('home', null) || fresh()), face: d.clock }); $$('[data-clock]', main).forEach((x) => x.setAttribute('aria-pressed', x.dataset.clock === d.clock)); }
+    else if (d.page) open(d.page);
     else if (d.home !== undefined) home();
     else if (d.pageGo) open(d.pageGo);
     else if (d.goTab) openTab(d.goTab);
-    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); redraw(); }
+    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks') click('go'); redraw(); }
     else if (d.accent !== undefined) { setPref('accent', d.accent); if (!d.accent) setScene({}); redraw(); }
     else if (d.scene === 'photo') { if (scene.photo && scene.name !== 'photo') { setScene({ name: 'photo' }); redraw(); } else photo(); }
     else if (d.scene) { setScene({ name: d.scene }); redraw(); }
@@ -337,6 +354,7 @@ export const settings = { mount(main) {
   };
   main.oninput = (e) => {
     const t = e.target, d = t.dataset;
+    if (t.closest('[data-board]')) return;
     if (t.type === 'range') {
       t.style.setProperty('--v', `${(t.value - t.min) / (t.max - t.min) * 100}%`);
       t.nextElementSibling.textContent = `${t.value}${d.num === 'chatSize' ? '' : '%'}`;
@@ -345,7 +363,6 @@ export const settings = { mount(main) {
     else if (d.level) levels.set(d.level, +t.value);
     else if (d.a === 'dim') { setScene({ dim: +t.value }); $('.live .dim', main) && ($('.live .dim', main).style.opacity = t.value / 100); }
     else if (d.a === 'persona') store.set('persona', t.value);
-    else if (d.a === 'toolfind') { const q = t.value.toLowerCase(); $$('.toollist .set', main).forEach((r) => { r.hidden = !r.textContent.toLowerCase().includes(q); }); }
     else if (t.hasAttribute('data-accent-pick')) setPref('accent', t.value);
   };
   main.onchange = (e) => {
@@ -360,7 +377,6 @@ export const settings = { mount(main) {
     else if (d.a === 'stt') attempt(async () => { await api('/voice/engine', 'PUT', { model: t.value }); toast('Модель завантажиться під час першого запису'); }, 'stt');
     else if (d.a === 'terminal') attempt(() => access((a) => { a.terminal = t.checked; }), 'access');
     else if (d.folder) attempt(() => api('/agent/folders', 'PUT', { paths: $$('[data-folder]', view()).filter((x) => x.checked).map((x) => x.dataset.folder) }), 'folders');
-    else if (d.tool) attempt(async () => { await api(`/agent/tools/${encodeURIComponent(d.tool)}/rule`, 'PUT', { decision: t.value || null }); toast('Запам’ятав'); });
     else if (t.hasAttribute('data-accent-pick')) redraw();
   };
   body();
