@@ -88,6 +88,18 @@ def show(d: date) -> str:
     return f"{day_name(d).capitalize()} ({len(items)}):\n" + "\n".join(map(line, items)) if items else f"{day_name(d).capitalize()}: порожньо"
 
 
+def _alike(a: str, b: str) -> bool:
+    """The same word in another case: «стоматолога» and «стоматолог», «зйомку» and «зйомка»."""
+    short = min(len(a), len(b))
+    same = next((n for n in range(short) if a[n] != b[n]), short)
+    return abs(len(a) - len(b)) <= 3 and same >= (max(3, short - 2) if short > 3 else short)
+
+
+def _said(what: str, title: str) -> bool:
+    words = re.findall(r"[\w'’ʼ]+", title.lower())
+    return all(any(_alike(w, t) for t in words) for w in re.findall(r"[\w'’ʼ]+", what))
+
+
 def find(what: str, on: date | None = None) -> dict[str, Any]:
     p = plan()
     w = what.strip().strip("[]№").lower()
@@ -98,9 +110,9 @@ def find(what: str, on: date | None = None) -> dict[str, Any]:
         return hit
     items = p.of(on) if on else [i for i in p.all(include_done=False)
                                  if i["repeat"] or i["day"] >= date.today().isoformat()]
-    hits = [i for i in items if i["title"].lower() == w] or [i for i in items if w in i["title"].lower()]
+    hits = [i for i in items if i["title"].lower() == w] or [i for i in items if w in i["title"].lower()] or [i for i in items if _said(w, i["title"])]
     if not hits:
-        raise ToolError(f"у плані немає «{what}»")
+        raise ToolError(f"у плані немає «{what}». Є: " + ("; ".join(f"{day_name(date.fromisoformat(i['day']))} {line(i)}" for i in items[:10]) or "порожньо"))
     if len(hits) > 1:
         raise ToolError("таких кілька, назви номер: " + "; ".join(f"{day_name(date.fromisoformat(i['day']))} {line(i)}" for i in hits[:8]))
     return hits[0]

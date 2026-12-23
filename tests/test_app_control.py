@@ -310,3 +310,13 @@ def test_programs_are_closed_only_when_asked():
 
     assert not may_close("close_app", "я сідаю вчитися на годину")
     assert may_close("close_app", "закрий діскорд") and may_close("kill_process", "хром завис") and may_close("open_app", "я сідаю вчитися")
+
+
+def test_plan_item_is_found_in_any_case(plan):
+    day = (date.today() + timedelta(days=1)).isoformat()
+    for title in ("Стоматолог", "Зйомка в студії", "Залік"):
+        plan.add(title, day, "10:30")
+    assert dayplan.find("стоматолога")["title"] == "Стоматолог"
+    assert dayplan.find("зйомку")["title"] == "Зйомка в студії"
+    with pytest.raises(base.ToolError, match="Є: .*Залік"):
+        dayplan.find("лікар")

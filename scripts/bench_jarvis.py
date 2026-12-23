@@ -29,6 +29,7 @@ class Run:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any], str]] = []
         self.answer = ""
+        self.plan: Any = None
         self.commands: list[dict[str, Any]] = []
 
     def did(self, name: str, *words: str) -> bool:
@@ -50,6 +51,12 @@ def setting(r: Run, key: str, *values: str) -> bool:
                for c in r.commands if c["kind"] == "set.put" for i in c["args"]["items"])
 
 
+def friday(r: Run, title: str, at: str) -> bool:
+    """Moved for real: one such item in the whole plan, on Friday, at the same time."""
+    hits = [i for i in r.plan.all() if title in i["title"].lower()]
+    return len(hits) == 1 and date.fromisoformat(hits[0]["day"]).weekday() == 4 and hits[0]["time"] == at
+
+
 Check = Callable[[Run], bool]
 # (request or several in a row, check, longest good answer in words)
 TASKS: list[tuple[list[str], Check, int]] = [
@@ -68,7 +75,7 @@ TASKS: list[tuple[list[str], Check, int]] = [
     (["тренування щопонеділка і щосереди о 18"], lambda r: any(i.get("weekly") and "18" in str(i.get("time")) for i in items(r)), 40),
     (["що в мене завтра?"], lambda r: r.said("стоматолог"), 45),
     (["доброго ранку"], lambda r: r.said("звіт") or r.said("10:30"), 60),
-    (["перенеси стоматолога на п'ятницю"], lambda r: r.did("day_plan", "move", "стоматолог"), 30),
+    (["перенеси стоматолога на п'ятницю"], lambda r: friday(r, "стоматолог", "10:30"), 30),
     (["включи щось спокійне"], lambda r: r.did("music", "play") and not r.did("play_youtube"), 25),
     (["відкрий ютуб музику у браузері на весь екран, хоча ні, просто включи музику фоном"], lambda r: r.did("music", "play"), 25),
     (["скільки буде 18% від 24500"], lambda r: r.said("4410") or r.said("4 410"), 25),
@@ -114,6 +121,7 @@ async def main() -> int:
     from skynet_core import config as core_config  # noqa: F401  reads .env with the person's keys
     from skynet_core.config import Config
 
+    os.environ["SKYNET_DATA_DIR"] = tempfile.mkdtemp(prefix="skynet-jarvis-data-")  # the person's own folder stays as it is
     Config.load(o.env)
     from skynet import config
 
@@ -148,6 +156,7 @@ async def main() -> int:
         p.add("Здати звіт", date.today().isoformat(), "23:50")
         p.add("Стоматолог", (date.today() + timedelta(days=1)).isoformat(), "10:30")
         a, r = agent_mod.Agent(), Run()
+        r.plan = p
         box[0] = r
         args_of: dict[str, tuple[str, dict[str, Any]]] = {}
 

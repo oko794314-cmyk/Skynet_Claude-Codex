@@ -260,7 +260,7 @@ CHANGED_AT = 0.0  # when settings were last changed by the agent: «поверн
       "undo (повернути, як було до останньої зміни). Дозволи, теки, ключі й акаунт міняє лише людина.",
       {"action": {"type": "string", "enum": ["list", "set", "undo"]}, "query": {"type": "string", "maxLength": 60},
        "items": {"type": "array", "items": {"type": "object", "properties": {
-           "key": {"type": "string", "description": "назва по-людськи: Розмір усього, Анімації, Панель справа, Голос Скайнета, Тихі години з, "
+           "key": {"type": "string", "description": "назва по-людськи: Розмір усього, Анімації, Панель справа, Голос Скайнета, Читати відповіді вголос, Тихі години з, "
                                                     "Погода в острівці, Затемнення фону, Як Скайнет говорить…"},
            "value": {"type": "string", "description": "значення словами: так/ні, 110, +10, більше, жіночий, 22:00"}}, "required": ["key", "value"]}}},
       ["action"], level=FREE, timeout=15)
