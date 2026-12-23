@@ -763,9 +763,8 @@ fn main() {
                 std::thread::spawn(move || {
                     if let Some(window) = window {
                         if ui_ready(&url) {
-                            if let Ok(target) = format!("{url}/ui/v2/index.html#skapi={url}&sktoken={token}").parse() {
-                                let _ = window.navigate(target);
-                            }
+                            // replace, а не navigate: інакше «назад» (бокова кнопка миші) повертає на заставку без ядра
+                            let _ = window.eval(format!("location.replace('{url}/ui/v2/index.html#skapi={url}&sktoken={token}')"));
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
                             open_zone(handle.clone(), &url, &token, false);

@@ -31,7 +31,11 @@ Section
   RMDir /r "$INSTDIR\core\skynet_core"
   RMDir /r "$INSTDIR\core\desktop"
   SetOutPath "$INSTDIR"
+  !ifdef NSIS_WIN32_MAKENSIS
+  File /r "${STAGE}\*"
+!else
   File /r "${STAGE}/*"
+!endif
 
   ; хто вже користувався Скайнетом з репозиторію: перенести його ключі, щоб не вводити знову
   IfFileExists "$INSTDIR\core\.env" keys_done

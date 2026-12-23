@@ -98,6 +98,7 @@ const VIEW = {
     ${row('Щовечора о 19:00', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
+    ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
     <h3>Як Скайнет тебе чує</h3>${slot('stt')}
     <h3>Режими на клавішах</h3>${slot('ears')}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
@@ -197,7 +198,7 @@ const FILL = {
     const [h, c] = await Promise.all([api('/health'), api('/capabilities')]);
     return row('Ядро', `версія ${esc(h.version)}, модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'), 'версія')
       + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '')
-      + row('Оновлення', 'Приходять разом з новим кодом з GitHub', '<small class="muted">git pull</small>', 'оновити');
+      + row('Оновлення', 'Нова версія ставиться поверх: запусти свіжий Skynet-Setup.exe, дані лишаться', '', 'оновити');
   },
 };
 
@@ -351,7 +352,7 @@ export const settings = { mount(main) {
     else if (d.home !== undefined) home();
     else if (d.pageGo) open(d.pageGo);
     else if (d.goTab) openTab(d.goTab);
-    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks') click('go'); redraw(); }
+    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks' || d.pref === 'clickVol') click('go'); redraw(); }
     else if (d.accent !== undefined) { setPref('accent', d.accent); if (!d.accent) setScene({}); redraw(); }
     else if (d.scene === 'photo') { if (scene.photo && scene.name !== 'photo') { setScene({ name: 'photo' }); redraw(); } else photo(); }
     else if (d.scene) { setScene({ name: d.scene }); redraw(); }

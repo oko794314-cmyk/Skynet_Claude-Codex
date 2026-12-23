@@ -57,10 +57,11 @@ export const musicTab = { mount(main) {
   const R = 48, L = 2 * Math.PI * R;
   main.innerHTML = `<div class="page vinyl-page">${head('<span class="t"></span>', 'Крути платівку, щоб перемотати.')}<div class="deck">
     <div class="player"><div class="turntable"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${R}" class="rail"/><circle cx="50" cy="50" r="${R}" class="prog"/><circle r="1.7" class="knob"/></svg><div class="vinyl" role="slider" tabindex="0" aria-label="Перемотати пісню"><div class="disc"></div><div class="label"><b></b><em></em><small></small></div></div><i class="pivot"></i><i class="arm"><i></i></i></div>
+      <label class="seekrow"><small class="at">00:00</small><input type="range" class="seek" min="0" max="1000" value="0" aria-label="Перемотати пісню"><small class="all">00:00</small></label>
       <div class="pill-bar"><button type="button" class="round" data-m="prev" aria-label="Попередня">${icon('skip-back', 22)}</button><button type="button" class="go" data-m="toggle"></button><button type="button" class="round" data-m="next" aria-label="Наступна">${icon('skip-forward', 22)}</button><button type="button" class="round like" data-m="like" aria-label="Подобається">${icon('heart', 21)}</button></div>
       <label class="volrow">${icon('volume-2', 18)}<input type="range" class="vol" min="0" max="100" aria-label="Гучність"></label></div>
     <aside><h2>Постав іншу</h2><div class="songs"></div><p class="muted"></p>${host.real ? `<div class="link">${btn('Під’єднати браузер', 'link', 'data-m="link"')}</div>` : ''}</aside></div></div>`;
-  const v = $('.vinyl', main), vol = $('.vol', main), knob = $('.knob', main);
+  const v = $('.vinyl', main), vol = $('.vol', main), knob = $('.knob', main), bar = $('.seek', main);
   let angle = 0, last = performance.now(), raf, spinning = false, was = '';
   const link = (s) => { const el = $('.link', main); if (el) el.innerHTML = s.connected ? `<button type="button" class="chip" data-m="link">${icon('check', 16)}<span>${s.tabs ? 'Граю у твоїй вкладці SoundCloud' : 'Браузер під’єднано'}</span></button>` : btn('Під’єднати браузер', 'link', 'data-m="link"'); };
   if (host.real) api('/music/link').then(link).catch(() => {});
@@ -77,6 +78,12 @@ export const musicTab = { mount(main) {
     $('.prog', main).style.strokeDasharray = `${frac * L} ${L}`;
     knob.setAttribute('cx', 50 + R * Math.cos(a)); knob.setAttribute('cy', 50 + R * Math.sin(a));
     $('.label small', main).textContent = n ? clock(music.position) : '';
+    $('.seekrow', main).classList.toggle('off', !music.canSeek);
+    bar.disabled = !music.canSeek;
+    if (!bar.matches(':active')) {
+      bar.value = frac * 1000; bar.style.setProperty('--v', `${frac * 100}%`);
+      $('.at', main).textContent = clock(n ? music.position : 0); $('.all', main).textContent = clock(n?.duration || 0);
+    }
     const k = `${n?.title}|${n?.playing}|${n?.cover}|${likes().join()}`;
     if (k !== was) {
       was = k;
@@ -93,13 +100,16 @@ export const musicTab = { mount(main) {
     if (!vol.matches(':active')) { vol.value = levels.get('volume'); vol.style.setProperty('--v', `${vol.value}%`); }
     raf = requestAnimationFrame(frame);
   }
+  // while it is dragged only the numbers move; the song jumps once, when it is let go
+  bar.oninput = () => { bar.style.setProperty('--v', `${bar.value / 10}%`); $('.at', main).textContent = clock((music.now?.duration || 0) * bar.value / 1000); };
+  bar.onchange = () => music.seek((music.now?.duration || 0) * bar.value / 1000);
   vol.oninput = () => { levels.set('volume', +vol.value); vol.style.setProperty('--v', `${vol.value}%`); };
   v.onpointerdown = (e) => {
     e.preventDefault(); v.setPointerCapture(e.pointerId); spinning = true;
     const r = v.getBoundingClientRect(), a = (ev) => Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180 / Math.PI;
     let prev = a(e), pos = music.position;
-    v.onpointermove = (ev) => { let d = a(ev) - prev; if (d > 180) d -= 360; if (d < -180) d += 360; prev = a(ev); angle += d; pos = clamp(pos + d / 12, 0, music.now?.duration || 0); if (music.canSeek) music.seek(pos); };
-    v.onpointerup = v.onpointercancel = () => { v.onpointermove = null; v.onpointerup = v.onpointercancel = null; spinning = false; if (!music.canSeek) toast('Перемотка чужої пісні тут не працює'); };
+    v.onpointermove = (ev) => { let d = a(ev) - prev; if (d > 180) d -= 360; if (d < -180) d += 360; prev = a(ev); angle += d; pos = clamp(pos + d / 12, 0, music.now?.duration || 0); if (music.canSeek && !host.real) music.seek(pos); };
+    v.onpointerup = v.onpointercancel = () => { v.onpointermove = null; v.onpointerup = v.onpointercancel = null; spinning = false; if (!music.canSeek) toast('Тут перемотати не вийде'); else if (host.real) music.seek(pos); };
   };
   v.onkeydown = (e) => { const d = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0; if (d && music.canSeek) { e.preventDefault(); music.seek(clamp(music.position + d, 0, music.now.duration)); } };
   main.onclick = (e) => {

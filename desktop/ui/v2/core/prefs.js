@@ -18,10 +18,10 @@ export const DEFAULTS = {
   learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
-  clicks: 'soft', autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
+  clicks: 'soft', clickVol: 100, autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };
 /** Choices that take one of a few values; the agent reads them to know what it may set. */
-export const CHOICES = { clicks: ['soft', 'wood', 'drop', 'off'], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30] };
+export const CHOICES = { clicks: ['soft', 'wood', 'drop', 'off'], clickVol: [60, 100, 160], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30] };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 
 export const pref = (k) => all[k];

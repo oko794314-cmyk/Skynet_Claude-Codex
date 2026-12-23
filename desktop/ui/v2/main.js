@@ -13,6 +13,7 @@ import { welcome } from './core/welcome.js';
 import './core/commands.js';
 import './core/habits.js';
 import './core/click.js';
+import './core/menu.js';
 import * as home from './tabs/home.js';
 import * as chat from './tabs/chat.js';
 import * as notes from './tabs/notes.js';
