@@ -29,6 +29,7 @@ APK з'явиться в `app/build/outputs/apk/release/`. Щоб оновлен
 node mobile/check/run.js            # вхід через QR, Defense, чат, план, синхронізація: справжній сервер акаунтів, підставна модель
 pytest tests/test_phone_fire.py     # акаунт на Firebase, разом із комп'ютерним клієнтом; потрібен емулятор, див. docs/accounts.md
 cd mobile/app && gradlew testReleaseUnitTest lintRelease
+gradlew connectedDebugAndroidTest   # на телефоні або емуляторі: сховище ключів і нагадування
 ```
 
 ## Чого телефон не вміє

@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -39,6 +40,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 class MainActivity : FragmentActivity() {
     private lateinit var web: WebView
     private lateinit var bridge: Bridge
+    private lateinit var room: FrameLayout
     private var safe = floatArrayOf(0f, 0f)
     private var keyboard = false
     private var picked: ValueCallback<Array<Uri>>? = null
@@ -63,7 +65,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(state)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            setContentView(TextView(this).apply { setText(R.string.old_webview); textSize = 18f; setPadding(64, 300, 64, 64) })
+            setContentView(sorry(R.string.old_webview))
             return
         }
         open()
@@ -96,7 +98,9 @@ class MainActivity : FragmentActivity() {
                     return true
                 }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    recreate()
+                    // once in a while Android takes the page's memory away: open anew. Again and again means that it cannot work here
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - fell < 60_000) { room.removeAllViews(); room.addView(sorry(R.string.broken_webview)) } else { fell = now; recreate() }
                     return true
                 }
             }
@@ -118,7 +122,7 @@ class MainActivity : FragmentActivity() {
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         bridge = Bridge(this, web)
         WebViewCompat.addWebMessageListener(web, "skynetNative", setOf(Site.ORIGIN), bridge)
-        val room = FrameLayout(this).apply {
+        room = FrameLayout(this).apply {
             setBackgroundColor(getColor(R.color.night))
             addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
@@ -136,6 +140,8 @@ class MainActivity : FragmentActivity() {
         opened(intent)
         web.loadUrl("${Site.ORIGIN}/index.html")
     }
+
+    private fun sorry(text: Int) = TextView(this).apply { setText(text); textSize = 18f; setPadding(64, 300, 64, 64) }
 
     /** Tells the page how much of the screen the system bars take, and whether the keyboard is open. */
     fun dress() {
@@ -185,6 +191,7 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** While the app is on the screen it shows reminders itself. */
         @Volatile var front = false
+        private var fell = -60_000L
         private val TABS = setOf("home", "morning")
     }
 }
