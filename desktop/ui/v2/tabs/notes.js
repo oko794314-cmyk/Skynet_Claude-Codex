@@ -24,7 +24,7 @@ const JELLY = () => getComputedStyle(document.documentElement).getPropertyValue(
 
 export function mount(main) {
   let list = notes.all(), folder = '', editing = null;
-  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках">${btn('Записи', 'film', 'data-n="records"')}`)}
+  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках">${host.phone ? '' : btn('Записи', 'film', 'data-n="records"')}`)}
     <form class="capture" autocomplete="off"><input name="t" placeholder="Запиши думку й натисни Enter" aria-label="Нова нотатка" maxlength="200"><button type="button" class="round" data-n="blank" aria-label="Порожня картка" title="Порожня картка">${icon('maximize-2', 18)}</button><button class="go" aria-label="Зберегти">${icon('plus', 20, 2.4)}</button></form>
     <div class="nt-folders" role="tablist"></div><div class="nt-wall"></div></div>`;
   const wall = $('.nt-wall', main), find = $('.seek', main), folders = $('.nt-folders', main), capture = $('.capture', main);
