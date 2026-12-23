@@ -190,22 +190,49 @@
 .trust{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--dim)}
 @container (max-width:640px){.set{flex-wrap:wrap}.set .ctl{max-width:100%}}
-.page.settings nav button{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:rgba(36,30,25,.72);color:var(--soft);font-size:14px;white-space:nowrap}
-.page.settings nav button[aria-pressed=true]{background:linear-gradient(180deg,var(--p1),var(--p2));border-color:transparent;color:var(--on);font-weight:600}
 .set .seg{flex:none;max-width:100%}.set .seg button{flex:none;padding:0 14px;white-space:nowrap}
 .set .seg:has([data-perm]) button{white-space:normal}
-.sec .live{height:190px;max-height:190px;aspect-ratio:auto;width:100%;flex:none;margin-bottom:10px}
 .chat>header .chip{min-width:0;flex:0 1 auto}
 
 /* settings move: a sliding highlight, rows that answer the pointer, jelly switches */
 .glides{position:relative}.glides>button{position:relative;z-index:1;transition:color .25s,scale .45s var(--jelly),translate .45s var(--jelly)}.glides>button:active{scale:.92}
 .glide{position:absolute;left:0;top:0;width:0;height:0;opacity:0;border-radius:999px;background:linear-gradient(180deg,var(--p1),var(--p2));box-shadow:0 8px 22px color-mix(in srgb,var(--p) 30%,transparent);pointer-events:none;transition:left .5s var(--jelly),top .5s var(--jelly),width .5s var(--jelly),height .5s var(--jelly),opacity .2s}
-.page.settings nav.glides button[aria-pressed=true],.seg.glides>button[aria-pressed=true]{background:none;color:var(--on);border-color:transparent}
-.page.settings nav button:hover{translate:0 -2px}.page.settings nav button svg{transition:rotate .5s var(--jelly),scale .5s var(--jelly)}.page.settings nav button:hover svg{rotate:-12deg;scale:1.18}.page.settings nav button[aria-pressed=true] svg{scale:1.12}
 .page.settings .set{margin:0 -12px;padding:8px 12px;border-radius:16px;transition:background .25s,translate .45s var(--jelly)}.page.settings .set:hover{background:#ffe6cd0a;translate:3px 0}.page.settings .set:focus-within{background:#ffe6cd10}
 .page.settings .set>span b{transition:color .25s}.page.settings .set:hover>span b{color:var(--p)}
 .sw i::after{transition:transform .5s var(--jelly),width .25s var(--ease)}.sw input:active+i::after{width:28px}.sw input:checked:active+i::after{transform:translateX(12px)}
 .swatches button{transition:scale .45s var(--jelly),box-shadow .2s}.swatches button:hover{scale:1.2}.swatches button:active{scale:.85}
 .set input[type=range]{transition:scale .45s var(--jelly)}.set input[type=range]:active{scale:1.04}
 .strip.scenes button{transition:translate .5s var(--jelly),scale .4s var(--jelly)}.strip.scenes button:hover{translate:0 -6px}.strip.scenes button:active{scale:.93}.strip.scenes button i{transition:box-shadow .3s}.strip.scenes button:hover i{box-shadow:0 14px 28px #0009}
-.sec .live{animation:live-in .6s var(--jelly) backwards}@keyframes live-in{from{scale:.97;filter:brightness(1.5)}}
+
+/* settings: living tiles, and the small window that answers every change */
+.page.settings .view{max-width:900px}
+.crumb{display:flex;align-items:center;gap:14px;margin-bottom:14px}.crumb[hidden]{display:none}.crumb b{font-size:22px}
+.stiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.stile{display:grid;gap:4px;text-align:left;padding:12px;border-radius:24px;background:#1c1714e6;border:1px solid var(--line);transition:translate .5s var(--jelly),scale .45s var(--jelly),border-color .25s,box-shadow .3s;animation:tile-in .6s var(--jelly) backwards;animation-delay:calc(var(--i) * 45ms)}
+@keyframes tile-in{from{opacity:0;transform:translateY(20px) scale(.9)}}
+.stile:hover,.stile:focus-visible{translate:0 -5px;border-color:var(--p);box-shadow:0 18px 40px #0008}.stile:active{scale:.94}
+.stile b{font-size:15px;margin-top:6px}.stile small{color:var(--dim);font-size:12px}
+.sart{height:96px;flex:none;border-radius:16px;background:#14100e;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--p)}
+.sart i{display:block}
+.a-look{background:url(../scenes/dyuny.svg) center/cover;animation:a-look 9s infinite}@keyframes a-look{0%,28%{background-image:url(../scenes/dyuny.svg)}33%,61%{background-image:url(../scenes/more.svg)}66%,95%{background-image:url(../scenes/siayvo.svg)}}
+.a-panel i:first-child{position:absolute;left:10px;top:10px;bottom:10px;width:26px;border-radius:9px;background:var(--p);animation:a-panel 4s var(--jelly) infinite}.a-panel i:last-child{width:62%;height:60%;border-radius:10px;background:#ffe6cd14}
+@keyframes a-panel{0%,40%{left:10px}50%,90%{left:calc(100% - 36px)}}
+.a-chat{flex-direction:column;padding:12px;gap:7px}.a-chat i{height:16px;border-radius:8px;background:#ffe6cd1f;width:58%;align-self:flex-start;animation:a-chat 3.6s var(--jelly) infinite}.a-chat i:nth-child(2){align-self:flex-end;background:var(--p);width:44%;animation-delay:.35s}.a-chat i:nth-child(3){animation-delay:.7s;width:70%}
+@keyframes a-chat{0%{opacity:0;transform:scale(.6)}14%,85%{opacity:1;transform:none}100%{opacity:0}}
+.a-voice i{width:6px;height:16px;border-radius:3px;background:var(--l);animation:a-voice .9s ease-in-out infinite alternate}.a-voice i:nth-child(2n){animation-delay:.3s}.a-voice i:nth-child(3n){animation-delay:.55s}@keyframes a-voice{to{height:64px}}
+.a-alerts .ic{transform-origin:50% 0;animation:a-bell 2.8s infinite}@keyframes a-bell{0%,55%,100%{rotate:0deg}62%{rotate:18deg}70%{rotate:-15deg}78%{rotate:10deg}86%{rotate:-5deg}}
+.a-alerts i{position:absolute;width:11px;height:11px;border-radius:6px;background:var(--l);left:calc(50% + 10px);top:26px;animation:a-dot 2.8s var(--jelly) infinite}@keyframes a-dot{0%,55%{scale:0}65%,95%{scale:1}100%{scale:0}}
+.a-agent i{width:46px;height:46px;border-radius:23px;background:radial-gradient(circle at 35% 30%,#e2d3f7,#8d6cc0);animation:a-agent 2.4s infinite}@keyframes a-agent{0%{box-shadow:0 0 0 0 #bba0dc66}70%{box-shadow:0 0 0 22px #bba0dc00}100%{box-shadow:0 0 0 0 #bba0dc00}}
+.a-access svg{width:50px;height:50px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.a-access path{transform-origin:17px 11px;animation:a-lock 3.4s var(--jelly) infinite}@keyframes a-lock{0%,40%{transform:none}55%,80%{transform:translateY(-2px) rotate(22deg)}100%{transform:none}}
+.a-models i{position:absolute;width:64px;height:64px;border-radius:18px;border:2px solid var(--p);animation:a-chip 2.2s ease-out infinite}@keyframes a-chip{from{scale:.8;opacity:1}to{scale:1.55;opacity:0}}
+.a-links{gap:10px}.a-links i{width:42px;height:4px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--p),transparent) #ffe6cd1a;background-size:60% 100%;background-repeat:no-repeat;animation:a-link 1.4s linear infinite}@keyframes a-link{from{background-position:-150% 0}to{background-position:250% 0}}
+.a-data{flex-direction:column;gap:5px}.a-data i{width:64px;height:17px;border-radius:50%/50%;background:linear-gradient(180deg,#f8c79f,#b9764a);animation:a-data 2.4s var(--jelly) infinite}.a-data i:nth-child(2){animation-delay:.12s;opacity:.8}.a-data i:nth-child(3){animation-delay:.24s;opacity:.6}@keyframes a-data{0%,60%,100%{translate:0}75%{translate:0 -8px}}
+
+.sec .mini{height:220px;flex:none;width:100%;margin-bottom:10px;aspect-ratio:auto;font-size:calc(13px * var(--z))}
+.mini .rail{position:absolute;left:10px;top:10px;bottom:10px;width:56px;height:auto;border-radius:14px;background:color-mix(in srgb,#1c1714 var(--glass),transparent);display:flex;flex-direction:column;gap:9px;padding:12px 9px;transition:left .7s var(--jelly);border:1px solid #ffe6cd22}
+.mini .rail i{position:static;height:10px;flex:none;border:0;border-radius:5px;background:#ffe6cd26}.mini .rail i:first-child{background:var(--p)}
+.mini.right .rail{left:calc(100% - 66px)}
+.mini p{position:absolute;margin:0;padding:8px 13px;border-radius:15px;background:#2e2620;white-space:nowrap}
+.mini p.me{right:84px;top:42px;background:var(--p);color:var(--on)}.mini p.bot{left:84px;top:104px}
+.mini u{position:absolute;left:84px;right:84px;bottom:16px;height:32px;border-radius:16px;background:#1c1714ee;border:1px solid var(--p)}
+@media(max-width:600px){.set:has([data-perm]){flex-wrap:wrap}.set:has([data-perm]) .ctl{max-width:100%}.set .seg:has([data-perm]){flex-direction:column}.set .seg:has([data-perm]) button{min-height:38px}}

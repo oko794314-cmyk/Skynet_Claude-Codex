@@ -1,7 +1,7 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
 import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, calm } from '../core/lib.js';
-import { head, btn, ask, choose } from '../core/page.js';
+import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { levels, evening } from '../core/sound.js';
@@ -36,7 +36,7 @@ function panelRows() {
 }
 
 const VIEW = {
-  look: () => `<div class="live" aria-hidden="true" style="background-image:url('${scenePic()}')"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><b></b><b></b><b></b></div>
+  look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
     ${scene.photo ? row('Інше фото', '', btn('Вибрати', 'image', 'data-a="photo"'), 'фон фото') : ''}
     ${row('Колір кнопок', 'Або нехай іде за фоном', `<div class="swatches"><button type="button" class="auto" data-accent="" aria-pressed="${!pref('accent')}">за фоном</button>${ACCENTS.map((c) => `<button type="button" data-accent="${c}" style="background:${c}" aria-label="Колір ${c}" aria-pressed="${pref('accent') === c}"></button>`).join('')}<input type="color" data-accent-pick value="${pref('accent') || '#f0b486'}" aria-label="Свій колір"></div>`, 'колір акцент')}
@@ -91,6 +91,16 @@ const VIEW = {
     ${host.real ? row('Попередній інтерфейс', 'Щоб повернутися сюди, перезапусти Скайнета', btn('Відкрити', 'history', 'data-a="classic"'), 'старий класичний') : ''}
     <h3>Про програму</h3>${slot('about')}`,
 };
+
+/* The first screen: every section shows itself with a small moving picture. */
+const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
+  agent: 'характер і дозвіл', access: 'теки й термінал', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
+const ART = {
+  look: () => '', panel: () => '<i></i><i></i>', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
+  agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
+};
+const tiles = () => `<div class="stiles">${PAGES.map(([k, n], i) => `<button type="button" class="stile" data-page="${k}" style="--i:${i}"><span class="sart a-${k}" aria-hidden="true">${ART[k]()}</span><b>${n}</b><small>${HINT[k]}</small></button>`).join('')}</div>`;
 
 /* What each slot asks the core and how it draws the answer. */
 const FILL = {
@@ -162,8 +172,7 @@ function pickFolder(done) {
 }
 
 export const settings = { mount(main) {
-  let page = store.get('setpage', 'look'), query = '', alive = true;
-  if (!VIEW[page]) page = 'look';
+  let page = '', query = '', alive = true;
   const view = () => $('.view', main);
   function filter() {
     const q = query.toLowerCase().trim();
@@ -187,32 +196,36 @@ export const settings = { mount(main) {
     catch (e) { if (alive) boxes().forEach((b) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }); }
     filter(); glide();
   }
-  /* The highlight under the chosen option slides there from where it was, also across a redraw. */
-  const spots = new Map();
-  function glide() {
-    $$('.settings nav,.seg', main).forEach((g) => {
-      const on = $(':scope>[aria-pressed=true]', g), first = $(':scope>button', g);
-      if (!first) return;
-      const key = g.matches('nav') ? 'nav' : Object.keys(first.dataset).join() + (first.dataset.pref || '');
-      let pill = $(':scope>.glide', g);
-      if (!pill) {
-        pill = document.createElement('i'); pill.className = 'glide'; g.prepend(pill); g.classList.add('glides');
-        const was = spots.get(key); if (was) { Object.assign(pill.style, was); pill.getBoundingClientRect(); }
-      }
-      const to = on ? { left: `${on.offsetLeft}px`, top: `${on.offsetTop}px`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px`, opacity: '1' } : { opacity: '0' };
-      Object.assign(pill.style, to); if (on) spots.set(key, to);
-    });
-  }
+  const spots = new Map(), glide = () => slide($$('.seg', main), spots);
+  const jelly = () => getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
   /** Rows of a freshly opened page float up one after another. */
   function enter() {
     if (calm()) return;
-    const jelly = getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
-    $$('.view .sec>*', main).forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: Math.min(i, 14) * 35, easing: jelly, fill: 'backwards' }));
+    $$('.view .sec>*', main).forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 90 + Math.min(i, 14) * 35, easing: jelly(), fill: 'backwards' }));
+  }
+  /** The chosen tile grows into its page; going back, the page settles into the tile again. */
+  function open(k) {
+    const from = $(`.stile[data-page="${k}"]`, main)?.getBoundingClientRect();
+    page = k; main.scrollTop = 0; body();
+    const sec = $('.sec', main);
+    if (!from || !sec || calm()) return;
+    const to = sec.getBoundingClientRect(), h = Math.min(to.height, main.clientHeight);
+    sec.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / h})`, opacity: .2 }, { transformOrigin: '0 0', transform: 'none', opacity: 1 }], { duration: 560, easing: jelly() });
+  }
+  function home() {
+    const was = page;
+    page = ''; query = ''; $('.seek', main).value = ''; main.scrollTop = 0; body();
+    const t = $(`.stile[data-page="${was}"]`, main);
+    if (t && !calm()) t.animate([{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: jelly() });
+    t?.focus({ preventScroll: true });
   }
   function body(keepScroll) {
-    const top = main.scrollTop, open = query.trim() ? PAGES : PAGES.filter((p) => p[0] === page);
-    view().innerHTML = open.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
-    $$('[data-page]', main).forEach((b) => b.setAttribute('aria-pressed', !query.trim() && b.dataset.page === page));
+    const top = main.scrollTop, shown = query.trim() ? PAGES : PAGES.filter((p) => p[0] === page);
+    const crumb = $('.crumb', main);
+    crumb.hidden = !page || !!query.trim();
+    $('b', crumb).textContent = PAGES.find((p) => p[0] === page)?.[1] || '';
+    if (!shown.length) { view().innerHTML = tiles(); return; }
+    view().innerHTML = shown.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
     $$('[data-slot]', view()).forEach((s) => fill(s.dataset.slot));
     filter(); glide();
     if (keepScroll) main.scrollTop = top; else enter();
@@ -221,7 +234,8 @@ export const settings = { mount(main) {
   const sized = new ResizeObserver(() => glide());
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
-  main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<nav>${PAGES.map(([k, n, c]) => `<button type="button" data-page="${k}">${icon(c, 18)}<span>${n}</span></button>`).join('')}</nav><div class="view"></div></div>`;
+  main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;
+  main.onkeydown = (e) => { if (e.key === 'Escape' && page && !e.target.matches('input,textarea,select')) home(); };
   $('.seek', main).oninput = (e) => { query = e.target.value; body(); };
 
   const file = (accept, use) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = () => f.files[0] && use(f.files[0]); f.click(); };
@@ -268,8 +282,9 @@ export const settings = { mount(main) {
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.page) { page = d.page; query = ''; $('.seek', main).value = ''; store.set('setpage', page); body(); }
-    else if (d.pageGo) { page = d.pageGo; body(); }
+    if (d.page) open(d.page);
+    else if (d.home !== undefined) home();
+    else if (d.pageGo) open(d.pageGo);
     else if (d.goTab) openTab(d.goTab);
     else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); redraw(); }
     else if (d.accent !== undefined) { setPref('accent', d.accent); if (!d.accent) setScene({}); redraw(); }
@@ -329,5 +344,5 @@ export const settings = { mount(main) {
   body();
   sized.observe(view());
   const off = on('host', redraw);
-  return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = null; };
+  return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };
