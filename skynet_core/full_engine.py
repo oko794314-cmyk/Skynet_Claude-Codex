@@ -253,6 +253,7 @@ class Engine:
 
     async def execute(self, run: Any, text: str, overrides: dict[str, Any]) -> None:
         """Runs one request; `run` is desktop_api.Run (emit, approvals, status)."""
+        from skynet import plugs
         from skynet.tools import base
 
         failed = {"err": ""}
@@ -298,13 +299,14 @@ class Engine:
                 aid, name, level = str(ev["id"]), str(ev.get("tool", "")), str(ev.get("level", ""))
                 levels[aid] = level
                 lab, icon = label(name)
+                shown = base.redact_any(ev.get("args") or {})
                 run.approvals[aid] = asyncio.get_running_loop().create_future()  # the route looks it up
                 if level == base.ALWAYS:
                     run.sensitive.add(aid)
                 run.emit("approval.requested", {
                     "id": aid, "tool": name, "label": lab, "icon": "card" if level == base.ALWAYS else icon,
                     "risk": "critical" if name in CRITICAL else ("high" if level == base.ALWAYS else "low"),
-                    "args": full_args(base.redact_any(ev.get("args") or {})), "always_confirm": level == base.ALWAYS})
+                    "args": full_args(shown) if (own := plugs.card(name, shown)) is None else own, "always_confirm": level == base.ALWAYS})
             elif kind == "approve_done":  # the page let through: the «зроби це» card closes by itself
                 aid = str(ev.get("id"))
                 fut = run.approvals.get(aid)

@@ -31,7 +31,9 @@
    "-y",
    "figma-developer-mcp",
    "--stdio",
-   "--no-telemetry"
+   "--no-telemetry",
+   "--image-dir",
+   "${DOWNLOADS}"
   ],
   "env": {
    "FIGMA_API_KEY": "${FIGMA_API_KEY}"

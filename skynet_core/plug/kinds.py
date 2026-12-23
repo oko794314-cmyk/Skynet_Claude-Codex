@@ -44,6 +44,7 @@ class PTool:
     kind: str | Callable[[dict[str, Any]], str] = READ
     timeout: float = 90.0
     title: str = ""  # what the person sees while it works
+    show: Callable[[dict[str, Any]], str] | None = None  # the card before the action: what exactly, in the person's words
 
     def kind_for(self, args: dict[str, Any]) -> str:
         return self.kind(args) if callable(self.kind) else self.kind
@@ -64,10 +65,11 @@ class Tools:
     items: list[PTool] = field(default_factory=list)
 
     def add(self, name: str, description: str, params: dict[str, Any] | None = None, required: list[str] | None = None,
-            kind: Any = READ, timeout: float = 45.0, title: str = "") -> Callable[[Any], Any]:
+            kind: Any = READ, timeout: float = 45.0, title: str = "",
+            show: Callable[[dict[str, Any]], str] | None = None) -> Callable[[Any], Any]:
         def deco(fn: Any) -> Any:
             self.items.append(PTool(name, description, {"type": "object", "properties": params or {}, "required": required or []},
-                                    fn, kind, timeout, title))
+                                    fn, kind, timeout, title, show))
             return fn
         return deco
 

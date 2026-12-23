@@ -38,7 +38,8 @@ def test_extension_id_and_reach():
     m = json.loads((EXT / "manifest.json").read_text("utf-8"))
     digest = hashlib.sha256(base64.b64decode(m["key"])).hexdigest()[:32]
     assert "".join(chr(97 + int(c, 16)) for c in digest) == webbridge.EXTENSION_ID
-    assert m["host_permissions"] == ["https://soundcloud.com/*", "http://127.0.0.1/*"] and m["permissions"] == ["scripting", "alarms"]
+    assert m["host_permissions"] == ["https://soundcloud.com/*", "http://127.0.0.1/*"] and "sessions" in m["permissions"]
+    assert m["optional_host_permissions"] == ["https://*/*", "http://*/*"]  # other sites only after Chrome itself asked the person
 
 
 async def test_a_web_page_cannot_connect():
@@ -64,6 +65,7 @@ def test_plain_music_is_background_not_youtube():
 
 
 @pytest.mark.skipif(not (os.path.exists("/opt/pw-browsers/chromium") or shutil.which("chromium")), reason="needs Chromium")
+@pytest.mark.xdist_group("bridge")
 async def test_plays_in_the_open_tab(tmp_path):
     from playwright.async_api import async_playwright
 

@@ -35,7 +35,7 @@ function connectSheet(done) {
   sheet('Музика у твоїй вкладці SoundCloud', (b, close) => {
     b.innerHTML = `<p>Скайнет вмикатиме пісні просто у відкритій вкладці, фоном. Один раз додай йому «руку» в браузер:</p>
       <ol class="steps3"><li>Відкрий у браузері <b>chrome://extensions</b> ${btn('Скопіювати', 'copy', 'data-x="copy"')}</li><li>Угорі праворуч увімкни <b>Режим розробника</b></li><li>Перетягни туди теку <b>extension</b> ${btn('Показати теку', 'folder', 'data-x="folder"')}</li></ol>
-      <p class="muted">Розширення бачить лише soundcloud.com. У вкладці треба бути увійденим в акаунт SoundCloud, інакше сайт не дає слухати.</p><p class="joined" role="status"></p>`;
+      <p class="muted">Те саме розширення працює для плагіна Chrome. У вкладці треба бути увійденим в акаунт SoundCloud, інакше сайт не дає слухати.</p><p class="joined" role="status"></p>`;
     const show = async () => {
       const s = await api('/music/link').catch(() => null); if (!s || !b.isConnected) return;
       $('.joined', b).textContent = s.connected ? (s.tabs ? 'З’єднано, вкладку SoundCloud бачу.' : 'З’єднано. Відкрий soundcloud.com, і можна просити музику.') : s.problem || 'Чекаю на браузер…';

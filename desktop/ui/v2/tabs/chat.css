@@ -18,7 +18,7 @@
 .att b,.att small{display:block;font-size:14px}.att small{color:var(--dim)}
 .steps{list-style:none;margin:0;padding:12px 16px;border-radius:18px;background:#1c1714e6;border:1px solid var(--line);display:grid;gap:8px;font-size:14px}
 .steps li{display:flex;gap:10px;align-items:center;color:var(--dim);animation:fx-up .4s var(--ease)}.steps .ok .ic{color:#a9cf9a}.steps .bad .ic{color:var(--bad)}.steps .run{color:var(--ink)}.steps .run .ic{color:var(--l);animation:spin 1.2s linear infinite}
-.allow{display:grid;gap:10px;border-color:var(--l);animation:msg-in .5s var(--jelly)}.allow small{color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto}
+.allow{display:grid;gap:10px;border-color:var(--l);animation:msg-in .5s var(--jelly)}.allow small{color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto}.allow small.what{color:var(--ink);font-size:14px;line-height:1.45;max-height:260px}
 .typing{display:flex;align-items:center;gap:5px;color:var(--l1);font-size:14px;min-height:22px}.typing i{width:6px;height:6px;border-radius:3px;background:var(--l);animation:typing .9s ease-in-out infinite alternate}.typing i:nth-child(2){animation-delay:.18s}.typing i:nth-child(3){animation-delay:.36s;margin-right:6px}
 @keyframes typing{from{translate:0 3px;opacity:.35}to{translate:0 -3px}}
 .stopped{display:inline-flex;align-items:center;gap:7px;color:var(--dim);font-size:14px}

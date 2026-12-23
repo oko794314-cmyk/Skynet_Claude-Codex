@@ -16,15 +16,15 @@
  "mcp": {
   "command": "uvx",
   "args": [
-   "blender-mcp"
+   "mcp-for-blender"
   ],
   "env": {
    "DISABLE_TELEMETRY": "true"
   }
  },
  "steps": [
-  "Встанови в Blender доповнення BlenderMCP (addon.py з github.com/ahujasid/blender-mcp)",
-  "У Blender: клавіша N → BlenderMCP → Connect"
+  "Встанови в Blender доповнення MCP for Blender (addon.py з github.com/ahujasid/mcp-for-blender)",
+  "У Blender: клавіша N → MCP for Blender → Connect"
  ],
  "ideas": [
   "Додай у сцену стіл і лампу"

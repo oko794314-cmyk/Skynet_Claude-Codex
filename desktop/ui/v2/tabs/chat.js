@@ -127,7 +127,9 @@ async function send(text, files = []) {
 const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
 const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date(m.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12') })}</small>` : '');
 const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad', ic: s.ok === undefined ? (busy ? 'loader' : 'square') : s.ok ? 'check' : 'x' });
-const asking = (m) => `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${m.approval.args ? `<small>${esc(typeof m.approval.args === 'string' ? m.approval.args : JSON.stringify(m.approval.args)).slice(0, 600)}</small>` : ''}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
+/** What exactly will be done: a letter or a list is shown whole, so «Дозволити» is never blind. */
+const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(JSON.stringify(a)).slice(0, 600)}</small>` : '');
+const asking = (m) => `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
 
 /** A part of an answer is redrawn only when what it shows has changed. */
 function part(el, key, html) {

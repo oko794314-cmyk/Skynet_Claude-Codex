@@ -88,7 +88,7 @@ def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
     if m:
         return "wait", {"seconds": int(m.group(1))}
     m = re.fullmatch(r"(?:закрий|вимкни|закрити|убий) (?:програму |гру )?(.{2,40})", t)
-    if m and "звук" not in t:
+    if m and not re.search(r"звук|вкладк|мікрофон|запис|трансляц|сторінк|\b(?:крім|окрім|всі|усі|все|усе)\b", t):
         return "close_app", {"name": m.group(1)}
     m = re.fullmatch(rf"{OPEN} (?:музику|пісню|ютуб|youtube|трек) ?(.{{0,80}})", t)
     if m and (m.group(1) or "музик" in t):

@@ -125,6 +125,9 @@ class Context:
     def save(self, values: dict[str, str]) -> None:
         self.owner.vault.set(self.pid, values)
 
+    def recheck(self) -> None:
+        self.owner.recheck(self.pid)
+
     def port(self, name: str, default: int) -> int:
         return int(self.owner.ports.get(name, default))
 
@@ -192,6 +195,7 @@ class Plugins:
         self.items: dict[str, list[PTool]] = {}
         self._jobs: dict[str, asyncio.Task[None]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._looks: set[asyncio.Task[None]] = set()
         self.found: dict[str, dict[str, Any]] = {}  # the last registry search, by id: only these can be added by id
         self.catalog: dict[str, Plugin] = {}
         self.builtin = builtin
@@ -357,6 +361,8 @@ class Plugins:
         defaults = {s["name"]: str(s.get("default") or "") for s in p.secrets}
 
         def fill(v: Any) -> str:
+            if not p.own and "${DOWNLOADS}" in str(v):
+                v = str(v).replace("${DOWNLOADS}", str(Context(self, p.id).downloads()))
             return VAR.sub(lambda m: keys.get(m.group(1), defaults[m.group(1)]) if m.group(1) in known else m.group(0), str(v))
         m = p.mcp or {}
         env = {k: fill(v) for k, v in (m.get("env") or {}).items()}
@@ -385,7 +391,8 @@ class Plugins:
                 raise
             except Exception as e:  # noqa: BLE001 - told in the window, the app goes on
                 self.status[pid] = "error"
-                self.errors[pid] = str(e)[:300] if isinstance(e, ValueError) and str(e) else reason(e)
+                closed = str((p.mcp or {}).get("closed") or "")  # a server that works only next to its program
+                self.errors[pid] = closed or (str(e)[:300] if isinstance(e, ValueError) and str(e) else reason(e))
             finally:
                 self.share()
 
@@ -397,6 +404,22 @@ class Plugins:
         self.items[p.id] = native.tools
         self._offer(p)  # the tools stay even when the check fails: they say themselves what is missing
         self.info[p.id] = await asyncio.wait_for(native.check(), 60) if native.check and native.tools else ""
+
+    def recheck(self, pid: str) -> None:
+        """The program behind a native plugin appeared or went away: only its state is looked at again."""
+        async def look() -> None:
+            native = self.natives.get(pid)
+            if native is None or native.check is None or self.status.get(pid) == "connecting":
+                return
+            try:
+                self.info[pid] = await asyncio.wait_for(native.check(), 60)
+                self.status[pid] = "ready"
+                self.errors.pop(pid, None)
+            except Exception as e:  # noqa: BLE001
+                self.status[pid], self.errors[pid] = "error", str(e)[:300] if isinstance(e, ValueError) else reason(e)
+            self.share()
+        self._looks.add(job := asyncio.get_running_loop().create_task(look()))
+        job.add_done_callback(self._looks.discard)
 
     async def _connect_mcp(self, p: Plugin, login: bool) -> None:
         async def page(url: str) -> object:
@@ -413,7 +436,7 @@ class Plugins:
     def _from_server(self, p: Plugin, link: Link) -> list[PTool]:
         def one(t: Any) -> PTool:
             a = getattr(t, "annotations", None)
-            kind = kind_of(t.name, getattr(a, "read_only_hint", None), getattr(a, "destructive_hint", None) and not getattr(a, "read_only_hint", None),
+            kind = kind_of(re.sub(rf"^{re.escape(p.id)}[-_]", "", t.name), getattr(a, "read_only_hint", None), getattr(a, "destructive_hint", None) and not getattr(a, "read_only_hint", None),
                            vetted=not p.own)
 
             async def fn(**kw: Any) -> Any:

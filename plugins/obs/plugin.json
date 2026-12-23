@@ -6,7 +6,9 @@
  "letter": "O",
  "apps": [
   "obs",
-  "обс"
+  "обс",
+  "трансляція",
+  "запис екрана"
  ],
  "permissions": [
   "media",
@@ -43,7 +45,8 @@
    "obs-get-input-list",
    "obs-toggle-input-mute",
    "obs-set-input-volume"
-  ]
+  ],
+  "closed": "OBS закритий або в ньому не увімкнено WebSocket. Відкрий OBS і натисни «Спробувати ще»"
  },
  "steps": [
   "В OBS: Інструменти → Налаштування WebSocket-сервера → увімкни",

@@ -121,12 +121,12 @@ Object.assign(DO, {
   async 'tabs.open'({ url, background }) {
     if (url && !/^https?:\/\//i.test(url)) return fail('bad', 'відкриваю лише адреси http і https');
     const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
-    if (!w) { const made = await chrome.windows.create(url ? { url } : {}); return { ok: true, id: made.tabs?.[0]?.id }; }
+    if (!w) { const made = await chrome.windows.create(url ? { url } : {}); return { ok: true, tab: made.tabs?.[0]?.id }; }
     const tab = await chrome.tabs.create({ windowId: w.id, active: !background, ...(url ? { url } : {}) });
     if (!background) await front(tab);
-    return { ok: true, id: tab.id };
+    return { ok: true, tab: tab.id };
   },
-  async 'tabs.go'({ id }) { const tab = await tabOf(id); if (!tab) return GONE; await front(tab); return { ok: true, title: tab.title }; },
+  async 'tabs.go'({ tab: n }) { const tab = await tabOf(n); if (!tab) return GONE; await front(tab); return { ok: true, title: tab.title }; },
   async 'tabs.close'({ ids }) {
     const l = (await Promise.all(ids.map(tabOf))).filter(Boolean); if (!l.length) return GONE;
     await chrome.tabs.remove(l.map((t) => t.id));
@@ -139,8 +139,8 @@ Object.assign(DO, {
     else for (const t of l) await chrome.tabs.update(t.id, { pin: { pinned: true }, unpin: { pinned: false }, mute: { muted: true }, unmute: { muted: false } }[action] || {});
     return { ok: true, count: l.length };
   },
-  async 'tabs.read'({ id }) {
-    const tab = await tabOf(id); if (!tab) return GONE;
+  async 'tabs.read'({ tab: n }) {
+    const tab = await tabOf(n); if (!tab) return GONE;
     if (!/^https?:/.test(tab.url || '')) return fail('bad', 'це службова сторінка Chrome, її не прочитати');
     if (!await chrome.permissions.contains({ origins: [`${new URL(tab.url).origin}/*`] })) return fail('access', 'читати сторінки ще не дозволено: клацни значок SkyNet біля адресного рядка і натисни «Дозволити»');
     return { ok: true, ...await inPage(tab, pageText) };
@@ -162,7 +162,7 @@ function connect() {
   me.onmessage = async (e) => {
     const m = JSON.parse(e.data);
     const r = DO[m.cmd] ? await DO[m.cmd](m).catch((x) => fail('error', String(x.message || x))) : fail('error', 'невідома команда');
-    send({ type: 'result', id: m.id, ...r });
+    send({ ...r, type: 'result', id: m.id });
   };
   me.onclose = () => { if (ws === me) { ws = null; clearInterval(beat); chrome.action.setTitle({ title: 'SkyNet зараз закритий' }); } };
   me.onerror = () => {}; // SkyNet is closed: the alarm tries again

@@ -23,6 +23,7 @@ _tabs = 0
 _waiting: dict[int, asyncio.Future] = {}
 _ids = itertools.count(1)
 _problem = ""
+on_link: Any = None  # called when the browser comes or goes (the Chrome plugin shows it)
 _version = ""  # of the connected extension; the first one did not tell it
 
 
@@ -45,6 +46,7 @@ async def _serve(ws: Any) -> None:
                 continue
             if m.get("type") == "hello":
                 _version = str(m.get("version") or "")[:20]
+                _told()
             elif m.get("type") == "tabs":
                 _tabs = int(m.get("count") or 0)
             elif m.get("type") == "result":
@@ -54,9 +56,15 @@ async def _serve(ws: Any) -> None:
     finally:
         if _link is ws:
             _link, _tabs = None, 0
+            _told()
             for fut in _waiting.values():
                 if not fut.done():
                     fut.set_result({"ok": False, "code": "gone", "message": "браузер закрився"})
+
+
+def _told() -> None:
+    if on_link is not None:
+        on_link()
 
 
 async def ask(cmd: str, wait: float = 35, **args: Any) -> dict[str, Any]:
@@ -66,7 +74,7 @@ async def ask(cmd: str, wait: float = 35, **args: Any) -> dict[str, Any]:
     n = next(_ids)
     fut = _waiting[n] = asyncio.get_running_loop().create_future()
     try:
-        await _link.send(json.dumps({"id": n, "cmd": cmd, **args}))
+        await _link.send(json.dumps({**args, "id": n, "cmd": cmd}))
         return await asyncio.wait_for(fut, wait)
     except asyncio.TimeoutError:
         return {"ok": False, "code": "silent", "message": "вкладка не відповіла"}
