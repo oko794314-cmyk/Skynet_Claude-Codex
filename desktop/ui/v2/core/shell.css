@@ -99,5 +99,10 @@
 .motion-off *,.motion-off *::before,.motion-off *::after{transition:none!important;animation:none!important}
 
 /* the desktop island is on: no second island in the window, only its messages, as a toast below */
+/* the person's own island inside the window (core/island.js) */
+#skisle{position:fixed;top:0;left:calc(50% + 134px);z-index:45;transform:translateX(-50%);width:min(700px,100vw);height:min(600px,100vh);border:0;background:transparent;color-scheme:normal;transition:left .38s var(--ease),transform .3s}
+.folded #skisle{left:calc(50% + 42px)}
+@media(max-width:760px){#skisle,.folded #skisle{left:50%}.scrolled:not(.isle-open) #skisle{transform:translate(-50%,-110%)}}
+@media(min-width:761px){.side-right #skisle{left:calc(50% - 134px)}.side-right.folded #skisle{left:calc(50% - 42px)}.editing #skisle{left:calc(50% - 132px)}}
 .desk-isle #isle{top:auto;bottom:18px;border-radius:24px}.desk-isle #isle[data-kind=work]{bottom:96px}
 .desk-isle #isle:is([data-kind=idle],[data-kind=music],[data-kind=timer]){display:none}

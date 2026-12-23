@@ -25,6 +25,8 @@ on('plan', pull); // the agent changed the plan
 const guard = async (fn) => { try { await fn(); } catch (e) { toast(e.message); } if (host.real) await pull(); };
 
 export const tasks = {
+  all: () => list,
+  reload: () => (host.real ? pull() : emit('tasks')),
   of: (day) => list.filter((t) => onDay(t, day)).map((t) => seen(t, day)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99')),
   days: () => new Set(list.filter((t) => !t.done).map((t) => t.day)),
   add(title, time = '', day = dayKey()) {

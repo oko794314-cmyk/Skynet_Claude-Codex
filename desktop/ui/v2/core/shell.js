@@ -102,7 +102,7 @@ export function pin(n) { pinned = n; shown = ''; drawIsle(); }
 export function work(w) {
   doing = w; if (!w) unfolded = false;
   if (w?.fresh && notice && !notice.keep) { clearTimeout(noticeAt); notice = null; }
-  drawIsle();
+  emit('work', w); drawIsle();
 }
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
 
