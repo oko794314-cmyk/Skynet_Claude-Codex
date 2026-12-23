@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from .crypto import Vault, check_password, clean_code, hash_password, master_key, random_code
+from .crypto import Vault, check_password, clean_code, hash_password, master_key, random_code, rolling
 
 MAX_DEVICES = 3
 CODE_STEP = 30       # seconds a Defense code stays on screen
@@ -506,7 +506,7 @@ class Accounts:
     def _code_step(self, row: sqlite3.Row, code: str) -> int | None:
         secret, now = self.vault.open(row["defense"], row["id"]), int(self.now() // CODE_STEP)
         for step in (now, now - 1):  # the previous code still works: typing takes time
-            if secrets.compare_digest(self.vault.rolling(secret, step), clean_code(code)[:20]):
+            if secrets.compare_digest(rolling(secret, step), clean_code(code)[:20]):
                 return None if self.one("select 1 from codes_used where account=? and step=?", row["id"], step) else step
         return None
 
@@ -516,7 +516,7 @@ class Accounts:
         with self.tx() as db:
             db.execute("delete from codes_used where account=? and step<?", (account, step - 5))
         asks = self.all("select * from logins where account=? and status='pending' and expires>? order by created", account, now)
-        return {"code": self.vault.rolling(self.vault.open(row["defense"], account), step), "left": round((step + 1) * CODE_STEP - now, 1),
+        return {"code": rolling(self.vault.open(row["defense"], account), step), "left": round((step + 1) * CODE_STEP - now, 1),
                 "step": CODE_STEP, "rev": row["rev"],  # other devices see from it that there is something new to pull
                 "requests": [{"id": r["id"], "why": r["kind"], "device": self.vault.open(r["name"], account), "kind": r["device"],
                               "choices": json.loads(r["choices"]), "left": round(r["expires"] - now)} for r in asks]}

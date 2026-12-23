@@ -26,7 +26,7 @@ from .store import AccountError, Accounts
 
 log = logging.getLogger(__name__)
 COOKIE = "skynet_device"
-PAGE = Path(__file__).with_name("phone.html")
+PAGE = Path(__file__).parent / "web" / "d.html"
 MAX_BODY = 12_000_000
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; "

@@ -76,7 +76,12 @@ input:focus{border-color:var(--acc)}
 "use strict";
 const $ = (id) => document.getElementById(id), show = (id) => ["join", "wait", "home"].forEach((s) => { $(s).hidden = s !== id; });
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+/** On Firebase there is no server behind this page: fire.js does the same with the base itself. */
+const firebase = fetch("/__/firebase/init.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  .then((cfg) => cfg && cfg.databaseURL && import("/fire.js").then((m) => m.connect(cfg)));
 async function api(path, body) {
+  const direct = await firebase;
+  if (direct) return direct(path, body);
   let r; try { r = await fetch("/v1/" + path, { method: body ? "POST" : "GET", headers: { "X-Skynet-Web": "1", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body) }); }
   catch (_) { throw new Error("Немає зв'язку з комп'ютером"); }
   const d = await r.json().catch(() => ({}));

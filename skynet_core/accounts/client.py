@@ -17,7 +17,7 @@ import time
 import webbrowser
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -26,13 +26,25 @@ from starlette.concurrency import run_in_threadpool
 
 from ..reminders import windows_toast
 from .crypto import read_secret, write_secret
+from .fire import Fire, find_config
 from .server import create_accounts_app
 from .share import Share
 from .store import AccountError, Accounts
 
 CALLBACK = "/account/google/callback"
-# The shared account server of this release. Empty: accounts live on the person's own computer until they enter an address.
-HOME_SERVER = os.environ.get("SKYNET_ACCOUNT_SERVER", "")
+
+
+def home_server() -> str:
+    """Where accounts live in this release: the address of our Firebase Hosting (`firebase.bat` writes it down) or of an own server.
+    Empty: on the person's own computer until they enter an address."""
+    try:
+        written = Path(__file__).with_name("home.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        written = ""
+    return os.environ.get("SKYNET_ACCOUNT_SERVER", written)
+
+
+HOME_SERVER = home_server()
 WITH_DEVICE = {"register", "login", "reset", "claim", "google/finish"}
 
 
@@ -74,6 +86,24 @@ class AccountClient:
         self.app: Any = None
         self.share: Share | None = None
         self.google: dict[str, Any] = {}
+        self.fire: Fire | None = None
+
+    async def firebase(self) -> Fire | None:
+        """Set when the chosen address is a Firebase site. What the site said is remembered: without internet it stays Firebase."""
+        server = self.state["server"]
+        if not server:
+            return None
+        if (self.state.get("site") or {}).get("url") != server:
+            self.state["site"] = {"url": server, "config": await find_config(server)}
+            self.save()
+        cfg = self.state["site"]["config"]
+        if not cfg:
+            return None
+        if self.fire is None or self.fire.url != server:
+            if self.fire:
+                self.fire.quiet()
+            self.fire = Fire(server, cfg, self.state, self.save)
+        return self.fire
 
     def save(self) -> None:
         if self.file:
@@ -88,29 +118,33 @@ class AccountClient:
 
     async def call(self, method: str, path: str, body: Any = None, query: str = "") -> tuple[int, Any]:
         server, token = self.state["server"], self.state["token"]
-        try:
-            if server:
-                client = httpx.AsyncClient(base_url=server, timeout=40)
-            else:
-                app = await run_in_threadpool(self.local)
-                client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1", timeout=40)
-            async with client:
-                r = await client.request(method, f"/v1/{path}" + (f"?{query}" if query else ""),
-                                         content=None if body is None else json.dumps(body, ensure_ascii=False).encode(errors="replace"),
-                                         headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
-            data = r.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise AccountError(502, "offline", "Сервер акаунтів не відповідає") from exc
+        if fire := await self.firebase():
+            status, data = await fire.handle(method, path, body, query)
+        else:
+            try:
+                if server:
+                    client = httpx.AsyncClient(base_url=server, timeout=40)
+                else:
+                    app = await run_in_threadpool(self.local)
+                    client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1", timeout=40)
+                async with client:
+                    r = await client.request(method, f"/v1/{path}" + (f"?{query}" if query else ""),
+                                             content=None if body is None else json.dumps(body, ensure_ascii=False).encode(errors="replace"),
+                                             headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+                data = r.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise AccountError(502, "offline", "Сервер акаунтів не відповідає") from exc
+            status = r.status_code
         if isinstance(data, dict):
             if token == self.state["token"] and token and (
-                    data.get("signed_out") or (r.status_code == 401 and (data.get("error") or {}).get("code") == "signed_out")):
+                    data.get("signed_out") or (status == 401 and (data.get("error") or {}).get("code") == "signed_out")):
                 self.state["token"] = ""  # signed out here, or removed from another device
                 self.save()
             if data.get("token"):
                 self.state["token"] = data.pop("token")
                 self.state["known"][self.known_key(data["me"]["email"])] = data.pop("known", "")
                 self.save()
-        return r.status_code, data
+        return status, data
 
     def known_key(self, email: str) -> str:
         return hashlib.sha256(f"{self.state['server']}|{str(email).strip().lower()}".encode()).hexdigest()[:24]
@@ -133,6 +167,8 @@ class AccountClient:
                 await windows_toast(f"«{r['device']}» хоче увійти у твій акаунт. Відкрий Скайнета й підтвердь або відхили.")
 
     def stop(self) -> None:
+        if self.fire:
+            self.fire.quiet()
         if self.share:
             self.share.stop()
 
@@ -180,6 +216,10 @@ def account_router(client: AccountClient) -> APIRouter:
         except AccountError as exc:
             client.state = old
             raise refuse(exc) from exc
+        if old["server"] != url:
+            client.state.pop("fire", None)
+            client.fire = None
+            await client.firebase()
         client.save()
         return {"server": url}
 
@@ -204,6 +244,9 @@ def account_router(client: AccountClient) -> APIRouter:
         client.google = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(16), "verifier": verifier,
                          "redirect": f"http://127.0.0.1:{request.url.port}{CALLBACK}", "at": time.time(), "result": None}
         g = client.google
+        if fire := await client.firebase():  # the page on Hosting signs in and sends the result back here
+            await run_in_threadpool(webbrowser.open, f"{fire.url}/google#" + urlencode({"port": request.url.port, "state": g["state"]}))
+            return {"ok": True}
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
             "client_id": cid, "redirect_uri": g["redirect"], "response_type": "code", "scope": "openid email profile",
             "state": g["state"], "nonce": g["nonce"], "code_challenge_method": "S256", "prompt": "select_account",
@@ -221,15 +264,25 @@ def account_router(client: AccountClient) -> APIRouter:
     @router.get(CALLBACK)
     async def google_callback(state: str = "", code: str = "", error: str = "") -> HTMLResponse:
         """Google sends the browser here. The only call without the launch token; `state` proves that we asked."""
+        return await google_done(state, {"code": code}, bool(error or not code))
+
+    @router.post(CALLBACK)
+    async def google_page(request: Request) -> HTMLResponse:
+        """The same from our Firebase page: a form, so that the keys do not stay in the browser's history."""
+        form = {k: v[0] for k, v in parse_qs((await request.body())[:20_000].decode(errors="replace")).items()}
+        given = {k: form.get(k, "") for k in ("id_token", "refresh_token")}
+        return await google_done(form.get("state", ""), given, not all(given.values()))
+
+    async def google_done(state: str, given: dict[str, str], failed: bool) -> HTMLResponse:
         g = client.google
         if not g or not g.get("state") or not secrets.compare_digest(state, g["state"]) or time.time() - g["at"] > 600:
             return HTMLResponse("<meta charset=utf-8><p>Цей вхід уже не діє. Повернись у Скайнет і натисни ще раз.", 400)
         g["state"] = ""
         try:
-            if error or not code:
+            if failed:
                 raise AccountError(400, "google", "Вхід через Google скасовано")
-            email_known = {"code": code, "verifier": g["verifier"], "redirect": g["redirect"], "nonce": g["nonce"], "device": client.device()}
-            _, g["result"] = await client.call("POST", "google", email_known)
+            body = {**given, "verifier": g["verifier"], "redirect": g["redirect"], "nonce": g["nonce"], "device": client.device()}
+            _, g["result"] = await client.call("POST", "google", body)
         except AccountError as exc:
             g["result"] = {"error": {"code": exc.code, "message": exc.message}}
         return HTMLResponse("<!doctype html><meta charset=utf-8><title>Скайнет</title><body style='background:#14110F;color:#F5EBDD;"
