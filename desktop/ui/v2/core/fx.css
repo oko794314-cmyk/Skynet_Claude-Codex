@@ -1,6 +1,6 @@
 /* Movement shared by every tab, real program icons and the moments of «Історія дня».
    Only transform and opacity move, so it stays smooth; «Анімації» off stops all of it. */
-.appic{display:inline-grid;place-items:center;flex:none}.appic img{width:var(--s);height:var(--s);object-fit:contain}
+.appic{display:inline-grid;place-items:center;flex:none;width:var(--s);height:var(--s)}.appic img{width:var(--s);height:var(--s);max-width:none;object-fit:contain}
 
 /* a tab comes in piece by piece */
 .fx-in>*{animation:fx-up .55s var(--ease) backwards;animation-delay:calc(var(--fx,0) * 55ms)}

@@ -62,7 +62,7 @@ function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let number = null, shut;
   open.set(r.id, () => shut());
-  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
+  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
     b.innerHTML = `<p><b>${esc(r.device)}</b></p><p>Яке число видно на його екрані?</p>
       <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
       <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes disabled>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;

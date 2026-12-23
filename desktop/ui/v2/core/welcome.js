@@ -2,6 +2,7 @@
 import { $, $$, esc, icon, store, sheet, emit } from './lib.js';
 import { SCENES, scene, setScene } from './scene.js';
 import { openTab } from './shell.js';
+import { join } from '../tabs/cloud.js';
 import { host } from './host.js';
 import { pushProfile } from './session.js';
 
@@ -17,7 +18,7 @@ const TRY = host.phone ? [
 
 export function welcome() {
   // only a truly first opening: nothing has been arranged or named yet
-  if (store.get('welcomed', false) || store.get('profile', null) || store.get('home', null)) return;
+  if (store.get('welcomed', false) || store.get('profile', null) || store.get('home', null)) return join();
   sheet('Привіт, я SkyNet', (b, close) => {
     b.innerHTML = `<form class="welcome"><label class="lab">Як тебе звати?<input class="field" name="n" maxlength="30" autocomplete="off" placeholder="Ім’я"></label>
       <div class="lab">Який фон подобається?<div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-w="${k}" aria-pressed="${scene.name === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div></div>
@@ -31,6 +32,6 @@ export function welcome() {
       if (name) { store.set('profile', { ...store.get('profile', {}), name }); emit('profile'); pushProfile(); }
       close(); openTab(to);
     };
-    b.closest('dialog').addEventListener('close', () => store.set('welcomed', true));
+    b.closest('dialog').addEventListener('close', () => { store.set('welcomed', true); join(); });
   });
 }

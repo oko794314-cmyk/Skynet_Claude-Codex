@@ -102,7 +102,7 @@
 /* week */
 .stories{display:flex;justify-content:center;align-items:center;padding:10px 0;min-height:540px}
 .story{position:relative;width:clamp(240px,25cqi,290px);height:clamp(420px,62dvh,520px);margin:0 4px;padding:28px 26px;border-radius:32px;text-align:left;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 70px #000a;transition:transform .45s var(--ease);overflow:hidden}
-.story small{font-size:17px;font-weight:600;max-width:12ch}.story b{font-size:clamp(64px,8cqi,104px);line-height:.95;letter-spacing:-5px;font-weight:800;overflow-wrap:anywhere}.story b.long{font-size:44px;letter-spacing:-1.5px}.story>span{font-size:15px;font-weight:600}
+.story small{font-size:17px;font-weight:600;max-width:12ch}.story b{font-size:clamp(32px,calc(188px / (var(--n,3) * .57)),104px);line-height:.95;letter-spacing:-5px;font-weight:800;overflow-wrap:anywhere}.story b.long{font-size:44px;letter-spacing:-1.5px}.story>span{font-size:15px;font-weight:600}
 .story.late{background:linear-gradient(170deg,#4a3b72,#1d1730);transform:rotate(-7deg) translateY(12px);justify-content:flex-end}.story.main{background:linear-gradient(170deg,var(--p1),var(--p2));color:var(--on);height:clamp(450px,68dvh,560px)}.story.top{background:linear-gradient(170deg,#7a3626,#35180f);transform:rotate(7deg) translateY(12px);justify-content:center}
 .story:hover{transform:translateY(-8px)}.story.front{z-index:2;transform:scale(1.05)}
 .story.late::before{content:"";position:absolute;inset:0;background:radial-gradient(1.5px 1.5px at 30% 20%,#fff 90%,transparent),radial-gradient(1px 1px at 62% 36%,#fff 90%,transparent),radial-gradient(1.5px 1.5px at 18% 44%,#fff 90%,transparent),radial-gradient(1px 1px at 82% 48%,#fff 90%,transparent),radial-gradient(1px 1px at 46% 10%,#fff 90%,transparent);animation:twinkle 4s infinite}
@@ -301,3 +301,4 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .quick-task input{min-width:0;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:#1b1714cc;color:var(--ink);font:inherit;color-scheme:dark;transition:border-color .2s,box-shadow .3s}
 .quick-task input[name=title]{flex:1}.quick-task input:focus{outline:0;border-color:var(--p);box-shadow:0 0 0 3px color-mix(in srgb,var(--p) 22%,transparent)}
 @container (max-width:700px){.quick-task{width:calc(100% - 32px);flex-wrap:wrap}.quick-task input[name=title]{flex:1 0 100%;order:-1}}
+.story.main small{max-width:9ch}
