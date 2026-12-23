@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сайт SkyNet</title>
+<meta name="claude:search" content="Сайт-лендинг асистента SkyNet для Windows: живий 3D-маскот, екрани додатка, вибір фону, приклад дозволів і робоча демоверсія просто на сторінці. Темний теплий вигляд з намальованими горами. Сторінка продукту, промосайт.">
+<meta name="description" content="Помічник, який сам працює за твоїм комп’ютером. Windows 11, українською.">
+<link rel="preload" href="app/core/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-scene="hory">
+<header class="top">
+  <a class="logo" href="#start"><img src="app/mascot.webp" width="36" height="36" alt="">SkyNet</a>
+  <nav aria-label="Розділи"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#price">Ціна</a></nav>
+  <a class="btn main" href="#demo" data-open="home">Спробувати</a>
+</header>
+
+<main>
+<section class="hero" id="start">
+  <div class="sky" id="sky" aria-hidden="true"></div>
+  <div class="say">
+    <h1>Помічник, який сам працює за твоїм комп’ютером</h1>
+    <p>Скажи або напиши, що треба. SkyNet відкриє програми, знайде файл, прибере стіл і перепитає перед важливим.</p>
+    <div class="row"><a class="btn main big" href="#demo" data-open="home">Спробувати зараз</a><a class="btn big" href="#features">Що він уміє</a></div>
+    <div class="scenes"><b>Обери фон</b><div class="scroll" id="scenes" role="group" aria-label="Фон"></div></div>
+    <small>Для Windows 11, українською. Готуємо до випуску.</small>
+  </div>
+  <div class="window">
+    <button type="button" class="pet" id="pet" aria-label="Погладити маскота"><img src="img/mascot.webp" width="560" height="560" alt="Маскот SkyNet: маленький чаклун у капюшоні з місяцем на посоху"></button>
+    <img id="shot" src="img/home-hory.webp" width="2040" height="1275" alt="Головна SkyNet: годинник, план дня, погода, музика й рядок для завдань">
+  </div>
+</section>
+
+<section class="ask wrap">
+  <div><h2>Одна фраза, і він береться до справи</h2>
+  <div class="phrases" id="phrases" role="group" aria-label="Приклади завдань">
+    <button type="button" aria-pressed="true">Перекажи лекцію з PDF</button>
+    <button type="button" aria-pressed="false">Прибери робочий стіл</button>
+    <button type="button" aria-pressed="false">Я вдома</button>
+    <button type="button" aria-pressed="false">Напиши Олегу, що запізнюсь</button>
+  </div></div>
+  <ol id="steps" aria-live="polite">
+    <li><b>Знаходжу файл</b><span>лекція.pdf у Завантаженнях</span></li>
+    <li><b>Читаю</b><span>усі сторінки, від початку до кінця</span></li>
+    <li><b>Готово</b><span>короткий переказ уже в чаті</span></li>
+  </ol>
+</section>
+
+<div id="features" class="posters">
+  <section class="poster left" data-bg="siayvo">
+    <div class="txt"><h2>Покрути коліщатко, і комп’ютер готовий до гри</h2><p>Звук, світло, тиша й програми змінюються разом. Робота, гра, чил, ніч або свій режим.</p><a class="btn main" href="#demo" data-open="modes">Покрутити</a></div>
+    <img loading="lazy" src="img/modes.webp" width="1626" height="1275" alt="Режими: велике коліщатко, вибрано «Гра»">
+  </section>
+  <section class="poster right" data-bg="dyuny">
+    <div class="txt"><h2>Твій день виглядає як гори</h2><p>Вершини показують, коли буде важко. SkyNet розповість план уголос, поки ти п’єш чай.</p><a class="btn main" href="#demo" data-open="morning">Подивитися ранок</a></div>
+    <img loading="lazy" src="img/morning.webp" width="1626" height="1275" alt="Ранок: справи дня на гірському хребті">
+  </section>
+  <div class="trio">
+    <a class="tile" href="#demo" data-open="flows"><h3>Сценарії</h3><p>Кажеш «сідаю вчитися», і все вмикається саме.</p><img loading="lazy" src="img/flows.webp" width="1626" height="1275" alt="Список сценаріїв"></a>
+    <a class="tile" href="#demo" data-open="tidy"><h3>Чистий стіл</h3><p>Один змах, і файли в теках. Можна повернути назад.</p><img loading="lazy" src="img/tidy.webp" width="1626" height="1275" alt="Файли розкладаються по теках"></a>
+    <a class="tile" href="#demo" data-open="week"><h3>Твій тиждень</h3><p>Три картки про те, як він минув.</p><img loading="lazy" src="img/week.webp" width="1626" height="1275" alt="Картки з підсумком тижня"></a>
+  </div>
+  <section class="poster left" data-bg="nich">
+    <div class="txt"><h2>Пам’ятає тебе, а ти бачиш, що саме</h2><p>Кожна зірка це один факт. Натисни, щоб виправити або забути.</p><a class="btn main" href="#demo" data-open="memory">Відкрити пам’ять</a></div>
+    <img loading="lazy" src="img/memory.webp" width="1626" height="1275" alt="Пам’ять: сузір’я фактів про людину">
+  </section>
+  <section class="poster right" data-bg="misto">
+    <div class="txt"><h2>Музика, яку хочеться крутити рукою</h2><p>Платівка перемотує трек. Поруч керування звуком і твої часті пісні.</p><a class="btn main" href="#demo" data-open="music">Поставити платівку</a></div>
+    <img loading="lazy" src="img/music.webp" width="1626" height="1275" alt="Музика: платівка на тлі нічного міста">
+  </section>
+  <div class="trio two">
+    <a class="tile" href="#demo" data-open="candle"><h3>Свічка замість таймера</h3><p>Поки горить, ніщо не відволікає. Задув, і перерва.</p><img loading="lazy" src="img/candle.webp" width="1626" height="1275" alt="Свічка-таймер на двадцять хвилин"></a>
+    <a class="tile" href="#demo" data-open="capsule"><h3>Капсула часу</h3><p>Чим глибше закопав лист, тим пізніше він відкриється.</p><img loading="lazy" src="img/capsule.webp" width="1626" height="1275" alt="Капсули часу, закопані на різну глибину"></a>
+  </div>
+  <p class="fine">На знімках приклади даних. Натисни будь-який екран, і він відкриється наживо.</p>
+</div>
+
+<section class="trust wrap" id="trust">
+  <div>
+    <h2>Останнє слово завжди за тобою</h2>
+    <p>Для кожної дії вирішуєш сам: заборонити, питати чи довірити.</p>
+    <ul>
+      <li><b>Зупинити будь-коли</b>Ctrl + Alt + S спиняє його одразу.</li>
+      <li><b>Теки обираєш ти</b>Відкрий йому лише потрібні або закрий окремі.</li>
+      <li><b>Skynet Defense</b>Новий вхід підтверджуєш кодом або на своєму пристрої. До трьох пристроїв на акаунт.</li>
+      <li><b>Дані під замком</b>Розмови, нотатки й профіль у базі зашифровані.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3>Спробуй сам</h3>
+    <div id="rules"></div>
+    <div class="reply"><img src="img/mascot.webp" width="72" height="72" alt=""><p id="reply" aria-live="polite"></p></div>
+  </div>
+</section>
+
+<section class="demo" id="demo">
+  <div class="wrap head"><h2>Натисни й спробуй просто тут</h2><p>Це справжній інтерфейс SkyNet із прикладами. Керування комп’ютером і відповіді працюють у самому додатку.</p></div>
+  <div class="stage" id="stage"><img loading="lazy" src="img/home-hory.webp" width="2040" height="1275" alt=""><button type="button" class="btn main big" id="run">Увімкнути SkyNet</button></div>
+</section>
+
+<section class="price wrap" id="price">
+  <div class="offer">
+    <h2>Ціну скажемо перед випуском</h2>
+    <p>Тарифи ще готуємо, тому купити поки не можна. Зате спробувати можна вже зараз.</p>
+    <a class="btn big dark" href="#demo" data-open="home">Відкрити демо</a>
+  </div>
+  <div class="soon">
+    <h3>Над чим працюємо</h3>
+    <ul><li>Оплата й тарифи</li><li>Додаток на телефон</li><li>Пошта, Discord і GitHub</li><li>«Покажи раз» у будь-якій програмі</li></ul>
+  </div>
+</section>
+
+<section class="faq wrap">
+  <h2>Коротко про головне</h2>
+  <div>
+    <details open><summary>Що потрібно для роботи?</summary><p>Комп’ютер з Windows 11 та інтернет.</p></details>
+    <details><summary>Чи можна без хмари?</summary><p>Так, SkyNet уміє працювати з моделлю на твоєму комп’ютері. Для цього потрібне потужніше залізо, і відповіді будуть повільніші.</p></details>
+    <details><summary>Він може щось купити чи надіслати без мене?</summary><p>Ні. Оплата, надсилання й видалення завжди чекають твого дозволу.</p></details>
+    <details><summary>Можна змінити вигляд?</summary><p>Так: вісім фонів або своє фото, колір кнопок, віджети, порядок меню, розмір тексту й рух.</p></details>
+  </div>
+</section>
+</main>
+
+<footer data-bg="hory"><img src="img/mascot.webp" width="200" height="200" alt="" loading="lazy"><p>SkyNet, 2026</p><nav aria-label="Унизу"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#price">Ціна</a><a href="#start">Нагору</a></nav></footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
