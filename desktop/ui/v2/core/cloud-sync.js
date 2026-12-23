@@ -12,7 +12,8 @@ import { reloadPrefs } from './prefs.js';
 import { restoreScene } from './scene.js';
 import { weather } from './weather.js';
 
-const SETTINGS = ['profile', 'home', 'prefs', 'scene', 'persona', 'modes', 'likes', 'city', 'candle']; // not here: apps, volume, permissions — those are this computer's
+const SETTINGS = ['profile', 'home', 'prefs', 'scene', 'persona', 'modes', 'likes', 'city', 'candle'] // not here: apps, volume, permissions — those are this computer's
+  .filter((k) => !host.phone || !['home', 'prefs', 'modes', 'candle'].includes(k)); // the phone's Home and sizes are its own
 const LISTS = { chat: 'chats', note: 'notes', capsule: 'capsules' };
 const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these live in the core; the event tells the tabs to read them again
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit

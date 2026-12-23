@@ -43,7 +43,7 @@ function items(t) {
 }
 
 addEventListener('contextmenu', (e) => {
-  if (e.defaultPrevented) return; // this spot has a menu of its own
+  if (e.defaultPrevented || globalThis.skynetPhone) return; // this spot has a menu of its own; Android shows its own too
   e.preventDefault();
   close();
   const list = items(e.target), host = e.target.closest('dialog') || document.body; // a modal sheet covers the rest

@@ -25,7 +25,7 @@ export const apps = {
       const all = await this.installed(), q = (a.find || a.n).toLowerCase(), hit = all.find((x) => x.name.toLowerCase().includes(q));
       if (hit) { a.core = hit.id; store.set('apps', list); return await api(`/system/apps/${encodeURIComponent(hit.id)}/launch`, 'POST'); }
       if (a.url) return await api('/system/open-url', 'POST', { url: a.url });
-      toast(`Не знайшов ${a.n} на цьому ноутбуці`);
+      toast(`Не знайшов ${a.n} на цьому пристрої`);
     } catch (e) { toast(e.message); }
   },
 };

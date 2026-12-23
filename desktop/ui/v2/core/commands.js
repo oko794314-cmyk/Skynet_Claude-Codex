@@ -224,7 +224,7 @@ function context() {
   }, 150);
 }
 on('host', () => {
-  if (!host.real) return;
+  if (!host.real || host.phone) return; // on the phone the agent lives in the same page
   listen(); context();
   ['tab', 'modes', 'music', 'prefs', 'quiet'].forEach((e) => on(e, context));
 });

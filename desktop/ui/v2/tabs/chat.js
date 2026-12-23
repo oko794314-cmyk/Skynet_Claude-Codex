@@ -242,7 +242,7 @@ function keep(m) {
   });
 }
 
-const HELLO = [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
+const HELLO = host.phone ? [['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити'], ['Нагадай', 'Нагадай мені завтра о 9:00 '], ['Запиши думку', 'Запиши в нотатки: '], ['Переказати фото чи текст', 'Перекажи мені коротко цей файл']] : [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
 
 export function mount(main) {
   main.innerHTML = `<div class="chat">
@@ -262,7 +262,7 @@ export function mount(main) {
     const chat = byId(current), msgs = chat?.messages || [];
     title.textContent = chat?.title || 'Новий чат';
     if (!msgs.length) {
-      if (shown !== '') feed.innerHTML = `<div class="hello"><h1>Дай мені файл, далі я сам</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
+      if (shown !== '') feed.innerHTML = `<div class="hello"><h1>${host.phone ? 'Скажи, далі я сам' : 'Дай мені файл, далі я сам'}</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
       shown = '';
     } else {
       const fresh = shown !== chat.id;

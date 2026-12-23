@@ -4,10 +4,12 @@ import { toast } from './lib.js';
 import { host, post, socket } from './host.js';
 import { pref } from './prefs.js';
 
+const phone = globalThis.skynetPhone; // Android speaks and listens by itself
 let playing = null, turn = 0, after = null;
 const ended = () => { const f = after; after = null; f?.(); };
 export function hush() {
   turn++; ended();
+  phone?.hush();
   window.speechSynthesis?.cancel();
   if (playing) { playing.pause(); URL.revokeObjectURL(playing.src); playing = null; }
 }
@@ -28,6 +30,7 @@ export function say(text, done) {
   after = done || null;
   if (!host.real) return native(clean) || (after = null, false);
   if (pref('voice') === 'off') { after = null; toast('Озвучку вимкнено в Налаштуваннях → Голос'); return false; }
+  if (phone) { const now = turn; phone.speak(clean).catch((e) => toast(e.message)).finally(() => { if (now === turn) ended(); }); return true; }
   const mine = turn;
   (async () => {
     try {
@@ -51,6 +54,7 @@ const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(dela
     o.turn: ends by itself when the person has said their piece (a conversation); otherwise it listens until stop(),
     or until half a minute of silence. Returns {stop, cancel}. */
 export function listen(fn, o = {}) {
+  if (phone) return phone.listen(fn);
   let stream = null, ctx = null, ws = null, over = false, stopped = 0, ready = false;
   let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false;
   const waiting = [], all = () => `${said} ${guess}`.trim();

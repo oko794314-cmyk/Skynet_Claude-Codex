@@ -50,7 +50,16 @@ export function pushProfile() {
 
 /* ---------- somebody is signing in ---------- */
 const open = new Map();
+/** The phone shows the same question in its own way: numbers and a slider (mobile/web/phone/defense.js). */
+export const asking = { with: null };
+export const decide = async (id, ok, number) => {
+  const a = await v1(`defense/${id}`, { ok, number });
+  open.delete(id);
+  if (a.status === 'approved') { emit('approved'); setTimeout(refresh, 2500); }
+  return a;
+};
 function ask(r) {
+  if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let number = null, shut;
   open.set(r.id, () => shut());
   shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
@@ -59,10 +68,9 @@ function ask(r) {
       <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes disabled>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;
     const send = async (ok) => {
       try {
-        const a = await v1(`defense/${r.id}`, { ok, number });
-        open.delete(r.id); close();
+        const a = await decide(r.id, ok, number);
+        close();
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
-        if (a.status === 'approved') { emit('approved'); setTimeout(refresh, 2500); }
       } catch (e) { $('.err', b).textContent = e.message; }
     };
     b.onclick = (e) => {

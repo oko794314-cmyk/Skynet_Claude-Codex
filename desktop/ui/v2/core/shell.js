@@ -8,6 +8,7 @@ import './sound.js';
 import { quiet } from './actions.js';
 import { openSearch } from '../tabs/search.js';
 import { pref, sleeping } from './prefs.js';
+import { host } from './host.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
@@ -19,11 +20,21 @@ const MENU = [
   ['sky', 'Скайнет', 'brain', [['memory', 'Пам’ять'], ['showonce', 'Покажи раз']]],
 ];
 const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1]], ...(m[3] || []).map((x) => [x[0], x[1]])]));
-NAMES.chat = 'Чат';
+NAMES.chat = 'Чат'; NAMES.defense = 'Захист';
 NAMES.settings = 'Налаштування'; NAMES.account = 'Акаунт'; NAMES.search = 'Пошук';
 let tabs = {}, open = store.get('menu', {}), folded = store.get('folded', false), forced = false, current = '', leave = null;
 
 export const sections = () => MENU.filter(Boolean).map((m) => [m[0], m[1]]);
+/** The phone has fewer sections: only those whose tab exists stay in the menu. */
+function fit() {
+  for (let i = MENU.length - 1; i >= 0; i--) {
+    const m = MENU[i]; if (!m || m[0] === 'chat') continue;
+    if (m[3]) m[3] = m[3].filter(([id]) => tabs[id]);
+    if (m[3] ? !m[3].length : !tabs[m[0]]) MENU.splice(i, 1);
+    else if (m[3]?.length === 1) MENU[i] = [...m[3][0], m[2]]; // one section needs no list
+  }
+  MENU.splice(2, 0, ['defense', NAMES.defense, 'shield']);
+}
 /** The menu in the person's order, without what they hid. Home always stays. */
 function menu() {
   const hidden = new Set(pref('sideHidden').filter((id) => id !== 'home')), order = pref('sideOrder');
@@ -226,10 +237,11 @@ const redraw = () => { closeFly(); drawSide(); applyFold(); wireGroups(); };
 export const hasTab = (id) => !!tabs?.[id];
 export function startShell(list) {
   tabs = list;
+  if (host.phone) fit();
   drawSide();
   const bar = document.createElement('div');
   bar.id = 'bar';
-  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text']]
+  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : []), ['notes', 'Нотатки', 'notebook-text']]
     .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`;
   document.body.append(bar);
   applyFold();

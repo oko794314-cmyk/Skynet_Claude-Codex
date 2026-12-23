@@ -1,0 +1,74 @@
+"""The phone has its own Firebase client in JavaScript (mobile/web/phone/fire.js). It goes through the computer's tests
+from test_fire.py, both alone and together with computers: a difference in encryption or rules would lock people out.
+Needs Node and the Firebase emulator, see test_fire.py."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import time
+from types import SimpleNamespace
+
+import pytest
+import test_fire as base
+
+ROOT = base.ROOT
+pytestmark = pytest.mark.skipif(not shutil.which("node") or not base.up(), reason="needs Node and the Firebase emulator")
+Computer = base.Pc
+
+
+class Phone:
+    def __init__(self, name: str) -> None:
+        self.dev = {"name": name, "kind": "phone"}
+        self.state: dict = {"fire": {}}
+        self.fire = SimpleNamespace(now=time.time)
+        self.node: asyncio.subprocess.Process | None = None
+        self.waiting: dict[int, asyncio.Future] = {}
+
+    async def _start(self) -> None:
+        config = {"apiKey": "k", "databaseURL": f"{base.BASE}?ns={base.NS}", "emulator": base.AUTH}
+        self.node = await asyncio.create_subprocess_exec("node", str(ROOT / "mobile/check/device.mjs"), "http://127.0.0.1:5005", json.dumps(config),
+                                                         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=2**24)
+        self.reader = asyncio.create_task(self._read())
+
+    async def _read(self) -> None:
+        try:
+            while line := await self.node.stdout.readline():
+                said = json.loads(line)
+                self.state = said["state"]
+                self.waiting.pop(said["i"]).set_result((said["status"], said["data"]))
+        finally:
+            if self.node.returncode is None:
+                self.node.kill()
+
+    async def go(self, method: str, path: str, body: dict | None = None, query: str = "", ok: bool = True) -> dict:
+        if not self.node:
+            await self._start()
+        if path in ("register", "login", "claim"):
+            body = {**(body or {}), "device": self.dev}
+        i = id(answer := asyncio.get_running_loop().create_future())
+        self.waiting[i] = answer
+        self.node.stdin.write((json.dumps({"i": i, "method": method, "path": path + (query and f"?{query}"), "body": body}) + "\n").encode())
+        status, data = await asyncio.wait_for(answer, 45)
+        assert (status == 200) is ok, data
+        if path == "invite" and method == "POST" and ok:
+            data["qr"] = "<svg"  # drawn by Android
+        return data if ok else data["error"]
+
+
+@pytest.fixture(params=["phones", "phonefirst", "pcfirst"])
+def mix(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = []
+
+    def device(name: str) -> Phone | Computer:
+        made.append(name)
+        phone = request.param == "phones" or (len(made) % 2 == 1) == (request.param == "phonefirst")
+        return (Phone if phone else Computer)(name)
+    monkeypatch.setattr(base, "Pc", device)
+
+
+@pytest.mark.parametrize("scenario", [base.test_account_from_letter_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
+                                      base.test_invite_by_qr, base.test_sync_between_devices, base.test_full_account_is_told_so], ids=lambda f: f.__name__[5:])
+def test_phone(mix: None, scenario) -> None:
+    scenario()

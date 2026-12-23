@@ -43,7 +43,7 @@ ears.choose = async (what) => {
 };
 
 on('host', async () => {
-  if (!host.real) return;
+  if (!host.real || host.phone) return;
   for (;;) { // the line lives as long as the window
     try {
       await stream('/ears/events', undefined, (kind, d) => {

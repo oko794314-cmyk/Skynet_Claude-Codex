@@ -2,10 +2,11 @@
 // password and recovery codes, and what the models have cost. Everything here is the core's.
 import { $, $$, icon, esc, on, toast, sheet, plural, dayKey } from '../core/lib.js';
 import { btn } from '../core/page.js';
-import { api } from '../core/host.js';
+import { api, host } from '../core/host.js';
 import { session, call, v1, refresh, entered, watch } from '../core/session.js';
 import { cloud, syncNow, takeAll } from '../core/cloud-sync.js';
 
+const HERE = host.phone ? 'телефоні' : 'комп’ютері';
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
 const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', approved: 'Підтверджено вхід', denied: 'Відхилено вхід', password_changed: 'Змінено пароль', recovery_used: 'Вхід запасним кодом', recovery_new: 'Нові запасні коди' };
 const input = (name, label, extra = '') => `<label class="lab">${label}<input class="field" name="${name}" ${extra}></label>`;
@@ -115,6 +116,10 @@ export function mountCloud(box, localName) {
     const g = $('.gate', box); if (!g || session.signed) return;
     const tabs = `<div class="seg">${[['new', 'Створити'], ['in', 'Увійти'], ['link', 'З іншого пристрою']].map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>`;
     const google_ = session.info.google ? `<button type="button" class="btn" data-acc="google">${icon('globe', 17)}Увійти через Google</button>` : '';
+    if (host.phone && !session.server && !hold) { // the phone has no account base of its own
+      g.innerHTML = `<p>Акаунт живе на твоєму комп’ютері або в хмарі. Наведи камеру на QR з комп’ютера, і телефон увійде сам.</p><p class="err" role="alert">${esc(error)}</p><div class="chips-row">${btn('Під’єднати телефон', 'qr-code', 'data-go="defense"', true)}</div>`;
+      return;
+    }
     let title = '', fields = '', ok = '', extra = '';
     if (hold?.ticket) { title = `<p>${esc(hold.email)} підтверджено. Придумай пароль.</p>`; fields = input('name', 'Ім’я', `maxlength="40" value="${esc(localName())}"`) + pass('password', 'Пароль, від 10 символів', true); ok = 'Готово'; }
     else if (hold?.letter) { title = `<p>Я надіслав лист на ${esc(hold.email)}. Відкрий посилання в ньому, і я впущу тебе сам. Листа немає? Глянь у «Спам».</p>`; extra = '<button type="button" class="btn" data-acc="cancel">Скасувати</button>'; }
@@ -254,10 +259,10 @@ export function mountCloud(box, localName) {
       onSubmit(s, async (v) => { await v1('password', v); close(); toast('Пароль змінено'); await refresh(); });
     });
     else if (d.acc === 'out') sheet('Вийти з акаунта?', (s, close) => {
-      s.innerHTML = `<p>Розмови на цьому комп’ютері лишаться.</p>${btn('Вийти', 'log-out', 'data-x', true)}`;
+      s.innerHTML = `<p>Розмови на цьому ${HERE} лишаться.</p>${btn('Вийти', 'log-out', 'data-x', true)}`;
       $('[data-x]', s).onclick = async () => { try { await v1('logout', {}); } catch (x) { toast(x.message); } close(); shown = ''; await refresh(); };
     });
-    else if (d.acc === 'del') again('Видалити акаунт назавжди?', 'Зникнуть пристрої, тариф і все, що збережено в акаунті. Те, що є на цьому комп’ютері, лишиться.', 'Видалити', async (v) => { await v1('delete', v); await refresh(); });
+    else if (d.acc === 'del') again('Видалити акаунт назавжди?', `Зникнуть пристрої, тариф і все, що збережено в акаунті. Те, що є на цьому ${HERE}, лишиться.`, 'Видалити', async (v) => { await v1('delete', v); await refresh(); });
   };
   const offs = [on('session', draw), on('defense', () => { if (alive) ring(); }), on('synced', () => { if (alive) saved(); })];
   watch(true);

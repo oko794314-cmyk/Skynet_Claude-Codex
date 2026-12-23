@@ -1,0 +1,66 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+val repo: File = rootDir.resolve("../..")
+
+/** The interface of the desktop app, with the phone's own files laid over it. One source, nothing copied by hand. */
+val phoneWeb by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("phoneWeb"))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE // the first one wins
+    from(repo.resolve("mobile/web")) { into("www") }
+    from(repo.resolve("skynet_core/accounts/home.txt")) { into("www/phone") } // appears after firebase.bat
+    from(repo.resolve("desktop/ui/v2")) { into("www"); exclude("solo/**", "README.md") }
+}
+
+/** The key lies outside git. Without it the build is signed with this computer's debug key. */
+val signing = Properties().apply { rootDir.resolve("signing.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+
+android {
+    namespace = "app.skynet.phone"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "app.skynet.phone"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.0.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (signing.containsKey("file")) create("skynet") {
+            storeFile = rootDir.resolve(signing.getProperty("file"))
+            storePassword = signing.getProperty("password")
+            keyAlias = signing.getProperty("alias")
+            keyPassword = signing.getProperty("password")
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("skynet") ?: signingConfigs.getByName("debug") }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("phoneWeb"))
+    lint { warningsAsErrors = false; disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable") }
+}
+
+tasks.named("preBuild") { dependsOn(phoneWeb) }
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+dependencies {
+    implementation("androidx.activity:activity-ktx:1.11.0")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
+    implementation("androidx.webkit:webkit:1.14.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
