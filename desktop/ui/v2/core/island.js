@@ -28,7 +28,7 @@ function sendWeather() {
   if (!frame) bc?.postMessage({ type: 'wx', t, d });
 }
 const sendTasks = () => send({ type: 'skynet-tasks', items: tasks.all().map((t) => ({ id: `r:${t.id}`, title: t.title, date: t.day, time: t.time, done: t.done })) });
-const sendLook = () => send({ type: 'skynet-look', clock: pref('isleClock'), weather: pref('isleWeather'), battery: pref('isleBattery') });
+const sendLook = () => send({ type: 'skynet-look', clock: pref('isleClock'), weather: pref('isleWeather'), battery: pref('isleBattery'), shapes: pref('isleShapes'), eyes: pref('isleEyes'), size: pref('isleSize') });
 function sendActivity() {
   const now = working ? { label: working.text } : answering;
   send({ type: 'skynet-activity', act: now ? { kind: 'agent', label: now.label, done: now.done }
@@ -82,7 +82,9 @@ window.SkBackend = {
 function fit(isl) {
   const w = frame.clientWidth, r = isl.getBoundingClientRect(), m = 14;
   const open = isl.classList.contains('is-open');
-  frame.style.clipPath = `inset(0 ${Math.max(0, w - r.right - m)}px ${Math.max(0, frame.clientHeight - r.bottom - m)}px ${Math.max(0, r.left - m)}px round 0 0 36px 36px)`;
+  const doc = frame.contentDocument, split = !open && doc.body.classList.contains('sk-split'); // the timer's drop sits beside it
+  const right = split ? Math.max(r.right, w / 2 + 260) : r.right;
+  frame.style.clipPath = `inset(0 ${Math.max(0, w - right - m)}px ${Math.max(0, frame.clientHeight - r.bottom - m)}px ${Math.max(0, r.left - m)}px round 0 0 36px 36px)`;
   document.body.classList.toggle('isle-open', open);
 }
 function place() {
@@ -95,6 +97,7 @@ function place() {
     const isl = frame.contentDocument?.querySelector('.island');
     if (!isl) { frame.remove(); frame = null; document.body.classList.remove('own-isle'); return; }
     new ResizeObserver(() => fit(isl)).observe(isl);
+    new MutationObserver(() => setTimeout(() => frame && fit(isl), 80)).observe(frame.contentDocument.body, { attributes: true, attributeFilter: ['class'] });
     addEventListener('resize', () => frame && fit(isl));
     frame.contentWindow.addEventListener('transitionend', () => fit(isl));
     all(); setTimeout(() => { all(); fit(isl); }, 600);
@@ -126,6 +129,7 @@ export function startIsland() {
   on('tasks', () => { sendTasks(); });
   on('music', sendMusic); on('weather', sendWeather); on('timer', sendActivity);
   on('work', (w) => { working = w; sendActivity(); });
+  on('shape', (s) => send({ type: 'skynet-shape', ...s }));
   on('agent', (a) => { answering = a; sendActivity(); });
   setInterval(() => { if (timer.on && !working && !answering) sendActivity(); }, 1000);
   apply();

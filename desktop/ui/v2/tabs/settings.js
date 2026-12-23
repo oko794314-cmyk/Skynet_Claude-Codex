@@ -17,7 +17,17 @@ const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
 
-const row = (title, hint, control, words = '') => `<div class="set" data-words="${esc(words)}"><span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span><div class="ctl">${control}</div></div>`;
+/* a row's picture, chosen by what the row is called */
+const MARK = { 'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
+  'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
+  'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
+  'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
+  'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
+  'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Місто для погоди': 'cloud-sun',
+  'Скайнет сам підказує': 'sparkles', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
+  'Попередній інтерфейс': 'history', 'Ядро': 'cpu', 'Оновлення': 'refresh-cw', 'Дозвіл': 'shield', 'Доступ': 'folder', 'Термінал': 'terminal', 'Telegram': 'send', 'Ще одна тека': 'folder', 'Розпізнавання мови': 'mic', 'Перевірка розпізнавання': 'play' };
+const mark = (title) => (MARK[title] ? `<i class="mk">${icon(MARK[title], 19)}</i>` : '');
+const row = (title, hint, control, words = '') => `<div class="set" data-words="${esc(words)}">${mark(title)}<span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span><div class="ctl">${control}</div></div>`;
 const seg = (key, list) => `<div class="seg" role="group">${list.map(([v, n]) => `<button type="button" data-pref="${key}" data-v='${JSON.stringify(v)}' aria-pressed="${pref(key) === v}">${n}</button>`).join('')}</div>`;
 const sw = (key) => `<label class="sw"><input type="checkbox" data-pref="${key}" ${pref(key) ? 'checked' : ''}><i></i></label>`;
 const range = (attrs, value, min, max, step, unit) => `<input type="range" min="${min}" max="${max}" step="${step}" value="${value}" style="--v:${(value - min) / (max - min) * 100}%" ${attrs}><output>${value}${unit}</output>`;
@@ -38,20 +48,26 @@ function panelRows() {
 const VIEW = {
   look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
+    <h3>Колір і фон</h3>
+    ${row('Фон за часом доби', 'Зранку гори, вдень море, увечері дюни, вночі ніч', sw('autoScene'), 'ранок день вечір ніч авто')}
     ${scene.photo ? row('Інше фото', '', btn('Вибрати', 'image', 'data-a="photo"'), 'фон фото') : ''}
     ${row('Колір кнопок', 'Або нехай іде за фоном', `<div class="swatches"><button type="button" class="auto" data-accent="" aria-pressed="${!pref('accent')}">за фоном</button>${ACCENTS.map((c) => `<button type="button" data-accent="${c}" style="background:${c}" aria-label="Колір ${c}" aria-pressed="${pref('accent') === c}"></button>`).join('')}<input type="color" data-accent-pick value="${pref('accent') || '#f0b486'}" aria-label="Свій колір"></div>`, 'колір акцент')}
     ${row('Затемнення фону', '', range('data-a="dim"', scene.dim || 0, 0, 70, 5, '%'), 'темніше яскравість фон')}
+    <h3>Рух і розмір</h3>
     ${row('Фон рухається', 'Трохи пливе за мишкою', `<label class="sw"><input type="checkbox" data-a="bgmotion" ${scene.motion ? 'checked' : ''}><i></i></label>`, 'рух паралакс')}
     ${row('Зірки й сніг', '', sw('dots'), 'крапки сніг зірки')}
     ${row('Анімації', 'Менше анімацій, якщо ноутбук пригальмовує', seg('motion', [['full', 'Всі'], ['less', 'Менше'], ['off', 'Без']]), 'анімація лаг швидкість')}
     ${row('Розмір усього', '', seg('textSize', [[90, 'Дрібно'], [100, 'Звично'], [110, 'Більше'], [125, 'Великий']]), 'шрифт текст масштаб')}
     ${row('Щільність бічної панелі', 'Наскільки крізь неї видно фон', range('data-num="glass"', pref('glass'), 55, 100, 5, '%'), 'прозорість скло панель')}`,
-  panel: () => `${row('Панель стоїть', '', seg('sideRight', [[false, 'Зліва'], [true, 'Справа']]), 'бокова сторона')}
+  panel: () => `<h3>Бокова панель</h3>${row('Панель стоїть', '', seg('sideRight', [[false, 'Зліва'], [true, 'Справа']]), 'бокова сторона')}
     ${row('Відкривати при запуску', '', select('data-str="start"', pref('start'), [['last', 'Де закрив'], ...[['home', 'Головну'], ['chat', 'Чат'], ['notes', 'Нотатки'], ['flows', 'Сценарії'], ['morning', 'Ранок'], ['music', 'Музику']]]), 'старт перша вкладка')}
     <h3>Розділи в панелі</h3><p class="muted">Порядок і які показувати</p>${panelRows()}
     <h3>Острівець</h3>
     ${row('Острівець поверх усіх програм', 'Повний острівець на робочому столі. Поки він є, всередині вікна другого немає', sw('deskIsle'), 'робочий стіл windows динамічний')}
     ${row('Показувати, коли нічого не відбувається', 'Нагадування й таймер прийдуть у будь-якому разі', sw('isle'), 'острівець сховати')}
+    ${row('Живі форми', 'Міняє форму: коли Скайнет думає, іде таймер, крутиш гучність', sw('isleShapes'), 'острівець анімація крапля')}
+    ${row('Очі', 'Стежать за курсором', sw('isleEyes'), 'острівець маскот')}
+    ${row('Розмір острівця', '', seg('isleSize', [['small', 'Малий'], ['normal', 'Звичний'], ['big', 'Великий']]), 'острівець масштаб')}
     ${row('Годинник', '', sw('isleClock'), 'острівець час')}
     ${row('Секунди', '', sw('isleSeconds'), 'острівець час')}
     ${row('Погода', '', sw('isleWeather'), 'острівець температура')}
@@ -64,8 +80,10 @@ const VIEW = {
     ${row('Ширина розмови', '', seg('chatWidth', [['normal', 'Звична'], ['wide', 'На все вікно']]), 'широкий')}
     ${row('Час під повідомленнями', '', sw('chatTimes'), 'година')}
     ${row('Читати відповіді вголос', '', sw('readAloud'), 'озвучка голос')}
+    ${row('Звук, коли відповідь готова', 'Можна відійти і не стежити', sw('chatChime'), 'сигнал відповідь')}
     ${row('Модель для чату', '', slot('chatmodel'), 'модель')}`,
   voice: () => `${row('Голос Скайнета', 'Українські нейроголоси, потрібен інтернет', select('data-str="voice"', pref('voice'), [['male', 'Чоловічий'], ['female', 'Жіночий'], ['female2', 'Жіночий, другий'], ['off', 'Вимкнено']]), 'озвучка')}
+    ${row('Вітатися вранці', 'Раз на день скаже, скільки справ на сьогодні', sw('greet'), 'привітання ранок')}
     ${row('Перевірка голосу', '', btn('Послухати', 'volume-2', 'data-a="say"'), 'тест')}
     ${row('Гучність ноутбука', '', range('data-level="volume"', levels.get('volume'), 0, 100, 1, '%'), 'звук')}
     ${row('Тепло екрана', 'Менше синього ввечері', range('data-level="warmth"', levels.get('warmth'), 0, 100, 1, '%'), 'нічне світло')}
@@ -73,11 +91,15 @@ const VIEW = {
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     <h3>Як Скайнет тебе чує</h3>${slot('stt')}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
+    ${row('Попередити заздалегідь', 'Ще до часу справи', seg('remindBefore', [[0, 'Ні'], [5, '5 хв'], [10, '10 хв'], [30, '30 хв']]), 'нагадування раніше')}
+    ${row('Нагадувати про перерву', 'Поки Скайнет відкритий', seg('breakEvery', [[0, 'Ні'], [25, '25 хв'], [45, '45 хв'], [60, '1 год']]), 'відпочинок помодоро очі')}
+    <h3>Тиша і час</h3>
     ${row('Тихі години з', 'У цей час без звуку і без зайвих повідомлень', `<input class="field" type="time" data-str="quietFrom" value="${pref('quietFrom')}">`, 'не турбувати ніч')}
     ${row('Тихі години до', '', `<input class="field" type="time" data-str="quietTo" value="${pref('quietTo')}">`, 'не турбувати ніч')}
     ${row('Час', '', seg('hour12', [[false, '24 години'], [true, '12 годин']]), 'формат годинник')}
     ${row('Місто для погоди', '', select('data-a="city"', weather.city, Object.keys(CITIES).map((c) => [c, c])), 'погода')}`,
   agent: () => `<h3>Як Скайнет з тобою говорить</h3><div class="set" data-words="характер поведінка тон"><textarea class="field" rows="4" data-a="persona" aria-label="Характер агента" placeholder="Коротко, по-дружньому, без зайвих пояснень">${esc(store.get('persona', ''))}</textarea></div>
+    ${row('Скайнет сам підказує', 'Пише першим, коли є що порадити', `<label class="sw"><input type="checkbox" data-pref="proactive" ${pref('proactive') === false ? '' : 'checked'}><i></i></label>`, 'ініціатива поради')}
     ${row('Що він пам’ятає про тебе', '', btn('Відкрити пам’ять', 'brain', 'data-go-tab="memory"'), 'факти пам’ять')}
     <h3>Коли питати дозволу</h3>${slot('perm')}
     <h3>Кожен інструмент окремо</h3>${slot('tools')}`,
