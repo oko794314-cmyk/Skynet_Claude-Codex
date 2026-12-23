@@ -84,3 +84,13 @@
 /* ---------- the box of notes ---------- */
 
 .pi-chip[data-pi=perm]{min-width:84px;justify-content:center}
+
+/* the model is chosen right in the input, also while it is still a small pill */
+.pi:not(.open):not(.rec) .pi-bar{left:auto;right:128px;opacity:1;translate:0 0;filter:none;pointer-events:auto;z-index:2}
+.pi:not(.open) .pi-bar [data-pi=perm]{display:none}
+.pi:not(.open) .pi-pop{left:auto;right:0;transform-origin:100% 100%}
+.pi-model .pi-chip{border:1px solid #463b32}.pi-model .pi-chip .ic:last-child{opacity:.6}
+.pi-pop p{margin:0;padding:8px 12px;font-size:12.5px;white-space:normal}
+.pi-pop .pi-connect{display:flex;align-items:center;gap:7px;color:var(--p);border-top:1px solid var(--line);border-radius:0 0 13px 13px}
+@media(max-width:560px){.pi:not(.open) .pi-model .pi-morph,.pi:not(.open) .pi-model .pi-chip .ic:last-child{display:none}}
+.pi:not(.open){max-width:520px}.pi-ghost{padding-right:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:560px){.pi-ghost{padding-right:150px}}.pi:not(.open) .pi-morph{max-width:110px;text-overflow:ellipsis}
