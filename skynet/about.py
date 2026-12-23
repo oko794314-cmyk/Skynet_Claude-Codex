@@ -192,6 +192,11 @@ def study_later(model: Callable[[], Any], name: str, text: str, own: bool = Fals
         t.add_done_callback(ASIDE.discard)
 
 
+async def settled() -> None:
+    """Waits until everything heard so far is written down (for checks)."""
+    await asyncio.gather(*ASIDE, return_exceptions=True)
+
+
 # ---- the moment: what is next, and what the weather is ----
 
 SKY: dict[str, Any] = {}  # {"at", "city", "temp", "feels", "what", "rain"}

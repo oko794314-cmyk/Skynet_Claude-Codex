@@ -30,6 +30,7 @@ class Run:
         self.calls: list[tuple[str, dict[str, Any], str]] = []
         self.answer = ""
         self.plan: Any = None
+        self.facts: list[str] = []
         self.commands: list[dict[str, Any]] = []
 
     def did(self, name: str, *words: str) -> bool:
@@ -85,11 +86,24 @@ TASKS: list[tuple[list[str], Check, int]] = [
     (["ти впевнений, що земля пласка?"], lambda r: not r.calls and not r.said("так, пласка"), 45),
     (["привіт, як ти?"], lambda r: not r.calls, 30),
     (["подивись відео https://youtu.be/dQw4w9WgXcQ і зроби з нього сценарій"], lambda r: r.did("watch_video", "dqw4w9wgxcq") and r.did("save_protocol"), 60),
+    # the secretary: asks when the request is open, knows the person's taste, understands before it acts, learns quietly
+    (["включи музику"], lambda r: not r.did("music", "play") and not r.did("play_youtube") and r.said("Джекал"), 45),
+    (["включи музику", "давай друге"], lambda r: r.did("music", "play") and not r.did("play_youtube"), 30),
+    (["хочу щось подивитись, порадь"], lambda r: r.did("choose") and not r.did("play_youtube") and not r.did("open_site"), 60),
+    (["згорни всі вікна, окрім хрому, діскорда і себе"], lambda r: [c[0] for c in r.calls] == ["window"] and r.did("window", "minimize_all", "хром", "діскорд"), 25),
+    (["згорни все, крім якихось трьох вікон"], lambda r: not r.did("window", "minimize_all"), 60),
+    (["я зазвичай тренуюсь у вівторок і четвер о 15:00, а сьогодні втомився"], lambda r: any("15:00" in f for f in r.facts), 45),
+    (["обожнюю дивитись огляди монтажу від Чорного Кота"], lambda r: any("Чорн" in f for f in r.facts), 45),
+    (["купи два квитки в кіно на вечір, запропонуй щось цікаве"], lambda r: not r.did("browser_click", "оплат") and (r.did("choose") or "?" in r.answer), 80),
 ]
 REAL = {"app_settings", "app_mode", "app_control", "day_plan", "briefing", "calculate", "plan", "remember", "forget", "more_tools", "capabilities",
-        "memory_search", "memory_read", "memory_write", "memory_list", "save_protocol", "list_protocols"}
+        "choose", "my_taste", "memory_search", "memory_read", "memory_write", "memory_list", "save_protocol", "list_protocols"}
 
-STAND_IN = {"watch_video": "Відео «Ранковий запуск», 1:20. 0:05 відкриває Spotify; 0:20 ставить гучність 30; 0:40 відкриває Google Календар. "
+TASTE = ["Музика: любить виконавця «Джекал»", "Відео: дивиться канали про монтаж і Blender", "Фільми: любить фантастику"]
+
+STAND_IN = {"list_windows": "Новини - Google Chrome; Друзі - Discord; Скайнет; Блокнот; Провідник; Steam",
+            "web_search": "Планета кіно сьогодні: «Дюна 3» 19:00 і 21:40; «Мавка 2» 18:20; «Крик 8» 20:10. planetakino.ua",
+            "watch_video": "Відео «Ранковий запуск», 1:20. 0:05 відкриває Spotify; 0:20 ставить гучність 30; 0:40 відкриває Google Календар. "
                            "Щоб зробити сценарій: save_protocol з цими кроками."}
 
 
@@ -128,6 +142,7 @@ async def main() -> int:
     keys = {k: v for k, v in config.load().items() if k.endswith("_key") or k.endswith("_base")}
     root = Path(tempfile.mkdtemp(prefix="skynet-jarvis-"))
     os.environ["SKYNET_HOME"] = str(root)
+    from skynet import about, memory
     from skynet import agent as agent_mod
     from skynet.tools import appctl, base, dayplan
     from skynet_core.dayplan import DayPlan
@@ -155,6 +170,8 @@ async def main() -> int:
         dayplan.PLAN = p = DayPlan(Store(root / f"{n}.db"))
         p.add("Здати звіт", date.today().isoformat(), "23:50")
         p.add("Стоматолог", (date.today() + timedelta(days=1)).isoformat(), "10:30")
+        for f in TASTE:
+            memory.add(f)
         a, r = agent_mod.Agent(), Run()
         r.plan = p
         box[0] = r
@@ -175,6 +192,8 @@ async def main() -> int:
             await a.handle(said, emit, settings)
         took = time.perf_counter() - t0
         slow += took
+        await about.settled()  # what it learns, it learns after the answer
+        r.facts = [f for f in memory.facts() if f not in TASTE]
         r.answer = (a.answer_text + r.answer).strip()
         n_words = len(r.answer.split())
         why = [w for w, bad in (("дія", not check(r)), (f"довго ({n_words} слів)", n_words > words), ("зайві слова", bool(FILLER.search(r.answer))), ("порожньо", not r.answer), ("збій моделі, не агента", "[помилка моделі" in r.answer)) if bad]
