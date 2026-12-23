@@ -19,6 +19,7 @@ STEP_WORDS = r"запусти|відкрий|увімкни|включи|зак�
 
 def tidy(text: str) -> str:
     t = text.lower().replace("’", "'").replace("ʼ", "'").replace("`", "'")
+    t = re.sub(r"\s*,?\s*\b(?:будь[ -]ласка|пожалуйста|плиз|плз)\b\s*,?", " ", t)  # «включи, будь ласка, музику» is one clause
     return " ".join(POLITE.sub(" ", t).split()).strip(" .,!?—-")
 
 
@@ -57,13 +58,13 @@ NOT_PLAIN = re.compile(r"\b(не|але|окрім|крім|через|поті�
 
 def _music(t: str, query: str) -> Step | None:
     """The service the person named is the service; anything more than a plain wish goes to the model."""
-    cloud = bool(SOUNDCLOUD.search(t))
+    tube = bool(YOUTUBE.search(t))
     query = " ".join(YOUTUBE.sub(" ", SOUNDCLOUD.sub(" ", query)).split()).strip(" ,")
     query = "" if re.fullmatch(r"(?:якусь|якийсь|щось|там|музику|пісню|трек)(?: (?:там|музику|пісню|трек))*", query) else query
     if NOT_PLAIN.search(t) or len(query) > 60:
         return None
-    return ("play_soundcloud", {"query": query or "lofi chill mix"}) if cloud else \
-        ("play_youtube", {"query": query or "музика для настрою мікс"})
+    return ("play_youtube", {"query": query or "музика для настрою мікс"}) if tube else \
+        ("music", {"action": "play", **({"query": query} if query else {})})
 
 
 def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
@@ -87,7 +88,7 @@ def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
     if m:
         return "wait", {"seconds": int(m.group(1))}
     m = re.fullmatch(r"(?:закрий|вимкни|закрити|убий) (?:програму |гру )?(.{2,40})", t)
-    if m and "звук" not in t:
+    if m and not re.search(r"звук|вкладк|мікрофон|запис|трансляц|сторінк|\b(?:крім|окрім|всі|усі|все|усе)\b", t):
         return "close_app", {"name": m.group(1)}
     m = re.fullmatch(rf"{OPEN} (?:музику|пісню|ютуб|youtube|трек) ?(.{{0,80}})", t)
     if m and (m.group(1) or "музик" in t):
@@ -145,5 +146,6 @@ def say(s: Step) -> str:
     n, a = s
     return {"set_volume": lambda: f"гучність {a['percent']}%", "set_brightness": lambda: f"яскравість {a['percent']}%",
             "open_app": lambda: a["name"], "close_app": lambda: f"закрити {a['name']}", "open_url": lambda: a["url"].split("://")[-1],
-            "play_youtube": lambda: "музика", "play_soundcloud": lambda: "музика на SoundCloud", "window": lambda: "згорнути вікна", "wait": lambda: f"пауза {a['seconds']} с",
+            "play_youtube": lambda: "музика", "play_soundcloud": lambda: "музика на SoundCloud", "music": lambda: "музика фоном", "window": lambda: "згорнути вікна" if a.get("action") == "minimize_all" else f"вікно {a.get('name', '')}".strip(),
+            "wait": lambda: f"пауза {a['seconds']} с" if "seconds" in a else "зачекати",
             "media_key": lambda: "без звуку"}.get(n, lambda: n)()

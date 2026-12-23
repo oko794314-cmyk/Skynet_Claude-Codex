@@ -31,6 +31,7 @@ from .control import CONTROL
 from .memory import Store
 from .reminders import FMT, Reminders, parse_when
 from .tools.base import Tool
+from .datadir import data_dir as data_home
 
 log = logging.getLogger(__name__)
 
@@ -540,8 +541,8 @@ async def _run_due() -> None:
     from .reminders import windows_toast
 
     cfg = Config.load()
-    store = Store((cfg.data_dir or Path.home() / ".skynet") / "skynet.db")
-    plans = Plans(store, Reminders(store), cfg.data_dir or Path.home() / ".skynet")
+    store = Store((cfg.data_dir or data_home()) / "skynet.db")
+    plans = Plans(store, Reminders(store), cfg.data_dir or data_home())
     await plans.tick(notify=windows_toast)
     await plans.wait_idle()
     store.close()

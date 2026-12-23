@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 READER = Path(__file__).with_name("media_reader.ps1")
+SEEKER = Path(__file__).with_name("media_seek.ps1")
 IDLE_S = 30  # the reader process stops when nobody has asked for this long
 _KEYS = {"toggle": 0xB3, "play": 0xB3, "pause": 0xB3, "next": 0xB0, "prev": 0xB1}
 
@@ -157,6 +158,10 @@ def _lyrics(title: str, artist: str, duration: int = 0) -> list[list[Any]]:
     return []
 
 
+class Seek(BaseModel):
+    seconds: float = Field(ge=0, le=24 * 3600)
+
+
 class Volume(BaseModel):
     level: int = Field(ge=0, le=100)
 
@@ -172,6 +177,20 @@ def add_media_routes(router: APIRouter) -> None:
             raise HTTPException(404, {"message": "Обкладинки немає"})
         kind = "image/png" if _reader.cover.startswith(b"\x89PNG") else "image/jpeg"
         return Response(_reader.cover, media_type=kind)
+
+    @router.post("/system/media-seek")
+    def seek(body: Seek) -> dict[str, bool]:
+        if sys.platform != "win32":
+            raise HTTPException(400, {"message": "Лише для Windows"})
+        try:
+            done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(SEEKER)],
+                                  capture_output=True, text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
+                                  env={**os.environ, "SKYNET_SEEK_TO": f"{body.seconds:.2f}"}).stdout.strip() == "ok"
+        except (OSError, subprocess.TimeoutExpired):
+            done = False
+        if not done:
+            raise HTTPException(409, {"message": "Ця програма не дає перемотувати"})
+        return {"ok": True}
 
     @router.post("/system/media/{action}")
     def control(action: str) -> dict[str, bool]:

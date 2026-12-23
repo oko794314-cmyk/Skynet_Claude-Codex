@@ -79,9 +79,11 @@ LABELS = {
     "plan": ("План", "plan"), "find_leads": ("Шукаю клієнтів на картах", "search"),
     "message_draft": ("Набираю повідомлення", "keyboard"), "message_send": ("Надсилаю повідомлення", "keyboard"),
     "message_batch": ("Розсилка", "keyboard"), "check_messages": ("Переглядаю повідомлення", "eye"),
-    "app_control": ("Керую SkyNet", "app"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
+    "app_control": ("Керую SkyNet", "app"), "app_mode": ("Режим SkyNet", "app"), "app_settings": ("Налаштування SkyNet", "app"), "briefing": ("Збираю брифінг", "plan"), "day_plan": ("План дня", "plan"),
+    "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
-    "calculate": ("Рахую", "tool"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
+    "listen": ("Слухаю комп'ютер", "volume"), "summarize_media": ("Слухаю запис", "volume"), "recall_recording": ("Шукаю в записах", "memory"),
+    "calculate": ("Рахую", "tool"), "choose": ("Пропоную на вибір", "brain"), "my_taste": ("Згадую, що ти любиш", "memory"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
     "memory_search": ("Згадую", "memory"), "memory_read": ("Читаю пам'ять", "memory"),
     "memory_write": ("Записую в пам'ять", "memory"), "memory_list": ("Пам'ять", "memory"),
     "save_protocol": ("Зберігаю протокол", "plan"), "list_protocols": ("Протоколи", "plan"),
@@ -138,6 +140,10 @@ def route(model: str) -> dict[str, Any] | None:
 
 
 def label(tool: str) -> tuple[str, str]:
+    from skynet import plugs
+
+    if title := plugs.label(tool):
+        return title, "tool"
     return LABELS.get(tool, (tool.replace("_", " "), "tool"))
 
 
@@ -184,6 +190,14 @@ class Engine:
             from .control import CONTROL
 
             tool_base.SIGNAL = CONTROL.signal  # the agent's cursor, clicks and highlights reach the window's overlay
+            from skynet import initiative, webbridge
+            from skynet.tools import music
+
+            from .desktop_media import _reader
+
+            music.NOW = _reader.get
+            tasks.append(asyncio.create_task(webbridge.run()))  # the person's own browser, through the extension
+            tasks.append(asyncio.create_task(initiative.loop()))
             loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
 
             async def fire(r: dict[str, Any]) -> None:
@@ -240,6 +254,7 @@ class Engine:
 
     async def execute(self, run: Any, text: str, overrides: dict[str, Any]) -> None:
         """Runs one request; `run` is desktop_api.Run (emit, approvals, status)."""
+        from skynet import plugs
         from skynet.tools import base
 
         failed = {"err": ""}
@@ -285,13 +300,14 @@ class Engine:
                 aid, name, level = str(ev["id"]), str(ev.get("tool", "")), str(ev.get("level", ""))
                 levels[aid] = level
                 lab, icon = label(name)
+                shown = base.redact_any(ev.get("args") or {})
                 run.approvals[aid] = asyncio.get_running_loop().create_future()  # the route looks it up
                 if level == base.ALWAYS:
                     run.sensitive.add(aid)
                 run.emit("approval.requested", {
                     "id": aid, "tool": name, "label": lab, "icon": "card" if level == base.ALWAYS else icon,
                     "risk": "critical" if name in CRITICAL else ("high" if level == base.ALWAYS else "low"),
-                    "args": full_args(base.redact_any(ev.get("args") or {})), "always_confirm": level == base.ALWAYS})
+                    "args": full_args(shown) if (own := plugs.card(name, shown)) is None else own, "always_confirm": level == base.ALWAYS})
             elif kind == "approve_done":  # the page let through: the «зроби це» card closes by itself
                 aid = str(ev.get("id"))
                 fut = run.approvals.get(aid)
@@ -304,11 +320,14 @@ class Engine:
                 lab = f"Крок {cur + 1}/{len(plan)}: {plan[cur]['text']}" if cur is not None else "План виконано"
                 run.emit("agent.status", {"label": lab[:160], "icon": "plan", "steps": [x["text"] for x in plan],
                                           "plan": plan})  # plan: [{text, state: todo|done|dropped}]
+            elif kind == "choice":
+                run.emit("choice", {"question": ev["question"], "options": ev["options"]})
             elif kind in ("note", "route"):
                 lab = ev.get("text") or (f"Протокол «{ev.get('name')}»" if ev.get("name") else str(ev.get("how", "")))
                 if lab:
                     run.emit("agent.status", {"label": str(lab)[:160], "icon": "plan" if kind == "route" else "brain"})
             elif kind == "model":
+                failed["model"] = "1"
                 run.emit("agent.status", {"label": "Думаю", "icon": "brain", "model": ev.get("model")})
             elif kind == "stopped":
                 failed["stopped"] = "1"
@@ -316,6 +335,9 @@ class Engine:
                 failed["err"] = str(ev.get("text", "Модель не відповіла"))
                 run.emit("error", {"message": failed["err"][:500]})
 
+        if PERSON is not None:  # what the person chose in Settings applies to this run
+            self.agent.rules = PERSON.rules
+            overrides = {"autonomy": "ask" if PERSON.autonomy == "ask" else "auto", **overrides}
         run.emit("agent.status", {"label": "Думаю", "icon": "brain"})
         try:
             await self.agent.handle(text, emit, overrides)
@@ -324,6 +346,12 @@ class Engine:
                 run.emit("chat.title", {"title": await naming})
             if run.status == "completed":
                 run.emit("message.completed", {"text": getattr(self.agent, "answer_text", ""), "finish_reason": "stop"})
+                if failed.get("model"):  # done with a model: the same steps can be kept as a command that needs none
+                    from .quick.recipe import RECIPES
+
+                    recipe = RECIPES.learn(run.id, text, getattr(self.agent, "did", []))
+                    if recipe:
+                        run.emit("recipe", recipe)
         except asyncio.CancelledError:
             run.status = "cancelled"
         except Exception as e:  # noqa: BLE001
@@ -342,6 +370,7 @@ class Engine:
 
 
 _engine: Engine | None = None
+PERSON: Any = None  # the core's tool box: per-tool rules and the «ask / smart» mode (set by server.py)
 
 
 def get() -> Engine | None:

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyNet: Сценарії</title>
+<meta name="claude:search" content="Окрема вкладка «Сценарії» асистента SkyNet: список готових сценаріїв із кнопкою запуску та редактор із блоків, які з’єднуються лініями. Темний теплий вигляд з горами.">
+<link rel="stylesheet" href="core/base.css">
+<link rel="stylesheet" href="core/shell.css">
+<link rel="stylesheet" href="core/page.css">
+<link rel="stylesheet" href="tabs/tabs.css">
+<link rel="stylesheet" href="tabs/pv.css">
+<style>/* one tab on its own page: no sidebar, no bottom bar */
+#side,#bar,#veil{display:none!important}
+#app #main{margin:-12px}
+@media(max-width:760px){#app #main{margin:0;padding-bottom:0}#main.t-flows .editor{padding:8px}}
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<div id="app">
+  <aside id="side" aria-label="Розділи"></aside>
+  <div id="veil"></div>
+  <main id="main"></main>
+</div>
+<div id="isle" role="status"></div>
+<div id="warm" aria-hidden="true"></div>
+<div id="toasts" aria-live="polite"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

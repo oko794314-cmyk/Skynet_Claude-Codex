@@ -257,3 +257,7 @@ body:has(.skn.on) #dock{z-index:4300!important}
 .skn-wires .skn-mid{fill:#FBF1E6;stroke:color-mix(in srgb,var(--acc,#e7b38a) 55%,transparent);stroke-width:7}
 .skn-ghost{position:absolute;width:52px;height:52px;border-radius:16px;border:2px dashed #6B5A4A;background:none;color:var(--acc,#e7b38a)!important;font-size:24px!important;line-height:1}
 .skn-ghost:hover{border-color:var(--acc,#e7b38a);background:#ffffff0a}
+
+.skn-top .nm:not(:hover):not(:focus){border-color:transparent!important;background:none!important;box-shadow:none!important}
+.skn-top>[data-a=text],.skn-top>[data-a=run],.skn-top>[data-a=more]{flex:0 0 44px;min-width:44px}
+.skn-top>[data-a=text],.skn-top>[data-a=run],.skn-top>[data-a=more]{width:44px!important;height:44px!important;min-height:44px;align-self:center}

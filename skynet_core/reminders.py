@@ -96,7 +96,7 @@ class Reminders:
     def add(self, text: str, when: str, repeat: str = "", run_task: bool = False) -> tuple[int, datetime]:
         repeat = (repeat or "").strip().lower()
         if repeat not in REPEATS:
-            raise ValueError(f"repeat має бути одним з: {', '.join(r or '\"\"' for r in REPEATS)}")
+            raise ValueError("repeat має бути одним з: " + ", ".join(r or '""' for r in REPEATS))
         due = parse_when(when)
         rid = self.store.execute(
             "INSERT INTO reminders(text, due, repeat, run_task, created) VALUES (?, ?, ?, ?, ?)",

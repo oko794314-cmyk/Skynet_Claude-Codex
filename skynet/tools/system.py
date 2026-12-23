@@ -85,7 +85,7 @@ def lock_pc() -> str:
     return "заблоковано"
 
 
-@tool("open_settings", "Відкрити сторінку налаштувань Windows: bluetooth, wifi, звук, дисплей, оновлення, фон, миша, мова, програми, автозапуск, нічне світло…",
+@tool("open_settings", "Відкрити сторінку налаштувань Windows (не SkyNet): bluetooth, wifi, звук, дисплей, оновлення, фон, миша, мова, програми, автозапуск, нічне світло…",
       {"page": {"type": "string"}}, ["page"], level=FREE, timeout=5)
 def open_settings(page: str) -> str:
     key = page.lower().strip()

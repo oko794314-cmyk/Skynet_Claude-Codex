@@ -1,12 +1,59 @@
 {
  "id": "github",
  "name": "GitHub",
- "description": "репозиторії, issues і pull requests (офіційний GitHub MCP-сервер, потрібен Docker Desktop)",
- "version": "1",
+ "description": "Репозиторії, задачі, pull requests",
+ "version": "2",
  "letter": "GH",
- "apps": ["github", "гітхаб"],
- "permissions": ["web", "messages"],
- "mcp": {"command": "docker", "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"],
-         "requires": ["docker"],
-         "secrets": [{"name": "GITHUB_PERSONAL_ACCESS_TOKEN", "label": "Токен GitHub (краще fine-grained, лише потрібні репозиторії)", "url": "https://github.com/settings/personal-access-tokens"}]}
+ "apps": [
+  "github",
+  "гітхаб",
+  "репозиторій",
+  "репозиторії",
+  "репозиторіях",
+  "pull request",
+  "issue"
+ ],
+ "permissions": [
+  "web",
+  "messages"
+ ],
+ "category": "Для розробки",
+ "icon": "git-branch",
+ "color": "#c4a8ec",
+ "secrets": [
+  {
+   "name": "GITHUB_PERSONAL_ACCESS_TOKEN",
+   "label": "Токен GitHub (fine-grained, лише потрібні репозиторії)",
+   "url": "https://github.com/settings/personal-access-tokens"
+  }
+ ],
+ "mcp": {
+  "url": "https://api.githubcopilot.com/mcp/",
+  "headers": {
+   "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}",
+   "X-MCP-Toolsets": "context,repos,issues,pull_requests,notifications,actions"
+  },
+  "prefer": [
+   "get_me",
+   "search_repositories",
+   "get_file_contents",
+   "list_commits",
+   "list_issues",
+   "search_issues",
+   "issue_read",
+   "issue_write",
+   "add_issue_comment",
+   "list_pull_requests",
+   "pull_request_read",
+   "create_pull_request",
+   "search_code",
+   "list_notifications",
+   "create_branch",
+   "create_or_update_file"
+  ]
+ },
+ "ideas": [
+  "Що нового в моїх репозиторіях?",
+  "Створи задачу про баг із входом"
+ ]
 }

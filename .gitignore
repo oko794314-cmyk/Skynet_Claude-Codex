@@ -13,3 +13,7 @@ desktop/src-tauri/gen/
 # keys and tokens never go to git (Qwen tunnel token, llama-server key)
 *token*.txt
 *-key.txt
+firebase.setup.json
+.firebase/
+*-debug.log
+dist/

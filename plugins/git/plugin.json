@@ -1,10 +1,28 @@
 {
  "id": "git",
  "name": "Git",
- "description": "історія, зміни й коміти в локальних репозиторіях (MCP-сервер mcp-server-git)",
- "version": "1",
+ "description": "Історія, зміни й коміти в проєктах на цьому ПК",
+ "version": "2",
  "letter": "G",
- "apps": ["git", "гіт", "репозиторій"],
- "permissions": ["files"],
- "mcp": {"command": "uvx", "args": ["mcp-server-git"], "requires": ["uvx"], "secrets": []}
+ "apps": [
+  "git",
+  "гіт",
+  "коміт",
+  "коміти"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "category": "Для розробки",
+ "icon": "git-branch",
+ "color": "#f0b486",
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "mcp-server-git"
+  ]
+ },
+ "ideas": [
+  "Що я змінив у проєкті сьогодні?"
+ ]
 }

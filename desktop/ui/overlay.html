@@ -6,10 +6,20 @@
 <style>
 html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden;pointer-events:none;user-select:none}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+/* живі субтитри */
+#cap{--fs:26px;position:fixed;left:50%;bottom:7vh;width:max-content;max-width:min(1000px,72vw);transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;gap:6px;overflow:hidden;
+  max-height:calc(var(--fs)*6.4);padding:12px 22px;border-radius:18px;background:rgba(18,15,13,.84);color:#fff6ea;font:600 var(--fs)/1.32 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .25s}
+#cap.on{opacity:1}#cap.top{top:7vh;bottom:auto}#cap.small{--fs:20px}#cap.big{--fs:36px}
+#cap p{margin:0;text-wrap:pretty}#cap p.old{opacity:.62}#cap p.guess{color:#f0d9bf}
+#cap small{display:block;font-size:.62em;font-weight:500;opacity:.66}
+#rec{position:fixed;top:14px;right:18px;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:14px;background:rgba(18,15,13,.72);color:#ffe9d6;font:600 13px "Segoe UI",system-ui,sans-serif}#rec.on{display:flex}#rec i{width:9px;height:9px;border-radius:50%;background:#ff6b5a}
+#cap .note{font-size:.78em;font-weight:500}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="cap"></div>
+<div id="rec"><i></i>запис</div>
 <script>
 /* Оверлей керування ПК: прозоре вікно поверх екрана без реакції на мишу.
    Показує власний курсор агента (з хвостом і колом при кліку) та підсвітку країв екрана кольором інтерфейсу,
@@ -35,12 +45,49 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 
   const cur = { x: -100, y: -100, tx: -100, ty: -100, show: false, trail: [], click: [], lastMove: 0 };
   let active = 0, glow = 0, lastEvent = 0, hl = null; const stickies = [];
-  function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.lang = "uk-UA"; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
+  let telling = Promise.resolve();
+  function speak(t) { // власний голос SkyNet; підписи кажуться по черзі, а не один поверх одного
+    telling = telling.then(async () => {
+      let voice = "male"; try { voice = JSON.parse(localStorage.getItem("sk2.prefs") || "{}").voice || voice; } catch (_) {}
+      if (!conf || voice === "off") return;
+      const r = await fetch(conf.url + "/voice/speak", { method: "POST", headers: { Authorization: "Bearer " + conf.token, "Content-Type": "application/json" }, body: JSON.stringify({ text: t, voice }) });
+      if (!r.ok) return;
+      const a = new Audio(URL.createObjectURL(await r.blob()));
+      await new Promise((res) => { a.onended = a.onerror = res; a.play().catch(res); });
+      URL.revokeObjectURL(a.src);
+    }).catch(() => {});
+  }
+
+  // субтитри: дві останні фрази, нова знизу; з перекладом великим іде переклад, а оригінал дрібно
+  const cap = document.getElementById("cap"), said = new Map();
+  let capOff = 0;
+  function capShow(ms) { cap.classList.add("on"); clearTimeout(capOff); capOff = setTimeout(() => { cap.classList.remove("on"); capOff = setTimeout(() => { said.clear(); cap.textContent = ""; }, 300); }, ms); }
+  function caption(e) {
+    cap.classList.toggle("top", e.place === "top"); cap.classList.toggle("small", e.size === "small"); cap.classList.toggle("big", e.size === "big");
+    if (e.state === "rec") { document.getElementById("rec").classList.toggle("on", !!e.on); return; }
+    if (e.state === "off") { said.clear(); clearTimeout(capOff); cap.classList.remove("on"); return; }
+    if (e.state !== "line") { said.clear(); const p = document.createElement("p"); p.className = "note"; p.textContent = String(e.text || ""); cap.replaceChildren(p); return capShow(e.state === "note" ? 6000 : 4000); }
+    if (e.tr && !said.has(e.id) && said.size) return; // переклад спізнився: фраза вже зійшла з екрана
+    if (e.text) said.set(e.id, { text: String(e.text), tr: String(e.tr || ""), final: e.final }); else said.delete(e.id);
+    while (said.size > 2) said.delete(said.keys().next().value);
+    if (!said.size) return;
+    const list = [...said.values()];
+    cap.replaceChildren(...list.map((x, i) => {
+      const p = document.createElement("p"); p.textContent = x.tr || x.text; p.className = i < list.length - 1 ? "old" : x.final ? "" : "guess";
+      if (x.tr) { const s = document.createElement("small"); s.textContent = x.text; p.append(s); }
+      return p;
+    }));
+    capShow(Math.min(9000, 4500 + String(e.tr || e.text || "").length * 40));
+  }
 
   const IPC = window.__TAURI__ && window.__TAURI__.core;
   function onEvent(e) {
     const now = performance.now();
     if (e.type === "zone-open") { if (IPC) IPC.invoke("desk_window", { action: "zone_show" }).catch(() => {}); return; }
+    if (e.type === "quick-open") { if (IPC) IPC.invoke("desk_window", { action: "quick_show", name: e.mode }).catch(() => {}); return; } // віконце біля курсора
+    if (e.type === "quick-mouse") { if (IPC) IPC.invoke("desk_window", { action: "quick_mouse", name: e.map }).catch(() => {}); return; } // кнопки миші з діями
+    if (e.type === "app-show" || e.type === "app-toggle") { if (IPC) IPC.invoke("desk_window", { action: e.type === "app-show" ? "focus_main" : "main_toggle" }).catch(() => {}); return; }
+    if (e.type === "captions") return caption(e);
     if (String(e.type || "").startsWith("zone")) return; // зона малює власну рамку й сяйво
     if (e.type === "highlight") { // «покажи»: обводка від руки (маркер) навколо будь-якої цілі, можна кілька по черзі
       const list = Array.isArray(e.items) && e.items.length ? e.items : [e], seq = list.length > 1, style = e.style || "marker";

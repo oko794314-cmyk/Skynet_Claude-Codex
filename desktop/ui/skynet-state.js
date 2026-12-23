@@ -34,7 +34,7 @@
       const k = localStorage.key(i);
       if (k !== STAMP && !SKIP.test(k) && localStorage.getItem(k) !== known[k]) set[k] = localStorage.getItem(k);
     }
-    for (const k in known) if (k !== STAMP && localStorage.getItem(k) === null) remove.push(k);
+    for (const k in known) if (k !== STAMP && !k.startsWith("v2.") && localStorage.getItem(k) === null) remove.push(k); // «v2.» належить новому інтерфейсу
     if (!Object.keys(set).length && !remove.length) return;
     set[STAMP] = String(Date.now());
     try {

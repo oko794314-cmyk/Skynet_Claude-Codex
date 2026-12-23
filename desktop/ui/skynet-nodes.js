@@ -142,7 +142,7 @@
           <aside class="skn-pal" data-palwin><div class="skn-palh" data-palgrip title="Тягни, щоб пересунути"><b>Блоки</b><span>тягни на полотно</span><button data-a="palmin" title="Згорнути">–</button></div><div class="q"><input data-a="q" placeholder="Пошук блока…" autocomplete="off"></div><div class="lst" data-pal></div><i class="skn-palrs" data-palrs title="Змінити розмір"></i></aside>
           <div class="skn-world" data-world><svg class="skn-wires" data-wires></svg><div data-nodes></div></div>
           <div class="skn-sel" data-marq></div>
-          <div class="skn-hint" data-hint><b>Порожнє полотно</b>Перетягни вузол із віконця «Вузли» або клікни по ньому. Тягни від кружечка вузла до іншого, щоб з'єднати.</div>
+          <div class="skn-hint" data-hint><b>Порожнє полотно</b>Натисни на дію в смужці знизу, і тут з'явиться перший блок. Далі тягни від кружечка до наступного.</div>
           <div class="skn-banner" data-banner></div>
           <svg class="skn-cut" data-cut></svg>
           <div class="skn-quick" data-quick></div>
@@ -338,8 +338,8 @@
   /* ---------------- взаємодія з полотном ---------------- */
   const toWorld = (e) => { const c = cvEl().getBoundingClientRect(), v = S.view; return { x: (e.clientX - c.left - v.x) / v.k, y: (e.clientY - c.top - v.y) / v.k }; };
   /* віконце «Вузли»: пересувається, змінює розмір, згортається; місце запам'ятовується */
-  const PAL_KEY = "skynet.nodes.palette2";
-  function palState() { try { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: true, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 16, w: 200, h: 520, min: false, hidden: false }; } }
+  const PAL_KEY = "skynet.nodes.palette3";
+  function palState() { try { return { x: 16, y: 150, w: 200, h: 520, min: false, hidden: true, ...JSON.parse(localStorage.getItem(PAL_KEY) || "{}") }; } catch (_) { return { x: 16, y: 150, w: 200, h: 520, min: false, hidden: true }; } }
   function palApply(st) {
     const w = q("[data-palwin]"), cv = cvEl(); if (!w || !cv) return; const c = cv.getBoundingClientRect();
     st.w = Math.max(200, Math.min(st.w, 520)); st.h = Math.max(160, Math.min(st.h, Math.max(200, c.height - 70)));

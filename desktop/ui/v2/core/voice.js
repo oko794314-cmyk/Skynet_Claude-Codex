@@ -1,0 +1,174 @@
+// Speaking and listening. In the app the core does both (its own voice and its own recognition, on this computer);
+// in a browser the browser's own are used, when it has them.
+import { toast } from './lib.js';
+import { host, post, socket } from './host.js';
+import { pref } from './prefs.js';
+
+const phone = globalThis.skynetPhone; // Android speaks and listens by itself
+const plain = (t) => String(t).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'посилання').replace(/[*_#>|`~]+/g, ' ');
+const bare = (t) => t.toLowerCase().replace(/[’ʼ`]/g, "'").match(/[\p{L}\d']+/gu) || [];
+const HALT = /^(стоп|досить|зачекай|чекай|тихо|помовч)$/;
+
+/** The voices of the app: our own, made on this computer, and Microsoft's for those who like them more. */
+export const VOICES = [['male', 'Чоловічий 1'], ['male2', 'Чоловічий 2'], ['male3', 'Чоловічий 3'], ['male4', 'Чоловічий 4'], ['male5', 'Чоловічий 5'],
+  ['female', 'Жіночий 1'], ['female2', 'Жіночий 2'], ['female3', 'Жіночий 3'], ['female4', 'Жіночий 4'], ['female5', 'Жіночий 5'],
+  ['online_male', 'Microsoft Остап, інтернет'], ['online_female', 'Microsoft Поліна, інтернет'], ['off', 'Вимкнено']];
+
+let now = null, told = false; // what is being said; whether the person knows that another voice stands in
+export function hush() { now?.drop(); now = null; phone?.hush(); window.speechSynthesis?.cancel(); }
+
+/** Where the next piece to say ends in the text, 0 when it is not written yet. A sentence, or the first part of a long first one. */
+export function cut(text, first, whole) {
+  const end = /[.!?…]+["»”)]*\s+(?=["«“„(—–-]?\s?[A-ZА-ЯҐЄІЇ\d])|\n+/gu;
+  for (let m; (m = end.exec(text));) if (bare(text.slice(0, m.index)).join('').length > 5) return m.index + m[0].length; // «1.» alone is not a sentence
+  if (text.length > (first ? 90 : 260)) {
+    const near = text.slice(0, first ? 90 : 260), at = Math.max(near.lastIndexOf(', '), near.lastIndexOf(': '), near.lastIndexOf(' — '));
+    return at > 25 ? at + 2 : near.lastIndexOf(' ') + 1 || near.length;
+  }
+  return whole ? text.length : 0;
+}
+
+/** Says a text that may still be being written: feed(all of it so far), then end(the final one).
+    Each sentence is made while the one before it sounds. fn: {start(), done()}; done is called once, whatever the reason.
+    Returns null when nothing can be said. */
+export function reader(fn = {}) {
+  hush();
+  if (host.real && pref('voice') === 'off') { toast('Озвучку вимкнено в Налаштуваннях → Голос'); return null; }
+  if (!host.real && !window.speechSynthesis) { toast('Цей браузер не вміє говорити вголос'); return null; }
+  const pieces = [], abort = new AbortController();
+  let fed = '', at = 0, closed = false, over = false, playing = null, wake = null, started = false, quietAt = 0;
+  const finish = () => { if (over) return; over = true; quietAt = Date.now(); if (now === me) now = null; fn.done?.(); };
+  const make = (p) => (p.sound ??= (async () => {
+    const r = await post('/voice/speak', JSON.stringify({ text: p.text, voice: pref('voice') }), 'application/json', abort.signal);
+    if (!told && !pref('voice').startsWith('online') && r.headers.get('content-type')?.includes('mpeg')) { told = true; toast('Завантажую свій голос, це один раз. Поки говорю голосом Microsoft'); }
+    return r.blob();
+  })());
+  const play = (blob) => new Promise((res, rej) => {
+    playing = new Audio(URL.createObjectURL(blob));
+    const { src } = playing, end = () => { setTimeout(() => URL.revokeObjectURL(src), 1000); res(); };
+    playing.onended = playing.onpause = playing.onerror = end;
+    playing.play().catch(rej);
+  });
+  const native = (text) => new Promise((res) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'uk-UA'; u.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('uk')) || null;
+    u.onend = u.onerror = res; speechSynthesis.speak(u);
+  });
+  const add = (text) => { text = text.replace(/\s+/g, ' ').trim(); if (!bare(text).length) return; pieces.push({ text }); if (host.real && !phone && pieces.length <= me.n + 2) make(pieces.at(-1)).catch(() => {}); wake?.(); };
+  const take = (whole) => { for (let n; (n = cut(fed.slice(at), !pieces.length, whole)) && fed.length > at;) { add(fed.slice(at, at + n)); at += n; } };
+  const me = {
+    n: 0,
+    get on() { return !over; },
+    feed(text) { if (over || closed) return; fed = plain(text); take(false); },
+    note(text) { if (!over) add(text); },
+    end(text) {
+      if (over || closed) return;
+      const all = plain(text);
+      if (all.startsWith(fed.slice(0, at))) fed = all;
+      else if (!fed.trimEnd().endsWith(all.trim())) { fed = all; at = 0; } // the answer was rewritten; otherwise it is the end of what was fed
+      take(true); closed = true; wake?.();
+    },
+    drop() { if (over) return; abort.abort(); finish(); playing?.pause(); wake?.(); },
+    /** The microphone heard Skynet itself, not the person. One stray word does not interrupt either, unless it asks to stop. */
+    mine(text) {
+      const words = bare(text);
+      if (over && Date.now() - quietAt > 1500) return false;
+      if (words.some((w) => HALT.test(w))) return false;
+      const said = new Set(pieces.slice(0, me.n + 1).flatMap((p) => bare(p.text)));
+      return (!over && words.length < 2) || words.filter((w) => said.has(w)).length / words.length >= 0.7;
+    },
+  };
+  now = me;
+  (async () => {
+    try {
+      for (; !over; me.n += 1) {
+        while (!pieces[me.n] && !closed && !over) await new Promise((r) => { wake = r; });
+        const p = pieces[me.n];
+        if (!p || over) break;
+        const sound = host.real && !phone ? await make(p) : null;
+        if (over) break;
+        if (sound && pieces[me.n + 1]) make(pieces[me.n + 1]).catch(() => {});
+        if (!started) { started = true; fn.start?.(); }
+        await (sound ? play(sound) : phone ? phone.speak(p.text) : native(p.text));
+      }
+    } catch (e) { if (!over) toast(`Голос Скайнета не відповів: ${e.message}`); }
+    finish();
+  })();
+  return me;
+}
+/** Reads a finished text aloud; stops whatever was being said. `done` is called when it falls silent, whatever the reason.
+    Returns false when nothing will be said (`done` is not called then). */
+export function say(text, done) {
+  if (!bare(plain(text)).length) { hush(); return false; }
+  const r = reader({ done });
+  r?.end(String(text).slice(0, 4800));
+  return !!r;
+}
+
+const RATE = 16000, LOUD = 0.012;
+/** The last measured delays on this computer, ms: from the voice to the first word, and from the last sound to the finished text. */
+export const delay = JSON.parse(localStorage.getItem('sk-mic-delay') || '{}');
+const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(delay)); // of this computer, so not in the account
+
+/** Live words from the microphone.
+    fn: {state('listening'|'thinking'), words(text) while the person speaks, level(rms), done(text), fail(message)}.
+    o.turn: ends by itself when the person has said their piece (a conversation); otherwise it listens until stop(),
+    or until half a minute of silence. o.with: a reader that is speaking meanwhile: its own words are not taken for the
+    person's, and nobody is hurried until it ends. Returns {stop, cancel}. */
+export function listen(fn, o = {}) {
+  if (phone) return phone.listen(fn);
+  let stream = null, ctx = null, ws = null, over = false, stopped = 0, ready = false;
+  let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false;
+  const waiting = [], all = () => `${said} ${guess}`.trim();
+  const release = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; ctx?.close(); ctx = null; };
+  const finish = (error) => {
+    if (over) return;
+    over = true; release(); clearTimeout(rest);
+    if (ws) { ws.onmessage = ws.onclose = null; ws.close(); }
+    if (stopped && !error) { delay.last = Date.now() - stopped; keepDelay(); }
+    if (error && !all()) fn.fail(error); else { fn.done(all()); if (error) toast(error); } // what was heard is never lost
+  };
+  const stop = () => {
+    if (over || stopped) return;
+    stopped = Date.now(); release(); fn.state('thinking');
+    if (ready) ws.send('{"type":"end"}');
+    setTimeout(() => finish(all() ? '' : 'Розпізнавання не відповіло'), 20000);
+  };
+  const send = (x) => { if (ready) ws.send(x); else waiting.push(x); };
+  (async () => {
+    // the line and the microphone open together; what is said meanwhile waits and is not lost
+    ws = socket('/ears/mic');
+    ws.onopen = () => { ready = true; waiting.splice(0).forEach((x) => ws.send(x)); if (stopped) ws.send('{"type":"end"}'); };
+    ws.onclose = () => finish('Зв’язок із ядром обірвався');
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'error') return finish(m.message);
+      if (m.type === 'end') return finish();
+      if (m.text && !said && !guess && o.with?.mine(m.text)) return;
+      if (m.final) { said = `${said} ${m.text}`.trim(); guess = ''; } else guess = m.text;
+      if (m.text && !seen) { seen = true; if (voiceAt) { delay.first = Date.now() - voiceAt; keepDelay(); } }
+      if (m.text) quietAt = Date.now();
+      fn.words?.(all());
+      // a conversation: after a finished phrase the person has a moment to go on
+      if (o.turn) { clearTimeout(rest); if (m.final && m.text) rest = setTimeout(finish, 300); }
+    };
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+    catch { return finish('Немає доступу до мікрофона'); }
+    if (over || stopped) return release();
+    ctx = new AudioContext({ sampleRate: RATE });
+    const node = ctx.createScriptProcessor(1024, 1, 1);
+    ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
+    node.onaudioprocess = (e) => {
+      if (over || stopped) return;
+      const data = e.inputBuffer.getChannelData(0), pcm = new Int16Array(data.length); let sum = 0;
+      for (let i = 0; i < data.length; i++) { const x = Math.max(-1, Math.min(1, data[i])); pcm[i] = x * 32767; sum += x * x; }
+      const rms = Math.sqrt(sum / data.length), now = Date.now();
+      send(pcm.buffer); fn.level?.(rms);
+      if (o.with?.on) quietAt = now;
+      if (rms > LOUD) { voiceAt ||= now; quietAt = now; }
+      if (now - quietAt > (o.turn && !seen ? 9000 : 30000)) stop();
+    };
+    fn.state('listening');
+  })();
+  return { stop, cancel: () => { if (over) return; said = guess = ''; finish(); } };
+}

@@ -1,5 +1,5 @@
 """Voice for the Tauri window: speech recognition of what the window records (Whisper, on this PC) and
-spoken answers (Microsoft voices through edge-tts). Shapes follow what desktop/ui expects.
+spoken answers (our own voice, own_voice.py; Microsoft voices only by choice or until ours is fetched). Shapes follow what desktop/ui expects.
 
 The window records the microphone itself and streams 16 kHz PCM over WebSocket /voice/stream (stt_stream.py):
 live words while you speak, Silero VAD against noise, one careful final pass (locally or in the cloud).
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 import time
 from pathlib import Path
@@ -19,8 +20,13 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-# The window's voice ids -> Microsoft neural voice, speed, pitch. The window's "local" voices (Piper in Skynet5)
-# also go through Microsoft here, so they need internet too.
+from . import own_voice
+from .own_voice import OwnVoice
+from .voice import clean_for_speech
+
+log = logging.getLogger(__name__)
+
+# Microsoft neural voice, speed, pitch: chosen by hand (online_*), or standing in while our own voice is being fetched.
 VOICES: dict[str, tuple[str, str, str]] = {
     "male": ("uk-UA-OstapNeural", "+5%", "+0Hz"), "female": ("uk-UA-PolinaNeural", "+5%", "+0Hz"),
     "female2": ("uk-UA-PolinaNeural", "+12%", "+6Hz"),
@@ -47,12 +53,10 @@ async def synthesize(text: str, voice: str = "male") -> bytes:
     """MP3 of the text in a Ukrainian Microsoft voice (needs internet)."""
     import edge_tts
 
-    from .voice import clean_for_speech
-
     text = clean_for_speech(text, 1500)
     if not text:
         raise ValueError("нема що озвучувати")
-    name, rate, pitch = VOICES.get(voice) or ((voice, "+5%", "+0Hz") if "Neural" in voice else VOICES["male"])
+    name, rate, pitch = VOICES.get(voice) or ((voice, "+5%", "+0Hz") if "Neural" in voice else VOICES["female" if voice.startswith("female") else "male"])
     buf = io.BytesIO()
     async for chunk in edge_tts.Communicate(text, name, rate=rate, pitch=pitch).stream():
         if chunk["type"] == "audio":
@@ -71,6 +75,7 @@ class Recognizer:
         else:
             self.cloud = ""
         self.choice = ALIASES.get(model, model) if model in STT_MODELS or model in ALIASES else "small"
+        self.own: Any = None  # ears.local.LocalModel: quicker and better at Ukrainian than Whisper, once it is fetched
         self._stt: Any = None
         self._lock = asyncio.Lock()
 
@@ -132,6 +137,9 @@ class Recognizer:
                 return await cloud_transcribe(self.cloud.split(":", 1)[1], audio, language)
             except Exception:  # noqa: BLE001 - offline or the key ran out: the local model answers
                 pass
+        if self.own and self.own.here():
+            await self.own.get("uk" if language == "uk" else "")
+            return await asyncio.to_thread(self.own.text, audio, "uk" if language == "uk" else "")
         stt = await self.get()
         if language:
             stt.language = language
@@ -154,22 +162,50 @@ def decode_16k(data: bytes) -> Any:
     return mono
 
 
-def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None], token: str | None = None) -> APIRouter:
+def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None], token: str | None = None,
+                 own: OwnVoice | None = None) -> APIRouter:
     router = APIRouter()
     token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
-    rec = Recognizer(os.environ.get("SKYNET_STT_WINDOW_MODEL") or os.environ.get("SKYNET_STT_CPU_MODEL") or "small")
+    rec = router.recognizer = Recognizer(os.environ.get("SKYNET_STT_WINDOW_MODEL") or os.environ.get("SKYNET_STT_CPU_MODEL") or "small")
+
+    async def sound(text: str, voice: str) -> tuple[bytes, str]:
+        if own and voice in own_voice.VOICES:
+            if own.here():
+                try:
+                    words = clean_for_speech(text, 1500)
+                    if not words:
+                        raise ValueError("нема що озвучувати")
+                    return await own.say(words, voice), "audio/wav"
+                except ValueError:
+                    raise
+                except Exception as e:  # noqa: BLE001 - not installed, or broken files: better another voice than silence
+                    log.warning("own voice: %s", e)
+                    own.error = f"голос не запустився: {str(e)[:160]}"
+            else:
+                own.fetch()  # this time Microsoft answers, the next one is ours
+        return await synthesize(text, voice), "audio/mpeg"
+
+    @router.get("/voice/own")
+    async def own_state() -> dict[str, Any]:
+        return own.state() if own else {"here": False, "part": None, "error": ""}
+
+    @router.post("/voice/own", status_code=202)
+    async def own_fetch() -> dict[str, bool]:
+        if own:
+            own.fetch()
+        return {"ok": True}
 
     @router.post("/voice/speak")
     async def speak(body: SpeakIn) -> Response:
         if body.voice == "off":
             raise HTTPException(400, {"message": "Озвучку вимкнено"})
         try:
-            audio = await synthesize(body.text, body.voice)
+            audio, kind = await sound(body.text, body.voice)
         except ValueError as e:
             raise HTTPException(400, {"message": str(e)}) from None
         except Exception as e:  # noqa: BLE001 - offline or the service refused
-            raise HTTPException(400, {"message": f"Озвучка недоступна (потрібен інтернет): {type(e).__name__}"}) from None
-        return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+            raise HTTPException(400, {"message": own.error if own and own.error else "Голос ще не завантажений, а інтернету немає"}) from None
+        return Response(audio, media_type=kind, headers={"Cache-Control": "no-store"})
 
     @router.post("/voice/transcribe")
     async def transcribe(request: Request, language: str = "uk") -> dict[str, str]:
@@ -206,7 +242,7 @@ def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | No
     async def engine_test() -> dict[str, Any]:
         phrase = "Привіт, це перевірка розпізнавання мови."
         try:
-            audio = await synthesize(phrase, "male")
+            audio, _ = await sound(phrase, "male")
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "text": "", "ms": 0, "engine": rec.choice, "error": f"не вдалося озвучити фразу: {type(e).__name__}"}
         t = time.perf_counter()

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyNet</title>
+<meta name="claude:search" content="Повний робочий інтерфейс асистента SkyNet: головна з віджетами, чат, нотатки, редактор сценаріїв, плагіни, план дня, режими, музика, свічка-таймер, капсула часу та налаштування. Темний теплий вигляд з намальованими горами, працює на телефоні й комп’ютері.">
+<link rel="stylesheet" href="core/base.css">
+<link rel="stylesheet" href="core/shell.css">
+<link rel="stylesheet" href="core/page.css">
+<link rel="stylesheet" href="tabs/home.css">
+<link rel="stylesheet" href="tabs/tabs.css">
+<link rel="stylesheet" href="tabs/pv.css">
+<link rel="stylesheet" href="core/fx.css">
+<link rel="stylesheet" href="tabs/chat.css">
+<link rel="stylesheet" href="tabs/records.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<div id="app">
+  <aside id="side" aria-label="Розділи"></aside>
+  <div id="veil"></div>
+  <main id="main"></main>
+</div>
+<div id="isle" role="status"></div>
+<div id="warm" aria-hidden="true"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="boot" hidden><img src="mascot.webp" width="96" height="96" alt=""><p></p><button type="button" class="btn main" hidden>Спробувати ще раз</button></div>
+<script type="module" src="boot.js"></script>
+</body>
+</html>

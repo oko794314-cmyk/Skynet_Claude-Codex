@@ -187,33 +187,15 @@ async def choose_episode(p, season: int, episode: int) -> str:
     return f"Сезон {season or '-'}, серія {episode or '-'}. "
 
 
-@tool("play_soundcloud", "Знайти й увімкнути трек на SoundCloud і перевірити, що грає. Далі пауза: media_key.",
-      {"query": {"type": "string"}}, ["query"], timeout=45)
+@tool("play_soundcloud", "Увімкнути трек на SoundCloud фоном: у відкритій вкладці людини або у згорнутому плеєрі.",
+      {"query": {"type": "string"}}, ["query"], timeout=60, category="internal")
 async def play_soundcloud(query: str) -> str:
-    p = await browser.goto(f"https://soundcloud.com/search/sounds?q={quote_plus(query)}")
-    first = p.locator(".searchList__item a.soundTitle__title").first
-    try:
-        await first.wait_for(timeout=12000)
-        href = await first.get_attribute("href")
-    except Exception:  # noqa: BLE001
-        raise ToolError("на SoundCloud такого не знайшов: спробуй play_youtube") from None
-    # The site itself asks to sign in before it plays; its own embeddable player does not.
-    await browser.goto("https://w.soundcloud.com/player/?auto_play=true&visual=true&url=" + quote_plus(f"https://soundcloud.com{href}"))
-    button = p.locator(".playButton").first
-    for attempt in range(8):
-        try:
-            if "playing" in (await button.get_attribute("class", timeout=3000) or ""):
-                name = " — ".join([x.strip() for x in (await p.evaluate("document.body.innerText")).split("\n") if x.strip()][:2])
-                return f"SoundCloud: грає «{name}»"
-            if attempt == 3:
-                await button.click(timeout=2000)
-        except Exception:  # noqa: BLE001 - the player is still loading
-            pass
-        await asyncio.sleep(0.6)
-    raise ToolError("на SoundCloud трек не заграв: увімкни те саме через play_youtube")
+    from . import music  # saved scenarios use this name
+
+    return await music.play(query)
 
 
-@tool("play_youtube", "Знайти і ввімкнути відео на YouTube на весь екран.",
+@tool("play_youtube", "Знайти і ввімкнути ВІДЕО на YouTube на весь екран, коли людина назвала YouTube. Музика: music.",
       {"query": {"type": "string"}}, ["query"], timeout=60)
 async def play_youtube(query: str) -> str:
     p = await browser.goto(f"https://www.youtube.com/results?search_query={quote_plus(query)}")

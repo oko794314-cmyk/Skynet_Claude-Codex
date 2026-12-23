@@ -45,6 +45,15 @@ body.live #scan{display:block}
 body.live.looking #scan i{animation-duration:1.1s}
 @keyframes scan{to{top:105%}}
 
+#status:empty{display:none}
+/* переклад на місці: кожен шматок тексту закрито його перекладом */
+#over{position:absolute;inset:0;overflow:hidden;border-radius:10px;pointer-events:none}
+#over span{position:absolute;display:grid;align-items:center;padding:0 3px;border-radius:4px;background:#17130f;color:#fff6ea;line-height:1.14;overflow:hidden;overflow-wrap:anywhere;animation:pop .2s ease}
+body.live #over{display:none}
+.ans a{color:hsl(var(--h) 90% 74%)}
+.wait{display:inline-block;width:62%;height:12px;border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.07),rgba(255,255,255,.2),rgba(255,255,255,.07));background-size:200% 100%;animation:wait 1.2s linear infinite}
+@keyframes wait{to{background-position:-200% 0}}
+
 /* сяйво країв екрана, поки агент дивиться */
 #edges{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;border-radius:0}
 body.live #edges{opacity:1}
@@ -98,9 +107,6 @@ textarea:focus{border-color:hsla(var(--h),80%,62%,.6);box-shadow:0 0 0 3px hsla(
 .ans small{display:block;color:var(--mut);font-size:11px;margin-bottom:3px}
 .ans.err{border-color:rgba(255,120,120,.35);color:#ffb3b3}
 #feed::-webkit-scrollbar{width:6px}#feed::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
-.models{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mut);padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
-.models:empty{display:none}
-.models b{color:var(--ink);font-weight:600}.models .eye{color:#8ee6a8}.models .no{color:var(--mut)}
 .ask-only,.live-only{display:none}
 body:not(.live) .ask-only{display:flex}
 body.live .live-only{display:flex}
@@ -110,22 +116,21 @@ body.live .live-only{display:flex}
 <div id="dim"></div>
 <div id="edges"></div>
 <div id="hint"><b>Зона агента</b> Виділи ділянку екрана мишею <kbd>Esc</kbd> вийти</div>
-<div id="sel"><div id="scan"><i></i></div><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span id="size"></span></div>
+<div id="sel"><div id="over"></div><div id="scan"><i></i></div><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span id="size"></span></div>
 
 <section id="card">
   <header id="drag"><span class="dot"></span><h1 id="title">Що зробити із зоною?</h1><span id="dest" class="badge">…</span><button class="x" id="close" title="Закрити (Esc)">✕</button></header>
-  <div id="models" class="models"></div>
-  <div class="ask-only" style="flex-direction:column;gap:10px">
-    <textarea id="q" placeholder="Наприклад: перекладай субтитри, стеж за чатом, поясни помилку…"></textarea>
+  <div class="ask-only" style="flex-direction:column;gap:10px;order:1">
     <div class="chips">
-      <button class="chip" data-q="Що тут відбувається?">Що тут?</button>
-      <button class="chip" data-q="Перекладай текст у цій зоні українською.">Переклад</button>
-      <button class="chip" data-q="Поясни помилку і як її виправити.">Помилка</button>
-      <button class="chip" data-q="Повідом, коли тут щось зміниться, і що саме.">Стеж за змінами</button>
-      <button class="chip" data-q="Підказуй хід або що робити далі.">Підказки</button>
+      <button class="chip" data-do="translate">Переклади тут</button>
+      <button class="chip" data-do="ask" data-q="Знайди в інтернеті, що це або де таке купити.">Знайди схоже</button>
+      <button class="chip" data-do="ask" data-q="Поясни простими словами.">Поясни</button>
+      <button class="chip" data-do="ask" data-q="Розв'яжи й коротко покажи як.">Розв'яжи</button>
+      <button class="chip" data-do="live" data-q="Повідом, коли тут щось зміниться, і що саме.">Стеж за змінами</button>
     </div>
-    <label class="allow" id="allow"><input type="checkbox" id="allowCb"> Модель хмарна: дозволяю надсилати їй цю ділянку екрана</label>
-    <div class="row"><button class="btn" id="once">Запитати раз</button><button class="btn prime" id="live">Дивитись наживо</button></div>
+    <textarea id="q" placeholder="Спитай про це…"></textarea>
+    <label class="allow" id="allow"><input type="checkbox" id="allowCb"> Дозволяю надсилати моделі в хмару те, що я виділяю. Вікна з паролями, ключами й банком завжди закриті</label>
+    <div class="row"><button class="btn" id="live">Дивитись наживо</button><button class="btn prime" id="once">Запитати</button></div>
   </div>
   <div id="status"></div>
   <div id="feed"></div>
@@ -141,7 +146,7 @@ body.live .live-only{display:flex}
   const q = new URLSearchParams(location.hash.replace(/^#/, ""));
   if (q.get("skapi") && q.get("sktoken")) sessionStorage.setItem("skynet.served", JSON.stringify({ url: q.get("skapi"), token: q.get("sktoken") }));
   let conf = null; try { conf = JSON.parse(sessionStorage.getItem("skynet.served") || "null"); } catch (_) {}
-  const api = (path, body) => fetch(conf.url + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + conf.token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json());
+  const api = (path, body) => fetch(conf.url + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + conf.token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().catch(() => ({ ok: false, answer: "Ядро відповіло помилкою " + r.status })));
 
   // колір інтерфейсу — той самий, що в застосунку
   function hue() { try { const st = JSON.parse(localStorage.getItem("sk-desk3") || "{}"), d = (st.desks || [])[st.desk || 0] || {}; return d.acc == null ? (st.hue == null ? 26 : st.hue) : d.acc; } catch (_) { return 26; } }
@@ -177,7 +182,7 @@ body.live .live-only{display:flex}
   // ---------- виділення ----------
   addEventListener("pointerdown", (e) => {
     if (S.mode !== "select" || card.contains(e.target) || e.button !== 0) return;
-    S.drag = true; S.x0 = e.clientX; S.y0 = e.clientY; card.classList.remove("on"); B.classList.remove("has-sel");
+    S.drag = true; turn++; $("over").innerHTML = ""; S.x0 = e.clientX; S.y0 = e.clientY; card.classList.remove("on"); B.classList.remove("has-sel");
   });
   addEventListener("pointermove", (e) => {
     if (!S.drag) return;
@@ -189,11 +194,11 @@ body.live .live-only{display:flex}
     if (!S.r || S.r.w < 12 || S.r.h < 12) { sel.classList.remove("on"); S.r = null; return; }
     B.classList.add("has-sel"); openCard();
   });
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (S.mode === "live") return hide(); if (card.classList.contains("on")) { card.classList.remove("on"); sel.classList.remove("on"); S.r = null; B.classList.remove("has-sel"); } else hide(); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (S.mode === "live") return hide(); if ($("over").children.length) { $("over").innerHTML = ""; status.textContent = ""; } else if (card.classList.contains("on")) { turn++; card.classList.remove("on"); sel.classList.remove("on"); S.r = null; B.classList.remove("has-sel"); } else hide(); } });
 
   async function openCard() {
     feed.innerHTML = ""; status.innerHTML = ""; $("title").textContent = "Що зробити із зоною?";
-    card.classList.add("on"); placeCard(); $("q").focus();
+    card.classList.add("on"); placeCard(); $("q").focus(); try { const pre = localStorage.getItem("sk-zone-q"); if (pre) { $("q").value = pre; localStorage.removeItem("sk-zone-q"); } } catch (_) {}
     try { S.dest = await api("/zone/destination"); } catch (_) { S.dest = null; }
     const d = $("dest"), al = $("allow");
     if (!S.dest || !S.dest.available) { d.textContent = "недоступно"; d.className = "badge block"; }
@@ -201,18 +206,28 @@ body.live .live-only{display:flex}
     else if (S.dest.local) { d.textContent = "локально"; d.className = "badge local"; d.title = S.dest.destination; }
     else { d.textContent = "хмара"; d.className = "badge cloud"; d.title = S.dest.destination; }
     try {
-      const caps = await api("/capabilities");
-      $("models").innerHTML = (caps.models || []).map((m) => '<div><b>' + esc(m.role) + '</b> ' + esc(m.model.replace(/^ollama_chat\//, "")) + ' · ' +
-        (m.sees_screen ? '<span class="eye">бачить зону</span>' : '<span class="no">екрана не бачить</span>') + '</div>').join("") +
-        '<div>На «привіт» і розмову зона не знімається.</div>';
+      if (localStorage.getItem(YES) === (S.dest || {}).destination) $("allowCb").checked = true; else $("allowCb").checked = false;
     } catch (_) {}
-    al.classList.toggle("on", !!(S.dest && S.dest.available && !S.dest.local && !S.dest.blocked));
+    al.classList.toggle("on", !!(S.dest && S.dest.available && !S.dest.local && !S.dest.blocked) && !$("allowCb").checked);
     gate();
+    if (S.dest && S.dest.available && !S.dest.blocked && !$("once").disabled && !$("q").value) askNow(FIRST, true); // відповідь одразу, як у Circle to Search
+    else placeCard();
   }
+  const YES = "sk-zone-cloud"; // на яку саме хмару людина вже погодилась: інша модель питає знову
+  const FIRST = "Що тут? Відповідай одразу по суті: на запитання чи задачу дай відповідь, помилку поясни і скажи, як виправити, іншомовний текст перекажи українською, предмет назви. До 4 речень.";
   function gate() { const need = $("allow").classList.contains("on") && !$("allowCb").checked; $("once").disabled = need; $("live").disabled = need; }
-  $("allowCb").onchange = gate;
-  document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { $("q").value = c.dataset.q; $("q").focus(); }));
-  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); (e.ctrlKey ? $("once") : $("live")).click(); } });
+  $("allowCb").onchange = () => {
+    gate(); if (!$("allowCb").checked) return;
+    try { localStorage.setItem(YES, (S.dest || {}).destination || ""); } catch (_) {}
+    $("allow").classList.remove("on"); if (!$("q").value) askNow(FIRST, true); else placeCard();
+  };
+  document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => {
+    if ($("once").disabled) { status.textContent = "Спершу дозволь надсилати виділене"; return; }
+    if (c.dataset.do === "translate") return translateHere();
+    if (c.dataset.do === "live") { $("q").value = c.dataset.q; return $("live").click(); }
+    askNow(c.dataset.q);
+  }));
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); (e.ctrlKey ? $("live") : $("once")).click(); } });
 
   function physical() {
     const k = dpr(), r = S.r, ox = (window.screenX || 0) * k, oy = (window.screenY || 0) * k;
@@ -222,17 +237,42 @@ body.live .live-only{display:flex}
   const time = () => new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   function addAnswer(text, err) {
     const el = document.createElement("div"); el.className = "ans" + (err ? " err" : "");
-    el.innerHTML = "<small>" + time() + "</small>" + esc(text); feed.prepend(el);
+    el.innerHTML = "<small>" + time() + "</small>" + links(text); feed.prepend(el);
     while (feed.children.length > 30) feed.lastChild.remove();
     placeCard(); syncHit();
   }
+  // посилання відкриваються у звичайному браузері, вікно зони тоді ховається
+  const links = (t) => esc(t).replace(/\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (u) => '<a href="' + u.replace(/"/g, "&quot;") + '">' + u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 46) + "</a>");
+  feed.addEventListener("click", (e) => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); api("/system/open-url", { url: a.href }).catch(() => {}); if (S.mode !== "live") hide(); });
   const busy = (t) => (status.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>' + esc(t));
 
-  $("once").onclick = async () => {
-    const body = { ...physical(), question: $("q").value, allow_cloud: $("allowCb").checked };
-    busy("Дивлюсь…");
-    try { const r = await api("/zone", body); status.textContent = r.chat ? "Це розмова, тож на зону не дивлюсь" : ""; addAnswer(r.answer, !r.ok); } catch (e) { status.textContent = ""; addAnswer("Немає зв'язку з ядром: " + e, true); }
-  };
+  let turn = 0; // відповідь на попереднє виділення чи питання вже не потрібна
+  async function askNow(question, first) {
+    const mine = ++turn, body = { ...physical(), question, allow_cloud: $("allowCb").checked };
+    $("title").textContent = first ? "Дивлюсь…" : question.length > 42 ? question.slice(0, 40) + "…" : question; status.textContent = "";
+    const el = document.createElement("div"); el.className = "ans"; el.innerHTML = '<span class="wait"></span>'; feed.prepend(el); placeCard();
+    let r; try { r = await api("/zone", body); } catch (e) { r = { ok: false, answer: "Немає зв'язку з ядром: " + e }; }
+    el.remove(); if (mine !== turn || !S.r) return;
+    if (first) $("title").textContent = "Зона агента";
+    addAnswer(r.answer || "Модель не відповіла", !r.ok);
+  }
+  $("once").onclick = () => { const t = $("q").value.trim(); $("q").value = ""; askNow(t || FIRST, !t); };
+
+  async function translateHere() {
+    const mine = ++turn; busy("Перекладаю…");
+    let r; try { r = await api("/zone/translate", { ...physical(), question: "", allow_cloud: $("allowCb").checked }); } catch (e) { r = { ok: false, answer: "Немає зв'язку з ядром: " + e }; }
+    if (mine !== turn || !S.r) return;
+    status.textContent = "";
+    if (!r.ok || !r.items || !r.items.length) return addAnswer(r.answer || "Модель не відповіла", !r.ok);
+    const box = $("over"); box.innerHTML = "";
+    for (const t of r.items) {
+      const el = document.createElement("span"), h = t.h * S.r.h, w = t.w * S.r.w; el.textContent = t.text;
+      Object.assign(el.style, { left: t.x * 100 + "%", top: t.y * 100 + "%", width: w + "px", minHeight: h + "px", fontSize: Math.max(11, Math.min(40, h * 0.78)) + "px" });
+      box.append(el);
+      for (let f = parseFloat(el.style.fontSize); f > 11 && (el.scrollHeight > h + 3 || el.scrollWidth > w + 1); f -= 1) el.style.fontSize = f - 1 + "px"; // довший переклад дрібнішає, щоб не залізти на сусіда
+    }
+    status.textContent = "Переклад стоїть на місці тексту. Esc, щоб прибрати";
+  }
 
   $("live").onclick = async () => {
     const question = $("q").value.trim() || "Що тут відбувається?";
@@ -282,8 +322,8 @@ body.live .live-only{display:flex}
     addEventListener("pointermove", mv); addEventListener("pointerup", up); e.stopPropagation();
   });
 
-  function reset() { S.r = null; sel.classList.remove("on"); card.classList.remove("on"); feed.innerHTML = ""; status.innerHTML = ""; setMode("select"); desk("zone_show"); }
-  async function hide() { if (S.mode === "live") { try { await api("/zone/live/stop", {}); } catch (_) {} } closeStream(); S.r = null; sel.classList.remove("on"); card.classList.remove("on"); setMode("select"); desk("zone_hide"); }
+  function reset() { turn++; $("over").innerHTML = ""; $("q").value = ""; S.r = null; sel.classList.remove("on"); card.classList.remove("on"); feed.innerHTML = ""; status.innerHTML = ""; setMode("select"); desk("zone_show"); }
+  async function hide() { turn++; $("over").innerHTML = ""; $("q").value = ""; if (S.mode === "live") { try { await api("/zone/live/stop", {}); } catch (_) {} } closeStream(); S.r = null; sel.classList.remove("on"); card.classList.remove("on"); setMode("select"); desk("zone_hide"); }
 
   // відкриття вікна (гаряча клавіша / кнопка): якщо зона вже дивиться наживо — показуємо її, інакше нове виділення
   window.SkZone = { open: async () => { if (S.mode === "live") return; reset(); } };

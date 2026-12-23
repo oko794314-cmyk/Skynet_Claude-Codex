@@ -17,6 +17,9 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{Manager, RunEvent};
 
+mod quick;
+mod tray;
+
 struct Backend {
     url: String,
     token: String,
@@ -299,12 +302,38 @@ async fn desk_window(
             watch_island(app.clone());
             return Ok(());
         }
-        "focus_main" => {
-            if let Some(m) = app.get_webview_window("main") {
-                let _ = m.show();
-                let _ = m.unminimize();
-                let _ = m.set_focus();
+        "quick_show" => {
+            // віконце біля курсора (текст, файли, копії, рядок): name = режим
+            let mode = name.unwrap_or_default();
+            if ["text", "files", "clips", "ask", "ring"].contains(&mode.as_str()) {
+                quick::show(&app, &mode, false);
             }
+            return Ok(());
+        }
+        "quick_hide" => {
+            quick::hide(&app);
+            return Ok(());
+        }
+        "quick_mouse" => {
+            // які кнопки миші мають дії (рядок від ядра)
+            quick::mouse(&app, &name.unwrap_or_default());
+            return Ok(());
+        }
+        "focus_main" => {
+            tray::show_main(&app);
+            return Ok(());
+        }
+        "main_toggle" => {
+            tray::toggle_main(&app);
+            return Ok(());
+        }
+        "main_stay" => {
+            // x: 1 = хрестик лише ховає вікно (острівець і клавіші живуть далі), 0 = закриває Skynet
+            tray::STAY.store(x.unwrap_or(1) != 0, Ordering::SeqCst);
+            return Ok(());
+        }
+        "quit" => {
+            app.exit(0);
             return Ok(());
         }
         _ => {}
@@ -425,11 +454,19 @@ fn from_config(name: &str) -> Option<PathBuf> {
     if line.is_empty() { None } else { Some(PathBuf::from(line)) }
 }
 
+/// Тека `name` поруч з програмою: так влаштована встановлена версія (scripts/build_release.py), де ядро
+/// і Python лежать усередині й не потрібні ні setup.bat, ні файли налаштувань від build-app.bat.
+fn bundled(name: &str) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.join(name);
+    dir.is_dir().then_some(dir)
+}
+
 /// Каталог ядра (корінь репозиторію Skynet_Claude-Codex): SKYNET_CORE_DIR, далі `core-dir.txt`, далі два рівні вгору
 /// від `desktop/src-tauri` (розробка). Імена свої, щоб не зачепити налаштування старого Skynet5 у тій самій теці.
 fn backend_dir() -> PathBuf {
     std::env::var_os("SKYNET_CORE_DIR")
         .map(PathBuf::from)
+        .or_else(|| bundled("core"))
         .or_else(|| from_config("core-dir.txt"))
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
@@ -439,6 +476,9 @@ fn python(dir: &PathBuf) -> PathBuf {
     let mut options: Vec<PathBuf> = Vec::new();
     if let Some(p) = std::env::var_os("SKYNET_CORE_PYTHON") {
         options.push(PathBuf::from(p));
+    }
+    if let Some(p) = bundled("python") {
+        options.push(p.join("python.exe"));
     }
     if let Some(p) = from_config("core-python.txt") {
         options.push(p);
@@ -461,6 +501,7 @@ fn spawn_backend(port: u16, token: &str) -> Result<Child, String> {
         .env("SKYNET_EXIT_ON_STDIN_EOF", "1")
         .env("PYTHONUTF8", "1")
         .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONNOUSERSITE", "1") // чужі пакети з профілю користувача не мають ламати ядро
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -706,6 +747,17 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
 }
 
 fn main() {
+    if !tray::first() {
+        return; // Skynet уже працює (можливо, без вікна): він сам себе покаже
+    }
+    // дані острівця, таймери й нагадування рахує головне вікно: сховане, воно не має засинати
+    #[cfg(windows)]
+    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+        );
+    }
     let token = new_token();
     let (url, child, error) = match free_port() {
         Ok(port) => match spawn_backend(port, &token) {
@@ -726,10 +778,16 @@ fn main() {
         .on_window_event(|window, event| {
             // оверлей і винесені вікна — окремі: коли закривається головне, закриваємо весь застосунок
             if window.label() == "main" {
-                if let tauri::WindowEvent::Destroyed = event {
-                    window.app_handle().exit(0);
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } if tray::stays(window.app_handle()) => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        tray::told(window.app_handle());
+                    }
+                    tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
+                    _ => {}
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == pet::LABEL {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();
@@ -748,18 +806,19 @@ fn main() {
             }
         })
         .setup(move |app| {
+            tray::start(app.handle());
             if let Some((url, token)) = served {
                 let window = app.get_webview_window("main");
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     if let Some(window) = window {
                         if ui_ready(&url) {
-                            if let Ok(target) = format!("{url}/ui/index.html#skapi={url}&sktoken={token}").parse() {
-                                let _ = window.navigate(target);
-                            }
+                            // replace, а не navigate: інакше «назад» (бокова кнопка миші) повертає на заставку без ядра
+                            let _ = window.eval(format!("location.replace('{url}/ui/v2/index.html#skapi={url}&sktoken={token}')"));
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
                             open_zone(handle.clone(), &url, &token, false);
+                            quick::open(handle.clone(), &url, &token);
                             open_toast(handle, &url, &token);
                         }
                     }
