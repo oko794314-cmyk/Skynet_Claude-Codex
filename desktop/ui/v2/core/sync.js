@@ -68,3 +68,18 @@ export async function flush(leaving = false) {
     if (!failed) { failed = true; console.warn('sync', e.message); }
   }
 }
+
+/** Import and «erase everything»: what the window keeps is replaced by `data` ({key: text}). */
+export async function replaceAll(data) {
+  const old = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));
+  clearTimeout(timer); dirty = new Set();
+  old.forEach((k) => localStorage.removeItem(PREFIX + k));
+  Object.entries(data).forEach(([k, v]) => localStorage.setItem(PREFIX + k, v));
+  if (!store.onwrite) return; // a plain browser: nothing else to tell
+  store.onwrite = null; // nothing written by the dying page may undo this
+  const gone = old.filter((k) => k !== 'chats' && !(k in data));
+  const set = Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'chats').map(([k, v]) => [NS + k, v]));
+  await api('/ui-state', 'PUT', { set, remove: gone.map((k) => NS + k) });
+  const chats = JSON.parse(data.chats || '[]'), ids = new Set(chats.map((c) => c.id));
+  await api('/chats', 'PUT', { changed: chats.map((c) => asRow({ ...c, at: c.at || Date.now() })), deleted: [...known.keys()].filter((id) => !ids.has(id)) });
+}

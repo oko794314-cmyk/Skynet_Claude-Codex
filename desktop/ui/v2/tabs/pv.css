@@ -173,6 +173,37 @@
 
 /* chat choices and the microphone */
 .composer [data-c=mic].live{color:var(--on);background:var(--p);animation:pulse 1.2s infinite}
-.chat .me-msg,.chat .ai p{font-size:var(--chat-size,15px)}
+.chat .me-msg,.chat .ai p{font-size:var(--chat-size,16px)}
 .chat-wide .chat{max-width:none}
 .chat .when{display:block;font-size:11px;color:var(--dim);margin-top:4px}
+
+/* settings */
+.page.settings .sec{display:flex;flex-direction:column;gap:2px;margin-bottom:14px}
+.sec>h3,.sec [data-slot]>h4{margin:18px 0 6px}.sec>h3:first-child{margin-top:0}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:8px 0;border-bottom:1px solid rgba(255,230,205,.08)}
+.set[hidden],.sec[hidden],.sec [hidden]{display:none!important}
+.set>span{flex:1;min-width:150px}.set>span b{display:block;font-weight:500}.set>span small{display:block;color:var(--dim);font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+.set .ctl{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:62%}
+.set .ctl select.field,.set .ctl input[type=time]{width:auto;max-width:280px}
+.set .ctl input[type=range]{width:180px}.set .ctl output{min-width:42px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.set>textarea{width:100%}
+.sw{position:relative;display:inline-block;width:46px;height:28px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;z-index:1;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:14px;background:#4a3f36;transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff6ea;transition:transform .2s var(--ease)}
+.sw input:checked+i{background:var(--p)}.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:disabled+i{opacity:.4}.sw input:focus-visible+i{outline:2px solid var(--p);outline-offset:2px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.swatches button{width:30px;height:30px;border-radius:15px;border:2px solid transparent}.swatches button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px #0007 inset}
+.swatches .auto{width:auto;padding:0 12px;font-size:13px;border-color:var(--line)}
+.swatches input[type=color]{width:34px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+.toollist{max-height:420px;overflow:auto;scrollbar-width:thin;padding-right:6px}
+.dirlist{display:flex;flex-direction:column;max-height:46vh;overflow:auto}.dirlist .row{width:100%;text-align:left}
+.trust{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--dim)}
+@container (max-width:640px){.set{flex-wrap:wrap}.set .ctl{max-width:100%}}
+.page.settings nav button{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:rgba(36,30,25,.72);color:var(--soft);font-size:14px;white-space:nowrap}
+.page.settings nav button[aria-pressed=true]{background:linear-gradient(180deg,var(--p1),var(--p2));border-color:transparent;color:var(--on);font-weight:600}
+.set .seg{flex:none;max-width:100%}.set .seg button{flex:none;padding:0 14px;white-space:nowrap}
+.set .seg:has([data-perm]) button{white-space:normal}
+.sec .live{height:190px;max-height:190px;aspect-ratio:auto;width:100%;flex:none;margin-bottom:10px}

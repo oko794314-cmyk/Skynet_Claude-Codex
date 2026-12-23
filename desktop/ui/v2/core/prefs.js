@@ -13,7 +13,7 @@ export const DEFAULTS = {
   hotkeys: true,
   voice: 'male', // the core's Ukrainian voice
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
-  enterSends: true, chatSize: 15, chatWidth: 'normal', chatTimes: false, readAloud: false,
+  enterSends: true, chatSize: 16, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,
 };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
