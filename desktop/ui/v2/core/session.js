@@ -81,7 +81,7 @@ async function beat() {
   if (!session.signed || beating) return;
   beating = true;
   try {
-    const d = await v1('defense');
+    const d = await v1(document.hidden || !document.hasFocus() ? 'defense?away=1' : 'defense'); // away: the core shows a Windows notification
     session.defense = { ...d, at: performance.now() }; session.problem = '';
     const ids = d.requests.map((r) => r.id);
     open.forEach((close, id) => { if (!ids.includes(id)) { open.delete(id); close(); } });

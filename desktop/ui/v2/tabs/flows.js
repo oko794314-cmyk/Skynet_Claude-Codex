@@ -199,7 +199,7 @@ export function mount(main) {
       return `<article class="sc ${on ? 'on' : ''}" style="--i:${i}" data-s="${esc(s.id)}">
         <button type="button" class="sc-open" data-l="open" aria-label="Відкрити «${esc(s.name)}»"></button>
         <i class="sc-ic">${icon(first, 28)}</i>
-        <div class="sc-name"><h3>${esc(s.name)}</h3><p>${when(s)}</p></div>
+        <div class="sc-name"><h3>${esc(s.name)}</h3><p>${s.enabled === false ? 'Сам не запускається. Увімкни в меню «…»' : when(s)}</p></div>
         <div class="sc-chain">${steps.slice(0, 6).map((n) => `<i class="${lit[n.id] && on ? lit[n.id] : ''}" data-n="${n.id}" title="${esc(meta(n.type).label)} ${esc(shown(n))}">${icon(ic(meta(n.type)), 17)}</i>`).join('') || '<em>ще порожній</em>'}${steps.length > 6 ? `<em>+${steps.length - 6}</em>` : ''}</div>
         <button type="button" class="sc-play" data-l="play" aria-label="${on ? 'Зупинити' : 'Запустити'} «${esc(s.name)}»">${icon(on ? 'square' : 'play', on ? 18 : 21, 2.2)}</button>
         <button type="button" class="round sc-more" data-l="more" aria-label="Ще дії з «${esc(s.name)}»">${icon('ellipsis', 20)}</button>
@@ -209,8 +209,10 @@ export function mount(main) {
       <div class="sc-all">${list.map(card).join('')}</div>${list.length ? '' : `<div class="empty-state">${mascot(150)}<p>Ще немає жодного сценарію.</p>${btn('Створити перший', 'plus', 'data-l="new"', true)}</div>`}</div>`;
   }
   function more(s) {
-    choose(s.name, [{ id: 'ren', name: 'Перейменувати', icon: 'pencil' }, { id: 'copy', name: 'Зробити копію', icon: 'copy' }, { id: 'del', name: 'Видалити', icon: 'trash-2' }], async (id) => {
-      if (id === 'ren') { const n = await ask('Назва сценарію', s.name); if (n) { s.name = n.slice(0, 80); save(s); showList(false); } }
+    const start = s.enabled === false && host.real ? [{ id: 'on', name: 'Увімкнути на цьому комп’ютері', icon: 'power' }] : [];
+    choose(s.name, [...start, { id: 'ren', name: 'Перейменувати', icon: 'pencil' }, { id: 'copy', name: 'Зробити копію', icon: 'copy' }, { id: 'del', name: 'Видалити', icon: 'trash-2' }], async (id) => {
+      if (id === 'on') { try { Object.assign(s, await api(`/scenarios/${s.id}`, 'PATCH', { enabled: true })); toast('Увімкнено'); } catch (e) { toast(e.message); } showList(false); }
+      else if (id === 'ren') { const n = await ask('Назва сценарію', s.name); if (n) { s.name = n.slice(0, 80); save(s); showList(false); } }
       else if (id === 'copy') { const c = { ...structuredClone(s), id: `new${uid()}`, name: `${s.name} (копія)`.slice(0, 80), triggers: { phrases: [] } }; list.splice(list.indexOf(s) + 1, 0, c); save(c); showList(false); }
       else removeScenario(s);
     });

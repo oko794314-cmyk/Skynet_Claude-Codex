@@ -260,7 +260,7 @@ export const settings = { mount(main) {
     }),
     reset: () => { resetPrefs(); redraw(); toast('Повернув як було'); },
     wipe: () => sheet('Стерти все?', (b, close) => {
-      b.innerHTML = `<p>Чати, нотатки, віджети й налаштування зникнуть назавжди. Акаунт, пам’ять агента і сценарії лишаться.</p><div class="chips-row">${btn('Стерти', 'trash-2', 'data-x="yes"', true)}${btn('Ні', 'x', 'data-x="no"')}</div>`;
+      b.innerHTML = `<p>Чати, нотатки, віджети й налаштування зникнуть назавжди. Акаунт, справи, пам’ять агента і сценарії лишаться.</p><div class="chips-row">${btn('Стерти', 'trash-2', 'data-x="yes"', true)}${btn('Ні', 'x', 'data-x="no"')}</div>`;
       b.onclick = (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'no') close(); else if (x) attempt(async () => { await replaceAll({}); location.reload(); }); };
     }),
   };

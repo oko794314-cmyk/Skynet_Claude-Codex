@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from . import usage
 from . import __version__
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
+from .accounts.local_data import LocalData, local_router
 from .chatstore import chats_router
 from .config import CORE_DIR, Config
 from .control import CONTROL
@@ -210,6 +211,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     accounts = AccountClient(cfg.data_dir)
     app.state.accounts = accounts
     app.include_router(account_router(accounts))
+    app.include_router(local_router(LocalData(lambda: app.state.agent, scenarios.service)))
     app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles

@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import platform
 import re
 import secrets
@@ -23,12 +24,15 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from ..reminders import windows_toast
 from .crypto import read_secret, write_secret
 from .server import create_accounts_app
 from .share import Share
 from .store import AccountError, Accounts
 
 CALLBACK = "/account/google/callback"
+# The shared account server of this release. Empty: accounts live on the person's own computer until they enter an address.
+HOME_SERVER = os.environ.get("SKYNET_ACCOUNT_SERVER", "")
 WITH_DEVICE = {"register", "login", "reset", "claim", "google/finish"}
 
 
@@ -64,6 +68,9 @@ class AccountClient:
                 self.state.update(json.loads(read_secret(self.file) or b"{}"))
             except (OSError, ValueError):
                 pass  # another Windows user or a damaged file: sign in again
+        if not self.state["server"] and not self.state["token"] and not self.state.get("chosen"):
+            self.state["server"] = clean_server(HOME_SERVER)
+        self.told: set[str] = set()
         self.app: Any = None
         self.share: Share | None = None
         self.google: dict[str, Any] = {}
@@ -75,7 +82,7 @@ class AccountClient:
     def local(self) -> Any:
         if self.app is None:
             self.app = create_accounts_app(Accounts(self.folder), lambda: self.share.url if self.share else "",
-                                           lambda: bool(self.share and self.share.on))
+                                           lambda: "cloudflare" if self.share and self.share.on else "")
             self.share = Share(self.app)
         return self.app
 
@@ -114,9 +121,16 @@ class AccountClient:
     def fill(self, path: str, body: Any) -> Any:
         if path in WITH_DEVICE and isinstance(body, dict):
             body = {**body, "device": self.device()}
-            if path == "login":
+            if path in ("login", "reset"):
                 body["known"] = self.state["known"].get(self.known_key(body.get("email", "")), "")
         return body
+
+    async def tell_away(self, defense: Any) -> None:
+        """Somebody is signing in and the person does not see the window: a Windows notification, once for each request."""
+        for r in (defense.get("requests") or []) if isinstance(defense, dict) else []:
+            if r["id"] not in self.told:
+                self.told.add(r["id"])
+                await windows_toast(f"«{r['device']}» хоче увійти у твій акаунт. Відкрий Скайнета й підтвердь або відхили.")
 
     def stop(self) -> None:
         if self.share:
@@ -159,12 +173,12 @@ def account_router(client: AccountClient) -> APIRouter:
         old = dict(client.state)
         try:
             url = clean_server(str(body.get("url") or ""))
-            client.state.update(server=url, token="")
+            client.state.update(server=url, token="", chosen=True)
             _, found = await client.call("GET", "info")
             if not isinstance(found, dict) or found.get("skynet") != "accounts":
                 raise AccountError(400, "server", "За цією адресою немає сервера Скайнета")
         except AccountError as exc:
-            client.state.update(old)
+            client.state = old
             raise refuse(exc) from exc
         client.save()
         return {"server": url}
@@ -229,6 +243,8 @@ def account_router(client: AccountClient) -> APIRouter:
             raw = await request.body()
             body = client.fill(path, json.loads(raw)) if raw else None
             status, data = await client.call(request.method, path, body, request.url.query)
+            if path == "defense" and request.query_params.get("away") and status == 200:
+                await client.tell_away(data)
         except ValueError as exc:
             raise HTTPException(400, "Некоректний запит") from exc
         except AccountError as exc:

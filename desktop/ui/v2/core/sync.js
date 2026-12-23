@@ -77,7 +77,7 @@ export async function replaceAll(data) {
   if (agreed) { // what is not in the new data was deleted by the person, in the account too
     const has = (key) => { try { return JSON.parse(data[key] || 'null') || []; } catch { return []; } };
     const now = new Set([['chat', 'chats'], ['note', 'notes'], ['capsule', 'capsules']].flatMap(([kind, key]) => has(key).map((x) => `${kind}/${x.id}`)));
-    for (const [k, [sig, rev]] of Object.entries(agreed.seen)) if (sig && !k.startsWith('setting/') && !now.has(k)) { agreed.gone[k] = rev; agreed.seen[k] = ['', rev]; }
+    for (const [k, [sig, rev]] of Object.entries(agreed.seen)) if (sig && /^(chat|note|capsule)\//.test(k) && !now.has(k)) { agreed.gone[k] = rev; agreed.seen[k] = ['', rev]; }
     data.sync = JSON.stringify(agreed);
   }
   store.load(data);

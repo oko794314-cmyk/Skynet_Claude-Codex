@@ -413,8 +413,9 @@ def scenario_router(runner: ScenarioRunner) -> APIRouter:
 
     @router.put("/scenarios/{sid}")
     async def save(sid: str, body: dict[str, Any]) -> dict[str, Any]:
-        guard(lambda: svc.require(sid))
-        return _public(guard(lambda: svc.save(body, sid)))
+        old = guard(lambda: svc.require(sid))
+        unseen = old.get("author") == "account" and not body.get("enabled", True)  # renamed, but not switched on yet
+        return _public(guard(lambda: svc.save(body, old["id"], author="account" if unseen else "user")))
 
     @router.patch("/scenarios/{sid}")
     async def enable(sid: str, body: EnabledIn) -> dict[str, Any]:

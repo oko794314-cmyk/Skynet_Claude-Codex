@@ -26,7 +26,7 @@ MAIL_TTL = 600
 RECOVERY_CODES = 8
 FREE = "Безкоштовний"
 KINDS = {"pc", "laptop", "phone", "web"}
-SYNC_KINDS = {"chat", "notes", "note", "capsule", "setting"}
+SYNC_KINDS = {"chat", "notes", "note", "capsule", "setting", "task", "fact", "scenario"}
 MAX_ITEM, MAX_ACCOUNT = 4_000_000, 100_000_000
 MAX_PICTURE = 1_500_000
 
@@ -127,7 +127,8 @@ class Accounts:
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=True)
         self.vault = Vault(key or master_key(folder))
-        self.db = sqlite3.connect(str(folder / "accounts.db") if folder else ":memory:", check_same_thread=False, timeout=10)
+        self.path = str(folder / "accounts.db") if folder else ""
+        self.db = sqlite3.connect(self.path or ":memory:", check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.depth = 0
@@ -472,6 +473,24 @@ class Accounts:
         self.fail(f"reset:{email}", "ip:" + ip)
         raise AccountError(401, "bad_code", "Пошта або запасний код не підійшли")
 
+    def reset_by_mail(self, email: str, mail_code: str, new: str, device: dict[str, Any] | None, known: str = "", ip: str = "") -> dict[str, Any]:
+        """Forgotten password: a code from the letter sets a new one. The mailbox alone does not let anybody in: a new device
+        still needs a yes, a Defense code or a recovery code, and the trusted devices stay where they are."""
+        email, hashed = clean_email(email), self.hashed(new)
+        self.guard("ip:" + ip, 60, 900)
+        try:
+            self._mail_ok(email, mail_code)
+        except AccountError:
+            self.fail("ip:" + ip)
+            raise
+        row = self.by_email(email)
+        if not row:
+            raise AccountError(404, "account", "Акаунта з цією поштою немає. Створи новий")
+        with self.tx() as db:
+            db.execute("update accounts set password=?, email_ok=1 where id=?", (hashed, row["id"]))
+            self.note(row["id"], "password_changed")
+        return self._second_step(row, device, known=known)
+
     def new_recovery(self, account: str, password: str) -> list[str]:
         self._password_again(account, password)
         with self.tx():
@@ -609,6 +628,29 @@ class Accounts:
             raise AccountError(404, "account", "Такого акаунта немає")
         with self.tx() as db:
             db.execute("update accounts set plan=?, plan_until=? where id=?", (title.strip()[:30], until, row["id"]))
+
+    def operator_codes(self, email: str) -> list[str]:
+        """For somebody who has lost every device and code, after the operator has made sure who they are."""
+        row = self.by_email(clean_email(email))
+        if not row:
+            raise AccountError(404, "account", "Такого акаунта немає")
+        with self.tx():
+            self.note(row["id"], "recovery_new")
+            return self._new_recovery(row["id"])
+
+    def backup(self, folder: Path, keep: int = 14) -> Path:
+        """A consistent copy of the base while it works. The key is not in it: without the key the copy says nothing."""
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / time.strftime("accounts-%Y%m%d-%H%M%S.db")
+        part = path.with_suffix(".part")
+        with sqlite3.connect(self.path or ":memory:", timeout=30) as src, sqlite3.connect(part) as copy:
+            src.backup(copy)
+        src.close()
+        copy.close()
+        part.replace(path)
+        for old in sorted(folder.glob("accounts-*.db"))[:-keep]:
+            old.unlink()
+        return path
 
     def freeze(self, email: str, on: bool) -> None:
         row = self.by_email(clean_email(email))

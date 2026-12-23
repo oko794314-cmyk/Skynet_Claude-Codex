@@ -324,7 +324,7 @@ def test_mail_code_when_the_server_can_send(base, monkeypatch):
     monkeypatch.setenv("SKYNET_SMTP_HOST", "smtp.example")
     monkeypatch.setenv("SKYNET_SMTP_USER", "bot@example.com")
     sent = {}
-    monkeypatch.setattr(server_mod, "send_mail", lambda to, code: sent.update({to: code}))
+    monkeypatch.setattr(server_mod, "send_mail", lambda to, subject, text: sent.update({to: subject.split()[0]}))
     api = web(base)
     assert api.post("/v1/mail-code", json={"email": MAIL}).json() == {"ok": True}
     bad = api.post("/v1/register", json={"email": MAIL, "password": PASS, "mail_code": "000000" if sent[MAIL] != "000000" else "111111"})
@@ -443,3 +443,83 @@ def test_no_cloudflared_is_said_plainly(core, monkeypatch):
     monkeypatch.setenv("SKYNET_CLOUDFLARED", "/nope")
     r = core.post("/account/share", json={"on": True})
     assert r.status_code == 400 and "winget install" in r.json()["error"]["message"]
+
+
+def test_new_password_by_mail_does_not_let_a_stranger_in(monkeypatch, base):
+    monkeypatch.setenv("SKYNET_SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SKYNET_SMTP_USER", "skynet@example.com")
+    letters = []
+    monkeypatch.setattr(server_mod, "send_mail", lambda to, subject, text: letters.append((to, subject, text)))
+    web = TestClient(server_mod.create_accounts_app(base))
+    first, account, _ = start(base)
+
+    def reset(**extra):
+        assert web.post("/v1/mail-code", json={"email": MAIL}).status_code == 200
+        code = [s for _, s, _ in letters if "код" in s][-1].split()[0]
+        return web.post("/v1/reset", json={"email": MAIL, "mail_code": code, "password": "нова довга фраза", **extra})
+
+    assert web.post("/v1/reset", json={"email": MAIL, "mail_code": "000000x", "password": "нова довга фраза"}).status_code == 400
+    stranger = reset(device={"name": "Чужий"}).json()  # has the mailbox, but no trusted device
+    assert stranger["pending"] and "token" not in stranger
+    assert base.session(first["token"])[0] == account  # the owner's computer stays signed in and can say no
+    mine = reset(known=first["known"], device={"name": "ПК"}).json()  # a computer that was trusted before
+    assert mine["me"]["email"] == MAIL
+    refused("wrong", base.login, MAIL, PASS, {})
+    for _ in range(100):
+        if any("Новий пристрій" in s for _, s, _ in letters):
+            break
+        time.sleep(0.02)
+    assert any("«ПК»" in t for _, _, t in letters)
+
+
+def test_visitor_address_behind_a_proxy(base):
+    front = {"kind": "proxy"}
+    web = TestClient(server_mod.create_accounts_app(base, behind_proxy=lambda: front["kind"]))
+    bad = {"email": "nobody@example.com", "password": "x"}
+    for i in range(60):  # the made-up part changes, the address our proxy saw does not
+        bad["email"] = f"n{i}@example.com"
+        assert web.post("/v1/login", json=bad, headers={"x-forwarded-for": f"9.9.9.{i}, 5.5.5.5"}).status_code == 401
+    assert web.post("/v1/login", json=bad, headers={"x-forwarded-for": "1.1.1.1, 5.5.5.5"}).status_code == 429
+    assert web.post("/v1/login", json=bad, headers={"x-forwarded-for": "5.5.5.6"}).status_code == 401
+
+
+def test_backup_opens_with_the_key_and_old_ones_go(base, tmp_path):
+    start(base)
+    first = base.backup(tmp_path / "b", keep=1)
+    (tmp_path / "again").mkdir()
+    (tmp_path / "again" / "accounts.db").write_bytes(first.read_bytes())
+    key = (tmp_path / "acc" / "accounts.key").read_bytes() if sys.platform != "win32" else None
+    if key:
+        assert Accounts(tmp_path / "again", key).login(MAIL, PASS, {})["pending"]
+    (tmp_path / "b" / "accounts-20200101-000000.db").write_bytes(b"old")
+    base.backup(tmp_path / "b", keep=1)
+    assert len(list((tmp_path / "b").glob("*"))) == 1
+
+
+def test_home_server_is_only_a_default(monkeypatch, tmp_path):
+    from skynet_core.accounts import client as client_mod
+
+    monkeypatch.setattr(client_mod, "HOME_SERVER", "https://account.example.com/")
+    a = AccountClient(tmp_path)
+    assert a.state["server"] == "https://account.example.com"
+    a.state.update(server="", chosen=True)  # the person moved the account to this computer
+    a.save()
+    assert AccountClient(tmp_path).state["server"] == ""
+    a.state.update(token="t", chosen=False)  # signed in here before the shared server appeared
+    a.save()
+    assert AccountClient(tmp_path).state["server"] == ""
+
+
+async def test_sign_in_is_announced_once(monkeypatch, tmp_path):
+    from skynet_core.accounts import client as client_mod
+
+    said = []
+
+    async def toast(text):
+        said.append(text)
+
+    monkeypatch.setattr(client_mod, "windows_toast", toast)
+    c = AccountClient(tmp_path)
+    for _ in range(2):
+        await c.tell_away({"requests": [{"id": "a", "device": "Телефон"}]})
+    assert len(said) == 1 and "Телефон" in said[0]

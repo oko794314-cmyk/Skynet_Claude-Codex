@@ -7,7 +7,7 @@ import { session, call, v1, refresh, entered, watch } from '../core/session.js';
 import { cloud, syncNow, takeAll } from '../core/cloud-sync.js';
 
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
-const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', bad_password: 'Невірний пароль', denied: 'Відхилено вхід', password: 'Змінено пароль', recovery: 'Вхід запасним кодом' };
+const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', approved: 'Підтверджено вхід', denied: 'Відхилено вхід', password_changed: 'Змінено пароль', recovery_used: 'Вхід запасним кодом', recovery_new: 'Нові запасні коди' };
 const input = (name, label, extra = '') => `<label class="lab">${label}<input class="field" name="${name}" ${extra}></label>`;
 const pass = (name = 'password', label = 'Пароль', fresh = false) => input(name, label, `type="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" required${fresh ? ' minlength="10"' : ''}`);
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} млн` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} тис` : String(n));
@@ -42,7 +42,7 @@ function codes(list) {
 }
 
 export function mountCloud(box, localName) {
-  let mode = 'new', hold = null, turn = 0, alive = true, shown = '';
+  let mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
   const signed = (d) => { hold = null; turn++; entered(d); if (d.recovery) codes(d.recovery); };
 
   async function waitFor(d) { // the new device shows a number and waits for «yes» from a trusted one
@@ -111,7 +111,7 @@ export function mountCloud(box, localName) {
       extra = `<button type="button" class="btn" data-acc="cancel">Скасувати</button>${hold.body ? '<button type="button" class="btn" data-acc="spare">Пристрою немає під рукою</button>' : ''}`;
     } else if (mode === 'new') { fields = input('name', 'Ім’я', `maxlength="40" value="${esc(localName())}"`) + input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass('password', 'Пароль, від 10 символів', true) + '<span data-mail></span>'; ok = 'Створити акаунт'; extra = google_; }
     else if (mode === 'link') { fields = input('link', 'Код або посилання з іншого пристрою', 'autocomplete="off" required'); ok = 'Під’єднати'; }
-    else if (mode === 'lost') { fields = input('email', 'Пошта', 'type="email" required') + input('recovery', 'Запасний код', 'autocomplete="off" required') + pass('password', 'Новий пароль, від 10 символів', true); ok = 'Повернути акаунт'; }
+    else if (mode === 'lost') { const by = session.info.mail && !spare; fields = input('email', 'Пошта', 'type="email" required') + (by ? '<span data-mail></span>' : input('recovery', 'Запасний код', 'autocomplete="off" required')) + pass('password', 'Новий пароль, від 10 символів', true); ok = 'Повернути акаунт'; extra = session.info.mail ? `<button type="button" class="btn" data-acc="how">${by ? 'Маю запасний код' : 'Код на пошту'}</button>` : ''; }
     else { fields = input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass(); ok = 'Увійти'; extra = `${google_}<button type="button" class="btn" data-acc="lost">Забув пароль</button>`; }
     g.innerHTML = `${hold ? '' : tabs}${title}<form>${fields}<p class="err" role="alert">${esc(error)}</p><div class="chips-row">${ok ? `<button class="btn main">${ok}</button>` : ''}${extra}</div></form>
       ${hold ? '' : `<button type="button" class="link" data-acc="server">${session.server ? `Сервер: ${esc(session.server.replace('https://', ''))}` : 'Акаунт зберігається на цьому комп’ютері. Змінити'}</button>`}`;
@@ -119,19 +119,28 @@ export function mountCloud(box, localName) {
       if (hold?.ticket) return signed(await v1('google/finish', { ...v, ticket: hold.ticket }));
       if (hold) return enter({ ...hold.body, ...v });
       if (mode === 'in') return enter(v);
-      if (mode === 'lost') return signed(await v1('reset', v));
       if (mode === 'link') {
         const m = v.link.trim().match(/^(https:\/\/[^/\s]+)\/d#([\w-]+)$/);
         if (m && m[1] !== session.server) { await call('server', { url: m[1] }, 'PUT'); await refresh(); }
         return void waitFor(await v1('claim', { code: m ? m[2] : v.link.trim() }));
       }
       const slot = $('[data-mail]', g);
-      if (session.info.mail && !slot.firstChild) { // the server can send letters: first check the address is theirs
+      if (session.info.mail && slot && !slot.firstChild) { // the server can send letters: first check the address is theirs
         await v1('mail-code', { email: v.email });
+        toast('Код уже летить на пошту');
         slot.innerHTML = input('mail_code', 'Код із листа', 'inputmode="numeric" maxlength="6" required');
         $('input', slot).focus(); return;
       }
-      signed(await v1('register', v));
+      if (mode !== 'lost') return signed(await v1('register', v));
+      const body = { email: v.email, password: v.password };
+      let d;
+      try { d = await v1('reset', v); } catch (e) { // the password is new already, only a place for this device is missing
+        if (e.code === 'device_limit') return limit(e, async (id) => signed(await v1('login', { ...body, replace: id })));
+        throw e;
+      }
+      if (d.pending) return void waitFor({ ...d, body });
+      if (d.need_recovery) { hold = { spare: true, body }; return gate(); }
+      signed(d);
     });
   }
 
@@ -180,9 +189,9 @@ export function mountCloud(box, localName) {
   function saved() {
     const out = $('.saved-in', box); if (!out) return;
     const n = (k, ...w) => `${k} ${plural(k, ...w)}`;
-    const text = cloud.error ? `Не вийшло: ${cloud.error}. Спробую ще раз сам` : !cloud.at ? 'Зберігаю…' : `${n(cloud.chats, 'чат', 'чати', 'чатів')}, ${n(cloud.notes, 'нотатка', 'нотатки', 'нотаток')}, вигляд і налаштування`;
+    const text = cloud.error ? `Не вийшло: ${cloud.error}. Спробую ще раз сам` : !cloud.at ? 'Зберігаю…' : `${n(cloud.chats, 'чат', 'чати', 'чатів')}, ${n(cloud.notes, 'нотатка', 'нотатки', 'нотаток')}, ${[cloud.tasks && n(cloud.tasks, 'справа', 'справи', 'справ'), cloud.flows && n(cloud.flows, 'сценарій', 'сценарії', 'сценаріїв'), cloud.facts && n(cloud.facts, 'факт про тебе', 'факти про тебе', 'фактів про тебе')].filter(Boolean).map((x) => `${x}, `).join('')}вигляд і налаштування`;
     out.innerHTML = `<div class="row">${icon(cloud.error ? 'cloud-sun' : 'check', 22)}<span>${esc(text)}<small>${cloud.at ? `востаннє о ${new Date(cloud.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}</small></span></div>
-      ${cloud.big ? `<p class="muted">Завеликі для акаунта, лишились тільки тут: ${cloud.big}</p>` : ''}
+      ${cloud.big ? `<p class="muted">Завеликі для акаунта, лишились тільки тут: ${cloud.big}</p>` : ''}${cloud.unfit ? `<p class="muted">Сценарії, яким на цьому комп’ютері бракує програми чи клавіші: ${cloud.unfit}</p>` : ''}
       <div class="chips-row">${btn('Зберегти зараз', 'rotate-ccw', 'data-acc="sync"')}${cloud.skipped ? btn(`Додати з попереднього акаунта: ${cloud.skipped}`, 'plus', 'data-acc="take"') : ''}</div>`;
   }
   function ring() {
@@ -221,7 +230,8 @@ export function mountCloud(box, localName) {
     const d = b.dataset;
     if (d.m) { mode = d.m; gate(); }
     else if (d.rm) { const x = session.me.devices.find((v) => v.id === d.rm); again(`Прибрати «${x.name}»?`, 'Він одразу вийде з акаунта.', 'Прибрати', async (v) => { await v1(`devices/${d.rm}/remove`, v); await refresh(); }); }
-    else if (d.acc === 'lost') { mode = 'lost'; gate(); }
+    else if (d.acc === 'lost') { mode = 'lost'; spare = false; gate(); }
+    else if (d.acc === 'how') { spare = !spare; gate(); }
     else if (d.acc === 'cancel') { hold = null; turn++; gate(); }
     else if (d.acc === 'spare') { turn++; hold = { spare: true, body: hold.body }; gate(); }
     else if (d.acc === 'google') google();

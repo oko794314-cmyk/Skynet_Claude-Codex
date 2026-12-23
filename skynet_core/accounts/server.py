@@ -6,9 +6,11 @@ This app never touches the computer: it is safe to put it on the internet while 
 from __future__ import annotations
 
 import io
+import logging
 import os
 import smtplib
 import ssl
+import threading
 import time
 from email.message import EmailMessage
 from pathlib import Path
@@ -22,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from .store import AccountError, Accounts
 
+log = logging.getLogger(__name__)
 COOKIE = "skynet_device"
 PAGE = Path(__file__).with_name("phone.html")
 MAX_BODY = 12_000_000
@@ -60,8 +63,10 @@ class Login(BaseModel):
 
 class Reset(BaseModel):
     email: str
-    recovery: str
     password: str
+    recovery: str = ""
+    mail_code: str = ""
+    known: str = ""
     device: Device = Device()
 
 
@@ -125,12 +130,25 @@ def smtp_ready() -> bool:
     return bool(os.environ.get("SKYNET_SMTP_HOST") and os.environ.get("SKYNET_SMTP_USER"))
 
 
-def send_mail(to: str, code: str) -> None:
+def send_code(to: str, code: str) -> None:
+    send_mail(to, f"{code} — код Скайнета", f"Твій код: {code}\n\nВін діє 10 хвилин. Нікому його не кажи. "
+              "Якщо ти нічого не просиш у Скайнета, просто не зважай на цей лист.")
+
+
+def warn_new_device(to: str, device: str) -> None:
+    try:
+        send_mail(to, "Новий пристрій у твоєму акаунті Скайнета", f"У твій акаунт увійшов пристрій «{device}».\n\nЯкщо це ти, нічого робити не треба. "
+                  "Якщо ні, відкрий у Скайнеті «Акаунт», прибери цей пристрій і зміни пароль.")
+    except (OSError, smtplib.SMTPException) as exc:
+        log.warning("letter about a new device was not sent: %s", type(exc).__name__)
+
+
+def send_mail(to: str, subject: str, text: str) -> None:
     """SKYNET_SMTP_HOST / _PORT (465) / _USER / _PASSWORD. For Gmail: smtp.gmail.com and an app password."""
     msg = EmailMessage()
-    msg["Subject"] = f"{code} — код Скайнета"
+    msg["Subject"] = subject
     msg["From"], msg["To"] = os.environ["SKYNET_SMTP_USER"], to
-    msg.set_content(f"Твій код: {code}\n\nВін діє 10 хвилин. Якщо ти не створюєш акаунт у Скайнеті, просто не зважай на цей лист.")
+    msg.set_content(text)
     with smtplib.SMTP_SSL(os.environ["SKYNET_SMTP_HOST"], int(os.environ.get("SKYNET_SMTP_PORT") or 465), timeout=20,
                           context=ssl.create_default_context()) as smtp:
         smtp.login(os.environ["SKYNET_SMTP_USER"], os.environ.get("SKYNET_SMTP_PASSWORD", ""))
@@ -166,7 +184,8 @@ def google_person(body: GoogleIn, http: httpx.Client | None = None) -> dict[str,
     return {"sub": claims["sub"], "email": claims["email"], "name": claims.get("name", "")}
 
 
-def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda: "", behind_proxy: Callable[[], bool] = lambda: False) -> FastAPI:
+def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda: "", behind_proxy: Callable[[], str] = lambda: "") -> FastAPI:
+    """`behind_proxy` says who stands in front and tells the visitor's address: "" nobody, "cloudflare" or "proxy" (Caddy, nginx)."""
     app = FastAPI(title="Skynet accounts", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(AccountError)
@@ -188,8 +207,11 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
         return res
 
     def ip(request: Request) -> str:
-        if behind_proxy():  # the header is trusted only when our own tunnel is the single way in
+        front = behind_proxy()  # a header is trusted only when that front is the single way in
+        if front == "cloudflare":
             return request.headers.get("cf-connecting-ip") or "tunnel"
+        if front == "proxy":  # the last address is the one our own proxy saw; the ones before it can be made up
+            return request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or "proxy"
         return request.client.host if request.client else "local"
 
     def web(request: Request) -> bool:  # another site cannot add this header, so its requests never use the cookie
@@ -201,7 +223,10 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
             token = request.cookies.get(COOKIE, "") if web(request) else ""
         return store.session(token)
 
-    def deliver(request: Request, response: Response, out: dict[str, Any]) -> dict[str, Any]:
+    def deliver(request: Request, response: Response, out: dict[str, Any], new: bool = True) -> dict[str, Any]:
+        if new and "token" in out and smtp_ready():
+            device = next((d["name"] for d in out["me"]["devices"] if d["current"]), "")
+            threading.Thread(target=warn_new_device, args=(out["me"]["email"], device), daemon=True).start()
         if web(request) and "token" in out:  # a page keeps its key in a cookie that scripts cannot read
             response.set_cookie(COOKIE, out.pop("token"), max_age=180 * 86400, httponly=True, samesite="strict",
                                 secure=request.url.hostname not in ("127.0.0.1", "localhost"))
@@ -214,12 +239,14 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
         return {"skynet": "accounts", "mail": smtp_ready(), "google": google_id(), "public_url": public_url()}
 
     @app.post("/v1/mail-code")
-    def mail_code(body: MailCode) -> dict[str, Any]:
+    def mail_code(body: MailCode, request: Request) -> dict[str, Any]:
         if not smtp_ready():
             raise AccountError(400, "mail", "Сервер ще не вміє надсилати листи")
+        store.guard("mailip:" + ip(request), 20, 3600)
         code = store.mail_code(body.email)
+        store.fail("mailip:" + ip(request))
         try:
-            send_mail(body.email.strip(), code)
+            send_code(body.email.strip(), code)
         except (OSError, smtplib.SMTPException) as exc:
             raise AccountError(502, "mail", "Лист не надіслався. Спробуй за хвилину") from exc
         return {"ok": True}
@@ -231,7 +258,7 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
         out = store.register(body.email, body.password, body.name, body.device.model_dump(),
                              mail_code=body.mail_code if smtp_ready() else None, profile=body.profile)
         store.fail(key)
-        return deliver(request, response, out)
+        return deliver(request, response, out, new=False)
 
     @app.post("/v1/login")
     def login(body: Login, request: Request, response: Response) -> dict[str, Any]:
@@ -258,7 +285,10 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
 
     @app.post("/v1/reset")
     def reset(body: Reset, request: Request, response: Response) -> dict[str, Any]:
-        return deliver(request, response, store.reset(body.email, body.recovery, body.password, body.device.model_dump(), ip(request)))
+        device = body.device.model_dump()
+        if body.mail_code:
+            return deliver(request, response, store.reset_by_mail(body.email, body.mail_code, body.password, device, body.known, ip(request)))
+        return deliver(request, response, store.reset(body.email, body.recovery, body.password, device, ip(request)))
 
     @app.get("/v1/me")
     def me(w: tuple[str, str] = Depends(who)) -> dict[str, Any]:

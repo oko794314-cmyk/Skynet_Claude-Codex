@@ -1,5 +1,5 @@
 // «Скайнет»: what it remembers (as stars) and «show once».
-import { $, $$, icon, esc, store, uid, toast, on, clamp, plural, sheet } from '../core/lib.js';
+import { $, $$, icon, esc, store, uid, toast, on, emit, clamp, plural, sheet } from '../core/lib.js';
 import { head, btn, mascot, choose, ask, fmtTime } from '../core/page.js';
 import { host, api } from '../core/host.js';
 import { log } from '../core/log.js';
@@ -22,7 +22,7 @@ export const memory = { mount(main) {
       if (host.real) await (text === null ? api(`/agent/memory/${id}`, 'DELETE') : id ? api(`/agent/memory/${id}`, 'PUT', { text }) : api('/agent/memory', 'POST', { text }));
       else { let l = local(); if (text === null) l = l.filter((f) => f.id !== id); else if (id) l = l.map((f) => f.id === id ? { id, text } : f); else l = [...l, { id: Date.now(), text }]; store.set('facts', l); }
     } catch (e) { toast(e.message); }
-    load();
+    emit('facts');
   }
   function draw() {
     const groups = GROUP.map(([n]) => [n, []]);
@@ -45,8 +45,9 @@ export const memory = { mount(main) {
     else if (f === 'edit') { const s = facts.find((x) => x.id === sel), t = await ask('Виправити факт', s.text); if (t) change(sel, t.slice(0, 500)); }
     else if (f === 'forget') { const s = facts.find((x) => x.id === sel); sel = null; await change(s.id, null); toast('Забув', { label: 'Повернути', run: () => change(0, s.text) }); }
   };
+  const off = on('facts', load); // changed here or on another device
   facts = local(); if (!host.real) draw(); load();
-  return () => { alive = false; main.onclick = null; };
+  return () => { alive = false; off(); main.onclick = null; };
 } };
 
 /* ---------- Покажи раз: do it once, get a scenario ---------- */

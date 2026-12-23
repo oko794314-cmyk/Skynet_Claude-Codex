@@ -286,6 +286,8 @@ class ScenarioService:
     def set_enabled(self, sid: str, enabled: bool) -> dict[str, Any]:
         s = self.require(sid)
         s["enabled"] = enabled
+        if enabled and s.get("author") == "account":  # came from another device; switching it on means the person looked at it
+            s["author"] = "user"
         self._changed()
         return s
 

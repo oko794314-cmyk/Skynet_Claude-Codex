@@ -1,9 +1,11 @@
-// What the person makes, kept in their account: chats, notes, capsules and the look of the app.
+// What the person makes, kept in their account: chats, notes, capsules, tasks, scenarios, facts about them and the look of the app.
 // The account's database holds it encrypted; every signed-in device joins its own copy with it.
 //   seen  what this device and the account last agreed on: {key: [print, revision]}, '' = deleted
 //   gone  deleted here, the account does not know yet: {key: revision}
+//   ids   which account item each task, fact and scenario of the core is: {'task/r5@…': id}
 //   skip  belongs to an account that was signed in here before; never moves to the new one by itself
-import { store, emit, on, uid } from './lib.js';
+import { store, emit, on, uid, toast } from './lib.js';
+import { api, host } from './host.js';
 import { session, v1, pushProfile } from './session.js';
 import { fromOld } from './sync.js';
 import { reloadPrefs } from './prefs.js';
@@ -12,10 +14,12 @@ import { weather } from './weather.js';
 
 const SETTINGS = ['profile', 'home', 'prefs', 'scene', 'persona', 'modes', 'likes', 'city', 'candle']; // not here: apps, volume, permissions — those are this computer's
 const LISTS = { chat: 'chats', note: 'notes', capsule: 'capsules' };
+const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these live in the core; the event tells the tabs to read them again
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit
-export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, skipped: 0, big: 0 };
+export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, tasks: 0, flows: 0, facts: 0, skipped: 0, big: 0, unfit: 0 };
 
 let M = null, alive = new Set(), timer = 0;
+let core = { task: null, fact: null, scenario: null }; // null: could not be read, so nothing about it may be concluded
 const hash = (text) => { // cyrb53: enough to tell «changed» from «not changed»
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
@@ -24,6 +28,7 @@ const hash = (text) => { // cyrb53: enough to tell «changed» from «not change
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 };
 const keep = () => store.set('sync', M);
+const kindOf = (key) => key.slice(0, key.indexOf('/'));
 const split = (key) => { const i = key.indexOf('/'); return [key.slice(0, i), key.slice(i + 1)]; };
 
 /* ---------- what is here ---------- */
@@ -48,14 +53,26 @@ function here() {
     if (k === 'profile') { v = { ...v }; delete v.name; delete v.photo; } // those two are the account's profile
     put('setting', k, v);
   }
+  for (const kind of Object.keys(CORE)) for (const [lid, data] of Object.entries(core[kind] || {})) put(kind, M?.ids?.[`${kind}/${lid}`] || `?${lid}`, data);
   return out;
+}
+/** Reads the core's lists and gives every new thing an id of its own in the account. */
+async function readCore() {
+  try { core = await api('/account/local'); } catch { core = { task: null, fact: null, scenario: null }; }
+  const hidden = new Set(store.get('tasks-hidden', []));
+  for (const lid of Object.keys(core.task || {})) if (hidden.has(lid.split('@')[0])) delete core.task[lid];
+  for (const kind of Object.keys(CORE)) {
+    if (!core[kind]) continue;
+    for (const lid of Object.keys(core[kind])) M.ids[`${kind}/${lid}`] ||= uid();
+    for (const k of Object.keys(M.ids)) if (kindOf(k) === kind && !(k.slice(kind.length + 1) in core[kind])) delete M.ids[k];
+  }
 }
 /** Things that were on screen and are not any more were deleted by the person. */
 function noteGone(now = here()) {
   if (!M) return now;
   let some = false;
   for (const k of alive) {
-    if (now.has(k) || k.startsWith('setting/')) continue;
+    if (now.has(k) || k.startsWith('setting/') || core[kindOf(k)] === null) continue;
     if (M.seen[k]?.[0]) { M.gone[k] = M.seen[k][1]; M.seen[k] = ['', M.seen[k][1]]; some = true; }
     delete M.skip[k];
   }
@@ -85,6 +102,66 @@ function join(mine, theirs) {
   const all = new Map(theirs.messages.map((m) => [m.id, m]));
   mine.messages.forEach((m) => all.set(m.id, m));
   return { ...theirs, title: mine.title, at: Math.max(mine.at || 0, theirs.at || 0), messages: [...all.values()].sort((a, b) => (a.at || 0) - (b.at || 0)) };
+}
+/** Tasks, facts and scenarios: the same rules, but each change is made by the core. */
+async function applyCore(items) {
+  const now = noteGone(), touched = new Set();
+  let fresh = 0;
+  for (const it of items) {
+    const { kind, id, rev, data } = it, k = `${kind}/${id}`;
+    if (!core[kind]) { M.missed = true; continue; } // will be read again when the core can keep it
+    if (k in M.gone) {
+      if (data === null || rev <= M.gone[k]) { if (data === null) { delete M.gone[k]; M.seen[k] = ['', rev]; } continue; }
+      delete M.gone[k];
+    }
+    const local = (key) => Object.keys(M.ids).find((x) => kindOf(x) === kind && M.ids[x] === key)?.slice(kind.length + 1);
+    const send = async (lid, value) => {
+      const r = await api('/account/local', 'POST', { kind, id: lid || '', data: value && { ...value, key: id } });
+      if (lid && lid !== r.id) { delete M.ids[`${kind}/${lid}`]; delete core[kind][lid]; }
+      touched.add(kind);
+      return r.id;
+    };
+    const mine = now.get(k);
+    let lid = local(id);
+    const changed = !!mine && mine.sig !== M.seen[k]?.[0] && !(k in M.skip);
+    delete M.skip[k];
+    if (data === null) {
+      M.seen[k] = ['', rev];
+      if (mine && !changed) { await send(lid, null); now.delete(k); }
+      continue;
+    }
+    const sig = print(kind, data);
+    if (!mine) { // the same thing written down on both devices before they met is one thing
+      const twin = Object.keys(core[kind]).find((x) => !M.seen[`${kind}/${M.ids[`${kind}/${x}`]}`] && print(kind, core[kind][x]) === sig);
+      if (twin) { now.delete(`${kind}/${M.ids[`${kind}/${twin}`]}`); M.ids[`${kind}/${twin}`] = id; M.seen[k] = [sig, rev]; now.set(k, { sig, data }); continue; }
+    }
+    if (mine?.sig === sig) { M.seen[k] = [sig, rev]; continue; }
+    let value = data;
+    if (changed && kind === 'task') value = { ...mine.data, done: mine.data.done || data.done, days: [...new Set([...mine.data.days, ...(data.days || [])])].sort() };
+    else if (changed && kind === 'fact') { M.seen[k] = [sig, rev]; continue; } // ours is the later wording and goes up
+    else if (changed) lid = ''; // both changed a scenario: both stay, theirs under a name of its own
+    try {
+      const at = await send(lid, value), key = `${kind}/${at}`, other = M.ids[key];
+      if (changed && kind === 'scenario') { M.ids[key] = uid(); M.seen[k] = [sig, rev]; } // ours keeps the id and goes up
+      else if (other && other !== id) { // the core already had it under another id: every device keeps the smaller one
+        const [one, drop] = other < id ? [other, id] : [id, other];
+        M.ids[key] = one;
+        M.seen[k] = [sig, rev];
+        const was = M.seen[`${kind}/${drop}`];
+        if (was) M.gone[`${kind}/${drop}`] = was[1];
+        now.delete(`${kind}/${drop}`);
+      } else { M.ids[key] = id; M.seen[k] = [sig, rev]; if (kind === 'scenario') fresh++; }
+      delete M.unfit[k];
+    } catch (e) {
+      if (e.code !== 'unfit') throw e;
+      M.seen[k] = ['?', rev]; M.unfit[k] = 1; // a program or a hotkey this computer does not have
+    }
+  }
+  if (!touched.size) return;
+  await readCore();
+  alive = new Set(here().keys());
+  touched.forEach((kind) => emit(CORE[kind]));
+  if (fresh) toast(fresh === 1 ? 'Сценарій з іншого пристрою чекає у «Сценаріях»' : `Сценарії з іншого пристрою чекають у «Сценаріях»: ${fresh}`);
 }
 function apply(items) {
   const now = noteGone(), touched = new Set();
@@ -143,7 +220,8 @@ function apply(items) {
 async function pull() {
   for (let more = true; more;) {
     const p = await v1(`sync?since=${M.rev}`);
-    apply(p.items);
+    apply(p.items.filter((x) => !(x.kind in CORE)));
+    await applyCore(p.items.filter((x) => x.kind in CORE));
     M.rev = p.rev; more = p.more; keep();
   }
 }
@@ -184,9 +262,12 @@ export async function syncNow() {
   let again = 0;
   try {
     M ||= store.get('sync', null) || { acc: null, rev: 0, seen: {}, gone: {}, skip: {} };
+    M.ids ||= {}; M.unfit ||= {};
+    await readCore();
+    if (M.missed && core.task && core.scenario) { M.missed = false; M.rev = 0; }
     if (M.acc !== me.id) {
       const first = !M.acc, now = here();
-      M = { acc: me.id, rev: 0, seen: {}, gone: {}, skip: first ? {} : { ...M.skip, ...Object.fromEntries([...now].map(([k, v]) => [k, v.sig])) } };
+      M = { acc: me.id, rev: 0, seen: {}, gone: {}, unfit: {}, ids: M.ids, skip: first ? {} : { ...M.skip, ...Object.fromEntries([...now].map(([k, v]) => [k, v.sig])) } };
       if (first && !me.profile.avatar && store.get('profile', {}).photo) pushProfile();
     }
     if (!alive.size) { // the first look after a start: a chat we agreed on is not here, so the last write was cut short
@@ -194,6 +275,11 @@ export async function syncNow() {
       const lost = Object.keys(M.seen).filter((k) => k.startsWith('chat/') && M.seen[k][0].length > 1 && !now.has(k));
       if (lost.length) { lost.forEach((k) => delete M.seen[k]); M.rev = 0; }
       alive = new Set(now.keys());
+      for (const kind of Object.keys(CORE)) { // removed while the window was closed; all of them at once means the core lost its file
+        const had = Object.keys(M.seen).filter((k) => kindOf(k) === kind && M.seen[k][0].length > 1);
+        if (!core[kind]) continue;
+        if (had.length > 1 && !had.some((k) => now.has(k))) { had.forEach((k) => delete M.seen[k]); M.rev = 0; } else had.forEach((k) => alive.add(k));
+      }
     }
     await pull();
     for (let i = 0; await push(); i++) {
@@ -202,7 +288,7 @@ export async function syncNow() {
       await pull();
     }
     const now = here(), n = (kind) => [...now.keys()].filter((k) => k.startsWith(kind) && !(k in M.skip)).length;
-    Object.assign(cloud, { at: Date.now(), error: '', chats: n('chat/'), notes: n('note/'), skipped: Object.keys(M.skip).filter((k) => now.has(k) && !k.startsWith('setting/')).length });
+    Object.assign(cloud, { at: Date.now(), error: '', chats: n('chat/'), notes: n('note/'), tasks: n('task/'), flows: n('scenario/'), facts: n('fact/'), unfit: Object.keys(M.unfit).length, skipped: Object.keys(M.skip).filter((k) => now.has(k) && !k.startsWith('setting/')).length });
     keep();
   } catch (e) { cloud.error = e.message; again = 20000; }
   cloud.busy = false;
@@ -214,6 +300,8 @@ export function takeAll() { if (M) { M.skip = {}; keep(); syncNow(); } }
 
 const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
 on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
+for (const e of ['tasks', 'flows', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
+setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
 on('session', () => { if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });
 on('account-deleted', () => { M = null; alive = new Set(); store.set('sync', null); });
