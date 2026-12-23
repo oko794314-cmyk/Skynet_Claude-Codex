@@ -19,7 +19,7 @@ const LOCAL = [
   ['now', 'Зараз', 'time', 'clock', [], ['out']], ['notify', 'Сповіщення', 'net', 'bell', [P('text', 'Текст', '{{last}}', 'textarea')], ['out']],
   ['act:music', 'Музика', 'app', 'music', [P('value', 'Що зробити', 'play', 'select', [['play', 'Увімкнути'], ['pause', 'Пауза'], ['next', 'Наступна']])], ['out']], ['act:volume', 'Гучність', 'app', 'volume-2', [P('value', 'Від 0 до 100', 35, 'number')], ['out']],
   ['act:warmth', 'Тепліший екран', 'app', 'sun', [P('value', 'Від 0 до 100', 40, 'number')], ['out']], ['act:app', 'Відкрити програму', 'app', 'app-window', [P('value', 'Назва з Головної', 'Chrome')], ['out']],
-  ['act:url', 'Відкрити сайт', 'app', 'globe', [P('value', 'Адреса', 'https://youtube.com')], ['out']], ['act:speak', 'Сказати вголос', 'app', 'message-square', [P('value', 'Текст', 'Все готово')], ['out']],
+  ['act:keys', 'act:url', 'Відкрити сайт', 'app', 'globe', [P('value', 'Адреса', 'https://youtube.com')], ['out']], ['act:speak', 'Сказати вголос', 'app', 'message-square', [P('value', 'Текст', 'Все готово')], ['out']],
   ['act:timer', 'Таймер', 'app', 'timer', [P('value', 'Хвилини', 25, 'number')], ['out']], ['act:scene', 'Фон', 'app', 'image', [P('value', 'Фон', 'nich', 'select', Object.entries(SCENES).map(([k, v]) => [k, v[0]]))], ['out']],
 ].map(([type, label, category, ic, params, ports]) => ({ type, label, category, icon: ic, params, ports }));
 const CATS = { flow: 'Потік', vars: 'Змінні', text: 'Текст', data: 'Дані', time: 'Час', net: 'Мережа й повідомлення', app: 'Дії у вікні' };

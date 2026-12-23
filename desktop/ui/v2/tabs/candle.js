@@ -2,6 +2,7 @@
 import { $, $$, store, toast, on, pad, dayKey, icon } from '../core/lib.js';
 import { head, btn } from '../core/page.js';
 import { timer } from '../core/timer.js';
+import { flame } from '../core/flame.js';
 import { log } from '../core/log.js';
 import { tasks } from '../core/tasks.js';
 
@@ -26,9 +27,9 @@ function ambient(kind) {
 export const candle = { mount(main) {
   let mins = store.get('candle', 20), mic = null;
   main.innerHTML = `<div class="page soul candle-page">${head('Свічка', 'Поки горить свічка, нічого не відволікає. Задуй її, і таймер зупиниться.')}<div class="stage"><div class="txt"><p class="what"></p><div class="time"></div><div class="chips-row">${[5, 10, 20, 45].map((m) => `<button type="button" class="chip" data-min="${m}">${m} хв</button>`).join('')}</div><div class="chips-row">${btn('Запалити', 'flame', 'data-k="lit"', true)}${btn('+10 хв', 'plus', 'data-k="more"')}${btn('Задути мікрофоном', 'mic', 'data-k="mic"')}</div></div>
-    <button type="button" class="wax" aria-label="Задути свічку" data-k="blow"><i class="flame"></i><i class="smoke"></i><i class="stick"></i><i class="plate"></i></button><ol class="scale"></ol>
+    <button type="button" class="wax" aria-label="Задути свічку" data-k="blow"><i class="stick"><em></em><em></em><em></em></i><i class="plate"></i><canvas class="fire" aria-hidden="true"></canvas></button><ol class="scale"></ol>
     <div class="amb">${[['rain', 'cloud-rain', 'Дощ'], ['fire', 'flame', 'Камін'], ['cafe', 'coffee', 'Кав’ярня']].map(([k, i, n]) => `<button type="button" data-amb="${k}"><i>${icon(i, 24)}</i><span>${n}</span></button>`).join('')}</div></div></div>`;
-  const wax = $('.wax', main);
+  const wax = $('.wax', main), fire = flame($('.fire', main));
   const draw = () => {
     const lit = timer.on, left = lit ? timer.left : mins * 60, frac = lit ? left / timer.total : 1;
     $('.time', main).textContent = timer.text(left);
@@ -37,12 +38,13 @@ export const candle = { mount(main) {
     const d = new Date(), hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`, open = tasks.of(dayKey()).filter((t) => !t.done), next = open.find((t) => t.time >= hhmm) || open[0];
     $('.what', main).textContent = next ? next.title : 'Один таймер на одну справу';
     wax.classList.toggle('lit', lit && !timer.paused);
+    fire.set(lit && !timer.paused);
     wax.style.setProperty('--h', `${70 + frac * 200}px`);
     $('[data-k=lit]', main).innerHTML = lit ? `${icon('wind', 18)}Задути` : `${icon('flame', 18)}Запалити`;
     $$('[data-min]', main).forEach((b) => b.setAttribute('aria-pressed', !lit && +b.dataset.min === mins));
     $$('[data-amb]', main).forEach((b) => b.setAttribute('aria-pressed', amb?.kind === b.dataset.amb));
   };
-  const blow = () => { if (!timer.on) return; timer.stop(); wax.classList.add('puff'); setTimeout(() => wax.classList.remove('puff'), 1400); log.add('flame', 'Задув свічку'); draw(); };
+  const blow = () => { if (!timer.on) return; timer.stop(); fire.set(false); fire.puff(); log.add('flame', 'Задув свічку'); draw(); };
   const stopMic = () => { if (!mic) return; mic.stream.getTracks().forEach((t) => t.stop()); clearInterval(mic.t); mic.ctx.close(); mic = null; };
   async function listen() {
     if (mic) { stopMic(); toast('Мікрофон вимкнено'); return; }
@@ -64,5 +66,5 @@ export const candle = { mount(main) {
   };
   draw();
   const t = setInterval(draw, 500), off = on('timer', draw);
-  return () => { clearInterval(t); off(); stopMic(); main.onclick = null; };
+  return () => { clearInterval(t); off(); fire.stop(); stopMic(); main.onclick = null; };
 } };

@@ -7,7 +7,7 @@ export const SCENES = {
   misto: ['Місто', '#F0A3B8', '#F7BFCE', '#DE839C'], nich: ['Ніч', '#C3B1F2', '#D6C9F8', '#A995E3'],
   dyuny: ['Дюни', '#F0B486', '#F8C79F', '#E79F6B'], snih: ['Сніг', '#A9CBEA', '#C3DCF3', '#87B1D8'],
 };
-const DEFAULT = { name: 'hory', photo: '', motion: true };
+const DEFAULT = { name: 'hory', photo: '', motion: true, dim: 25 };
 export let scene = { ...DEFAULT, ...store.get('scene', {}) };
 
 function paint() {
@@ -18,13 +18,13 @@ function paint() {
   bg.classList.toggle('still', !scene.motion);
   bg.style.setProperty('--dim-bg', (scene.dim || 0) / 100);
   const old = $('.pic', bg), pic = document.createElement('div');
-  pic.className = 'pic';
+  pic.className = own ? 'pic own' : 'pic';
   pic.style.backgroundImage = `url("${own ? scene.photo : new URL(`../scenes/${SCENES[scene.name] ? scene.name : 'hory'}.svg`, import.meta.url)}")`;
   bg.prepend(pic);
   if (old) { bg.insertBefore(old, pic.nextSibling); old.classList.add('gone'); setTimeout(() => old.remove(), 700); }
   // a handful of dots moved by CSS alone: no per-frame script, nothing runs while the window is hidden
   const snow = scene.name === 'snih';
-  $('.dots', bg).innerHTML = Array.from({ length: snow ? 26 : 14 }, (_, i) =>
+  $('.dots', bg).innerHTML = Array.from({ length: snow ? 16 : 6 }, (_, i) =>
     `<i class="${snow ? 'fall' : 'twinkle'}" style="left:${(i * 37.7 + 5) % 100}%;top:${snow ? -4 : (i * 23.3 + 6) % 46}%;--s:${2 + (i % 3)}px;animation-delay:-${(i * 1.7) % 14}s;animation-duration:${snow ? 11 + (i % 7) : 4 + (i % 5)}s"></i>`).join('');
 }
 

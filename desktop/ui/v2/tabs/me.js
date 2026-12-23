@@ -5,7 +5,7 @@ import { SCENES } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { log } from '../core/log.js';
 import { emit } from '../core/lib.js';
-import { pushProfile } from '../core/session.js';
+import { pushProfile, session, v1 } from '../core/session.js';
 import { mountCloud } from './cloud.js';
 
 export const profile = {
@@ -18,14 +18,43 @@ export const account = { mount(main) {
   let stopCloud = null;
   function draw() {
     const p = profile.get(), week = Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return { n: d.toLocaleDateString('uk', { weekday: 'short' }), c: log.all().filter((e) => dayKey(new Date(e.at)) === dayKey(d)).length }; }), total = week.reduce((s, x) => s + x.c, 0), max = Math.max(1, ...week.map((x) => x.c));
-    main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2><p>@${esc(p.nick)}</p><small>${esc(p.bio)}</small><span class="qr">${icon('qr-code', 40, 1.5)}</span></div><div class="rear"><b>Усе твоє лишається тут</b><p>Нотатки, чати й налаштування зберігаються на цьому пристрої.</p></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає.</p></div>
+    main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2>${p.nick ? `<p>@${esc(p.nick)}</p>` : ''}<small>${esc(p.bio)}</small><span class="pq" role="button" tabindex="0" aria-label="QR-код">${icon('qr-code', 34, 1.6)}<span class="pq-big"></span></span></div><div class="rear"><b>Усе твоє лишається тут</b><p>Нотатки, чати й налаштування зберігаються на цьому пристрої.</p></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає.</p></div>
       <div class="right">${head('Акаунт')}
       <div class="box"><h3>Вигляд перепустки</h3><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></div>
       <div class="box"><h3>Справи за тиждень: ${total}</h3><div class="week-bars">${week.map((d) => `<div><i style="height:${d.c / max * 100}%"></i><span>${d.n}</span></div>`).join('')}</div></div>
       <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Вхід, пристрої та Skynet Defense працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div></div></div>`;
     swing();
+    passQr(p);
     stopCloud?.(); stopCloud = null;
     if (host.real) stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
+  }
+  /* The code unfolds on hover. A real one-time code is asked for only then: it lives two minutes. */
+  function passQr(p) {
+    const q = $('.pq', main), big = $('.pq-big', main), pass = $('.pass', main);
+    let got = 0, shut = 0;
+    const img = (svg) => `<img alt="QR" src="data:image/svg+xml,${encodeURIComponent(svg)}">`;
+    async function fill() {
+      if (Date.now() - got < 100e3) return;
+      got = Date.now();
+      if (!host.real) { big.innerHTML = `${icon('qr-code', 150, 1.1)}<small>Справжній код з’явиться в додатку</small>`; return; }
+      big.innerHTML = '<i class="spin"></i>';
+      try {
+        if (session.signed) {
+          const v = await v1('invite', {}), svg = v.qr || (await api(`/system/qr?text=${encodeURIComponent(v.code)}`)).svg;
+          big.innerHTML = `${img(svg)}<b>${esc(v.code)}</b><small>Під’єднати пристрій. Код одноразовий, на 2 хвилини</small>`;
+        } else {
+          big.innerHTML = `${img((await api(`/system/qr?text=${encodeURIComponent(`SkyNet: ${p.nick ? `@${p.nick}` : p.name}`)}`)).svg)}<small>Це твоя візитка. Увійди в акаунт, і тут буде код для телефона</small>`;
+        }
+      } catch (e) { got = 0; big.innerHTML = `<small>${esc(e.message)}</small>`; }
+    }
+    const open = () => { clearTimeout(shut); q.classList.add('open'); fill(); };
+    const close = () => { shut = setTimeout(() => q.classList.remove('open'), 180); };
+    q.onpointerenter = (e) => { if (e.pointerType === 'mouse') open(); };
+    q.onpointerleave = (e) => { if (e.pointerType === 'mouse') close(); };
+    q.onpointerdown = (e) => e.stopPropagation();
+    q.onclick = (e) => { e.stopPropagation(); if (e.pointerType === 'mouse') return; if (q.classList.contains('open')) q.classList.remove('open'); else open(); };
+    q.onkeydown = (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); if (q.classList.contains('open')) q.classList.remove('open'); else open(); };
+    pass.addEventListener('keydown', (e) => { if (e.key === 'Escape') q.classList.remove('open'); });
   }
   function swing() {
     const s = $('.swing', main), pass = $('.pass', main);

@@ -5,6 +5,9 @@ import { startScene } from './core/scene.js';
 import { store } from './core/lib.js';
 import { apply, pref } from './core/prefs.js';
 import './core/session.js';
+import './core/desk.js';
+import { startFx } from './core/fx.js';
+import { welcome } from './core/welcome.js';
 import './core/commands.js';
 import * as home from './tabs/home.js';
 import * as chat from './tabs/chat.js';
@@ -27,5 +30,7 @@ const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: 
 startScene();
 apply();
 startShell(TABS);
+startFx();
 const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start');
 openTab(TABS[first] ? first : 'home');
+welcome();

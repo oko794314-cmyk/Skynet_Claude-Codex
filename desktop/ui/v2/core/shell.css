@@ -81,3 +81,7 @@
 .no-isle #isle[data-kind=idle],.no-dots #bg .dots{display:none}
 .motion-less *,.motion-off *{animation-duration:.01s!important;animation-iteration-count:1!important}
 .motion-off *,.motion-off *::before,.motion-off *::after{transition:none!important;animation:none!important}
+
+/* the desktop island is on: no second island in the window, only its messages, as a toast below */
+.desk-isle #isle{top:auto;bottom:18px;border-radius:24px}
+.desk-isle #isle:is([data-kind=idle],[data-kind=music],[data-kind=timer]){display:none}
