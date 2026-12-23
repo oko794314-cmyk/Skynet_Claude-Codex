@@ -9,7 +9,7 @@ export const DEFAULTS = {
   dots: true, // stars and snow on the background
   sideRight: false, sideOrder: [], sideHidden: [],
   start: 'last', // which tab opens first
-  deskIsle: true, isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
+  deskIsle: true, stay: true, isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
   hotkeys: true,
   voice: 'male', // the core's Ukrainian voice
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
@@ -18,10 +18,11 @@ export const DEFAULTS = {
   learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
-  clicks: 'soft', autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
+  lockAfter: 5, privacyBlur: false, tabAnim: 'rise',
+  clicks: 'soft', clickVol: 100, autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };
 /** Choices that take one of a few values; the agent reads them to know what it may set. */
-export const CHOICES = { clicks: ['soft', 'wood', 'drop', 'off'], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30] };
+export const CHOICES = { lockAfter: [0, 1, 5, 15, 60], tabAnim: ['rise', 'slide', 'zoom', 'drop'], clicks: ['soft', 'wood', 'drop', 'off'], clickVol: [60, 100, 160], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30] };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 
 export const pref = (k) => all[k];
@@ -71,6 +72,7 @@ export function apply() {
   body.classList.toggle('side-right', all.sideRight);
   body.classList.toggle('motion-less', all.motion === 'less');
   body.classList.toggle('motion-off', all.motion === 'off');
+  body.dataset.anim = all.tabAnim;
   body.classList.toggle('no-dots', !all.dots);
   body.classList.toggle('no-isle', !all.isle);
   body.classList.toggle('chat-wide', all.chatWidth === 'wide');

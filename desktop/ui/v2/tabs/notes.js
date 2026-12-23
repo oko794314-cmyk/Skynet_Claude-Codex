@@ -4,6 +4,7 @@ import { head, btn, ask } from '../core/page.js';
 import { sendToChat } from './chat.js';
 import { log } from '../core/log.js';
 import { host } from '../core/host.js';
+import { openRecords } from './records.js';
 
 const first = () => host.real ? [] : [
   { id: uid(), tab: 'Ідеї для відео', title: 'Як Скайнет сам купує квитки', text: 'Коротке відео, до 30 секунд. Почати одразу з дії, без вступу.', items: [['Записати екран із вибором місць', true], ['Показати кнопку «Стоп» великим планом', false], ['Озвучити голосом Скайнета', false]] },
@@ -23,7 +24,7 @@ const JELLY = () => getComputedStyle(document.documentElement).getPropertyValue(
 
 export function mount(main) {
   let list = notes.all(), folder = '', editing = null;
-  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках">`)}
+  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках">${btn('Записи', 'film', 'data-n="records"')}`)}
     <form class="capture" autocomplete="off"><input name="t" placeholder="Запиши думку й натисни Enter" aria-label="Нова нотатка" maxlength="200"><button type="button" class="round" data-n="blank" aria-label="Порожня картка" title="Порожня картка">${icon('maximize-2', 18)}</button><button class="go" aria-label="Зберегти">${icon('plus', 20, 2.4)}</button></form>
     <div class="nt-folders" role="tablist"></div><div class="nt-wall"></div></div>`;
   const wall = $('.nt-wall', main), find = $('.seek', main), folders = $('.nt-folders', main), capture = $('.capture', main);
@@ -128,6 +129,7 @@ export function mount(main) {
   capture.onsubmit = (e) => { e.preventDefault(); const v = capture.t.value.trim(); if (!v) return capture.t.focus(); capture.reset(); add(v); };
   find.oninput = draw;
   main.onclick = (e) => {
+    if (e.target.closest('[data-n=records]')) { openRecords(); return; }
     if (e.target.closest('[data-n=blank]')) { const v = capture.t.value.trim(); capture.reset(); open(add(v).id, v ? '.text' : '.title'); return; }
     const f = e.target.closest('[data-folder]');
     if (f) { folder = f.dataset.folder; draw(); return; }

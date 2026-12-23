@@ -131,6 +131,7 @@ export function mountLine(box, home) {
       const before = inp.value;
       rec = listen({
         state: (st) => { mic.classList.toggle('live', st === 'listening'); inp.placeholder = st === 'listening' ? 'Слухаю, говори' : 'Розбираю…'; },
+        words: (text) => { inp.value = `${before} ${text}`.trim(); },
         done: (text) => { rec = null; mic.classList.remove('live'); inp.placeholder = 'Напиши, що зробити'; if (text) inp.value = `${before} ${text}`.trim(); drawChips(); inp.focus(); },
         fail: (m) => { rec = null; mic.classList.remove('live'); inp.placeholder = 'Напиши, що зробити'; toast(m); },
       });

@@ -9,19 +9,21 @@ import os
 import re
 import time
 from collections import deque
+from importlib.util import find_spec
 from typing import Any, Callable, Protocol
 
 import numpy as np
 
-from ..stt_stream import RATE, StreamSession, cloud_key
+from ..stt_stream import PROMPT, RATE, cloud_key, cloud_transcribe
+from .local import Local
 
 log = logging.getLogger(__name__)
 
 Say = Callable[[str, bool], None]
 ENGINES = {
+    "pc": "Цей комп'ютер",
     "google": "Google наживо",
     "groq": "Groq",
-    "pc": "На цьому ПК",
 }
 GOOGLE_MODELS = ("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")  # the second is the one before it
 SESSION_S = 9 * 60            # Google ends a session at 10 minutes: change it earlier, between two phrases
@@ -42,11 +44,8 @@ def missing(engine: str) -> str:
         return "Потрібен ключ Gemini (Налаштування → Ключі)"
     if engine == "groq" and not cloud_key("groq"):
         return "Потрібен ключ Groq (Налаштування → Ключі)"
-    if engine == "pc":
-        try:
-            import faster_whisper  # noqa: F401
-        except ImportError:
-            return "Розпізнавання не встановлено: запусти build-app.bat"
+    if engine in ("pc", "groq") and find_spec("sherpa_onnx") is None:
+        return "Розпізнавання не встановлено: запусти build-app.bat"
     return "" if engine in ENGINES else "Обери, де розпізнавати мову"
 
 
@@ -205,111 +204,15 @@ class GoogleLive:
                 phrases.flush()
 
 
-# ---------- by phrase: Whisper here, or Groq ----------
+# ---------- which one ----------
 
-PHRASE_MAX_S = 14
-PAUSE_S = 0.7
-
-
-class Cutter:
-    """Finds the end of a phrase: a pause, or 14 s when somebody never stops (music under a lecture hides the pauses)."""
-
-    def __init__(self) -> None:
-        self.floor, self.speaking, self.quiet, self.length = 0.003, False, 0.0, 0.0
-
-    def add(self, level: float, seconds: float = 0.1) -> str:
-        """'' nothing yet, 'start' speech began, 'go' it goes on, 'end' the phrase is over."""
-        loud = level > max(self.floor * 2.5, LOUD)
-        if not loud:
-            self.floor += (level - self.floor) * 0.1
-        else:
-            self.floor += (level - self.floor) * 0.002  # a steady noise slowly becomes the floor
-        if not self.speaking:
-            if not loud:
-                return ""
-            self.speaking, self.quiet, self.length = True, 0.0, seconds
-            return "start"
-        self.length += seconds
-        self.quiet = 0.0 if loud else self.quiet + seconds
-        if self.quiet >= PAUSE_S or self.length >= PHRASE_MAX_S:
-            self.speaking = False
-            return "end"
-        return "go"
-
-
-class ByPhrase:
-    """Whisper on this computer, or Groq for the finished phrase with a local guess while it is spoken."""
-
-    def __init__(self, voice: Any, engine: str = "pc", language: str = "") -> None:
-        self.voice, self.engine, self.language = voice, engine, language  # voice: desktop_voice.Recognizer
-        self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
-
-    def feed(self, pcm: bytes) -> None:
-        self.queue.put_nowait(pcm)
-
-    def finish(self) -> None:
-        self.queue.put_nowait(None)
-
-    def _session(self) -> StreamSession:
-        s = StreamSession(self.voice, self.language or None)
-        if not self.language.startswith("uk"):
-            s.prompt = ""  # the Ukrainian hint pulls other languages towards Ukrainian
-        return s
-
-    async def run(self, say: Say) -> None:
-        how = "cloud:groq" if self.engine == "groq" else "local"
-        try:
-            await self.voice.get()
-        except Exception as e:  # noqa: BLE001
-            if how == "local":
-                raise RuntimeError(f"розпізнавання на ПК не запустилось: {str(e)[:160]}") from None
-        cut, before, now = Cutter(), deque(maxlen=3), self._session()
-        guess: asyncio.Task[Any] | None = None
-        ready: asyncio.Queue[StreamSession | None] = asyncio.Queue()
-
-        async def finals() -> None:  # one at a time and in order, while the next phrase is already being heard
-            while (s := await ready.get()) is not None:
-                try:
-                    text = await s.final(how)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("phrase lost: %s", e)
-                    text = ""
-                say(text, True) if text else say("", False)
-
-        async def try_guess(s: StreamSession) -> None:
-            out = await s.partial()
-            if out and s is now and (text := f"{out['stable']} {out['tail']}".strip()):
-                say(text, False)
-
-        worker = asyncio.create_task(finals())
-        try:
-            while (pcm := await self.queue.get()) is not None:
-                state = cut.add(rms(pcm))
-                if not state:
-                    before.append(pcm)
-                    continue
-                if state == "start":
-                    for b in before:  # the first sound of a word is quiet
-                        now.feed(b)
-                    before.clear()
-                now.feed(pcm)
-                if state == "end":
-                    ready.put_nowait(now)
-                    now = self._session()
-                elif self.queue.qsize() < 5 and ready.empty() and (guess is None or guess.done()) and now.due():
-                    guess = asyncio.create_task(try_guess(now))
-            if now.samples:
-                ready.put_nowait(now)
-            ready.put_nowait(None)
-            await worker
-        finally:
-            for t in (guess, worker):
-                if t and not t.done():
-                    t.cancel()
-
-
-def make(engine: str, voice: Any, language: str = "", smart: bool = False) -> Recognizer:
+def make(engine: str, local: Any, language: str = "", smart: bool = False) -> Recognizer:
+    """local: ears.local.LocalModel. `smart`: one person talks to Skynet, so words are shown as early as possible."""
     if engine == "google":
         codes = {"uk": "uk-UA", "en": "en-US", "pl": "pl-PL", "de": "de-DE", "ru": "ru-RU"}
         return GoogleLive(codes.get(language, language), smart)
-    return ByPhrase(voice, engine, language)
+
+    async def groq(audio: np.ndarray) -> str:
+        return await cloud_transcribe("groq", audio, language or None, prompt=PROMPT if language == "uk" else "")
+
+    return Local(local, language, smart, groq if engine == "groq" else None)

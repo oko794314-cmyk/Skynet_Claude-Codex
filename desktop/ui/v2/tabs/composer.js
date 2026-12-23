@@ -4,6 +4,8 @@
 import { $, $$, icon, esc, store, toast, calm, on } from '../core/lib.js';
 import { host, api } from '../core/host.js';
 import { listen, hush } from '../core/voice.js';
+import { ears } from '../core/ears.js';
+import { giveFile, openRecords } from './records.js';
 import { pref } from '../core/prefs.js';
 import { openTab } from '../core/shell.js';
 
@@ -32,7 +34,7 @@ export function composer(root, o) {
     </form></div>`;
   const box = $('.pi', root), card = $('.pi-card', box), ta = $('textarea', box), pick = $('[type=file]', box), tray = $('.pi-tray>div', box), go = $('.pi-go', box), mic = $('.pi-mic', box);
   const model = $('.pi-model', box), pop = $('.pi-pop', box), perm = $('[data-pi=perm]', box), bars = $$('.pi-wave i', box);
-  let files = kept, open = false, rec = null, urls = new Map();
+  let files = kept, open = false, rec = null, heard = false, urls = new Map();
   ta.value = draft;
 
   const url = (f) => urls.get(f) || urls.set(f, URL.createObjectURL(f)).get(f);
@@ -71,10 +73,14 @@ export function composer(root, o) {
     state();
   }
   const keep = () => { draft = ta.value; kept = files; };
-  const add = (list) => { files = [...files, ...list].slice(0, 12); keep(); drawFiles(); ta.focus(); };
+  const add = (list) => {
+    const long = [...list].find((f) => f.size > 50 * 2 ** 20 && /^(audio|video)\//.test(f.type));
+    if (long) { giveFile(long); openRecords(); list = [...list].filter((f) => f !== long); } // too big for a message: straight to the summary
+    files = [...files, ...list].slice(0, 12); keep(); drawFiles(); ta.focus(); };
   function set(text) { ta.value = text; open = true; keep(); state(); grow(); ta.focus(); }
 
   function submit() {
+    if (rec) { rec.then = submit; rec.stop(); return; } // said and sent at once: first the last words
     if (!full()) return ta.focus();
     const text = ta.value.trim(), f = files;
     files = []; ta.value = ''; keep(); grow(); drawFiles();
@@ -85,13 +91,15 @@ export function composer(root, o) {
     if (rec) return rec.stop();
     if (!host.real) return toast('Голос працює в додатку на ноутбуці');
     hush();
-    const before = ta.value, hint = ta.placeholder;
-    const over = () => { rec = null; ta.placeholder = hint; bars.forEach((b) => { b.style.scale = ''; }); state(); };
+    const before = ta.value.trim(), hint = ta.placeholder;
+    const put = (text) => { ta.value = `${before} ${text}`.trim(); keep(); state(); grow(); ta.scrollTop = ta.scrollHeight; };
+    const over = () => { const then = rec?.then; rec = null; ta.placeholder = hint; box.classList.remove('thinking'); bars.forEach((b) => { b.style.scale = ''; }); state(); ta.focus(); then?.(); };
     rec = listen({
-      state: (st) => { ta.placeholder = st === 'listening' ? 'Слухаю, говори' : 'Розбираю…'; box.classList.toggle('thinking', st !== 'listening'); },
+      state: (st) => { ta.placeholder = st !== 'listening' ? 'Дослуховую…' : ears.model.part == null ? 'Говори, слова з’являться тут' : 'Завантажую модель мови, це один раз'; box.classList.toggle('thinking', st !== 'listening'); },
       level: (v) => bars.forEach((b, i) => { b.style.scale = `1 ${Math.max(.18, Math.min(1, v * 9 * (1 - Math.abs(i - 2) * .22) * (.7 + Math.random() * .6)))}`; }),
-      done: (text) => { over(); if (text) set(`${before} ${text}`.trim()); },
-      fail: (m) => { over(); toast(m); },
+      words: put,
+      done: (text) => { if (text) put(text); over(); },
+      fail: (m) => { if (rec) rec.then = null; over(); toast(m); },
     });
     state();
   }
@@ -180,7 +188,7 @@ export function composer(root, o) {
   };
   ta.onfocus = () => { open = true; state(); };
   box.addEventListener('focusout', (e) => { if (box.contains(e.relatedTarget)) return; setTimeout(() => { if (box.contains(document.activeElement)) return; open = false; show(false); state(); }, 120); });
-  ta.oninput = () => { keep(); state(); grow(); };
+  ta.oninput = () => { rec?.cancel(); keep(); state(); grow(); };
   ta.onscroll = fades;
   ta.onpaste = (e) => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files); } };
   ta.onkeydown = (e) => {
@@ -194,6 +202,8 @@ export function composer(root, o) {
   load(); drawFiles(); grow();
   return {
     add, set, refresh: state,
+    /** Words of a spoken conversation, shown as they are heard; a draft is not touched. */
+    hear: (text) => { if (heard || !ta.value) { heard = !!text; ta.value = text; state(); grow(); ta.scrollTop = ta.scrollHeight; } },
     focus: () => { open = true; state(); ta.focus({ preventScroll: true }); },
     destroy: () => { keep(); rec?.cancel(); off(); removeEventListener('pointerdown', outside, true); urls.forEach((u) => URL.revokeObjectURL(u)); },
   };

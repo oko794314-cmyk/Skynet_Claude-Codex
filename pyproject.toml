@@ -26,7 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
-voice = ["faster-whisper>=1.1", "edge-tts>=7.0", "sounddevice>=0.5", "soundfile>=0.13", "numpy>=1.26", "av>=12", "pyaudiowpatch>=0.2.12.8; sys_platform == 'win32'"]
+voice = ["faster-whisper>=1.1", "sherpa-onnx>=2.0", "edge-tts>=7.0", "sounddevice>=0.5", "soundfile>=0.13", "numpy>=1.26", "av>=12,<19", "pyaudiowpatch>=0.2.12.8; sys_platform == 'win32'"]
 piper = ["piper-tts>=1.2"]
 desktop = ["mss>=9", "pillow>=10", "pyautogui>=0.9.54", "pywinauto>=0.6.8; sys_platform == 'win32'", "pycaw>=20240316; sys_platform == 'win32'"]
 browser = ["playwright>=1.45"]

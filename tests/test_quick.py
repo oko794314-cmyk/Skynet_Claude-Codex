@@ -156,13 +156,80 @@ def test_copies_search_pin_and_no_secrets():
 # ---- 4. the ring, the settings ----
 
 
+def quick(tmp_path=None, **kw):
+    return service.Quick(tmp_path, kw.pop("scenarios", list), lambda _: None, **kw)
+
+
 def test_settings_live_through_a_restart_and_keys_do_not_clash(client, tmp_path):
-    assert client.put("/quick/settings", json={"keys": {"text": "ctrl+alt+y"}, "button": "back", "ring": ["do:pause", "do:lock"]}).status_code == 200
-    assert client.put("/quick/settings", json={"keys": {"files": "ctrl+alt+y"}}).status_code == 400
-    assert client.put("/quick/settings", json={"keys": {"files": "y"}}).status_code == 400
-    q = service.Quick(tmp_path / "data", list, lambda _: None)
-    assert q.set["keys"]["text"] == "ctrl+alt+y" and q.set["button"] == "back" and q.set["keys"]["files"] == "ctrl+alt+x"
+    ok = [{"on": "Ctrl+Alt+Y", "do": "text"}, {"on": "mouse:middle:hold", "do": "ring"}, {"on": "F8", "do": "captions"}]
+    assert client.put("/quick/settings", json={"binds": ok, "ring": ["do:pause", "do:lock"], "hold": 280, "size": "big"}).status_code == 200
+    q = quick(tmp_path / "data")
+    assert [(b["on"], b["do"]) for b in q.set["binds"]] == [("ctrl+alt+y", "text"), ("mouse:middle:hold", "ring"), ("f8", "captions")]
+    assert (q.set["hold"], q.set["size"]) == (280, "big")
     assert [s["name"] for s in q.ring()] == ["Пауза", "Замок"]
+
+
+@pytest.mark.parametrize("on", ["y", "shift+y", "ctrl+c", "alt+f4", "mouse:left:hold", "mouse:back", "ctrl+alt+s", ""])
+def test_a_button_that_would_hurt_is_refused(client, on):
+    r = client.put("/quick/settings", json={"binds": [{"on": on, "do": "text"}]})
+    assert r.status_code == 400 and r.json()["detail"]
+
+
+def test_one_button_does_one_thing_and_only_what_exists(client):
+    for binds_ in ([{"on": "f8", "do": "text"}, {"on": "F8", "do": "ask"}], [{"on": "f8", "do": "format_disk"}]):
+        assert client.put("/quick/settings", json={"binds": binds_}).status_code == 400
+
+
+def test_settings_of_the_first_version_are_kept(tmp_path):
+    (tmp_path / "quick.json").write_text('{"keys": {"text": "ctrl+alt+y"}, "off": ["files"], "button": "back", "keep": false}', encoding="utf-8")
+    now = {b["on"]: b["do"] for b in quick(tmp_path).set["binds"]}
+    assert now["ctrl+alt+y"] == "text" and "files" not in now.values()
+    assert now["mouse:back:hold"] == "ring" and now["mouse:forward:hold"] == "zone"
+
+
+def test_the_mouse_table_goes_to_the_shell_and_is_empty_while_choosing_a_button(monkeypatch):
+    sent = []
+    monkeypatch.setattr(service.CONTROL, "signal", lambda e: sent.append(e))
+    q = quick()
+    q.start()
+    assert sent[-1] == {"type": "quick-mouse", "map": "hold=170;games=0;forward:hold=ring;back:hold=fire"}
+    q.pause(True)
+    assert sent[-1]["map"] == "hold=170;games=0"
+    q.change({"binds": [{"on": "mouse:back:click", "do": "app"}], "games": True})
+    assert sent[-1]["map"] == "hold=170;games=1;back:click=fire" and q._paused is None
+    q.fire("mouse:back:click")
+    assert sent[-1]["type"] == "app-toggle"
+    assert q.fire("mouse:middle:hold") == {"ok": False}
+    q.stop()
+
+
+def test_listening_is_started_from_the_menu_and_shown_as_running():
+    jobs, live = [], {"captions"}
+    q = quick(ears=jobs.append, running=lambda: live)
+    q.press("do:captions")
+    assert jobs == ["captions"]
+    assert {s["id"] for s in q.ring() if s["live"]} == {"do:captions"}
+
+
+def test_hotkeys_follow_the_table(monkeypatch):
+    held, gone = {}, []
+
+    def register(on, call, _id):
+        held[on] = call
+        return lambda: gone.append(on)
+
+    monkeypatch.setattr(service, "register_hotkey", register)
+    jobs = []
+    q = quick(ears=jobs.append)
+    q.start()
+    held["ctrl+alt+d"]()
+    assert jobs == ["dictate"]
+    q.change({"binds": [{"on": "ctrl+alt+d", "do": "captions"}, {"on": "ctrl+alt+w", "do": "text"}]})
+    assert "ctrl+alt+d" in gone and "ctrl+alt+c" in gone and "ctrl+alt+w" not in gone
+    held["ctrl+alt+d"]()
+    assert jobs == ["dictate", "captions"]
+    q.stop()
+    assert "ctrl+alt+w" in gone
 
 
 def test_ring_marks_a_scenario_that_switches_the_pc_off():

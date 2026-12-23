@@ -14,7 +14,7 @@ const low = (x) => String(x ?? '').trim().toLowerCase().replace(/[’ʼ]/g, "'")
 const YES = /^(1|true|так|on|yes|увімк|ввімк|вмик|включ|покаж)/i, NO = /^(0|false|ні|no|off|вимк|виключ|прибер|схов|без)/i;
 
 // name, words people say, and for choices {value: name}
-const P = { clicks: 'Звук натискання кнопок',
+const P = { clickVol: 'Гучність натискань', clicks: 'Звук натискання кнопок',
   accent: { name: 'Колір кнопок', words: 'акцент кольор', type: 'color' },
   textSize: { name: 'Розмір усього', words: 'масштаб шрифт тексту інтерфейс додаток більше', min: 80, max: 150, step: 10, unit: '%' },
   motion: { name: 'Анімації', words: 'рух анімація', of: { full: 'всі', less: 'менше', off: 'без' } },
@@ -25,6 +25,7 @@ const P = { clicks: 'Звук натискання кнопок',
   sideHidden: { name: 'Сховані розділи панелі', words: 'прибрати приховані розділ меню', type: 'sections' },
   start: { name: 'Що відкривати при запуску', words: 'старт перша вкладка', of: { last: 'де закрив', home: 'Головна', chat: 'Чат', notes: 'Нотатки', flows: 'Сценарії', morning: 'Ранок', music: 'Музика' } },
   deskIsle: { name: 'Острівець поверх усіх програм', words: 'робочий стіл' },
+  stay: { name: 'Працювати без вікна', words: 'трей закрити хрестик острівець' },
   isle: { name: 'Острівець', words: 'завжди показувати' },
   isleClock: { name: 'Годинник в острівці', words: 'час' }, isleSeconds: { name: 'Секунди в острівці', words: 'час' },
   isleWeather: { name: 'Погода в острівці', words: 'температура' }, isleBattery: { name: 'Батарея в острівці', words: 'заряд' },

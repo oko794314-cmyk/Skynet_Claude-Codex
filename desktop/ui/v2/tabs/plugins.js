@@ -37,7 +37,7 @@ export function mount(main) {
     if (p.status === 'error') return state('bad', 'triangle-alert', 'Не готовий');
     return state('', 'check', 'Працює');
   }
-  const row = (p, i) => `<article class="pl" style="--i:${i}"><button type="button" class="pl-open" data-o="${esc(p.id)}" aria-label="Що вміє ${esc(p.name)}"></button>${tile(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.installed && p.enabled && p.status === 'error' ? p.error : p.description || '')}</p></div>${action(p)}</article>`;
+  const row = (p, i) => `<article class="pl" style="--i:${i};--c:${esc(p.color || '#f0b486')}"><button type="button" class="pl-open" data-o="${esc(p.id)}" aria-label="Що вміє ${esc(p.name)}"></button>${tile(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.installed && p.enabled && p.status === 'error' ? p.error : p.description || '')}</p></div>${action(p)}</article>`;
   function market(s) {
     if (!host.real || s.length < 2 || show === 'mine') return '';
     const here = found.q === s;

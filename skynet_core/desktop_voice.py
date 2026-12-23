@@ -71,6 +71,7 @@ class Recognizer:
         else:
             self.cloud = ""
         self.choice = ALIASES.get(model, model) if model in STT_MODELS or model in ALIASES else "small"
+        self.own: Any = None  # ears.local.LocalModel: quicker and better at Ukrainian than Whisper, once it is fetched
         self._stt: Any = None
         self._lock = asyncio.Lock()
 
@@ -132,6 +133,9 @@ class Recognizer:
                 return await cloud_transcribe(self.cloud.split(":", 1)[1], audio, language)
             except Exception:  # noqa: BLE001 - offline or the key ran out: the local model answers
                 pass
+        if self.own and self.own.here():
+            await self.own.get("uk" if language == "uk" else "")
+            return await asyncio.to_thread(self.own.text, audio, "uk" if language == "uk" else "")
         stt = await self.get()
         if language:
             stt.language = language

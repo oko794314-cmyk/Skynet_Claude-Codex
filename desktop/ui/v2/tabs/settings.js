@@ -11,15 +11,18 @@ import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { levels, evening } from '../core/sound.js';
-import { say as speak } from '../core/voice.js';
+import { say as speak, delay } from '../core/voice.js';
+import { ears, ENGINES } from '../core/ears.js';
+import { openRecords } from './records.js';
+import { hasPin, setPin, removePin, lock } from '../core/lock.js';
 import { pref, setPref, resetPrefs } from '../core/prefs.js';
 import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
 
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
-  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'shield'], ['keys', 'Клавіші', 'keyboard'], ['phone', 'Телефон і захист', 'smartphone'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
-  .filter(([k]) => !host.phone || !['panel', 'access', 'keys', 'phone', 'links'].includes(k));
+  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
+  .filter(([k]) => !host.phone || !['panel', 'access', 'keys', 'safety', 'links'].includes(k));
 // rows about the computer itself; the phone app leaves them out
 const PC_ROWS = new Set(host.phone ? ['Гучність ноутбука', 'Тепло екрана', 'Щовечора о 19:00', 'Скайнет сам підказує', 'Скайнет вивчає мене', 'Enter надсилає', 'Ширина розмови', 'Фон рухається', 'Щільність бічної панелі', 'Попередній інтерфейс'] : []);
 const pcOnly = (html) => (host.phone ? '' : html);
@@ -28,12 +31,13 @@ const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['d
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
 
 /* a row's picture, chosen by what the row is called */
-const MARK = { 'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
+const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
+  'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
   'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
-  'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Місто для погоди': 'cloud-sun',
+  'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Skynet Defense': 'shield', 'Під’єднати телефон': 'qr-code', 'Код на вхід': 'key-round', 'Замикати після паузи': 'hourglass', 'Замкнути зараз': 'shield', 'Ховати, коли ти в іншому вікні': 'eye', 'Дозволи на дії': 'sliders-horizontal', 'Теки й термінал': 'folder', 'Як відкриваються вкладки': 'wand-sparkles', 'Місто для погоди': 'cloud-sun',
   'Скайнет сам підказує': 'sparkles', 'Скайнет вивчає мене': 'brain', 'Звук натискання': 'volume-2', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
   'Попередній інтерфейс': 'history', 'Ядро': 'cpu', 'Оновлення': 'refresh-cw', 'Дозвіл': 'shield', 'Доступ': 'folder', 'Термінал': 'terminal', 'Telegram': 'send', 'Ще одна тека': 'folder', 'Розпізнавання мови': 'mic', 'Перевірка розпізнавання': 'play' };
 const mark = (title) => (MARK[title] ? `<i class="mk">${icon(MARK[title], 19)}</i>` : '');
@@ -68,6 +72,7 @@ const VIEW = {
     ${row('Фон рухається', 'Трохи пливе за мишкою', `<label class="sw"><input type="checkbox" data-a="bgmotion" ${scene.motion ? 'checked' : ''}><i></i></label>`, 'рух паралакс')}
     ${row('Зірки й сніг', '', sw('dots'), 'крапки сніг зірки')}
     ${row('Анімації', 'Менше анімацій, якщо пристрій пригальмовує', seg('motion', [['full', 'Всі'], ['less', 'Менше'], ['off', 'Без']]), 'анімація лаг швидкість')}
+    ${row('Як відкриваються вкладки', '', seg('tabAnim', [['rise', 'Знизу'], ['slide', 'Збоку'], ['zoom', 'Наближення'], ['drop', 'Крапля']]), 'анімація перехід')}
     ${row('Розмір усього', '', seg('textSize', [[90, 'Дрібно'], [100, 'Звично'], [110, 'Більше'], [125, 'Великий']]), 'шрифт текст масштаб')}
     ${row('Щільність бічної панелі', 'Наскільки крізь неї видно фон', range('data-num="glass"', pref('glass'), 55, 100, 5, '%'), 'прозорість скло панель')}`,
   panel: () => `<h3>Бокова панель</h3>${row('Панель стоїть', '', seg('sideRight', [[false, 'Зліва'], [true, 'Справа']]), 'бокова сторона')}
@@ -75,6 +80,7 @@ const VIEW = {
     <h3>Розділи в панелі</h3><p class="muted">Порядок і які показувати</p>${panelRows()}
     <h3>Острівець</h3>
     ${row('Острівець поверх усіх програм', 'Повний острівець на робочому столі. Поки він є, всередині вікна другого немає', sw('deskIsle'), 'робочий стіл windows динамічний')}
+    ${row('Працювати без вікна', 'Хрестик лише ховає вікно: острівець, клавіші й кнопки миші діють далі. Вийти зовсім: значок біля годинника', sw('stay'), 'трей закрити хрестик острівець фон')}
     ${row('Показувати, коли нічого не відбувається', 'Нагадування й таймер прийдуть у будь-якому разі', sw('isle'), 'острівець сховати')}
     ${row('Живі форми', 'Міняє форму: коли Скайнет думає, іде таймер, крутиш гучність', sw('isleShapes'), 'острівець анімація крапля')}
     ${row('Очі', 'Стежать за курсором', sw('isleEyes'), 'острівець маскот')}
@@ -99,7 +105,9 @@ const VIEW = {
     ${row('Щовечора о 19:00', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
-    ${pcOnly(`<h3>Як Скайнет тебе чує</h3>${slot('stt')}`)}`,
+    ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
+    ${pcOnly(`<h3>Як Скайнет тебе чує</h3>${slot('stt')}
+    <h3>Режими на клавішах</h3>${slot('ears')}`)}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
     ${row('Попередити заздалегідь', 'Ще до часу справи', seg('remindBefore', [[0, 'Ні'], [5, '5 хв'], [10, '10 хв'], [30, '30 хв']]), 'нагадування раніше')}
     ${row('Нагадувати про перерву', 'Поки Скайнет відкритий', seg('breakEvery', [[0, 'Ні'], [25, '25 хв'], [45, '45 хв'], [60, '1 год']]), 'відпочинок помодоро очі')}
@@ -115,13 +123,20 @@ const VIEW = {
     ${pcOnly(`<h3>Коли питати дозволу</h3>${slot('perm')}
     <h3>Що може, а що ні</h3><div data-board="tools" data-words="інструменти дії дозволи заборонити"></div>`)}`,
   access: () => `<h3>Куди йому можна заходити</h3><div data-board="folders" data-words="теки папки доступ заборонені дозволені"></div>${slot('access')}<h3>Де шукати документи</h3>${slot('folders')}`,
-  keys: () => `<h3>Поверх будь-якої програми</h3><div data-board="quick" data-words="виділений текст переписати файли конвертер кільце миша бокова кнопка буфер історія копіювань рядок"></div>
+  keys: () => `<h3>Кнопки миші й клавіші</h3><div data-board="quick" data-words="призначити бінд меню швидких дій зона субтитри диктування запис виділений текст переписати файли конвертер кільце миша бокова кнопка буфер історія копіювань рядок"></div>
     <h3>Уся клавіатура</h3><div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
     ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
     ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
-  phone: () => `${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
-    ${row('Під’єднати телефон', 'QR-код на перепустці в акаунті', btn('Показати', 'qr-code', 'data-go-tab="account"'), 'телефон qr')}
-    <h3>Писати з телефона</h3>${slot('telegram')}`,
+  safety: () => `<h3>Замок на вікні</h3>
+    ${row('Код на вхід', hasPin() ? 'Скайнет питає код при запуску і після паузи. Ctrl+L замикає одразу' : 'Щоб ніхто сторонній не відкрив чати й нотатки. Файли він не шифрує', hasPin() ? btn('Прибрати', 'x', 'data-a="pinoff"') : btn('Поставити', 'key-round', 'data-a="pinon"', true), 'пароль пін код замок блокування')}
+    ${hasPin() ? row('Замикати після паузи', 'Якщо мишку й клавіші не чіпають', seg('lockAfter', [[0, 'Ні'], [1, '1 хв'], [5, '5 хв'], [15, '15 хв'], [60, '1 год']]), 'автоблокування') + row('Замкнути зараз', '', btn('Замкнути', 'shield', 'data-a="locknow"'), 'замок') : ''}
+    ${row('Ховати, коли ти в іншому вікні', 'Усе всередині стає розмитим, поки не повернешся', sw('privacyBlur'), 'приватність розмиття екран чужі очі')}
+    <h3>Що може агент</h3>
+    ${row('Дозволи на дії', 'Коли питати і що заборонено', btn('Налаштувати', 'sliders-horizontal', 'data-page-go="agent"'), 'дозвіл інструменти')}
+    ${row('Теки й термінал', 'Куди йому можна заходити', btn('Налаштувати', 'folder', 'data-page-go="access"'), 'доступ папки')}
+    <h3>Акаунт і телефон</h3>
+    ${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
+    ${row('Під’єднати телефон', 'QR-код на перепустці в акаунті', btn('Показати', 'qr-code', 'data-go-tab="account"'), 'телефон qr')}`,
   models: () => `<h3>Хто думає за Скайнета</h3>${slot('providers')}`,
   links: () => `<h3>Месенджери</h3>${slot('telegram')}<p class="muted" data-words="discord github пошта">Discord, GitHub і пошта в ядрі ще не підключаються, тому кнопок для них тут немає.</p>`,
   data: () => `${row('Зберегти копію', 'Файл з нотатками, чатами, віджетами й налаштуваннями', btn('Зберегти файл', 'download', 'data-a="export"'), 'резервна копія експорт')}
@@ -134,11 +149,11 @@ const VIEW = {
 
 /* The first screen: every section shows itself with a small moving picture. */
 const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
-  agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', phone: 'Defense і бот', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
+  agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', safety: 'замок і дозволи', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
 const ART = {
   look: () => '', panel: () => '<i></i><i></i>', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
-  keys: () => '<i></i>'.repeat(8), phone: () => `${icon('smartphone', 40, 1.6)}<i></i>`,
+  keys: () => '<i></i>'.repeat(8), safety: () => `${icon('shield', 42, 1.6)}<i></i>`,
   models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
 };
 const tiles = () => `<div class="stiles">${PAGES.map(([k, n], i) => `<button type="button" class="stile" data-page="${k}" style="--i:${i}"><span class="sart a-${k}" aria-hidden="true">${ART[k]()}</span><b>${n}</b><small>${HINT[k]}</small></button>`).join('')}</div>`;
@@ -150,10 +165,26 @@ const FILL = {
     return m.length ? select('data-a="chatmodel"', store.get('model', m[0].id), m.map((x) => [x.id, x.name || x.id])) : `${btn('Підключити модель', 'cpu', 'data-page-go="models"')}`;
   },
   stt: async () => {
-    const [engine, cloud] = await Promise.all([api('/voice/engine'), api('/voice/cloud')]);
-    return row('Розпізнавання мови', 'Працює на ноутбуці, без інтернету', select('data-a="stt"', engine.model, engine.options.map((o) => [o.id, o.name])), 'мікрофон whisper')
+    const cloud = (await api('/voice/cloud')).filter((c) => c.id === 'groq'), { engine } = ears.set, m = ears.model, s = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} с`;
+    return row('Розпізнавання мови', ears.engines.find((e) => e.id === engine)?.missing || ENGINES[engine].where, select('data-ears="engine"', engine, Object.entries(ENGINES).map(([id, e]) => [id, e.name])), 'мікрофон локально google groq')
+      + (engine === 'google' ? '' : row('Модель мови', m.part != null ? `Завантажую, ${Math.round(m.part * 100)}%` : m.here ? 'Parakeet, лежить на цьому комп’ютері' : 'Parakeet, 470 МБ, завантажується один раз', m.here || m.part != null ? '' : btn('Завантажити', 'download', 'data-a="earsmodel"'), 'parakeet завантажити'))
+      + (delay.last ? row('Затримка на цьому комп’ютері', `${delay.first ? `Перше слово за ${s(delay.first)}, ` : ''}кінець за ${s(delay.last)}. Остання диктовка`, '', 'швидкість мікрофон') : '')
       + row('Перевірка розпізнавання', 'Скайнет сам скаже фразу і розбере її', btn('Перевірити', 'mic', 'data-a="stttest"'), 'мікрофон тест')
       + cloud.map((c) => row(`${esc(c.name)} для розпізнавання`, c.connected ? 'ключ є' : 'хмарний, потрібен ключ', btn(c.connected ? 'Прибрати ключ' : 'Додати ключ', 'key-round', `data-cloud="${c.id}" data-on="${c.connected}"`), 'ключ мікрофон')).join('');
+  },
+  ears: () => {
+    const go = (id, label) => btn(ears.on.includes(id) ? 'Стоп' : label, ears.on.includes(id) ? 'square' : '', `data-ears-job="${id}"`), k = (x) => `<kbd>Ctrl Alt ${x}</kbd>`;
+    const pick = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-ears="${key}" data-v="${v}" aria-pressed="${ears.set[key] === v}">${n}</button>`).join('')}</div>`;
+    return row('Субтитри', 'Поверх будь-якої програми', k('C') + go('captions', 'Увімкнути'), 'титри лекція відео')
+      + row('Переклад субтитрів', '', select('data-ears="translate"', ears.set.translate, [['', 'Без перекладу'], ['uk', 'Українською'], ['en', 'Англійською'], ['pl', 'Польською'], ['de', 'Німецькою']]), 'мова')
+      + row('Де субтитри', '', pick('place', [['bottom', 'Знизу'], ['top', 'Згори']]), 'місце')
+      + row('Розмір субтитрів', '', pick('size', [['small', 'Малі'], ['normal', 'Звичайні'], ['big', 'Великі']]), 'шрифт')
+      + row('Запис', 'Созвон або лекція, потім підсумок', k('R') + go('record', 'Записати'), 'дзвінок зустріч')
+      + row('Мій голос у записі', '', `<label class="sw"><input type="checkbox" data-ears="mic" ${ears.set.mic ? 'checked' : ''} ${ears.record ? 'disabled' : ''}><i></i></label>`, 'мікрофон')
+      + row('Диктування', 'Друкує голосом, де стоїть курсор', k('D') + go('dictate', 'Диктувати'), 'друкувати')
+      + row('Розмова', 'Говориш з агентом, що б не було відкрито', k('A'), 'голос агент')
+      + row('Зона агента', 'Обведи місце на екрані, і відповідь з’явиться поруч', k('Z'), 'скріншот екран')
+      + row('Записи', 'Созвони, лекції й відео з підсумками', btn('Відкрити', 'film', 'data-a="records"'), 'підсумок відео');
   },
   perm: async () => {
     const p = await api('/agent/permissions');
@@ -182,7 +213,7 @@ const FILL = {
     if (host.phone) return row('Skynet для Android', `версія ${esc(h.version)}`, '', 'версія') + `<p class="muted">${esc(c.note)}</p>`;
     return row('Ядро', `версія ${esc(h.version)}, модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'), 'версія')
       + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '')
-      + row('Оновлення', 'Приходять разом з новим кодом з GitHub', '<small class="muted">git pull</small>', 'оновити');
+      + row('Оновлення', 'Нова версія ставиться поверх: запусти свіжий Skynet-Setup.exe, дані лишаться', '', 'оновити');
   },
 };
 
@@ -298,6 +329,26 @@ export const settings = { mount(main) {
       const token = await ask('Токен бота', '', 'Встав токен від @BotFather', 'Підключити');
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
     },
+    locknow: () => lock(),
+    pinon: () => sheet('Код на вхід', (b, close) => {
+      b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
+      $('form', b).onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target.elements;
+        if (f.a.value !== f.b.value) { $('.err', b).textContent = 'Коди не однакові'; return; }
+        const spare = await setPin(f.a.value);
+        b.innerHTML = `<p>Запиши запасний код. Він відчинить Скайнет, якщо забудеш свій. Більше я його не покажу.</p><pre class="codes">${spare}</pre>${btn('Записав', 'check', 'data-x', true)}`;
+        $('[data-x]', b).onclick = close;
+        redraw();
+      };
+    }),
+    pinoff: async () => {
+      const code = await ask('Прибрати замок', '', 'Твій код або запасний', 'Прибрати');
+      if (code === null) return;
+      if (await removePin(code)) redraw(); else toast('Не той код');
+    },
+    records: openRecords,
+    earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),
     stttest: async (b) => {
       b.disabled = true; b.textContent = 'Перевіряю…';
       try { const r = await api('/voice/engine/test', 'POST'); toast(r.ok ? `Почув: «${r.text}» за ${(r.ms / 1000).toFixed(1)} с` : `Не вийшло: ${r.error || r.text}`); } catch (e) { toast(e.message); }
@@ -334,7 +385,7 @@ export const settings = { mount(main) {
     else if (d.home !== undefined) home();
     else if (d.pageGo) open(d.pageGo);
     else if (d.goTab) openTab(d.goTab);
-    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks') click('go'); redraw(); }
+    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks' || d.pref === 'clickVol') click('go'); redraw(); }
     else if (d.accent !== undefined) { setPref('accent', d.accent); if (!d.accent) setScene({}); redraw(); }
     else if (d.scene === 'photo') { if (scene.photo && scene.name !== 'photo') { setScene({ name: 'photo' }); redraw(); } else photo(); }
     else if (d.scene) { setScene({ name: d.scene }); redraw(); }
@@ -344,6 +395,8 @@ export const settings = { mount(main) {
       const i = order.indexOf(d.move), j = i + +d.by;
       if (j >= 0 && j < order.length) { [order[i], order[j]] = [order[j], order[i]]; setPref('sideOrder', order); redraw(); }
     }
+    else if (d.ears && d.v) ears.choose({ [d.ears]: d.v });
+    else if (d.earsJob) { b.disabled = true; await (ears.on.includes(d.earsJob) ? ears.off(d.earsJob) : ears.start(d.earsJob)); b.disabled = false; }
     else if (d.perm) attempt(() => api('/agent/permissions', 'PUT', { mode: d.perm }), 'perm');
     else if (d.access) attempt(() => access((a) => { a.mode = d.access; }), 'access');
     else if (d.pick) pickFolder((path) => attempt(() => access((a) => { a[d.pick] = [...new Set([...a[d.pick], path])]; }), 'access'));
@@ -376,20 +429,20 @@ export const settings = { mount(main) {
   };
   main.onchange = (e) => {
     const t = e.target, d = t.dataset;
-    if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); }
+    if (d.ears) ears.choose({ [d.ears]: t.type === 'checkbox' ? t.checked : t.value });
+    else if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); }
     else if (d.str) { setPref(d.str, t.value); if (d.str === 'voice' && t.value !== 'off') speak('Тепер я звучу так.'); }
     else if (d.show) setPref('sideHidden', t.checked ? pref('sideHidden').filter((x) => x !== d.show) : [...pref('sideHidden'), d.show]);
     else if (d.a === 'bgmotion') setScene({ motion: t.checked });
     else if (d.a === 'evening') { evening.set(t.checked ? { volume: levels.get('volume'), warmth: levels.get('warmth') } : null); redraw(); }
     else if (d.a === 'city') weather.setCity(t.value);
     else if (d.a === 'chatmodel') store.set('model', t.value);
-    else if (d.a === 'stt') attempt(async () => { await api('/voice/engine', 'PUT', { model: t.value }); toast('Модель завантажиться під час першого запису'); }, 'stt');
     else if (d.a === 'terminal') attempt(() => access((a) => { a.terminal = t.checked; }), 'access');
     else if (d.folder) attempt(() => api('/agent/folders', 'PUT', { paths: $$('[data-folder]', view()).filter((x) => x.checked).map((x) => x.dataset.folder) }), 'folders');
     else if (t.hasAttribute('data-accent-pick')) redraw();
   };
   body();
   sized.observe(view());
-  const off = on('host', redraw);
+  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), off = () => { offHost(); offEars(); };
   return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };

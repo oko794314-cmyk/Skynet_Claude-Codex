@@ -16,6 +16,7 @@ use serde::Serialize;
 use tauri::{Manager, RunEvent};
 
 mod quick;
+mod tray;
 
 struct Backend {
     url: String,
@@ -292,17 +293,26 @@ async fn desk_window(
             quick::hide(&app);
             return Ok(());
         }
-        "quick_button" => {
-            // яка бокова кнопка миші відкриває кільце: 1 назад, 2 вперед, 0 вимкнено
-            quick::button(&app, x.unwrap_or(0));
+        "quick_mouse" => {
+            // які кнопки миші мають дії (рядок від ядра)
+            quick::mouse(&app, &name.unwrap_or_default());
             return Ok(());
         }
         "focus_main" => {
-            if let Some(m) = app.get_webview_window("main") {
-                let _ = m.show();
-                let _ = m.unminimize();
-                let _ = m.set_focus();
-            }
+            tray::show_main(&app);
+            return Ok(());
+        }
+        "main_toggle" => {
+            tray::toggle_main(&app);
+            return Ok(());
+        }
+        "main_stay" => {
+            // x: 1 = хрестик лише ховає вікно (острівець і клавіші живуть далі), 0 = закриває Skynet
+            tray::STAY.store(x.unwrap_or(1) != 0, Ordering::SeqCst);
+            return Ok(());
+        }
+        "quit" => {
+            app.exit(0);
             return Ok(());
         }
         _ => {}
@@ -715,6 +725,17 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
 }
 
 fn main() {
+    if !tray::first() {
+        return; // Skynet уже працює (можливо, без вікна): він сам себе покаже
+    }
+    // дані острівця, таймери й нагадування рахує головне вікно: сховане, воно не має засинати
+    #[cfg(windows)]
+    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+        );
+    }
     let token = new_token();
     let (url, child, error) = match free_port() {
         Ok(port) => match spawn_backend(port, &token) {
@@ -735,8 +756,14 @@ fn main() {
         .on_window_event(|window, event| {
             // оверлей і винесені вікна — окремі: коли закривається головне, закриваємо весь застосунок
             if window.label() == "main" {
-                if let tauri::WindowEvent::Destroyed = event {
-                    window.app_handle().exit(0);
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } if tray::stays(window.app_handle()) => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        tray::told(window.app_handle());
+                    }
+                    tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
+                    _ => {}
                 }
             } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
@@ -757,15 +784,15 @@ fn main() {
             }
         })
         .setup(move |app| {
+            tray::start(app.handle());
             if let Some((url, token)) = served {
                 let window = app.get_webview_window("main");
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     if let Some(window) = window {
                         if ui_ready(&url) {
-                            if let Ok(target) = format!("{url}/ui/v2/index.html#skapi={url}&sktoken={token}").parse() {
-                                let _ = window.navigate(target);
-                            }
+                            // replace, а не navigate: інакше «назад» (бокова кнопка миші) повертає на заставку без ядра
+                            let _ = window.eval(format!("location.replace('{url}/ui/v2/index.html#skapi={url}&sktoken={token}')"));
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
                             open_zone(handle.clone(), &url, &token, false);

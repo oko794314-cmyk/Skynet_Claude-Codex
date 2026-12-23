@@ -1,5 +1,5 @@
 // The settings you move with your hands: folders (may / may not), what the agent does by itself, and the keys.
-import { $, $$, icon, esc, toast, store, calm } from '../core/lib.js';
+import { $, $$, icon, esc, toast, store, calm, on } from '../core/lib.js';
 import { choose } from '../core/page.js';
 import { host, api } from '../core/host.js';
 
@@ -131,7 +131,7 @@ export async function toolBoard(box) {
 /* ---------- keys: hold Ctrl, Alt or Win and the keyboard says what it does ---------- */
 const ROWS = [['Esc', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='], ['Tab', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']'], ['Caps', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'", 'Enter'], ['Shift', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']];
 const SETS = {
-  SkyNet: { Ctrl: { K: 'Пошук усюди', B: 'Бокова панель', 1: 'Головна', 2: 'Другий розділ', 3: 'Третій розділ', 4: 'Четвертий', 5: 'П’ятий', ',': 'Налаштування', Enter: 'Надіслати в чаті' }, 'Ctrl+Alt': { C: 'Субтитри', R: 'Запис', D: 'Диктування', Z: 'Зона агента', S: 'Зупинити агента', W: 'Переписати текст', X: 'Файли', V: 'Скопійоване', Q: 'Кільце команд' } },
+  SkyNet: { Ctrl: { K: 'Пошук усюди', B: 'Бокова панель', 1: 'Головна', 2: 'Другий розділ', 3: 'Третій розділ', 4: 'Четвертий', 5: 'П’ятий', ',': 'Налаштування', Enter: 'Надіслати в чаті' }, 'Ctrl+Alt': { S: 'Зупинити агента' } },
   Windows: { Win: { D: 'Робочий стіл', E: 'Провідник', L: 'Заблокувати', I: 'Параметри', V: 'Історія буфера', S: 'Пошук', R: 'Виконати', X: 'Швидке меню', Tab: 'Усі вікна', '.': 'Емодзі' }, Alt: { Tab: 'Інше вікно', Esc: 'Наступне вікно', Enter: 'Властивості' }, Ctrl: { C: 'Копіювати', V: 'Вставити', X: 'Вирізати', Z: 'Скасувати', Y: 'Повернути', A: 'Виділити все', S: 'Зберегти', F: 'Знайти', P: 'Друк' } },
   Браузер: { Ctrl: { T: 'Нова вкладка', W: 'Закрити вкладку', R: 'Оновити', L: 'Адреса', D: 'У закладки', F: 'Знайти', H: 'Історія', J: 'Завантаження', N: 'Нове вікно', Tab: 'Наступна вкладка', 1: 'Перша вкладка', 9: 'Остання', '-': 'Менше', '=': 'Більше', 0: 'Звичний розмір' }, Alt: { D: 'Адреса' } },
 };
@@ -143,7 +143,18 @@ export function keyBoard(box, { flows = [] } = {}) {
     const parts = String(k).split('+').map((x) => x.trim()), key = parts.pop(), m = parts.join('+').replace(/\b\w/g, (c) => c.toUpperCase()) || 'Ctrl';
     (mine[m] ||= {})[key.length === 1 ? key.toUpperCase() : key] = s.name;
   }
-  const sets = Object.keys(mine).length ? { ...SETS, Сценарії: mine } : SETS;
+  const sets = { ...SETS, ...(Object.keys(mine).length ? { Сценарії: mine } : {}) };
+  // what the person gave to keys above (quick-set.js), the same every other set
+  const off = on('binds', (list) => {
+    if (!box.isConnected) return off();
+    const sky = sets.SkyNet = { ...SETS.SkyNet, 'Ctrl+Alt': { ...SETS.SkyNet['Ctrl+Alt'] } };
+    for (const b of list) {
+      if (b.on.startsWith('mouse:')) continue;
+      const parts = b.on.split('+').map((x) => x[0].toUpperCase() + x.slice(1)), key = parts.pop(), m = parts.join('+');
+      if (m) (sky[m] = { ...sky[m] })[key] = b.name;
+    }
+    draw();
+  });
   function draw() {
     const mods = Object.keys(sets[set]);
     if (!mods.includes(mod)) mod = mods[0];

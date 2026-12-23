@@ -202,14 +202,14 @@ export function mountCloud(box, localName) {
   function inside() {
     const me = session.me; if (!me) return '';
     const until = me.plan.active ? `до ${new Date(me.plan.until * 1000).toLocaleDateString('uk')}` : 'без тарифу';
-    return `<div class="box" data-of="acc"><h3>Акаунт</h3><div class="row">${icon('user-round', 22)}<span>${esc(me.email)}<small>${esc(me.plan.title)}, ${until}</small></span></div>
+    return `<div class="box" data-of="spend"><h3>Твій тариф</h3><div class="row">${icon('user-round', 22)}<span>${esc(me.email)}<small>${esc(me.plan.title)}, ${until}</small></span></div>
         </div>
-      <div class="box saved" data-of="acc"><h3>Збережено в акаунті</h3><div class="saved-in"></div></div>
+      <div class="box saved" data-of="devices"><h3>Збережено в акаунті</h3><div class="saved-in"></div></div>
       <div class="box defense" data-of="guard"><h3>Skynet Defense</h3><div class="df"><b class="bignum code">······</b><i><u></u></i></div><p class="muted">Код для входу на новому пристрої. Діє один раз і оновлюється сам.</p></div>
       <div class="box" data-of="guard"><h3>Вхід в акаунт</h3><div class="chips-row">${btn('Змінити пароль', 'key-round', 'data-acc="password"')}${btn('Запасні коди', 'shield', 'data-acc="codes"')}${btn('Події', 'history', 'data-acc="events"')}</div>
         <p class="muted">Запасних кодів лишилось: ${me.recovery_left}</p></div>
       <div class="box devices" data-of="devices"><h3>Пристрої: ${me.devices.length} з ${me.max_devices}</h3>${me.devices.map((d) => `<div class="row">${icon(KIND[d.kind] || 'monitor', 22)}<span>${esc(d.name)}<small>${d.current ? 'цей пристрій' : `був ${new Date(d.seen * 1000).toLocaleDateString('uk')}`}</small></span>${d.current ? '' : `<button type="button" class="round" data-rm="${esc(d.id)}" aria-label="Прибрати ${esc(d.name)}">${icon('x', 17)}</button>`}</div>`).join('')}${btn('Додати пристрій', 'qr-code', 'data-acc="add"', true)}</div>
-      <div class="chips-row" data-of="acc">${btn('Вийти з акаунта', 'log-out', 'data-acc="out"')}${btn('Видалити акаунт', 'trash-2', 'data-acc="del"')}</div>`;
+      <div class="chips-row" data-of="guard">${btn('Вийти з акаунта', 'log-out', 'data-acc="out"')}${btn('Видалити акаунт', 'trash-2', 'data-acc="del"')}</div>`;
   }
   function saved() {
     const out = $('.saved-in', box); if (!out) return;
@@ -232,7 +232,7 @@ export function mountCloud(box, localName) {
     const state = !session.ready ? 'wait' : session.signed ? `in${JSON.stringify([session.me?.devices, session.me?.recovery_left, session.me?.plan])}` : `out${session.info.google}${session.info.mail}${session.info.letter}${session.server}`;
     if (state !== shown && !(state.startsWith('out') && shown.startsWith('out') && box.querySelector('input:focus'))) {
       shown = state;
-      $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate" data-of="guard devices acc"></div>';
+      $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate" data-of="guard devices spend"></div>';
       if (session.ready && !session.signed) gate(session.problem);
     }
     ring(); saved();

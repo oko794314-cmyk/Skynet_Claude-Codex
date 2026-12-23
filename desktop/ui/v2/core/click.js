@@ -7,13 +7,24 @@ function ctx() {
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
+let master = null;
+/** Everything goes through one amplifier; the compressor keeps the loud setting from cracking. */
+function out(c) {
+  if (!master) {
+    master = c.createGain();
+    const limit = c.createDynamicsCompressor();
+    master.connect(limit).connect(c.destination);
+  }
+  master.gain.value = 5 * pref('clickVol') / 100;
+  return master;
+}
 /** One short note: pitch glides from a to b and dies away. */
 function note(a, b, dur, vol, type = 'sine', when = 0) {
   const c = ctx(), t = c.currentTime + when, o = c.createOscillator(), g = c.createGain();
   o.type = type;
   o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(c.destination);
+  o.connect(g).connect(out(c));
   o.start(t); o.stop(t + dur + 0.02);
 }
 const PACKS = {

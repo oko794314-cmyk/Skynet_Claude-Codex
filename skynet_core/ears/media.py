@@ -7,11 +7,13 @@ import asyncio
 import re
 import shutil
 import tempfile
+from itertools import chain
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
 
+from . import local
 from .capture import RATE
 
 SOUND = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wma"}
@@ -212,22 +214,16 @@ async def by_groq(path: Path, step: Progress) -> list[dict[str, Any]]:
     return out
 
 
-async def by_whisper(path: Path, voice: Any, step: Progress) -> list[dict[str, Any]]:
-    from ..stt_stream import StreamSession
-
-    model: Any = None
+async def by_local(path: Path, model: Any, step: Progress) -> list[dict[str, Any]]:
+    pieces = sound(path, 60)
+    head = await asyncio.to_thread(next, pieces, None)  # a broken file must not wait for the model to load
+    if head is None:
+        return []
+    await model.get()
     out: list[dict[str, Any]] = []
-
-    def read(pcm: np.ndarray, start: float) -> list[dict[str, Any]]:
-        segments, _ = model.transcribe(pcm.astype(np.float32) / 32768, language=None, beam_size=5, vad_filter=True, condition_on_previous_text=False)
-        return [{"at": round(start + s.start, 1), "who": "", "text": s.text.strip()} for s in segments if s.text.strip()]
-
-    async for start, length, pcm in later(sound(path, 60)):  # short pieces: dictation can get in between
-        if model is None:  # only now: a broken file must not wait for the model to load
-            model = (await voice.get()).model
-        async with StreamSession._infer:
-            out += await asyncio.to_thread(read, pcm, start)
-        step(min(1, (start + len(pcm) / RATE) / max(1, length)))
+    async for done, new in later(local.lines(model, chain([head], pieces))):
+        out += new
+        step(min(1, done / max(1, head[1])))
     return out
 
 
@@ -261,7 +257,7 @@ def fetch(url: str, folder: Path) -> tuple[list[dict[str, Any]], Path | None, st
     return [], files[0], title
 
 
-async def transcribe(source: str, engine: str, voice: Any, step: Progress) -> tuple[list[dict[str, Any]], str]:
+async def transcribe(source: str, engine: str, model: Any, step: Progress) -> tuple[list[dict[str, Any]], str]:
     """(lines, title). Errors are RuntimeError with a text for the person."""
     source = source.strip().strip('"')
     folder = Path(tempfile.mkdtemp(prefix="sky-ears-"))
@@ -289,7 +285,7 @@ async def transcribe(source: str, engine: str, voice: Any, step: Progress) -> tu
         elif engine == "groq":
             lines = await by_groq(path, step)
         else:
-            lines = await by_whisper(path, voice, step)
+            lines = await by_local(path, model, step)
         if not lines:
             raise RuntimeError("у записі не чути слів")
         return lines, title

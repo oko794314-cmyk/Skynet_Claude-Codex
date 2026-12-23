@@ -74,7 +74,8 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
     const now = performance.now();
     if (e.type === "zone-open") { if (IPC) IPC.invoke("desk_window", { action: "zone_show" }).catch(() => {}); return; }
     if (e.type === "quick-open") { if (IPC) IPC.invoke("desk_window", { action: "quick_show", name: e.mode }).catch(() => {}); return; } // віконце біля курсора
-    if (e.type === "quick-button") { if (IPC) IPC.invoke("desk_window", { action: "quick_button", x: { back: 1, forward: 2 }[e.button] || 0 }).catch(() => {}); return; }
+    if (e.type === "quick-mouse") { if (IPC) IPC.invoke("desk_window", { action: "quick_mouse", name: e.map }).catch(() => {}); return; } // кнопки миші з діями
+    if (e.type === "app-show" || e.type === "app-toggle") { if (IPC) IPC.invoke("desk_window", { action: e.type === "app-show" ? "focus_main" : "main_toggle" }).catch(() => {}); return; }
     if (e.type === "captions") return caption(e);
     if (String(e.type || "").startsWith("zone")) return; // зона малює власну рамку й сяйво
     if (e.type === "highlight") { // «покажи»: обводка від руки (маркер) навколо будь-якої цілі, можна кілька по черзі

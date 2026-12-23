@@ -115,6 +115,7 @@ function apply() {
     try { localStorage.setItem('skynet.islandDesk', desk ? '1' : '0'); } catch { /* storage is off */ }
     tauri().invoke('desk_window', { action: desk ? 'island_show' : 'island_hide' }).catch(() => { if (desk) place(); });
   }
+  if (tauri() && host.real) tauri().invoke('desk_window', { action: 'main_stay', x: pref('stay') ? 1 : 0 }).catch(() => {});
   if (!desk && pref('isle')) place(); else unplace();
   // the app's own strip now only carries messages and the agent's work, at the bottom
   document.body.classList.toggle('desk-isle', desk || !!frame);
@@ -125,7 +126,7 @@ export function startIsland() {
   for (const id of ['wxT', 'wxD']) { const s = document.createElement('span'); s.id = id; s.hidden = true; document.body.append(s); }
   on('host', () => { hostReady(); apply(); });
   if (!host.real) hostReady();
-  on('prefs', (k) => { if (k === 'deskIsle' || k === 'isle' || k === '*') apply(); sendLook(); });
+  on('prefs', (k) => { if (k === 'deskIsle' || k === 'isle' || k === 'stay' || k === '*') apply(); sendLook(); });
   on('tasks', () => { sendTasks(); });
   on('music', sendMusic); on('weather', sendWeather); on('timer', sendActivity);
   on('work', (w) => { working = w; sendActivity(); });

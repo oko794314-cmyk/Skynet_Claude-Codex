@@ -676,7 +676,7 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
 
     @router.get("/system/update")
     async def update() -> dict[str, Any]:
-        return {"available": False, "current": None, "latest": None, "note": "Оновлення через git pull у теці ядра"}
+        return {"available": False, "current": None, "latest": None, "note": "Нова версія ставиться свіжим встановлювачем"}
 
     # ---------------- overlay: agent cursor and "agent is controlling the PC" glow ----------------
 

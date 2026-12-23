@@ -9,40 +9,43 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from ..control import CONTROL, normalize_hotkey, register_hotkey
-from . import convert, text, win
+from ..control import CONTROL, register_hotkey
+from . import binds, convert, text, win
+from .binds import ACTIONS
 from .clips import Clips
 from .win import QuickError
 
 log = logging.getLogger(__name__)
 MODES = ("text", "files", "clips", "ask", "ring")
 DEFAULTS: dict[str, Any] = {
-    "keys": {"text": "ctrl+alt+w", "files": "ctrl+alt+x", "clips": "ctrl+alt+v", "ask": "ctrl+alt+space", "ring": "ctrl+alt+q"},
-    "off": [],            # modes the person switched off
+    "binds": binds.defaults(),
     "history": True,      # write down what is copied
     "keep": False,        # ...and keep it after a restart
-    "button": "forward",  # the side button of the mouse that opens the ring: back | forward | off
     "ring": [],           # up to 8 slots: "do:pause" or "sc:<scenario id>"; empty: a sensible set
+    "hold": 170,          # ms: a side button pressed shorter than this stays an ordinary click
+    "games": False,       # mouse buttons also work over a full-screen window
+    "size": "normal",     # of the ring: small | normal | big
 }
 HOTKEY_ID = 61
-DO = {"desk": ("Стіл", "monitor"), "chat": ("Чат", "message-square"), "ask": ("Спитати", "sparkles"), "pause": ("Пауза", "pause"),
-      "next": ("Далі", "skip-forward"), "silent": ("Тиша", "volume-x"), "photo": ("Фото", "camera"), "clips": ("Копії", "copy"),
-      "text": ("Текст", "type"), "zone": ("Зона", "scan"), "lock": ("Замок", "lock")}
+EARS = ("captions", "dictate", "record", "talk")
 RISKY = {"run_command", "kill_process", "power", "delete_path", "message_send", "message_batch"}
 
 
 class Quick:
     def __init__(self, data_dir: Path | None, scenarios: Callable[[], list[dict[str, Any]]], run_scenario: Callable[[str], None],
-                 model: Callable[[], str] = lambda: "") -> None:
+                 model: Callable[[], str] = lambda: "", ears: Callable[[str], None] = lambda job: None,
+                 running: Callable[[], set[str]] = set, stop_key: str = "") -> None:
         self.path = data_dir / "quick.json" if data_dir else None
         self.scenarios, self.run_scenario, self.model = scenarios, run_scenario, model
+        self.ears, self.running, self.stop_key = ears, running, stop_key  # ears: starts or stops listening; running: what listens now
         self.set = self._load()
         self.clips = Clips(data_dir / "clips.bin" if data_dir else None)
         self.now: dict[str, Any] = {"mode": "", "hwnd": 0}
         self.job: dict[str, Any] | None = None
-        self.busy_keys: list[str] = []
-        self._removers: list[Callable[[], None]] = []
+        self._keys: dict[str, tuple[str, Callable[[], None] | None]] = {}  # hotkey -> what it does, how to take it away
+        self._paused: threading.Timer | None = None
         self._opening = threading.Lock()
+        self._binding = threading.Lock()
         self._stop = threading.Event()
         self._cancel = threading.Event()
         self._live = False
@@ -55,33 +58,37 @@ class Quick:
             saved = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.is_file() else {}
             for k, v in saved.items():
                 if k in out and type(v) is type(out[k]):
-                    out[k] = {**out[k], **v} if isinstance(v, dict) else v
+                    out[k] = v
+            if saved and "binds" not in saved:
+                out["binds"] = binds.from_old(saved)
+            out["binds"] = binds.clean(out["binds"], self.stop_key)
         except (OSError, ValueError, AttributeError):
             log.warning("quick.json is unreadable, the usual settings are used")
+            out["binds"] = binds.defaults()
         return out
 
     def settings(self) -> dict[str, Any]:
-        return {**self.set, "busy": self.busy_keys, "do": [{"id": f"do:{k}", "name": n, "icon": i} for k, (n, i) in DO.items()],
+        busy = {on for on, (_, remove) in self._keys.items() if remove is None and win.IS_WIN}
+        return {**self.set, "binds": [{**b, "busy": b["on"] in busy} for b in self.set["binds"]], "mouse": self._mouse(), "usual": binds.defaults(),
+                "do": [{"id": k, "name": n, "icon": i, "long": long} for k, (n, i, long) in ACTIONS.items()],
                 "slots": self.ring(), "windows": win.IS_WIN}
+
+    def _mouse(self) -> str:
+        return binds.for_mouse([] if self._paused else self.set["binds"], self.set["hold"], self.set["games"])
 
     def change(self, new: dict[str, Any]) -> dict[str, Any]:
         s = json.loads(json.dumps(self.set))
         for k, v in new.items():
-            if k == "keys" and isinstance(v, dict):
-                for mode, spec in v.items():
-                    if mode not in MODES:
-                        raise QuickError("Такої дії немає")
-                    try:
-                        s["keys"][mode] = normalize_hotkey(str(spec))
-                    except ValueError as e:
-                        raise QuickError(str(e)[:1].upper() + str(e)[1:]) from None
-                if len(set(s["keys"].values())) < len(s["keys"]):
-                    raise QuickError("Ця комбінація вже зайнята іншою дією")
-            elif k == "off" and isinstance(v, list):
-                s["off"] = [m for m in MODES if m in v]
-            elif k in ("history", "keep"):
+            if k == "binds":
+                try:
+                    s[k] = binds.clean(v, self.stop_key)
+                except ValueError as e:
+                    raise QuickError(str(e)[:1].upper() + str(e)[1:]) from None
+            elif k in ("history", "keep", "games"):
                 s[k] = bool(v)
-            elif k == "button" and v in ("back", "forward", "off"):
+            elif k == "hold" and v in (110, 170, 280):
+                s[k] = v
+            elif k == "size" and v in ("small", "normal", "big"):
                 s[k] = v
             elif k == "ring" and isinstance(v, list):
                 s[k] = [str(x)[:60] for x in v if str(x).startswith(("do:", "sc:"))][:8]
@@ -95,17 +102,29 @@ class Quick:
             tmp.replace(self.path)
         if s["keep"] != old["keep"] or s["history"] != old["history"]:
             self.clips.remember(s["keep"] and s["history"])
-        if self._live and (s["keys"] != old["keys"] or s["off"] != old["off"]):
-            self._hotkeys()
-        if s["button"] != old["button"]:
-            CONTROL.signal({"type": "quick-button", "button": s["button"]})
+        if any(s[k] != old[k] for k in ("binds", "hold", "games")):
+            if self._paused:
+                self.pause(False)  # the new button was just pressed: from now on it works
+            else:
+                self._listen()
         return self.settings()
+
+    def pause(self, on: bool) -> None:
+        """While the person presses the button they want to give to an action, the old ones must stay quiet."""
+        if self._paused:
+            self._paused.cancel()
+            self._paused = None
+        if on:
+            self._paused = threading.Timer(30, self.pause, (False,))  # the window may have been closed meanwhile
+            self._paused.daemon = True
+            self._paused.start()
+        self._listen()
 
     # ---- life ----
 
     def start(self) -> None:
         self._live = True
-        self._hotkeys()
+        self._listen()
         self.clips.remember(self.set["keep"] and self.set["history"])
         if win.IS_WIN:
             threading.Thread(target=self._watch_clipboard, name="skynet-clips", daemon=True).start()
@@ -114,22 +133,28 @@ class Quick:
         self._live = False
         self._stop.set()
         self._cancel.set()
-        for r in self._removers:
-            r()
-        self._removers = []
+        if self._paused:
+            self._paused.cancel()
+            self._paused = None
+        self._listen()
 
-    def _hotkeys(self) -> None:
-        for r in self._removers:
-            r()
-        self._removers, self.busy_keys = [], []
-        for i, mode in enumerate(MODES):
-            if mode in self.set["off"]:
-                continue
-            remove = register_hotkey(self.set["keys"][mode], lambda m=mode: self.open(m), HOTKEY_ID + i)
+    def _listen(self) -> None:
+        """Registers what is new, takes away what is gone, tells the shell about the mouse."""
+        with self._binding:
+            self._listen_now()
+
+    def _listen_now(self) -> None:
+        quiet = self._paused is not None or not self._live
+        want = {} if quiet else {b["on"]: b["do"] for b in self.set["binds"] if not b["on"].startswith("mouse:")}
+        for on in [on for on, (do, remove) in self._keys.items() if want.get(on) != do or remove is None]:
+            remove = self._keys.pop(on)[1]
             if remove:
-                self._removers.append(remove)
-            elif win.IS_WIN:
-                self.busy_keys.append(mode)
+                remove()
+        for i, (on, do) in enumerate(want.items()):
+            if on not in self._keys:
+                self._keys[on] = (do, register_hotkey(on, lambda do=do: self._pressed(do), HOTKEY_ID + i))
+        if self._live:
+            CONTROL.signal({"type": "quick-mouse", "map": self._mouse()})
 
     def _watch_clipboard(self) -> None:
         win.start_watching()
@@ -180,7 +205,7 @@ class Quick:
             front = win.front()
             if self.now["mode"] != "ring":
                 self.now = {"mode": "ring", "hwnd": front["hwnd"], "app": front["app"]}
-            return {"mode": mode, "slots": self.ring()}
+            return {"mode": mode, "slots": self.ring(), "size": self.set["size"]}
         n = self.now
         out = {"mode": mode, "app": n.get("app", ""), "error": n.get("error", "") if n.get("mode") == mode else ""}
         if mode == "text":
@@ -263,18 +288,23 @@ class Quick:
     def ring(self) -> list[dict[str, Any]]:
         """Slots as the ring draws them: {"id", "name", "icon", "risky"}."""
         saved = {f"sc:{s['id']}": s for s in self.scenarios()}
-        want = [x for x in self.set["ring"] if x in saved or x[3:] in DO]
+        want = [x for x in self.set["ring"] if x in saved or x[3:] in ACTIONS]
         if not want:
             mine = [s for s in saved.values() if s.get("enabled", True)]
             game = next((s for s in mine if "гр" in s["name"].lower() or "game" in s["name"].lower()), mine[0] if mine else None)
-            want = ["do:desk", "do:chat", *([f"sc:{game['id']}"] if game else ["do:ask"]), "do:silent", "do:pause", "do:photo"]
+            want = [*(f"do:{x}" for x in binds.RING), f"sc:{game['id']}" if game else "do:photo"]
+        on, keys = self.running(), {}
+        for b in self.set["binds"]:
+            if not b["on"].startswith("mouse:"):
+                keys.setdefault(b["do"], b["on"])
         out = []
         for x in want:
             if x in saved:
                 s = saved[x]
-                out.append({"id": x, "name": s["name"], "icon": "workflow", "risky": self._risky(s)})
+                out.append({"id": x, "name": s["name"], "icon": "workflow", "long": s["name"], "key": keys.get(x, ""), "risky": self._risky(s), "live": False})
             else:
-                out.append({"id": x, "name": DO[x[3:]][0], "icon": DO[x[3:]][1], "risky": False})
+                name, icon, long = ACTIONS[x[3:]]
+                out.append({"id": x, "name": name, "icon": icon, "long": long, "key": keys.get(x[3:], ""), "risky": False, "live": x[3:] in on})
         return out
 
     @staticmethod
@@ -282,24 +312,47 @@ class Quick:
         return any(n["type"].removeprefix("tool:") in RISKY for n in s.get("nodes", []))
 
     def press(self, slot: str) -> dict[str, Any]:
-        """Does what the slot says. Blocking; the window calls it after it has hidden itself."""
+        """Does what the slot of the ring says. Blocking; the window calls it after it has hidden itself."""
+        what = slot.removeprefix("do:")
+        if what in ("ask", "clips", "text", "files", "dictate") and win.IS_WIN:
+            win.back_to(self.now.get("hwnd", 0), 0.6)
+        return self.act(what)
+
+    def fire(self, on: str) -> dict[str, Any]:
+        """A mouse button the shell has caught."""
+        do = next((b["do"] for b in self.set["binds"] if b["on"] == on), "")
+        if do:
+            self._pressed(do)
+        return {"ok": bool(do)}
+
+    def _pressed(self, do: str) -> None:
+        """From a key or a button: nobody reads an exception there, so the reason is shown over the screen."""
+        try:
+            self.act(do)
+        except QuickError as e:
+            CONTROL.signal({"type": "captions", "state": "note", "text": str(e)})
+
+    def act(self, what: str) -> dict[str, Any]:
         from skynet.tools import base
 
-        if slot.startswith("sc:"):
-            if not any(str(s["id"]) == slot[3:] for s in self.scenarios()):
+        if what.startswith("sc:"):
+            if not any(str(s["id"]) == what[3:] for s in self.scenarios()):
                 raise QuickError("Цього сценарію вже немає")
-            self.run_scenario(slot[3:])
-            return {"ok": True}
-        what = slot.removeprefix("do:")
-        if what in ("ask", "clips", "text"):
-            if win.IS_WIN:
-                win.back_to(self.now.get("hwnd", 0), 0.6)
+            self.run_scenario(what[3:])
+        elif what in MODES:
             self.open(what)
+        elif what in EARS:
+            self.ears(what)
         elif what == "zone":
             CONTROL.signal({"type": "zone-open"})
+        elif what == "app":
+            CONTROL.signal({"type": "app-toggle"})
+        elif what == "stop":
+            CONTROL.stop()
         elif what == "chat":
             from skynet.tools import appctl
 
+            CONTROL.signal({"type": "app-show"})
             appctl.tell("quick.chat", {})
         elif what in ("desk", "pause", "next", "silent", "photo", "lock"):
             import skynet.agent  # noqa: F401 - registers the tools

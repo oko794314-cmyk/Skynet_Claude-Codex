@@ -14,6 +14,7 @@ import { welcome } from './core/welcome.js';
 import './core/commands.js';
 import './core/habits.js';
 import './core/click.js';
+import './core/menu.js';
 import * as home from './tabs/home.js';
 import * as chat from './tabs/chat.js';
 import * as notes from './tabs/notes.js';
@@ -28,9 +29,9 @@ import { capsule } from './tabs/capsule.js';
 import { memory, showonce } from './tabs/sky.js';
 import { account } from './tabs/me.js';
 import { settings } from './tabs/settings.js';
-import { earsTab } from './tabs/ears.js';
+import { startLock } from './core/lock.js';
 
-const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, ears: earsTab, settings, account };
+const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, settings, account };
 
 if (host.phone) await globalThis.skynetPhone.dress(TABS); // leaves what a phone can do and adds Defense
 startScene();
@@ -42,3 +43,4 @@ const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start'
 openTab(TABS[first] ? first : 'home');
 if (!host.phone) startIsland();
 welcome();
+if (!host.phone) startLock(); // the phone has its own, by finger

@@ -1,7 +1,7 @@
 // «Ранок»: the day as a mountain ridge. Every task with a time stands on its own point of the ridge.
 import { host } from '../core/host.js';
 import { $, icon, esc, store, toast, on, emit, dayKey, pad, plural, clamp, calm } from '../core/lib.js';
-import { head, btn, ask } from '../core/page.js';
+import { head, btn } from '../core/page.js';
 import { tasks } from '../core/tasks.js';
 import { weather } from '../core/weather.js';
 import { log } from '../core/log.js';
@@ -26,6 +26,7 @@ const dayName = (n, d) => ['Сьогодні', 'Завтра'][n] || d.toLocaleD
 export const morning = { mount(main) {
   let drawn = false;
   const draw = () => {
+    const was = $('.quick-task', main), typed = was && { time: was.time.value, title: was.title.value, on: document.activeElement === was.title };
     if (day && day <= dayKey()) day = '';
     const key = day || dayKey(), today = !day, list = tasks.of(key), open = list.filter((t) => !t.done), timed = list.filter((t) => t.time), free = list.filter((t) => !t.time);
     const d = new Date(), h = d.getHours(), hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
@@ -46,6 +47,7 @@ export const morning = { mount(main) {
     const done = list.length - open.length;
     main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
       <div class="chips-row days" role="group" aria-label="День">${week}</div>
+      <form class="quick-task"><input type="time" name="time" aria-label="Година"><input name="title" maxlength="120" autocomplete="off" placeholder="Нова справа ${forDay}" aria-label="Нова справа"><button class="btn main">${icon('plus', 18)}<span>Додати</span></button></form>
       <div class="ridge ${today ? '' : 'later'}"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
       <svg viewBox="0 0 1440 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4a38"/><stop offset=".6" stop-color="#3a2a22" stop-opacity=".9"/><stop offset="1" stop-color="#14110f" stop-opacity="0"/></linearGradient></defs><path d="${line}L1440,520L0,520Z" fill="url(#rg)"/><path class="edge" d="${line}" pathLength="1" fill="none" stroke="var(--p)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
       <i class="sun" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%" title="Зараз"></i>${marks}</div></div>
@@ -56,8 +58,19 @@ export const morning = { mount(main) {
         ${host.real ? '' : `<button type="button" class="note l" data-d="mail">${icon('mail', 22)}<span>Пошту розберу, коли під’єднаєш її в Плагінах</span></button>`}
       </div></div>`;
     drawn = true;
+    if (typed) { // a redraw (weather, the agent's plan) must not lose what is being typed
+      const f = $('.quick-task', main); f.time.value = typed.time; f.title.value = typed.title; if (typed.on) f.title.focus();
+    }
     main.dataset.tell = `${title}. ${text}`;
     const r = $('.ridge', main); r.scrollLeft = r.scrollWidth * X(now) / 1440 - r.clientWidth / 2;
+  };
+  main.onsubmit = (e) => {
+    e.preventDefault();
+    const f = e.target, raw = f.title.value.trim(); if (!raw) return f.title.focus();
+    const m = !f.time.value && raw.match(/^(\d{1,2})[:.](\d{2})\s+(.+)/); // «18:30 Подзвонити» typed in one go works too
+    const time = m && m[1] < 24 && m[2] < 60 ? `${pad(m[1])}:${m[2]}` : f.time.value;
+    f.title.value = ''; f.time.value = '';
+    tasks.add(m && time ? m[3] : raw, time, day || dayKey());
   };
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -66,16 +79,13 @@ export const morning = { mount(main) {
     else if (d === 'mail') openTab('plugins');
     else if (d === 'history') openTab('history');
     else if (b.dataset.day) { day = b.dataset.day === dayKey() ? '' : b.dataset.day; drawn = false; draw(); }
-    else if (d === 'add') {
-      const v = await ask('Нова справа', '', '18:30 Подзвонити мамі', 'Додати'); if (!v) return;
-      const m = v.match(/^(\d{1,2})[:.](\d{2})\s+(.+)/);
-      if (m && m[1] < 24 && m[2] < 60) tasks.add(m[3], `${pad(m[1])}:${m[2]}`, day || dayKey()); else tasks.add(v, '', day || dayKey());
-    } else if (b.dataset.id) {
+    else if (d === 'add') $('.quick-task input[name=title]', main).focus();
+    else if (b.dataset.id) {
       const t = tasks.of(day || dayKey()).find((x) => x.id === b.dataset.id); if (!t) return;
       const was = t.done; tasks.done(t.id, !was, day || dayKey()); if (!was) log.add('check', `Зроблено: ${t.title}`);
     }
   };
   draw();
   const offs = [on('tasks', draw), on('weather', draw), on('morning-day', () => { drawn = false; draw(); })];
-  return () => { offs.forEach((f) => f()); main.onclick = null; delete main.dataset.tell; };
+  return () => { offs.forEach((f) => f()); main.onclick = null; main.onsubmit = null; delete main.dataset.tell; };
 } };

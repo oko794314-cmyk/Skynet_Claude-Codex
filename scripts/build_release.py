@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -72,6 +73,25 @@ def add_python(stage: Path, cache: Path) -> None:
         "--quiet", env=env)
 
 
+def add_vc_runtime(stage: Path, cache: Path) -> None:
+    """msvcp140.dll для комп'ютерів без Visual C++ Redistributable: без нього бібліотеки голосу не завантажаться.
+    Береться з пакета msvc-runtime на PyPI (файли Microsoft, дозволені до поширення з програмою)."""
+    wheel = cache / "msvc_runtime.whl"
+    if not wheel.exists():
+        with urllib.request.urlopen("https://pypi.org/pypi/msvc-runtime/json") as r:
+            files = json.load(r)["urls"]
+        url = next(f["url"] for f in files if f["filename"].endswith("cp312-cp312-win_amd64.whl"))
+        with urllib.request.urlopen(url) as r:
+            wheel.write_bytes(r.read())
+    with zipfile.ZipFile(wheel) as z:
+        for item in z.namelist():
+            name = item.rsplit("/", 1)[-1].lower()
+            if name.startswith("msvcp140") and name.endswith(".dll"):
+                (stage / "python" / name).write_bytes(z.read(item))
+    if not (stage / "python" / "msvcp140.dll").exists():
+        sys.exit("У пакеті msvc-runtime не знайшлося msvcp140.dll")
+
+
 def add_core(stage: Path) -> None:
     """Лише відстежувані git-ом файли: локальні ключі (.env) і чернетки в збірку не потрапляють."""
     files = subprocess.run(["git", "ls-files", "-z", "--", *CORE], cwd=ROOT, check=True,
@@ -94,6 +114,7 @@ def main() -> None:
     stage.mkdir(parents=True)
     build_window(stage, out / "target")
     add_python(stage, out / "cache")
+    add_vc_runtime(stage, out / "cache")
     add_core(stage)
     shutil.copy2(ROOT / "desktop" / "src-tauri" / "icons" / "icon.ico", stage / "Skynet.ico")
     setup = out / "Skynet-Setup.exe"

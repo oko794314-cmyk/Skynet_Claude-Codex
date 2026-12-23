@@ -11,6 +11,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -148,7 +149,15 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from skynet.tools import ears as ears_tools
 
             ears_tools.EARS = ears
-            ears_keys = hotkeys(ears, asyncio.get_running_loop()) if llm is None else []
+            loop = asyncio.get_running_loop()
+
+            def listen(job: str) -> None:  # called on a hotkey's thread
+                if job == "talk":
+                    loop.call_soon_threadsafe(ears.talk)
+                else:
+                    asyncio.run_coroutine_threadsafe(ears.toggle(job), loop)
+
+            quick.ears = listen
             events_watch = None
             if llm is None:
                 await asyncio.to_thread(quick.start)
@@ -170,8 +179,6 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             finally:
                 plan_tools.PLAN = None
                 ears_tools.EARS = None
-                for remove in ears_keys:
-                    remove()
                 quick.stop()
                 if events_watch:
                     events_watch.cancel()
@@ -218,11 +225,12 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     voice = voice_router(lambda: app.state.agent, save_env, token)
     app.include_router(voice)
     from .ears.engine import Ears
-    from .ears.routes import ears_router, hotkeys
+    from .ears.routes import ears_router
 
-    ears = Ears(cfg.data_dir, voice.recognizer)
+    ears = Ears(cfg.data_dir)
+    voice.recognizer.own = ears.local
     app.state.ears = ears
-    app.include_router(ears_router(ears))
+    app.include_router(ears_router(ears, token))
     from .desktop_messengers import messenger_router
 
     messengers, telegram = messenger_router(save_env)
@@ -247,7 +255,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     from skynet.tools import appctl
 
-    quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model)
+    quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model,
+                  running=lambda: set(ears.on), stop_key=cfg.stop_hotkey)
     app.state.quick = quick
     app.include_router(quick_router(quick, scenarios))
 
@@ -448,8 +457,7 @@ def _exit_when_parent_closes() -> None:
     """The window keeps our stdin open; when it closes (even if it crashes), the core exits too."""
     def watch() -> None:
         try:
-            while sys.stdin.buffer.read(1024):
-                pass
+            _wait_for_stdin_eof()
         finally:
             from .accounts.share import stop_all
 
@@ -457,6 +465,28 @@ def _exit_when_parent_closes() -> None:
             os._exit(0)
 
     threading.Thread(target=watch, name="skynet-parent-watch", daemon=True).start()
+
+
+def _wait_for_stdin_eof() -> None:
+    if sys.platform != "win32":
+        while sys.stdin.buffer.read(1024):
+            pass
+        return
+    # On Windows a read that waits on the pipe holds its handle, and anything else that asks about stdin waits too:
+    # loading numpy's libraries does, so the core hung on start. Look into the pipe now and then instead of waiting in it.
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    fd = sys.stdin.fileno()
+    pipe = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+    peek = ctypes.windll.kernel32.PeekNamedPipe
+    waiting = wintypes.DWORD()
+    while peek(pipe, None, 0, None, ctypes.byref(waiting), None):  # fails once the other end is closed
+        if waiting.value:
+            os.read(fd, waiting.value)
+        else:
+            time.sleep(0.5)
 
 
 def main() -> None:

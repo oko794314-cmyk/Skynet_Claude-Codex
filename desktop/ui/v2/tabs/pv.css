@@ -11,7 +11,7 @@
 .ridge{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;flex:1;min-height:440px;max-height:640px}
 .ridge .inner{position:relative;flex:1 0 900px}
 .ridge svg{position:absolute;inset:0;width:100%;height:100%}
-.ridge .edge{stroke-dasharray:1;animation:draw 1.6s var(--ease) both}.dawn:not(.enter) .edge{animation:none}@keyframes draw{from{stroke-dashoffset:1}}
+.ridge .edge{animation:ridge-in 1.6s var(--ease) both}.dawn:not(.enter) .edge{animation:none}@keyframes ridge-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .ridge .glow{position:absolute;width:560px;height:560px;margin:-280px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--p) 42%,transparent),transparent);animation:breathe 7s ease-in-out infinite;pointer-events:none}
 @keyframes breathe{50%{scale:1.14;opacity:.8}}
 .ridge .sun{position:absolute;width:18px;height:18px;margin:-9px;border-radius:9px;background:#fff6e6;box-shadow:0 0 0 8px #fff0d833,0 0 30px 14px color-mix(in srgb,var(--p) 55%,transparent);animation:breathe 3s ease-in-out infinite}
@@ -62,7 +62,7 @@
 .arm i{position:absolute;left:-8px;bottom:-30px;width:24px;height:40px;border-radius:7px;background:linear-gradient(180deg,var(--p1),var(--p2))}
 .pill-bar{display:flex;align-items:center;gap:12px;padding:8px 26px;border-radius:40px;background:#1c1714e8;border:1px solid var(--line);box-shadow:0 14px 34px #0007}.pill-bar .go{width:58px;height:58px;border-radius:29px;margin:0}
 .like[aria-pressed=true]{color:var(--p)}.like[aria-pressed=true] path{fill:currentColor}
-.volrow{display:flex;align-items:center;gap:12px;width:min(300px,100%);color:var(--dim)}
+.volrow,.seekrow{display:flex;align-items:center;gap:12px;width:min(300px,100%);color:var(--dim)}.seekrow small{font-variant-numeric:tabular-nums;min-width:40px;text-align:center}.seekrow.off{opacity:.4}
 .vinyl-page aside h2{font-size:19px;margin-bottom:16px}
 .songs{display:grid;gap:14px}.songs button{display:flex;align-items:center;gap:16px;text-align:left;padding:6px;border-radius:22px;transition:background .2s,transform .25s var(--ease)}.songs button:hover{background:#ffe6cd0d;transform:translateX(-6px)}
 .songs i{position:relative;width:96px;height:96px;flex:none;border-radius:18px;background:var(--raise) center/cover;display:grid;place-items:center;box-shadow:0 12px 28px #0008;overflow:hidden}
@@ -284,7 +284,7 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .key small{font-size:10.5px;line-height:1.15;color:var(--p);overflow:hidden;overflow-wrap:anywhere}
 .kb-say{margin:12px 0 0;color:var(--soft);font-weight:600}
 .a-keys{display:grid!important;grid-template-columns:repeat(4,18px);gap:5px;place-content:center}.a-keys i{display:block;width:18px;height:18px;border-radius:5px;background:#ffe6cd24;transition:translate .2s}.stile:hover .a-keys i:nth-child(odd){translate:0 3px;background:var(--p)}
-.a-phone i{position:absolute;right:30%;top:30%;width:12px;height:12px;border-radius:50%;background:var(--p)}
+.a-safety i{position:absolute;right:30%;top:30%;width:12px;height:12px;border-radius:50%;background:var(--p)}
 /* a nicer scroll thumb */
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,color-mix(in srgb,var(--p) 55%,#4a3e35),color-mix(in srgb,var(--p) 22%,#4a3e35)) content-box}
 .sec p.muted .ic{display:inline-block;vertical-align:-3px;margin-right:6px}
@@ -297,3 +297,7 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .spend button:hover i,.spend button[aria-pressed=true] i{filter:brightness(1.18);scale:1.12 1}
 @keyframes grow{from{transform:scaleY(0)}}
 .spend-say{color:var(--soft);font-size:14px;margin:10px 0 0;min-height:2.6em}
+.quick-task{display:flex;gap:10px;width:calc(100% - 64px);max-width:1200px;margin:12px auto 0;position:relative;z-index:3}
+.quick-task input{min-width:0;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:#1b1714cc;color:var(--ink);font:inherit;color-scheme:dark;transition:border-color .2s,box-shadow .3s}
+.quick-task input[name=title]{flex:1}.quick-task input:focus{outline:0;border-color:var(--p);box-shadow:0 0 0 3px color-mix(in srgb,var(--p) 22%,transparent)}
+@container (max-width:700px){.quick-task{width:calc(100% - 32px);flex-wrap:wrap}.quick-task input[name=title]{flex:1 0 100%;order:-1}}

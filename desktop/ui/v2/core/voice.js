@@ -1,7 +1,7 @@
-// Speaking and listening. In the app the core does both (Ukrainian neural voice, Whisper);
+// Speaking and listening. In the app the core does both (Ukrainian neural voice, its own recognition);
 // in a browser the browser's own are used, when it has them.
 import { toast } from './lib.js';
-import { host, post, api } from './host.js';
+import { host, post, socket } from './host.js';
 import { pref } from './prefs.js';
 
 const phone = globalThis.skynetPhone; // Android speaks and listens by itself
@@ -44,58 +44,67 @@ export function say(text, done) {
   return true;
 }
 
-function wav(chunks, rate) {
-  const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
-  let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
-  const ratio = rate / 16000, len = Math.floor(n / ratio), buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
-  const tag = (p, t) => [...t].forEach((ch, i) => v.setUint8(p + i, ch.charCodeAt(0)));
-  tag(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); tag(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); tag(36, 'data'); v.setUint32(40, len * 2, true);
-  for (let i = 0; i < len; i++) {
-    const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let s = 0;
-    for (let j = a; j < b; j++) s += all[j];
-    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s / Math.max(1, b - a))) * 32767, true);
-  }
-  return new Blob([buf], { type: 'audio/wav' });
-}
+const RATE = 16000, LOUD = 0.012;
+/** The last measured delays on this computer, ms: from the voice to the first word, and from the last sound to the finished text. */
+export const delay = JSON.parse(localStorage.getItem('sk-mic-delay') || '{}');
+const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(delay)); // of this computer, so not in the account
 
-/** Records until the person stops talking (or calls stop), then gives the words.
-    fn: {state('listening'|'thinking'), done(text), fail(message)}. Returns {stop, cancel}. */
-export function listen(fn) {
+/** Live words from the microphone.
+    fn: {state('listening'|'thinking'), words(text) while the person speaks, level(rms), done(text), fail(message)}.
+    o.turn: ends by itself when the person has said their piece (a conversation); otherwise it listens until stop(),
+    or until half a minute of silence. Returns {stop, cancel}. */
+export function listen(fn, o = {}) {
   if (phone) return phone.listen(fn);
-  let stream = null, ctx = null, over = false, heard = false, quietAt = 0;
-  const chunks = [], started = Date.now();
-  const release = () => { stream?.getTracks().forEach((t) => t.stop()); ctx?.close(); ctx = null; };
-  const stop = async () => {
+  let stream = null, ctx = null, ws = null, over = false, stopped = 0, ready = false;
+  let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false;
+  const waiting = [], all = () => `${said} ${guess}`.trim();
+  const release = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; ctx?.close(); ctx = null; };
+  const finish = (error) => {
     if (over) return;
-    over = true;
-    const rate = ctx?.sampleRate;
-    release();
-    if (!chunks.length) return fn.done('');
-    fn.state('thinking');
-    try { fn.done((await (await post('/voice/transcribe?language=uk', wav(chunks, rate), 'audio/wav')).json()).text.trim()); }
-    catch (e) { fn.fail(e.message); }
+    over = true; release(); clearTimeout(rest);
+    if (ws) { ws.onmessage = ws.onclose = null; ws.close(); }
+    if (stopped && !error) { delay.last = Date.now() - stopped; keepDelay(); }
+    if (error && !all()) fn.fail(error); else { fn.done(all()); if (error) toast(error); } // what was heard is never lost
   };
+  const stop = () => {
+    if (over || stopped) return;
+    stopped = Date.now(); release(); fn.state('thinking');
+    if (ready) ws.send('{"type":"end"}');
+    setTimeout(() => finish(all() ? '' : 'Розпізнавання не відповіло'), 20000);
+  };
+  const send = (x) => { if (ready) ws.send(x); else waiting.push(x); };
   (async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    } catch { over = true; return fn.fail('Немає доступу до мікрофона'); }
-    if (over) return release();
-    ctx = new AudioContext();
-    const node = ctx.createScriptProcessor(4096, 1, 1);
+    // the line and the microphone open together; what is said meanwhile waits and is not lost
+    ws = socket('/ears/mic');
+    ws.onopen = () => { ready = true; waiting.splice(0).forEach((x) => ws.send(x)); if (stopped) ws.send('{"type":"end"}'); };
+    ws.onclose = () => finish('Зв’язок із ядром обірвався');
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'error') return finish(m.message);
+      if (m.type === 'end') return finish();
+      if (m.final) { said = `${said} ${m.text}`.trim(); guess = ''; } else guess = m.text;
+      if (m.text && !seen) { seen = true; if (voiceAt) { delay.first = Date.now() - voiceAt; keepDelay(); } }
+      if (m.text) quietAt = Date.now();
+      fn.words?.(all());
+      // a conversation: after a finished phrase the person has a moment to go on
+      if (o.turn) { clearTimeout(rest); if (m.final && m.text) rest = setTimeout(finish, 300); }
+    };
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+    catch { return finish('Немає доступу до мікрофона'); }
+    if (over || stopped) return release();
+    ctx = new AudioContext({ sampleRate: RATE });
+    const node = ctx.createScriptProcessor(1024, 1, 1);
     ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
     node.onaudioprocess = (e) => {
-      if (over) return;
-      const data = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(data));
-      const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length), loud = rms > 0.015, now = Date.now();
-      fn.level?.(rms);
-      if (loud) { heard = true; quietAt = now; }
-      if ((heard && now - quietAt > 1600) || now - started > 60000 || (!heard && now - started > 9000)) stop();
+      if (over || stopped) return;
+      const data = e.inputBuffer.getChannelData(0), pcm = new Int16Array(data.length); let sum = 0;
+      for (let i = 0; i < data.length; i++) { const x = Math.max(-1, Math.min(1, data[i])); pcm[i] = x * 32767; sum += x * x; }
+      const rms = Math.sqrt(sum / data.length), now = Date.now();
+      send(pcm.buffer); fn.level?.(rms);
+      if (rms > LOUD) { voiceAt ||= now; quietAt = now; }
+      if (now - quietAt > (o.turn && !seen ? 9000 : 30000)) stop();
     };
     fn.state('listening');
   })();
-  return { stop, cancel: () => { over = true; release(); fn.done(''); } };
+  return { stop, cancel: () => { if (over) return; said = guess = ''; finish(); } };
 }
-
-/** Which recogniser the core uses, for Settings. */
-export const engines = () => api('/voice/engine');
