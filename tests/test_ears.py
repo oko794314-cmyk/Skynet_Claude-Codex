@@ -626,3 +626,93 @@ def test_zone_boxes_of_two_model_families():
     assert read_boxes('[{"bbox_2d":[200,100,600,300],"text":"Так"}]')[0]["x"] == 0.2
     assert len(read_boxes('[{"box_2d":[0,0,50,50],"text":"a"},{"box_2d":[0,0,5')) == 1  # cut off
     assert read_boxes("нічого") == [] and read_boxes('[{"box_2d":[1],"text":"a"},{"text":"b"}]') == []
+
+
+# ---- off means off ----
+
+async def test_subtitles_go_off_at_once_while_the_recognizer_is_busy(kit):
+    await kit.e.start("captions")
+    await settle()
+    ear(kit, "them").finish = lambda: None  # never answers
+    t = time.monotonic()
+    await kit.e.stop("captions")
+    assert time.monotonic() - t < 1 and not kit.e.on and not kit.e.pipes
+    assert kit.shown[-1]["state"] == "off"
+
+
+async def test_a_recording_looks_off_before_its_last_words_are_read(kit):
+    await kit.e.start("record")
+    await settle()
+    them = ear(kit, "them")
+    them.finish = lambda: None
+    ending = asyncio.create_task(kit.e.stop("record"))
+    await settle()
+    assert not kit.e.on and kit.e.state()["record"] is None
+    again = asyncio.create_task(kit.e.toggle("record"))  # on, and off again before the first one ended
+    await settle()
+    await kit.e.toggle("record")
+    them.say("Останнє слово.", True)
+    them.over.set()
+    rec = await ending
+    await again
+    assert [x["text"] for x in kit.e.library.lines(rec["id"])] == ["Останнє слово."]
+    assert not kit.e.on and not kit.e.pipes
+
+
+async def test_the_last_dictated_phrase_is_still_typed(kit):
+    await kit.e.start("dictate")
+    await settle()
+    me = ear(kit, "me")
+    me.finish = lambda: (me.say("Кінець.", True), me.over.set())
+    await kit.e.stop("dictate")
+    await settle()
+    assert kit.typed == ["Кінець. "]
+
+
+async def test_waiting_for_the_model_is_shown_and_can_be_stopped(kit):
+    await kit.e.start("captions")
+    await settle()
+    ear(kit, "them").ready, kit.e.local.part = False, 0.42
+    kit.now[0] += 3000  # a slow download is not a forgotten listener
+    await asyncio.sleep(1.1)
+    assert "42%" in kit.shown[-1]["text"] and kit.e.on
+    await kit.e.stop("captions")
+    assert not kit.e.on and kit.shown[-1]["state"] == "off"
+
+
+async def test_silence_from_the_start_is_explained_once(kit):
+    await kit.e.start("captions")
+    kit.now[0] += 9
+    await asyncio.sleep(2.2)
+    assert [e["text"][:9] for e in kit.shown if e["state"] == "note"] == ["Поки тихо"]
+
+
+async def test_an_empty_recording_says_so(kit):
+    await kit.e.start("record")
+    await kit.e.stop("record")
+    assert "порожній" in kit.e.error and kit.shown[-1]["state"] == "note"
+
+
+async def test_who_stops_waiting_does_not_start_a_second_download(tmp_path, monkeypatch):
+    m, calls = local.LocalModel(tmp_path), []
+
+    async def fetch():
+        calls.append(1)
+        await asyncio.sleep(0.1)
+
+    monkeypatch.setattr(m, "_fetch", fetch)
+    monkeypatch.setattr(m, "_load", lambda language: object())
+    first = asyncio.create_task(m.get("uk"))
+    await asyncio.sleep(0.02)
+    first.cancel()
+    await m.get("uk")
+    assert calls == [1] and m.loaded
+    await m.close()
+
+
+def test_a_missing_sound_module_is_told_at_once():
+    said, src = [], capture.Speakers()
+    src.open = lambda: (_ for _ in ()).throw(capture.NoModule("бракує модуля"))
+    t = time.monotonic()
+    src._run(lambda pcm: None, said.append)
+    assert said == ["бракує модуля"] and time.monotonic() - t < 0.5

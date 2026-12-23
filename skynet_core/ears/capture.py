@@ -79,6 +79,10 @@ class Steady:
         return out
 
 
+class NoModule(NoSound):
+    """Trying again will not help."""
+
+
 class Source(Protocol):
     def start(self, sink: Sink, fail: Callable[[str], None]) -> None: ...
     def stop(self) -> None: ...
@@ -113,7 +117,7 @@ class _Threaded:
                 steady, close, changed = self.open()
             except Exception as e:  # noqa: BLE001 - drivers raise their own types
                 tries += 1
-                if tries >= 5:  # headphones may be between two states for a second or two
+                if tries >= 5 or isinstance(e, NoModule):  # headphones may be between two states for a second or two
                     fail(str(e) if isinstance(e, NoSound) else f"не вдалося відкрити звук: {str(e)[:160]}")
                     return
                 self._stop.wait(1)
@@ -157,11 +161,11 @@ class Speakers(_Threaded):
 
     def open(self) -> tuple[Steady, Callable[[], None], Callable[[], bool]]:
         if sys.platform != "win32":
-            raise NoSound("звук комп'ютера можна слухати лише на Windows")
+            raise NoModule("звук комп'ютера можна слухати лише на Windows")
         try:
             import pyaudiowpatch as pa
         except ImportError:
-            raise NoSound("бракує модуля звуку: запусти build-app.bat ще раз") from None
+            raise NoModule("бракує модуля звуку: запусти build-app.bat ще раз") from None
         device = _speakers_id()
         audio = pa.PyAudio()  # a new one each time: PortAudio reads the list of devices only when it starts
         try:
@@ -197,7 +201,7 @@ class Microphone(_Threaded):
         try:
             import sounddevice as sd
         except (ImportError, OSError):
-            raise NoSound("мікрофон недоступний: бракує модуля звуку") from None
+            raise NoModule("мікрофон недоступний: бракує модуля звуку") from None
         steady = Steady(RATE, 1)
         try:
             stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=RATE // 50,
