@@ -1,5 +1,5 @@
 // «Режими»: a big dial. The chosen mode stays until it is switched off.
-import { $, $$, icon, esc, store, on, calm, plural, sheet } from '../core/lib.js';
+import { $, $$, icon, esc, store, on, calm, plural, sheet, uid } from '../core/lib.js';
 import { btn, mascot } from '../core/page.js';
 import { apps } from '../core/apps.js';
 import { run, quiet } from '../core/actions.js';
@@ -12,11 +12,22 @@ const BASE = [
   { id: 'game', name: 'Гра', icon: 'gamepad-2', volume: 70, warmth: 0, quiet: true, scene: 'dyuny', apps: [] },
   { id: 'chill', name: 'Чіл', icon: 'coffee', volume: 40, warmth: 45, quiet: false, scene: 'more', music: true, apps: [] },
   { id: 'night', name: 'Ніч', icon: 'moon', volume: 10, warmth: 75, quiet: true, scene: 'nich', apps: [] },
+  { id: 'study', name: 'Навчання', icon: 'graduation-cap', volume: 15, warmth: 20, quiet: true, scene: 'lis', apps: [], timer: 45 },
+  { id: 'film', name: 'Кіно', icon: 'clapperboard', volume: 80, warmth: 35, quiet: true, scene: 'nich', apps: [] },
+  { id: 'stream', name: 'Стрім', icon: 'radio', volume: 55, warmth: 0, quiet: true, scene: 'siayvo', apps: [] },
+  { id: 'sport', name: 'Спорт', icon: 'dumbbell', volume: 90, warmth: 0, quiet: true, scene: 'dyuny', music: true, apps: [], timer: 30 },
+  { id: 'read', name: 'Читання', icon: 'book-open', volume: 10, warmth: 60, quiet: true, scene: 'snih', apps: [] },
+  { id: 'call', name: 'Дзвінок', icon: 'phone', volume: 60, warmth: 10, quiet: true, scene: 'more', apps: [], pause: true },
   { id: 'own', name: 'Своя', icon: 'sparkles', volume: 50, warmth: 20, quiet: false, scene: 'siayvo', apps: [] },
 ];
-const SAY = { work: 'йду працювати', game: 'йду грати', chill: 'відпочиваю', night: 'на добраніч', own: 'мій режим' };
+const PICK = ['sparkles', 'star', 'heart', 'rocket', 'brain', 'headphones', 'book-open', 'coffee', 'gamepad-2', 'sprout'];
+const SAY = { work: 'йду працювати', game: 'йду грати', chill: 'відпочиваю', night: 'на добраніч', own: 'мій режим', study: 'вчитися', film: 'дивимось кіно', stream: 'починаю стрім', sport: 'тренування', read: 'почитаю', call: 'у мене дзвінок' };
 export const modes = {
-  all: () => store.get('modes', null) || BASE,
+  /** Saved modes plus the ready ones that appeared later. */
+  all() {
+    const mine = store.get('modes', null);
+    return mine ? [...mine, ...BASE.filter((b) => !mine.some((m) => m.id === b.id))] : BASE;
+  },
   save: (l) => store.set('modes', l),
   get active() { return store.get('mode', null); },
   enter(id) {
@@ -26,6 +37,8 @@ export const modes = {
     run({ kind: 'volume', value: m.volume }, m.name); run({ kind: 'warmth', value: m.warmth }, m.name); run({ kind: 'scene', value: m.scene }, m.name);
     run({ kind: 'quiet', value: m.quiet ? 600 : 0 }, m.name);
     if (m.music) run({ kind: 'music' }, m.name);
+    if (m.pause) run({ kind: 'music', value: 'pause' }, m.name);
+    if (m.timer) run({ kind: 'timer', value: m.timer }, m.name);
     [...new Set([...(m.apps || []), ...(id === 'own' ? store.get('pins', []) : [])])].forEach((a) => run({ kind: 'app', value: a }, m.name));
   },
   leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); } log.add('power', 'Вимкнув режим'); },
@@ -47,7 +60,7 @@ export const modesTab = { mount(main) {
       <circle cx="${C}" cy="${C}" r="${R}" class="disc"/><circle cx="${C}" cy="${C}" r="${IN}" class="hole"/>
       <path d="${wedge(-16, 16)}" class="sel"/>
       <g class="wheel">${Array.from({ length: 72 }, (_, i) => `<line x1="${C}" y1="${C - R + 8}" x2="${C}" y2="${C - R + (i % 6 ? 20 : 28)}" transform="rotate(${i * 5} ${C} ${C})" class="tick"/>`).join('')}
-      ${Array.from({ length: n() * 2 }, (_, j) => { const m = modes.all()[j % n()]; return `<g class="slot" data-j="${j}" transform="rotate(${j * STEP} ${C} ${C})"><path d="${wedge(-15, 15)}" class="hit"/><g transform="translate(${C - 16} ${C - R + 62})">${icon(m.icon, 32)}</g><text x="${C}" y="${C - R + 124}">${m.name}</text><circle cx="${C}" cy="${C - R + 142}" r="5" class="live"/></g>`; }).join('')}</g>
+      ${Array.from({ length: 10 }, (_, j) => `<g class="slot" data-j="${j}" transform="rotate(${j * STEP} ${C} ${C})"><path d="${wedge(-15, 15)}" class="hit"/><g class="ico" transform="translate(${C - 16} ${C - R + 62})"></g><text x="${C}" y="${C - R + 124}"></text><circle cx="${C}" cy="${C - R + 142}" r="5" class="live"/></g>`).join('')}</g>
       <path d="M${C - 13},0h26l-13,18z" class="mark"/></svg>${mascot(190)}</div></div>`;
   const wheel = $('.wheel', main), dial = $('.dial', main);
   function draw() {
@@ -55,7 +68,7 @@ export const modesTab = { mount(main) {
     page.classList.toggle('night', m.id === 'night');
     $('h1', main).textContent = m.name;
     $('.mh p', main).innerHTML = `Крути коліщатко або скажи «${SAY[m.id] || m.name.toLowerCase()}».<br>Комп’ютер сам підлаштується.`;
-    $('.mh .chips-row', main).innerHTML = btn(act ? 'Вимкнути режим' : `Увімкнути «${m.name}»`, act ? 'power' : 'play', 'data-m="on"', !act) + btn('Налаштувати', 'sliders-horizontal', 'data-m="edit"');
+    $('.mh .chips-row', main).innerHTML = btn(act ? 'Вимкнути режим' : `Увімкнути «${m.name}»`, act ? 'power' : 'play', 'data-m="on"', !act) + btn('Налаштувати', 'sliders-horizontal', 'data-m="edit"') + btn('Новий режим', 'plus', 'data-m="new"');
     const names = apps.all().filter((a) => m.apps?.includes(a.id)).map((a) => a.n);
     $('.facts', main).innerHTML = [
       [m.quiet ? 'bell-off' : 'bell', m.quiet ? 'Тиша' : 'Усе чутно', m.quiet ? 'Не відволікаю' : 'Сповіщення приходять'],
@@ -64,16 +77,39 @@ export const modesTab = { mount(main) {
       ['app-window', names.length ? `${names.length} ${plural(names.length, 'програма', 'програми', 'програм')}` : 'Без програм', names.join(', ') || 'додай у «Налаштувати»'],
     ].map(([i, t, s], k) => `<div style="--i:${k}">${icon(i, 24)}<b>${t}</b><small>${esc(s)}</small></div>`).join('');
     wheel.style.transform = `rotate(${-pos * STEP}deg)`;
-    $$('.slot', main).forEach((g) => { g.classList.toggle('on', +g.dataset.j === mod(pos, n() * 2)); g.classList.toggle('active', modes.active === modes.all()[g.dataset.j % n()].id); });
+    $$('.slot', main).forEach((g) => {
+      const d = mod(+g.dataset.j - pos + 5, 10) - 5, it = modes.all()[mod(pos + d, n())];
+      if (g.dataset.id !== `${it.id}${it.icon}${it.name}`) {
+        g.dataset.id = `${it.id}${it.icon}${it.name}`;
+        $('.ico', g).innerHTML = icon(it.icon, 32);
+        $('text', g).textContent = it.name;
+      }
+      g.classList.toggle('on', d === 0);
+      g.classList.toggle('active', modes.active === it.id);
+    });
     dial.setAttribute('aria-valuetext', m.name);
   }
   const go = (d) => { if (d) { pos += d; draw(); } };
   main.onclick = (e) => {
     const s = e.target.closest('.slot');
-    if (s) { if (dragged) return; const size = n() * 2; let d = mod(+s.dataset.j - pos, size); if (d > size / 2) d -= size; go(d); return; }
+    if (s) { if (!dragged) go(mod(+s.dataset.j - pos + 5, 10) - 5); return; }
     const b = e.target.closest('[data-m]'); if (!b) return;
-    if (b.dataset.m === 'on') { const m = cur(); if (modes.active === m.id) modes.leave(); else modes.enter(m.id); draw(); } else edit();
+    if (b.dataset.m === 'on') { const m = cur(); if (modes.active === m.id) modes.leave(); else modes.enter(m.id); draw(); }
+    else if (b.dataset.m === 'new') create(); else edit();
   };
+  function create() {
+    sheet('Новий режим', (b, close) => {
+      let ic = PICK[0];
+      b.innerHTML = `<form><input class="field" name="n" maxlength="14" required aria-label="Назва режиму" placeholder="Назва, напр. Малювання"><div class="chips-row">${PICK.map((p) => `<button type="button" class="chip" data-ic="${p}" aria-pressed="${p === ic}" aria-label="${p}">${icon(p, 20)}</button>`).join('')}</div><button class="btn main">Створити</button></form>`;
+      $('form', b).onclick = (e) => { const c = e.target.closest('[data-ic]'); if (!c) return; ic = c.dataset.ic; $$('[data-ic]', b).forEach((x) => x.setAttribute('aria-pressed', x === c)); };
+      $('form', b).onsubmit = (e) => {
+        e.preventDefault();
+        const name = e.target.n.value.trim(); if (!name) return;
+        const l = [...modes.all(), { id: `m${uid()}`, name, icon: ic, volume: 40, warmth: 20, quiet: false, scene: 'hory', apps: [] }];
+        modes.save(l); pos = l.length - 1; close(); draw(); edit();
+      };
+    });
+  }
   function edit() {
     const l = modes.all(), m = l[mod(pos, l.length)];
     sheet(`Режим «${m.name}»`, (b, close) => {

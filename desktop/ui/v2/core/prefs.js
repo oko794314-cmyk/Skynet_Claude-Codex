@@ -9,7 +9,7 @@ export const DEFAULTS = {
   dots: true, // stars and snow on the background
   sideRight: false, sideOrder: [], sideHidden: [],
   start: 'last', // which tab opens first
-  isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
+  deskIsle: true, isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
   hotkeys: true,
   voice: 'male', // the core's Ukrainian voice
   beeps: true, reminders: true, quietFrom: '', quietTo: '',

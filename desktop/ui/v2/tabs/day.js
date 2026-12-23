@@ -4,6 +4,8 @@ import { head, btn, mascot, fmtTime } from '../core/page.js';
 import { log } from '../core/log.js';
 import { run } from '../core/actions.js';
 import { host, api } from '../core/host.js';
+import { moment } from './day-scene.js';
+import { appIcon } from '../core/appicon.js';
 
 /* ---------- Історія дня ---------- */
 export const history = { mount(main) {
@@ -12,10 +14,10 @@ export const history = { mount(main) {
     const mine = log.all().filter((e) => dayKey(new Date(e.at)) === dayKey());
     const items = [...mine, ...journal].sort((a, b) => a.at - b.at);
     const cur = items.find((e) => e.id === picked) || items.at(-1);
-    const at = cur ? items.indexOf(cur) : 0;
+    const at = cur ? items.indexOf(cur) : 0, m = cur && moment(cur);
     main.innerHTML = `<div class="page day story-day">${head('Історія дня', 'Усе, що ти і Скайнет зробили сьогодні. Крути стрічку внизу.', items.length ? btn('Очистити', 'trash-2', 'data-d="clear"') : '')}
-      ${cur ? `<div class="moment"><div class="shot box" data-ic="${cur.icon}"><i class="ring"></i>${icon(cur.icon, 84, 1.3)}<span class="ghost">${[...Array(14)].map((_, i) => `<em style="--i:${i}"></em>`).join('')}</span></div><div class="about"><small>${fmtTime(cur.at)}</small><h2>${esc(cur.text)}</h2><p class="muted">${at + 1} із ${items.length} за сьогодні</p><div class="chips-row">${cur.undo ? btn('Повернути як було', 'rotate-ccw', 'data-d="undo"', true) : ''}${cur.act ? btn('Повторити', 'repeat', 'data-d="again"', true) : ''}${cur.local !== false ? btn('Прибрати запис', 'x', 'data-d="del"') : ''}</div></div></div>
-      <div class="reel">${items.map((e) => `<button type="button" data-id="${e.id}" aria-pressed="${e.id === cur.id}">${icon(e.icon, 20)}<small>${fmtTime(e.at)}</small><span>${esc(e.text)}</span></button>`).join('')}</div>
+      ${cur ? `<div class="moment"><div class="shot box">${m.art}</div><div class="about"><small>${fmtTime(cur.at)} · ${m.title}</small><h2>${esc(cur.text)}</h2>${m.by}${m.how}<p class="muted">${at + 1} із ${items.length} за сьогодні</p><div class="chips-row">${cur.undo ? btn('Повернути як було', 'rotate-ccw', 'data-d="undo"', true) : ''}${cur.act ? btn('Повторити', 'repeat', 'data-d="again"', true) : ''}${cur.local !== false ? btn('Прибрати запис', 'x', 'data-d="del"') : ''}</div></div></div>
+      <div class="reel">${items.map((e) => `<button type="button" data-id="${e.id}" aria-pressed="${e.id === cur.id}">${e.act?.kind === 'app' ? appIcon(String(e.act.value), e.icon, 20) : icon(e.icon, 20)}<small>${fmtTime(e.at)}</small><span>${esc(e.text)}</span></button>`).join('')}</div>
       <div class="ruler" aria-hidden="true"><i style="left:${items.length > 1 ? at / (items.length - 1) * 100 : 50}%"></i></div>`
     : `<div class="empty-state">${mascot(170)}<p>Сьогодні ще нічого не було. Напиши щось на Головній, і воно з’явиться тут.</p>${btn('На Головну', 'house', 'data-go="home"', true)}</div>`}</div>`;
     main.cur = cur;

@@ -144,7 +144,7 @@ export function mountCloud(box, localName) {
         try {
           const v = await v1('invite', {}), link = v.url || (session.server ? `${session.server}/d#${v.code}` : '');
           if (!b.isConnected) return;
-          b.innerHTML = `${v.qr ? `<img class="qr" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>Наведи камеру телефона на QR або введи цей код на іншому комп’ютері. Він живе дві хвилини.</p><pre class="codes">${esc(link || v.code)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
+          b.innerHTML = `${v.qr ? `<img class="qr-code" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>Наведи камеру телефона на QR або введи цей код на іншому комп’ютері. Він живе дві хвилини.</p><pre class="codes">${esc(link || v.code)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
           b.onclick = (e) => { if (e.target.closest('[data-x=copy]')) navigator.clipboard?.writeText(link || v.code).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати')); };
           t = setTimeout(() => { b.innerHTML = `<p>Код згорів.</p>${btn('Новий код', 'rotate-ccw', 'data-x="new"', true)}`; b.onclick = (e) => { if (e.target.closest('[data-x=new]')) show(); }; }, 118000);
         } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }

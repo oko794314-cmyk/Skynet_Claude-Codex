@@ -41,6 +41,8 @@ MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
+from .accounts.server import qr_svg
+from .recorder import Recorder, icon_png, press
 from . import tidy, warmth
 from .access import ACCESS
 from .undo import UNDO
@@ -549,6 +551,53 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             return []
         cat = await asyncio.to_thread(apps.catalog)
         return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
+
+    # ---------------- «Покажи раз»: record what the person does, repeat it on their command ----------------
+
+    recorder = Recorder()
+    icons: dict[str, bytes] = {}
+
+    @router.get("/system/record")
+    def record_state() -> dict[str, Any]:
+        return recorder.state()
+
+    @router.post("/system/record/start")
+    def record_start() -> dict[str, Any]:
+        try:
+            recorder.start()
+        except RuntimeError as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return recorder.state()
+
+    @router.post("/system/record/stop")
+    def record_stop() -> dict[str, Any]:
+        return {"steps": recorder.stop()}
+
+    @router.post("/system/keys", status_code=204)
+    def press_keys(body: dict[str, str]) -> Response:
+        try:
+            press(body.get("keys", ""))
+        except (ValueError, RuntimeError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return Response(status_code=204)
+
+    @router.get("/system/app-icon")
+    async def app_icon(name: str) -> Response:
+        import asyncio
+
+        apps = getattr(get_agent(), "apps", None)
+        key = name.split(":", 1)[-1].casefold()
+        if apps is not None and key not in icons:
+            cat = await asyncio.to_thread(apps.catalog)
+            hit = next((e for e in cat if e.name.casefold() == key), None) or next((e for e in cat if key in e.name.casefold()), None)
+            icons[key] = await asyncio.to_thread(icon_png, hit.target) if hit and hit.kind != "store" else b""
+        if not icons.get(key):
+            raise HTTPException(404, {"message": "Значка немає"})
+        return Response(icons[key], media_type="image/png")
+
+    @router.get("/system/qr")
+    def qr(text: str) -> dict[str, str]:
+        return {"svg": qr_svg(text[:300])}
 
     # ---------------- tidy desktop: a button press by the person, undone by another ----------------
 
