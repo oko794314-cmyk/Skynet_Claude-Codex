@@ -199,3 +199,91 @@ def test_scenario_made_by_the_agent_reaches_the_window_started_by_the_exe(monkey
     assert not winenv.in_window()
     monkeypatch.setenv("SKYNET_EXIT_ON_STDIN_EOF", "1")  # what desktop/src-tauri sets for its core
     assert winenv.in_window() and not winenv.isolated()
+
+
+# ---- Skynet speaks first ----
+
+from skynet import initiative  # noqa: E402
+
+CTX = {"tab": "Головна", "mode": "", "music": "", "modes": MODES, "proactive": True}
+
+
+@pytest.fixture
+def quiet_home(tmp_path, monkeypatch, plan):
+    monkeypatch.setenv("SKYNET_HOME", str(tmp_path / "h"))
+    initiative.OFFERED.clear()
+    return plan
+
+
+WED = datetime(2026, 12, 23, 19, 5)  # a Wednesday
+
+
+def played(days, hour=19, minute=0):
+    for back in days:
+        initiative.note("mode:Гра", (WED - timedelta(days=back)).replace(hour=hour, minute=minute))
+
+
+def test_habit_is_counted_not_guessed(quiet_home):
+    played([1, 2])
+    assert initiative.habit(WED, CTX) is None  # twice is not a habit
+    played([5])
+    assert initiative.habit(WED, CTX) == ("mode:Гра", 3)
+    assert initiative.habit(WED.replace(hour=12), CTX) is None
+    assert initiative.habit(WED, {**CTX, "mode": "Робота"}) is None
+    assert initiative.habit(WED - timedelta(days=4), CTX) is None  # a Saturday is another kind of day
+    assert initiative.habit(WED, {**CTX, "modes": []}) is None  # the mode is gone
+    played([0], hour=18)
+    assert initiative.habit(WED, CTX) is None  # already today
+
+
+async def test_offers_once_and_stops_after_two_refusals(quiet_home):
+    played([1, 2, 5, 6])
+    day = WED.replace(hour=9)
+    first = initiative.next_offer(day, CTX, quiet_home)
+    assert first["id"] == "brief" and "вільний" in first["text"] and "chat" in first["act"]
+    assert initiative.next_offer(day, CTX, quiet_home) is None
+    offer = initiative.next_offer(WED, CTX, quiet_home)
+    assert "Гра" in offer["text"] and offer["act"] == {"do": "mode.on", "args": {"name": "Гра"}}
+    assert initiative.next_offer(WED, CTX, quiet_home) is None
+    await initiative.answered(offer["id"], False, quiet_home, WED)
+    again = WED + timedelta(days=1)
+    initiative.next_offer(again, CTX, quiet_home)  # that day's brief
+    offer = initiative.next_offer(again, CTX, quiet_home)
+    await initiative.answered(offer["id"], False, quiet_home, again)
+    assert initiative.habit(again + timedelta(days=4), CTX) is None  # refused twice
+
+
+async def test_evening_leftovers_move_only_after_yes(quiet_home):
+    p, today = quiet_home, WED.date().isoformat()
+    p.add("Звіт", today, "12:00"); p.add("Молоко", today); p.add("Зал", today, "18:00", "daily")
+    night = WED.replace(hour=21, minute=30)
+    offer = initiative.next_offer(night, CTX, p)
+    assert offer["id"] == "evening" and "2 справи" in offer["text"]
+    assert len(p.of(WED.date())) == 3
+    await initiative.answered("evening", True, p, night)
+    assert [i["title"] for i in p.of(WED.date())] == ["Зал"]
+    assert {i["title"] for i in p.of(WED.date() + timedelta(days=1))} == {"Звіт", "Молоко", "Зал"}
+
+
+def test_silent_when_asked_or_busy(quiet_home):
+    now = WED.replace(hour=9)
+    assert initiative.next_offer(now, {**CTX, "proactive": False}, quiet_home) is None
+    assert initiative.next_offer(now, {**CTX, "mode": "Кіно"}, quiet_home) is None
+    quiet_home.add("Дзвінок", WED.date().isoformat(), "09:15")
+    assert "Через 10 хвилин: Дзвінок" in initiative.next_offer(now, {**CTX, "mode": "Кіно"}, quiet_home)["text"]
+
+
+def test_undo_phrase_only_right_after_a_change(window, monkeypatch):
+    assert protocols.quick("поверни як було") is None
+    monkeypatch.setattr(appctl, "CHANGED_AT", appctl.time.monotonic())
+    assert protocols.quick("поверни як було") == [("app_settings", {"action": "undo"})]
+
+
+async def test_brief_names_what_is_late_and_what_clashes(plan):
+    today = date.today()
+    now = datetime.combine(today, datetime.min.time()).replace(hour=12)
+    for title, at in (("Лист", "09:00"), ("Зйомка", "15:00"), ("Стоматолог", "15:00")):
+        plan.add(title, today.isoformat(), at)
+    plan.add("Монтаж", (today + timedelta(days=1)).isoformat(), "10:00")
+    out = await dayplan.brief({}, now)
+    assert "не відмічено: 09:00 Лист" in out and "Накладка: дві справи о 15:00" in out and "Завтра 1 справа, перша: 10:00 Монтаж" in out

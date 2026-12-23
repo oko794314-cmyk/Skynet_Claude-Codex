@@ -139,6 +139,11 @@ def is_greeting(text: str) -> bool:
     return bool(GREETING.fullmatch(low)) and not any(w in low for w in ACTION_WORDS + SCREEN_WORDS)
 
 
+def is_morning(text: str) -> bool:
+    """«доброго ранку» is also «що в мене сьогодні»."""
+    return bool(re.search(r"\bдобр(?:ий|ого|ої) ран", (text or "").lower()))
+
+
 CORRECTION = re.compile(r"^(ні[,! ]|не те\b|не так\b|не той\b|не ту\b|неправильно|ти не |я ж |я ж таки|я просив|я казав|я тобі казав|знову не|це не те)", re.I)
 
 

@@ -15,6 +15,7 @@ export const DEFAULTS = {
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
   enterSends: true, chatSize: 16, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,
+  proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
 };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 

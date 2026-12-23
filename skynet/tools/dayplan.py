@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from .base import FREE, ToolError, section, tool
+from .base import FREE, Context, ToolError, section, tool
 
 section(__name__, "time")
 
@@ -193,3 +193,42 @@ def _add(p: Any, items: list[dict[str, Any]], day: str) -> str:
     out = [f"додав {new}, уже в «Ранку»." + (f" Вже були: {len(todo) - new}." if new < len(todo) else "")
            + (f" Час {late} уже минув: перенеси." if late else "")]
     return "\n".join(out + [show(d) for d in sorted(days)[:7]])
+
+
+@tool("briefing", "Брифінг: план на сьогодні, перше на завтра, погода, батарея, що відкрито в SkyNet. Для «що в мене сьогодні», «доброго ранку».",
+      {}, [], level=FREE, timeout=20)
+async def briefing(ctx: Context) -> str:
+    return await brief(ctx.cfg)
+
+
+async def brief(cfg: dict[str, Any], now: datetime | None = None) -> str:
+    """Facts only: the model (or the person) reads them as they are."""
+    import asyncio
+
+    from .. import health
+    from . import appctl, daily
+
+    now, out = now or datetime.now(), []
+    if PLAN is not None:
+        today = [i for i in PLAN.of(now.date()) if not i["done"]]
+        late = [i for i in today if i["time"] and i["time"] < f"{now:%H:%M}"]
+        ahead = [i for i in today if i not in late]
+        out.append("Сьогодні: " + ("; ".join(f"{i['time']} {i['title']}".strip() for i in ahead) if ahead else "нічого не заплановано" if not late else "усе решта минуло"))
+        if late:
+            out.append("Час минув, не відмічено: " + "; ".join(f"{i['time']} {i['title']}" for i in late))
+        clash = [a["time"] for a, b in zip(today, today[1:]) if a["time"] and a["time"] == b["time"]]
+        if clash:
+            out.append(f"Накладка: дві справи о {clash[0]}")
+        nxt = [i for i in PLAN.of(now.date() + timedelta(days=1)) if not i["done"]]
+        if nxt:
+            out.append(f"Завтра {count(len(nxt))}, перша: {nxt[0]['time']} {nxt[0]['title']}".replace("  ", " "))
+    try:
+        out.append((await asyncio.wait_for(daily.weather(days=1), 5)).strip()[:300])
+    except Exception:  # noqa: BLE001  no internet: the rest of the brief still stands
+        pass
+    b = health.battery()
+    if b and not b[1] and b[0] <= 30:
+        out.append(f"Батарея {b[0]}%, не заряджається")
+    if appctl.CONTEXT.get("mode"):
+        out.append(f"Увімкнено режим «{appctl.CONTEXT['mode']}»")
+    return "\n".join(out)

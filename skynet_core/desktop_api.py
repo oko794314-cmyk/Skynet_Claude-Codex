@@ -499,9 +499,26 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     async def ui_context(body: dict[str, Any]) -> dict[str, bool]:
         modes = [{"id": str(m.get("id", ""))[:30], "name": str(m.get("name", ""))[:30]}
                  for m in (body.get("modes") or [])[:40] if isinstance(m, dict)]
+        from skynet import initiative
+
+        before = dict(appctl.CONTEXT)
         appctl.CONTEXT.clear()
-        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music")}, modes=modes)
+        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music")}, modes=modes,
+                              proactive=body.get("proactive") is True)
+        await asyncio.to_thread(initiative.saw_window, before, dict(appctl.CONTEXT))
         return {"ok": True}
+
+    @router.post("/ui/suggest/{oid:path}")
+    async def ui_suggest(oid: str, body: dict[str, Any]) -> dict[str, str]:
+        """The person's answer to something Skynet offered by itself (skynet/initiative.py)."""
+        from skynet import initiative
+        from skynet.tools import dayplan
+        from skynet.tools.base import ToolError
+
+        try:
+            return {"message": await initiative.answered(oid, body.get("yes") is True, dayplan.PLAN)}
+        except ToolError as e:
+            raise fail(409, "failed", str(e)) from None
 
     @router.get("/music/link")
     async def music_link() -> dict[str, Any]:
