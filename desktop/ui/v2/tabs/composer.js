@@ -1,0 +1,196 @@
+// The chat's input: a small pill that springs open into a card with the model, the permission
+// mode, attachments and one round button that turns from microphone to send to stop.
+// After the «prompt input» component the person picked, rebuilt for this app without React.
+import { $, $$, icon, esc, store, toast, calm, on } from '../core/lib.js';
+import { host, api } from '../core/host.js';
+import { listen, hush } from '../core/voice.js';
+import { pref } from '../core/prefs.js';
+
+const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
+const MODES = { ask: ['Питає', 'shield', 'Питає перед кожною дією'], smart: ['Сам', 'zap', 'Питає тільки про ризиковане'] };
+// what was typed survives a switch of tabs
+let draft = '', kept = [];
+
+/** root: where to put it. o: {send(text, files), stop(), running()} */
+export function composer(root, o) {
+  root.innerHTML = `<div class="pi">
+    <div class="pi-tray"><div></div></div>
+    <form class="pi-card">
+      <button type="button" class="pi-ghost" data-pi="open">Напиши, що зробити</button>
+      <textarea rows="1" aria-label="Повідомлення" placeholder="Напиши, що зробити"></textarea>
+      <i class="pi-fade top"></i><i class="pi-fade bottom"></i>
+      <div class="pi-bar">
+        <div class="pi-model" hidden><button type="button" class="pi-chip" data-pi="models" aria-haspopup="listbox" aria-expanded="false">${icon('brain', 15)}<span class="pi-morph"><b></b></span></button><div class="pi-pop" role="listbox" aria-label="Модель"><i class="pi-hover"></i></div></div>
+        <button type="button" class="pi-chip" data-pi="perm" hidden></button>
+        <span class="grow"></span>
+        <button type="button" class="pi-plus" data-pi="file" aria-label="Додати файл">${icon('plus', 19, 2)}</button>
+      </div>
+      <div class="pi-wave" aria-hidden="true">${'<i></i>'.repeat(5)}</div>
+      <button type="button" class="pi-go" data-pi="go"><span class="a-send">${icon('arrow-up', 19, 2.4)}</span><span class="a-mic">${icon('mic', 18, 2)}</span><span class="a-stop"><i></i></span></button>
+      <input type="file" multiple hidden>
+    </form></div>`;
+  const box = $('.pi', root), card = $('.pi-card', box), ta = $('textarea', box), pick = $('[type=file]', box), tray = $('.pi-tray>div', box), go = $('.pi-go', box);
+  const model = $('.pi-model', box), pop = $('.pi-pop', box), perm = $('[data-pi=perm]', box), bars = $$('.pi-wave i', box);
+  let files = kept, open = false, rec = null, urls = new Map();
+  ta.value = draft;
+
+  const url = (f) => urls.get(f) || urls.set(f, URL.createObjectURL(f)).get(f);
+  const full = () => ta.value.trim() || files.length;
+
+  function state() {
+    const running = o.running(), act = rec ? 'stop' : full() ? 'send' : running ? 'stop' : host.real ? 'mic' : 'send';
+    go.dataset.act = act;
+    go.setAttribute('aria-label', { send: 'Надіслати', stop: rec ? 'Досить слухати' : 'Стоп', mic: 'Сказати голосом' }[act]);
+    go.classList.toggle('idle', act === 'send' && !full());
+    box.classList.toggle('open', open || !!full() || !!rec || running);
+    box.classList.toggle('has-files', files.length > 0);
+    box.classList.toggle('rec', !!rec);
+    fades();
+  }
+  function grow() {
+    const was = ta.style.height;
+    ta.style.transition = 'none'; ta.style.height = '0px';
+    const need = ta.scrollHeight;
+    ta.style.height = was; void ta.offsetHeight; ta.style.transition = '';
+    const h = Math.max(52, Math.min(need, 168));
+    ta.style.height = `${h}px`;
+    card.style.setProperty('--th', `${h}px`);
+    ta.classList.toggle('long', need > 168);
+  }
+  function fades() {
+    $('.pi-fade.top', box).style.opacity = Math.min(1, ta.scrollTop / 20);
+    $('.pi-fade.bottom', box).style.opacity = ta.scrollHeight - ta.clientHeight - ta.scrollTop > 8 ? 1 : 0;
+  }
+  function drawFiles() {
+    tray.innerHTML = files.map((f, i) => `<figure style="--i:${i}" title="${esc(f.name)}">${f.type.startsWith('image/')
+      ? `<button type="button" class="pi-thumb" data-zoom="${i}" aria-label="Переглянути ${esc(f.name)}"><img src="${url(f)}" alt=""></button>`
+      : `<div class="pi-doc">${icon('file-text', 18)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`}
+      <button type="button" class="pi-x" data-x="${i}" aria-label="Прибрати ${esc(f.name)}">${icon('x', 11, 3)}</button></figure>`).join('');
+    state();
+  }
+  const keep = () => { draft = ta.value; kept = files; };
+  const add = (list) => { files = [...files, ...list].slice(0, 12); keep(); drawFiles(); ta.focus(); };
+  function set(text) { ta.value = text; open = true; keep(); state(); grow(); ta.focus(); }
+
+  function submit() {
+    if (!full()) return ta.focus();
+    const text = ta.value.trim(), f = files;
+    files = []; ta.value = ''; keep(); grow(); drawFiles();
+    o.send(text, f);
+    state();
+  }
+  function dictate() {
+    if (rec) return rec.stop();
+    hush();
+    const before = ta.value, hint = ta.placeholder;
+    const over = () => { rec = null; ta.placeholder = hint; bars.forEach((b) => { b.style.scale = ''; }); state(); };
+    rec = listen({
+      state: (st) => { ta.placeholder = st === 'listening' ? 'Слухаю, говори' : 'Розбираю…'; box.classList.toggle('thinking', st !== 'listening'); },
+      level: (v) => bars.forEach((b, i) => { b.style.scale = `1 ${Math.max(.18, Math.min(1, v * 9 * (1 - Math.abs(i - 2) * .22) * (.7 + Math.random() * .6)))}`; }),
+      done: (text) => { over(); if (text) set(`${before} ${text}`.trim()); },
+      fail: (m) => { over(); toast(m); },
+    });
+    state();
+  }
+  /** The picture flies out of its thumbnail and back into it. */
+  function zoom(img, from) {
+    const d = document.createElement('dialog');
+    d.className = 'pi-zoom';
+    d.innerHTML = `<img src="${img.src}" alt="">`;
+    document.body.append(d); d.showModal();
+    const big = $('img', d), move = () => { const a = from.getBoundingClientRect(), b = big.getBoundingClientRect(); return `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width},${a.height / b.height})`; };
+    const run = (back) => calm() ? null : big.animate(back ? [{ transform: 'none' }, { transform: move() }] : [{ transform: move() }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.2,.35,1)', fill: 'forwards' });
+    big.decode().then(() => run(false), () => {});
+    const shut = () => { const a = run(true); d.classList.add('out'); if (a) a.onfinish = () => d.remove(); else d.remove(); };
+    d.onclick = shut;
+    d.oncancel = (e) => { e.preventDefault(); shut(); };
+  }
+
+  /* ---------- the model list: one highlight slides between the rows ---------- */
+  const light = $('.pi-hover', pop);
+  const show = (on_) => { pop.classList.toggle('on', on_); $('[data-pi=models]', box).setAttribute('aria-expanded', on_); };
+  pop.onpointerover = (e) => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    light.style.cssText = `opacity:1;height:${b.offsetHeight}px;translate:0 ${b.offsetTop}px`;
+  };
+  pop.onpointerleave = () => { light.style.opacity = 0; };
+  function name(text) {
+    const m = $('.pi-morph', box), b = $('b', m);
+    if (b.textContent === text) return;
+    const was = m.offsetWidth;
+    b.textContent = text;
+    if (!calm() && was) { m.animate([{ width: `${was}px` }, { width: `${b.offsetWidth}px` }], { duration: 420, easing: 'cubic-bezier(.2,1.5,.4,1)' }); b.animate([{ opacity: 0, scale: .9 }, { opacity: 1, scale: 1 }], { duration: 300 }); }
+  }
+  let all = [];
+  async function load() {
+    if (!host.real) return;
+    try {
+      all = await api('/models');
+      if (all.length) {
+        model.hidden = false;
+        const sel = all.find((m) => m.id === store.get('model', '')) || all[0];
+        name(sel.name || sel.id);
+        $$('[data-m]', pop).forEach((x) => x.remove());
+        pop.insertAdjacentHTML('beforeend', all.map((m) => `<button type="button" role="option" data-m="${esc(m.id)}" aria-selected="${m.id === sel.id}">${esc(m.name || m.id)}</button>`).join(''));
+      }
+    } catch { /* the picker stays hidden */ }
+    try { permission((await api('/agent/permissions')).mode); } catch { /* an older core */ }
+  }
+  function permission(mode) {
+    const m = MODES[mode] ? mode : 'ask';
+    perm.hidden = false; perm.dataset.mode = m; perm.title = MODES[m][2];
+    perm.innerHTML = `${icon(MODES[m][1], 15)}<span>${MODES[m][0]}</span>`;
+  }
+
+  card.onsubmit = (e) => { e.preventDefault(); submit(); };
+  card.onpointerdown = (e) => { // the empty parts of the card type into the field
+    if (e.target === ta || e.target.closest('button') || !box.classList.contains('open')) return;
+    e.preventDefault(); ta.focus();
+  };
+  card.onclick = async (e) => {
+    const b = e.target.closest('[data-pi]'), m = e.target.closest('[data-m]');
+    if (m) { store.set('model', m.dataset.m); name(all.find((x) => x.id === m.dataset.m)?.name || m.dataset.m); $$('[data-m]', pop).forEach((x) => x.setAttribute('aria-selected', x === m)); show(false); ta.focus(); return; }
+    if (!b) return;
+    const act = b.dataset.pi;
+    if (act === 'open') { open = true; state(); ta.focus(); }
+    else if (act === 'file') pick.click();
+    else if (act === 'models') show(!pop.classList.contains('on'));
+    else if (act === 'perm') {
+      const next = perm.dataset.mode === 'ask' ? 'smart' : 'ask';
+      try { await api('/agent/permissions', 'PUT', { mode: next }); permission(next); toast(MODES[next][2]); } catch (err) { toast(err.message); }
+    } else if (act === 'go') {
+      const what = go.dataset.act;
+      if (what === 'send') submit();
+      else if (what === 'mic') dictate();
+      else if (rec) rec.stop();
+      else o.stop();
+    }
+  };
+  box.onclick = (e) => {
+    const x = e.target.closest('[data-x]'), z = e.target.closest('[data-zoom]');
+    if (x) {
+      const fig = x.closest('figure'), f = files[+x.dataset.x];
+      const done = () => { files = files.filter((y) => y !== f); URL.revokeObjectURL(urls.get(f)); urls.delete(f); keep(); drawFiles(); };
+      if (calm()) done(); else fig.animate([{}, { scale: 0, opacity: 0 }], { duration: 180, fill: 'forwards' }).onfinish = done;
+    } else if (z) zoom($('img', z), z);
+  };
+  ta.onfocus = () => { open = true; state(); };
+  box.addEventListener('focusout', (e) => { if (box.contains(e.relatedTarget)) return; setTimeout(() => { if (box.contains(document.activeElement)) return; open = false; show(false); state(); }, 120); });
+  ta.oninput = () => { keep(); state(); grow(); };
+  ta.onscroll = fades;
+  ta.onpaste = (e) => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files); } };
+  ta.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing && (pref('enterSends') ? !e.shiftKey : e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape') { if (pop.classList.contains('on')) show(false); else if (!full()) ta.blur(); }
+  };
+  pick.onchange = () => { add(pick.files); pick.value = ''; };
+  const outside = (e) => { if (!model.contains(e.target)) show(false); };
+  addEventListener('pointerdown', outside, true);
+  const off = on('host', load);
+  load(); drawFiles(); grow();
+  return {
+    add, set, refresh: state,
+    focus: () => { open = true; state(); ta.focus({ preventScroll: true }); },
+    destroy: () => { keep(); rec?.cancel(); off(); removeEventListener('pointerdown', outside, true); urls.forEach((u) => URL.revokeObjectURL(u)); },
+  };
+}

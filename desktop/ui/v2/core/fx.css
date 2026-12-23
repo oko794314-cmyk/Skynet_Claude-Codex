@@ -73,3 +73,43 @@ dialog[open]{animation:fx-pop .32s var(--ease)}
 
 /* first opening */
 .welcome{display:grid;gap:18px}.welcome .try{display:grid;gap:6px}.welcome .try button{animation:fx-up .5s var(--ease) backwards;animation-delay:calc(var(--i) * .1s + .2s)}.welcome .try span{display:grid;text-align:left}
+
+/* ---------- our own scrollbars: a thin soft thumb, no arrows, no track ---------- */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar-thumb{border-radius:10px;border:3px solid transparent;background:color-mix(in srgb,var(--p) 26%,#4a3e35) content-box;min-height:44px}
+::-webkit-scrollbar-thumb:hover{border-width:2px;background-color:color-mix(in srgb,var(--p) 60%,#4a3e35)}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#57493d transparent}}
+::selection{background:color-mix(in srgb,var(--p) 40%,transparent)}
+:root{color-scheme:dark;accent-color:var(--p)}
+input{caret-color:var(--p)}textarea{caret-color:var(--p)}
+
+/* ---------- jelly: things squash under the finger and spring back ---------- */
+.btn,.chip,.pill,.round,.pick,.seg button,.tog,.side .item,.side .ghead,.side [data-go]{transition:scale .5s var(--jelly),translate .45s var(--jelly),background-color .22s,border-color .22s,box-shadow .25s,color .2s,opacity .2s}
+:is(.btn,.chip,.pill,.round,.pick,.seg button):active{scale:.9 .93;transition-duration:.1s}
+.tog:active::after{width:28px}
+.tog::after{transition:transform .5s var(--jelly),width .2s var(--ease),background .2s}
+dialog.sheet[open]{animation:fx-jelly .55s var(--jelly)}
+.toast{animation:fx-jelly .55s var(--jelly)}
+@keyframes fx-jelly{from{opacity:0;scale:.82;translate:0 26px}}
+.field{transition:border-color .2s,box-shadow .3s}
+.field:focus-visible,.field:focus{border-color:color-mix(in srgb,var(--p) 70%,#40362d);box-shadow:0 0 0 4px color-mix(in srgb,var(--p) 14%,transparent);outline:0}
+input[type=range]::-webkit-slider-thumb{transition:scale .45s var(--jelly)}
+input[type=range]:active::-webkit-slider-thumb{scale:1.35}
+input[type=number]{appearance:textfield}input[type=number]::-webkit-inner-spin-button{display:none}
+input[type=search]::-webkit-search-cancel-button{appearance:none;width:16px;height:16px;background:var(--dim);clip-path:polygon(15% 0,50% 35%,85% 0,100% 15%,65% 50%,100% 85%,85% 100%,50% 65%,15% 100%,0 85%,35% 50%,0 15%);cursor:pointer}
+
+/* ---------- our own drop-down lists ---------- */
+.dd{position:relative;display:inline-block;max-width:100%}.lab .dd{display:block;margin-top:6px}
+.dd>select{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.dd>button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:150px;text-align:left}
+.dd>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd>button .ic{transition:rotate .45s var(--jelly)}.dd>button[aria-expanded=true] .ic{rotate:180deg}
+.dd-list{position:fixed;z-index:95;margin:0;padding:5px;min-width:180px;max-width:min(420px,92vw);max-height:300px;overflow:auto;border-radius:18px;background:#241e1a;border:1px solid #57493d;box-shadow:0 22px 50px #000c;transform-origin:50% 0;animation:fx-drop .45s var(--jelly);color:var(--ink)}
+.dd-list.up{transform-origin:50% 100%}
+@keyframes fx-drop{from{opacity:0;scale:.9 .6}}
+.dd-list button{display:block;width:100%;text-align:left;padding:9px 13px;border-radius:12px;font-weight:600;font-size:14px}
+.dd-list button:hover,.dd-list button:focus-visible{background:#ffe6cd1a;outline:0}
+.dd-list button[aria-selected=true]{color:var(--p)}
+.motion-off .dd-list,.motion-off dialog.sheet[open]{animation:none}

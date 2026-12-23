@@ -179,7 +179,6 @@
 .err{color:var(--bad)}.err:empty{display:none}
 
 /* chat choices and the microphone */
-.composer [data-c=mic].live{color:var(--on);background:var(--p);animation:pulse 1.2s infinite}
 .chat .me-msg,.chat .ai p{font-size:var(--chat-size,16px)}
 .chat-wide .chat{max-width:none}
 .chat .when{display:block;font-size:11px;color:var(--dim);margin-top:4px}
@@ -204,7 +203,7 @@
 .swatches button{width:30px;height:30px;border-radius:15px;border:2px solid transparent}.swatches button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px #0007 inset}
 .swatches .auto{width:auto;padding:0 12px;font-size:13px;border-color:var(--line)}
 .swatches input[type=color]{width:34px;height:30px;padding:0;border:0;background:none;cursor:pointer}
-.toollist{max-height:420px;overflow:auto;scrollbar-width:thin;padding-right:6px}
+.toollist{max-height:420px;overflow:auto;padding-right:6px}
 .dirlist{display:flex;flex-direction:column;max-height:46vh;overflow:auto}.dirlist .row{width:100%;text-align:left}
 .trust{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--dim)}
@@ -214,4 +213,4 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .set .seg{flex:none;max-width:100%}.set .seg button{flex:none;padding:0 14px;white-space:nowrap}
 .set .seg:has([data-perm]) button{white-space:normal}
 .sec .live{height:190px;max-height:190px;aspect-ratio:auto;width:100%;flex:none;margin-bottom:10px}
-.chat>header .chip{min-width:0;flex:0 1 auto}.chat .model{min-width:0;flex:0 1 auto}
+.chat>header .chip{min-width:0;flex:0 1 auto}
