@@ -5,6 +5,7 @@ import { $, $$, icon, esc, store, toast, calm, on } from '../core/lib.js';
 import { host, api } from '../core/host.js';
 import { listen, hush } from '../core/voice.js';
 import { pref } from '../core/prefs.js';
+import { openTab } from '../core/shell.js';
 
 const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
 const MODES = { ask: ['Питає', 'shield', 'Питає перед кожною дією'], smart: ['Сам', 'zap', 'Питає тільки про ризиковане'] };
@@ -20,7 +21,7 @@ export function composer(root, o) {
       <textarea rows="1" aria-label="Повідомлення" placeholder="Напиши, що зробити"></textarea>
       <i class="pi-fade top"></i><i class="pi-fade bottom"></i>
       <div class="pi-bar">
-        <div class="pi-model" hidden><button type="button" class="pi-chip" data-pi="models" aria-haspopup="listbox" aria-expanded="false">${icon('brain', 15)}<span class="pi-morph"><b></b></span></button><div class="pi-pop" role="listbox" aria-label="Модель"><i class="pi-hover"></i></div></div>
+        <div class="pi-model"><button type="button" class="pi-chip" data-pi="models" aria-haspopup="listbox" aria-expanded="false" title="Вибрати модель">${icon('brain', 15)}<span class="pi-morph"><b>Модель</b></span>${icon('chevron-down', 13)}</button><div class="pi-pop" role="listbox" aria-label="Модель"><i class="pi-hover"></i></div></div>
         <button type="button" class="pi-chip" data-pi="perm" hidden></button>
       </div>
       <button type="button" class="pi-tool pi-attach" data-pi="file" aria-label="Додати файл" title="Додати файл">${icon('paperclip', 18, 2)}</button>
@@ -124,18 +125,20 @@ export function composer(root, o) {
     if (!calm() && was) { m.animate([{ width: `${was}px` }, { width: `${b.offsetWidth}px` }], { duration: 420, easing: 'cubic-bezier(.2,1.5,.4,1)' }); b.animate([{ opacity: 0, scale: .9 }, { opacity: 1, scale: 1 }], { duration: 300 }); }
   }
   let all = [];
+  /** The list always ends with the way to connect one more model. */
+  function rows(sel, note) {
+    $$('[data-m],[data-connect],p', pop).forEach((x) => x.remove());
+    pop.insertAdjacentHTML('beforeend', (note ? `<p class="muted">${note}</p>` : '') + all.map((m) => `<button type="button" role="option" data-m="${esc(m.id)}" aria-selected="${m.id === sel?.id}">${esc(m.name || m.id)}</button>`).join('')
+      + `<button type="button" class="pi-connect" data-connect>${icon('plus', 14)}Підключити модель</button>`);
+  }
   async function load() {
-    if (!host.real) return;
+    if (!host.real) return rows(null, 'Моделі з’являться в додатку на ноутбуці');
     try {
       all = await api('/models');
-      if (all.length) {
-        model.hidden = false;
-        const sel = all.find((m) => m.id === store.get('model', '')) || all[0];
-        name(sel.name || sel.id);
-        $$('[data-m]', pop).forEach((x) => x.remove());
-        pop.insertAdjacentHTML('beforeend', all.map((m) => `<button type="button" role="option" data-m="${esc(m.id)}" aria-selected="${m.id === sel.id}">${esc(m.name || m.id)}</button>`).join(''));
-      }
-    } catch { /* the picker stays hidden */ }
+      const sel = all.find((m) => m.id === store.get('model', '')) || all[0];
+      name(sel ? sel.name || sel.id : 'Немає моделі');
+      rows(sel, sel ? '' : 'Ще не підключено жодної');
+    } catch { rows(null, 'Ядро не віддало список'); }
     try { permission((await api('/agent/permissions')).mode); } catch { /* an older core */ }
   }
   function permission(mode) {
@@ -151,12 +154,13 @@ export function composer(root, o) {
   };
   card.onclick = async (e) => {
     const b = e.target.closest('[data-pi]'), m = e.target.closest('[data-m]');
+    if (e.target.closest('[data-connect]')) { show(false); sessionStorage.setItem('sk-settings', 'models'); return openTab('settings'); }
     if (m) { store.set('model', m.dataset.m); name(all.find((x) => x.id === m.dataset.m)?.name || m.dataset.m); $$('[data-m]', pop).forEach((x) => x.setAttribute('aria-selected', x === m)); show(false); ta.focus(); return; }
     if (!b) return;
     const act = b.dataset.pi;
     if (act === 'open') { open = true; state(); ta.focus(); }
     else if (act === 'file') pick.click();
-    else if (act === 'models') show(!pop.classList.contains('on'));
+    else if (act === 'models') { if (!pop.classList.contains('on')) load(); show(!pop.classList.contains('on')); }
     else if (act === 'perm') {
       const next = perm.dataset.mode === 'ask' ? 'smart' : 'ask';
       try { await api('/agent/permissions', 'PUT', { mode: next }); permission(next); toast(MODES[next][2]); } catch (err) { toast(err.message); }

@@ -98,12 +98,14 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from . import full_engine
 
             full_engine.PERSON = getattr(agent, "all_tools", None) or agent.tools
+            from skynet import memory as facts_file
             from skynet.tools import dayplan as plan_tools
 
             if agent.memory is not None:  # the agent plans in the same list the window shows
                 from .dayplan import DayPlan
 
                 plan_tools.PLAN = DayPlan(agent.memory)
+                facts_file.use(agent.memory, move=llm is None)
                 if llm is None:
                     from skynet.tools import reminders as agent_reminders
 
@@ -154,6 +156,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 yield
             finally:
                 plan_tools.PLAN = None
+                facts_file.STORE = None
                 for t in core_bg:
                     t.cancel()
                 clock.cancel()

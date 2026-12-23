@@ -10,7 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10,<3.14"
 dependencies = [
     "litellm>=1.50",
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
+    "icalendar>=6",
+    "recurring-ical-events>=3",
     "fastapi>=0.110",
     "uvicorn>=0.29",
     "rich>=13",

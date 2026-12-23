@@ -503,8 +503,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
 
         before = dict(appctl.CONTEXT)
         appctl.CONTEXT.clear()
-        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music")}, modes=modes,
-                              proactive=body.get("proactive") is True, warns=body.get("warns") is True)
+        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music", "city")}, modes=modes,
+                              proactive=body.get("proactive") is True, warns=body.get("warns") is True, learn=body.get("learn") is not False)
         await asyncio.to_thread(initiative.saw_window, before, dict(appctl.CONTEXT))
         return {"ok": True}
 

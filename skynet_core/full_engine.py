@@ -82,7 +82,7 @@ LABELS = {
     "app_control": ("Керую SkyNet", "app"), "app_mode": ("Режим SkyNet", "app"), "app_settings": ("Налаштування SkyNet", "app"), "briefing": ("Збираю брифінг", "plan"), "day_plan": ("План дня", "plan"),
     "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
-    "calculate": ("Рахую", "tool"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
+    "calculate": ("Рахую", "tool"), "choose": ("Пропоную на вибір", "brain"), "my_taste": ("Згадую, що ти любиш", "memory"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
     "memory_search": ("Згадую", "memory"), "memory_read": ("Читаю пам'ять", "memory"),
     "memory_write": ("Записую в пам'ять", "memory"), "memory_list": ("Пам'ять", "memory"),
     "save_protocol": ("Зберігаю протокол", "plan"), "list_protocols": ("Протоколи", "plan"),
@@ -317,6 +317,8 @@ class Engine:
                 lab = f"Крок {cur + 1}/{len(plan)}: {plan[cur]['text']}" if cur is not None else "План виконано"
                 run.emit("agent.status", {"label": lab[:160], "icon": "plan", "steps": [x["text"] for x in plan],
                                           "plan": plan})  # plan: [{text, state: todo|done|dropped}]
+            elif kind == "choice":
+                run.emit("choice", {"question": ev["question"], "options": ev["options"]})
             elif kind in ("note", "route"):
                 lab = ev.get("text") or (f"Протокол «{ev.get('name')}»" if ev.get("name") else str(ev.get("how", "")))
                 if lab:

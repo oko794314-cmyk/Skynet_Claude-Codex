@@ -29,7 +29,7 @@ const MARK = { 'Колір кнопок': 'palette', 'Затемнення фо�
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
   'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
   'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Місто для погоди': 'cloud-sun',
-  'Скайнет сам підказує': 'sparkles', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
+  'Скайнет сам підказує': 'sparkles', 'Скайнет вивчає мене': 'brain', 'Звук натискання': 'volume-2', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
   'Попередній інтерфейс': 'history', 'Ядро': 'cpu', 'Оновлення': 'refresh-cw', 'Дозвіл': 'shield', 'Доступ': 'folder', 'Термінал': 'terminal', 'Telegram': 'send', 'Ще одна тека': 'folder', 'Розпізнавання мови': 'mic', 'Перевірка розпізнавання': 'play' };
 const mark = (title) => (MARK[title] ? `<i class="mk">${icon(MARK[title], 19)}</i>` : '');
 const row = (title, hint, control, words = '') => `<div class="set" data-words="${esc(words)}">${mark(title)}<span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span><div class="ctl">${control}</div></div>`;
@@ -105,6 +105,7 @@ const VIEW = {
     ${row('Місто для погоди', '', select('data-a="city"', weather.city, Object.keys(CITIES).map((c) => [c, c])), 'погода')}`,
   agent: () => `<h3>Як Скайнет з тобою говорить</h3><div class="set" data-words="характер поведінка тон"><textarea class="field" rows="4" data-a="persona" aria-label="Характер агента" placeholder="Коротко, по-дружньому, без зайвих пояснень">${esc(store.get('persona', ''))}</textarea></div>
     ${row('Скайнет сам підказує', 'Пише першим, коли є що порадити', `<label class="sw"><input type="checkbox" data-pref="proactive" ${pref('proactive') === false ? '' : 'checked'}><i></i></label>`, 'ініціатива поради')}
+    ${row('Скайнет вивчає мене', 'Тихо записує, що ти любиш і коли що робиш. Усе видно в пам’яті', sw('learnMe'), 'звички вподобання секретар')}
     ${row('Що він пам’ятає про тебе', '', btn('Відкрити пам’ять', 'brain', 'data-go-tab="memory"'), 'факти пам’ять')}
     <h3>Коли питати дозволу</h3>${slot('perm')}
     <h3>Що може, а що ні</h3><div data-board="tools" data-words="інструменти дії дозволи заборонити"></div>`,
@@ -269,6 +270,7 @@ export const settings = { mount(main) {
     });
   }
   const sized = new ResizeObserver(() => glide());
+  setTimeout(() => { const want = sessionStorage.getItem('sk-settings'); sessionStorage.removeItem('sk-settings'); if (alive && want && !page) open(want); }, 60);
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
   main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;

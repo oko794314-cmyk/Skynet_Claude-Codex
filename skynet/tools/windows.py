@@ -226,9 +226,30 @@ def list_windows() -> str:
     return "\n".join(f"{t}  [{p}]" for _, t, p in ws[:30]) or "немає вікон"
 
 
+def kept(names: str, here: list[tuple[str, str]]) -> set[int]:
+    """Which of the open windows (title, process) stay when the rest is minimized. A name that fits nothing is an error
+    before anything is touched."""
+    from .dayplan import _alike
+    from .pc import ALIASES
+
+    stay: set[int] = set()
+    lost = []
+    for n in [x.strip(" «»\"'") for x in re.split(r",|;|\bі\b|\bта\b|\bй\b", names.casefold()) if x.strip(" «»\"'")]:
+        n = "skynet" if n in ("себе", "тебе", "скайнет", "скайнета") else n
+        words = {n} | {app.casefold() for said, app in ALIASES.items() if said == n or len(said) > 3 and _alike(said, n)} | ({"скайнет"} if n == "skynet" else set())
+        hit = {i for i, (title, proc) in enumerate(here) if any(w in f"{title} {proc}".casefold() for w in words)
+               or len(n) > 3 and any(_alike(n, w) for w in re.findall(r"\w{4,}", title.casefold()))}
+        if not hit and n != "skynet":
+            lost.append(n)
+        stay |= hit
+    if lost:
+        raise ToolError(f"нічого не згортав: не бачу вікна «{', '.join(lost)}». Відкриті: " + "; ".join(f"{t[:40]} [{p}]" for t, p in here[:12]))
+    return stay
+
+
 @tool("window", "Вікна: minimize_all (робочий стіл), restore_all, або для одного вікна focus, minimize, maximize, restore, close.",
       {"action": {"type": "string", "enum": ["minimize_all", "restore_all", "focus", "minimize", "maximize", "restore", "close"]},
-       "name": {"type": "string", "description": "вікно; для minimize_all: яке лишити (skynet = себе)"}},
+       "name": {"type": "string", "description": "вікно; для minimize_all: ВСІ, які лишити, через кому (skynet = себе)"}},
       ["action"], level=FREE, timeout=15, danger=lambda a: SESSION if a.get("action") == "close" else None)
 def window(action: str, name: str = "") -> str:
     _need_win()
@@ -236,13 +257,14 @@ def window(action: str, name: str = "") -> str:
         # Win+D toggles the desktop; Win+M / Win+Shift+M is the explicit pair.
         keys = [VKEYS["win"], 0x4D]
         if action == "minimize_all" and name:  # Win+M would take the kept window too: one by one
-            keep = name.casefold()
+            here = [(h, title, pname) for h, title, pname in windows() if not user32.IsIconic(h)]
+            stay = kept(name, [(t, p) for _, t, p in here])  # known before the first window moves
             _minimized.clear()
-            for h, title, pname in windows():
-                if not user32.IsIconic(h) and keep not in f"{title} {pname}".casefold():
+            for i, (h, _, _) in enumerate(here):
+                if i not in stay:
                     _minimized.append(h)
                     user32.ShowWindow(h, SW["minimize"])
-            return f"згорнуто вікон: {len(_minimized)}, «{name}» лишив"
+            return f"згорнуто вікон: {len(_minimized)}, лишив: {name}"
         if action == "minimize_all":
             _minimized.clear()
             for h, _, _ in windows():

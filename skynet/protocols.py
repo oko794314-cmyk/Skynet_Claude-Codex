@@ -115,6 +115,20 @@ def _chain(t: str) -> list[tuple[str, dict[str, Any]]] | None:
 KEEP_ME = re.compile(r",? ?(?:а |але )?(?:себе не (?:згортай|чіпай)|не згортай (?:себе|скайнет)|(?:окрім|крім|кроме) (?:себе|тебе|скайнет\w*|skynet))")
 
 
+KEEP_THESE = re.compile(r"(?:згорни|сховай|прибери)(?: мені)? (?:все|усе|(?:всі |усі )?(?:вікна|вкладки|програми))(?: на екрані)?,? ?(?:окрім|крім|кроме|але не|тільки не|а|лиш[еи]?) (.{2,120})")
+COUNT = re.compile(r"\b(якихось|цих|тих|отих|двох|трьох|чотирьох|\d+)\b")
+
+
+def _keep_these(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """«згорни все, крім хрому, діскорда і себе»: one call that already knows what stays."""
+    m = KEEP_THESE.fullmatch(t)
+    if not m or COUNT.search(m[1]) or re.search(r"\b(потім|далі|відкрий|запусти|постав|включи|увімкни)\b", m[1]):
+        return None
+    names = [re.sub(r"^(?:вікна |програми |самого |самої )|(?: лиши| залиш\w*| не чіпай| не згортай)$", "", n).strip()
+             for n in re.split(r",|\bі\b|\bта\b|\bй\b", m[1])]
+    return [("window", {"action": "minimize_all", "name": ", ".join("skynet" if n in ("себе", "тебе", "скайнет", "скайнета") else n for n in names if n)})]
+
+
 BRIEF = re.compile(r"(?:дай |зроби |покажи |розкажи )?(?:мій |мені |ранковий )*(?:брифінг|бриф)|(?:розкажи|покажи)(?: мені)? (?:про )?мій день|"
                    r"(?:що|які)(?: там)? (?:в|у) мене (?:сьогодні|на сьогодні)|(?:що|які)(?: в мене| у мене)? (?:плани )?на сьогодні")
 
@@ -153,6 +167,8 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     if sit := _sit_down(plain):
         return sit
     t = modes.tidy(clean(text))
+    if keep := _keep_these(t):
+        return keep
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay
         steps = quick(bare)

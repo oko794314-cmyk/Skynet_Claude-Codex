@@ -110,8 +110,9 @@ def test_the_named_service_is_the_service():
     assert q == [("window", {"action": "minimize_all", "name": "skynet"}), ("music", {"action": "play"})]
     assert protocols.quick("увімкни музику на ютубі") == [("play_youtube", {"query": "музика для настрою мікс"})]
     assert protocols.quick("увімкни музику hyde на soundcloud") == [("music", {"action": "play", "query": "hyde"})]
-    for t in ("увімкни музику на спотіфай", "увімкни музику але не ютуб", "згорни все окрім хрома"):
+    for t in ("увімкни музику на спотіфай", "увімкни музику але не ютуб"):
         assert protocols.quick(t) is None, t
+    assert protocols.quick("згорни все окрім хрома") == [("window", {"action": "minimize_all", "name": "хрома"})]
 
 
 def test_delay_is_understood():

@@ -15,6 +15,7 @@ export const DEFAULTS = {
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
   enterSends: true, chatSize: 16, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,
+  learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
   clicks: 'soft', autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
