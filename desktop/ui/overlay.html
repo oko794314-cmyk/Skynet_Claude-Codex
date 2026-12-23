@@ -45,7 +45,18 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 
   const cur = { x: -100, y: -100, tx: -100, ty: -100, show: false, trail: [], click: [], lastMove: 0 };
   let active = 0, glow = 0, lastEvent = 0, hl = null; const stickies = [];
-  function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.lang = "uk-UA"; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
+  let telling = Promise.resolve();
+  function speak(t) { // власний голос SkyNet; підписи кажуться по черзі, а не один поверх одного
+    telling = telling.then(async () => {
+      let voice = "male"; try { voice = JSON.parse(localStorage.getItem("sk2.prefs") || "{}").voice || voice; } catch (_) {}
+      if (!conf || voice === "off") return;
+      const r = await fetch(conf.url + "/voice/speak", { method: "POST", headers: { Authorization: "Bearer " + conf.token, "Content-Type": "application/json" }, body: JSON.stringify({ text: t, voice }) });
+      if (!r.ok) return;
+      const a = new Audio(URL.createObjectURL(await r.blob()));
+      await new Promise((res) => { a.onended = a.onerror = res; a.play().catch(res); });
+      URL.revokeObjectURL(a.src);
+    }).catch(() => {});
+  }
 
   // субтитри: дві останні фрази, нова знизу; з перекладом великим іде переклад, а оригінал дрібно
   const cap = document.getElementById("cap"), said = new Map();

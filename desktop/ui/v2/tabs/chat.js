@@ -10,7 +10,7 @@ import { run as runAct } from '../core/actions.js';
 import { levels } from '../core/sound.js';
 import { tasks } from '../core/tasks.js';
 import { parse } from './home-commands.js';
-import { say, hush, listen } from '../core/voice.js';
+import { say, hush, listen, reader } from '../core/voice.js';
 import { composer } from './composer.js';
 import { pref } from '../core/prefs.js';
 
@@ -68,7 +68,10 @@ async function answer(chat, text, attached) {
     if (mine.abort.signal.aborted) return;
     msg.text = demo(msg, text); log.add('message-square', `Чат: ${text.slice(0, 60)}`); return finish();
   }
+  let loud = null;
   try {
+    loud = talk.on || pref('readAloud') ? reader({ start: () => talk.on && talkTo('Кажу'), done: () => { if (talk.on && talk.rec) talkTo('Слухаю'); } }) : null;
+    talk.loud = loud;
     const model = store.get('model', '') || (await api('/models'))[0]?.id;
     if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
     const persona = store.get('persona', '');
@@ -77,7 +80,7 @@ async function answer(chat, text, attached) {
     mine.runId = msg.run = r.id;
     if (mine.abort.signal.aborted) { await api(`/runs/${r.id}/cancel`, 'POST'); return; }
     await stream(`/runs/${r.id}/events`, mine.abort.signal, (kind, d) => {
-      if (kind === 'message.delta') msg.text += d.text;
+      if (kind === 'message.delta') { msg.text += d.text; loud?.feed(msg.text); }
       else if (kind === 'message.completed') msg.text = d.text;
       else if (kind === 'tool.started') msg.steps.push({ label: d.label });
       else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
@@ -86,7 +89,7 @@ async function answer(chat, text, attached) {
       else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
         if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
-        else msg.approval = d;
+        else { msg.approval = d; if (talk.on) loud?.note(`Потрібен твій дозвіл: ${d.label}.`); }
       }
       else if (kind === 'approval.resolved') delete msg.approval;
       else if (kind === 'error') msg.error = d.message;
@@ -94,8 +97,8 @@ async function answer(chat, text, attached) {
       changed();
     });
     log.add('message-square', `Чат: ${text.slice(0, 60)}`);
-    if (pref('readAloud') && !talk.on && !msg.stopped && msg.text) say(msg.text);
-  } catch (e) { if (!mine.abort.signal.aborted) msg.error = e.message; }
+    if (msg.stopped || !(msg.text || msg.error)) loud?.drop(); else loud?.end(msg.text || (talk.on ? `Не вийшло. ${msg.error}` : ''));
+  } catch (e) { if (talk.on && live === mine) loud?.end(`Не вийшло. ${e.message}`); else loud?.drop(); if (!mine.abort.signal.aborted) msg.error = e.message; }
   finish();
 }
 
@@ -140,30 +143,33 @@ if (line) line.onmessage = async ({ data: d }) => {
 };
 
 /* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
-const talk = { on: false, state: '', rec: null };
+const talk = { on: false, state: '', rec: null, loud: null };
 const talkTo = (state) => {
   talk.state = state; emit('talk');
   if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
 };
 on('talk-key', () => { if (talk.on) { stop(); endTalk(); } else converse(); });
-const hear = () => new Promise((res) => {
-  talk.rec = listen({ state: (s) => talkTo(s === 'listening' ? 'Слухаю' : 'Розбираю'), words: (text) => emit('talk-words', text),
-    done: (text) => { emit('talk-words', ''); res(text); }, fail: (m) => { emit('talk-words', ''); toast(m); res(null); } }, { turn: true });
+/** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
+const hear = (loud) => new Promise((res) => {
+  let broke = false;
+  const over = (x) => { talk.rec = null; emit('talk-words', ''); res(x); };
+  talk.rec = listen({ state: (s) => talkTo(s !== 'listening' ? 'Розбираю' : loud?.on ? 'Кажу' : 'Слухаю'),
+    words: (text) => { if (text && loud?.on) { broke = true; loud.drop(); talkTo('Слухаю'); } emit('talk-words', text); },
+    done: (text) => over({ text, broke }), fail: (m) => { toast(m); over(null); } }, { turn: true, with: loud });
 });
 function endTalk() { talk.on = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
 async function converse() {
   if (!host.real) { toast('Розмова працює в додатку на комп’ютері'); return; }
-  hush(); talk.on = true;
+  hush(); talk.on = true; talk.loud = null;
   for (let silent = 0; talk.on && silent < 2;) { // nobody speaks twice in a row: the talk is over
-    const words = await hear();
-    if (!talk.on || words === null) break;
+    const said = await hear(talk.loud), words = said?.text;
+    if (!talk.on || !said) break;
     if (!words) { silent += 1; continue; }
     silent = 0;
+    if (said.broke && /^(стоп|досить|зачекай|чекай|тихо|помовч)[.!]?$/i.test(words)) continue; // only to be silent
     if (/^(стоп|досить|бувай|кінець розмови|до побачення)[.!]?$/i.test(words)) break;
     talkTo('Думаю');
-    await send(words);
-    const m = byId(current)?.messages.at(-1);
-    if (talk.on && m?.role === 'assistant' && m.text && !m.stopped) { talkTo('Кажу'); await new Promise((res) => { if (!say(m.text, res)) res(); }); }
+    await send(words); // it speaks while it writes
   }
   endTalk();
 }

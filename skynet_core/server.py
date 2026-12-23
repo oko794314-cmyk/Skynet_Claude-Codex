@@ -183,6 +183,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 if events_watch:
                     events_watch.cancel()
                 await ears.close()
+                await own_voice.close()
                 facts_file.STORE = None
                 for t in core_bg:
                     t.cancel()
@@ -222,7 +223,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     app.include_router(panels_router(lambda: app.state.agent, save_env))
     from .desktop_voice import voice_router
 
-    voice = voice_router(lambda: app.state.agent, save_env, token)
+    from .own_voice import OwnVoice
+
+    own_voice = OwnVoice(Path(os.environ.get("SKYNET_MODELS_DIR") or Path(cfg.data_dir or Path.home() / "Skynet") / "models"))
+    voice = voice_router(lambda: app.state.agent, save_env, token, own_voice)
     app.include_router(voice)
     from .ears.engine import Ears
     from .ears.routes import ears_router

@@ -36,6 +36,16 @@ def _idle_control():
     CONTROL.reset()
 
 
+@pytest.fixture(autouse=True)
+def _no_voice_download(monkeypatch):
+    from skynet_core import own_voice
+
+    def refuse(*_a: Any) -> None:
+        raise RuntimeError("tests do not fetch models")
+
+    monkeypatch.setattr(own_voice, "download", refuse)
+
+
 @pytest.fixture
 def cfg(tmp_path: Path) -> Config:
     c = Config(workspace=tmp_path, autonomy="auto", mcp_config=tmp_path / "none.json", max_steps=8, max_retries=2,

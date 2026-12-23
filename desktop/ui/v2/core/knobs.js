@@ -8,6 +8,7 @@ import { levels, evening } from './sound.js';
 import { weather, CITIES } from './weather.js';
 import { sections } from './shell.js';
 import { api } from './host.js';
+import { VOICES } from './voice.js';
 
 const { pref, setPref, DEFAULTS } = prefs;
 const low = (x) => String(x ?? '').trim().toLowerCase().replace(/[’ʼ]/g, "'");
@@ -30,7 +31,7 @@ const P = { clickVol: 'Гучність натискань', clicks: 'Звук �
   isleClock: { name: 'Годинник в острівці', words: 'час' }, isleSeconds: { name: 'Секунди в острівці', words: 'час' },
   isleWeather: { name: 'Погода в острівці', words: 'температура' }, isleBattery: { name: 'Батарея в острівці', words: 'заряд' },
   hotkeys: { name: 'Швидкі клавіші', words: 'комбінації' },
-  voice: { name: 'Голос Скайнета', words: 'озвучка', of: { male: 'чоловічий', female: 'жіночий', female2: 'жіночий, другий', off: 'вимкнено' } },
+  voice: { name: 'Голос Скайнета', words: 'озвучка', of: Object.fromEntries(VOICES.map(([id, name]) => [id, name.toLowerCase()])) },
   beeps: { name: 'Звуки таймера й нагадувань', words: 'сигнал' }, reminders: { name: 'Нагадування про справи', words: 'задачі' },
   quietFrom: { name: 'Тихі години з', words: 'не турбувати ніч', type: 'time' }, quietTo: { name: 'Тихі години до', words: 'не турбувати ранок', type: 'time' },
   enterSends: { name: 'Enter надсилає', words: 'клавіша' }, chatSize: { name: 'Розмір тексту в чаті', words: 'шрифт чат', min: 13, max: 22, step: 1 },

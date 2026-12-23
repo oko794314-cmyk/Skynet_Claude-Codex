@@ -6,12 +6,12 @@ import { fresh } from './home.js';
 import { flows } from './flows.js';
 import { quickBoard } from './quick-set.js';
 import { click } from '../core/click.js';
-import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, calm } from '../core/lib.js';
+import { $, $$, icon, esc, store, toast, on, emit, shrinkImage, sheet, calm } from '../core/lib.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { levels, evening } from '../core/sound.js';
-import { say as speak, delay } from '../core/voice.js';
+import { say as speak, delay, VOICES } from '../core/voice.js';
 import { ears, ENGINES } from '../core/ears.js';
 import { openRecords } from './records.js';
 import { hasPin, setPin, removePin, lock } from '../core/lock.js';
@@ -97,7 +97,8 @@ const VIEW = {
     ${row('Читати відповіді вголос', '', sw('readAloud'), 'озвучка голос')}
     ${row('Звук, коли відповідь готова', 'Можна відійти і не стежити', sw('chatChime'), 'сигнал відповідь')}
     ${row('Модель для чату', '', slot('chatmodel'), 'модель')}`,
-  voice: () => `${row('Голос Скайнета', host.phone ? 'Говорить голосом Android, його вибирають у налаштуваннях телефона' : 'Українські нейроголоси, потрібен інтернет', select('data-str="voice"', host.phone && pref('voice') !== 'off' ? 'male' : pref('voice'), host.phone ? [['male', 'Увімкнено'], ['off', 'Вимкнено']] : [['male', 'Чоловічий'], ['female', 'Жіночий'], ['female2', 'Жіночий, другий'], ['off', 'Вимкнено']]), 'озвучка')}
+  voice: () => `${row('Голос Скайнета', host.phone ? 'Говорить голосом Android, його вибирають у налаштуваннях телефона' : 'Власний, говорить без інтернету', select('data-str="voice"', host.phone && pref('voice') !== 'off' ? 'male' : pref('voice'), host.phone ? [['male', 'Увімкнено'], ['off', 'Вимкнено']] : VOICES), 'озвучка')}
+    ${pcOnly(slot('ownvoice'))}
     ${row('Вітатися вранці', 'Раз на день скаже, скільки справ на сьогодні', sw('greet'), 'привітання ранок')}
     ${row('Перевірка голосу', '', btn('Послухати', 'volume-2', 'data-a="say"'), 'тест')}
     ${row('Гучність ноутбука', '', range('data-level="volume"', levels.get('volume'), 0, 100, 1, '%'), 'звук')}
@@ -163,6 +164,12 @@ const FILL = {
   chatmodel: async () => {
     const m = await api('/models');
     return m.length ? select('data-a="chatmodel"', store.get('model', m[0].id), m.map((x) => [x.id, x.name || x.id])) : `${btn('Підключити модель', 'cpu', 'data-page-go="models"')}`;
+  },
+  ownvoice: async () => {
+    const v = await api('/voice/own');
+    if (v.here && !v.error) return '';
+    if (v.part != null) setTimeout(() => emit('own-voice'), 1500);
+    return row('Файли голосу', v.part != null ? `Завантажую, ${Math.round(v.part * 100)}%` : v.error || '129 МБ, завантажується один раз. Доти говорить Microsoft', v.here || v.part != null ? '' : btn('Завантажити', 'download', 'data-a="ownvoice"'), 'голос завантажити');
   },
   stt: async () => {
     const cloud = (await api('/voice/cloud')).filter((c) => c.id === 'groq'), { engine } = ears.set, m = ears.model, s = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} с`;
@@ -348,6 +355,7 @@ export const settings = { mount(main) {
       if (await removePin(code)) redraw(); else toast('Не той код');
     },
     records: openRecords,
+    ownvoice: () => api('/voice/own', 'POST').then(() => setTimeout(() => fill('ownvoice'), 300)).catch((e) => toast(e.message)),
     earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),
     stttest: async (b) => {
       b.disabled = true; b.textContent = 'Перевіряю…';
@@ -443,6 +451,6 @@ export const settings = { mount(main) {
   };
   body();
   sized.observe(view());
-  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), off = () => { offHost(); offEars(); };
+  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), off = () => { offHost(); offEars(); offVoice(); };
   return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };

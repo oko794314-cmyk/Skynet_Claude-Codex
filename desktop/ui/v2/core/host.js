@@ -68,8 +68,8 @@ export function socket(path) {
   ws.addEventListener('open', () => ws.send(JSON.stringify({ token })));
   return ws;
 }
-export async function post(path, body, type) { // raw bytes: sound for speech recognition
-  const r = await fetch(base + path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body });
+export async function post(path, body, type, signal) { // raw bytes: sound for speech recognition
+  const r = await fetch(base + path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body, signal });
   if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(j?.detail?.message || `Помилка ядра ${r.status}`); }
   return r;
 }

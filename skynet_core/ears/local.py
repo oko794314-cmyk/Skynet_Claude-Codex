@@ -69,6 +69,44 @@ class _Counted:
         return out
 
 
+def download(folder: Path, archive: str, files: dict[str, str], need: int, step: Callable[[int], None],
+             single: dict[str, tuple[str, str]] | None = None) -> None:
+    """Puts `files` (name -> SHA-256) of a .tar.bz2 into the folder, and `single` files (address -> name, SHA-256).
+    The folder appears only when everything in it is whole. RuntimeError has a text for the person."""
+    import httpx
+
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(folder.parent).free < need:
+        raise RuntimeError(f"для моделі треба {need // 2**20} МБ вільного місця на диску")
+    new = folder.with_name(folder.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir()
+    single = single or {}
+    try:
+        with httpx.Client(follow_redirects=True, timeout=60) as http:
+            for url, (name, _) in single.items():
+                r = http.get(url)
+                r.raise_for_status()
+                (new / name).write_bytes(r.content)
+            with http.stream("GET", archive) as r:
+                r.raise_for_status()
+                # unpacked on the way: the archive itself never lies on the disk
+                with tarfile.open(fileobj=_Counted(r.iter_bytes(2**18), step), mode="r|bz2") as tar:  # type: ignore[arg-type]
+                    for m in tar:
+                        name = m.name.rsplit("/", 1)[-1]
+                        if name in files and m.isfile() and (src := tar.extractfile(m)):
+                            with (new / name).open("wb") as f:
+                                shutil.copyfileobj(src, f, 2**20)
+        for name, want in (*files.items(), *single.values()):
+            with (new / name).open("rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != want:
+                    raise RuntimeError("модель завантажилась з помилкою, спробуй ще раз")
+        shutil.rmtree(folder, ignore_errors=True)
+        new.rename(folder)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+
+
 class LocalModel:
     """One copy of the model for everybody who needs it. Loaded when first asked, dropped after half an hour of rest."""
 
@@ -156,36 +194,7 @@ class LocalModel:
             self.on_part()
 
     def _download(self, step: Callable[[int], None]) -> None:
-        import httpx
-
-        self.folder.parent.mkdir(parents=True, exist_ok=True)
-        if shutil.disk_usage(self.folder.parent).free < DISK_NEED:
-            raise RuntimeError("для моделі мови треба 900 МБ вільного місця на диску")
-        new = self.folder.with_name(self.folder.name + ".new")
-        shutil.rmtree(new, ignore_errors=True)
-        new.mkdir()
-        try:
-            with httpx.Client(follow_redirects=True, timeout=60) as http:
-                r = http.get(BASE + VAD[0])
-                r.raise_for_status()
-                (new / VAD[0]).write_bytes(r.content)
-                with http.stream("GET", BASE + ARCHIVE) as r:
-                    r.raise_for_status()
-                    # unpacked on the way: the archive itself never lies on the disk
-                    with tarfile.open(fileobj=_Counted(r.iter_bytes(2**18), step), mode="r|bz2") as tar:  # type: ignore[arg-type]
-                        for m in tar:
-                            name = m.name.rsplit("/", 1)[-1]
-                            if name in FILES and m.isfile() and (src := tar.extractfile(m)):
-                                with (new / name).open("wb") as f:
-                                    shutil.copyfileobj(src, f, 2**20)
-            for name, want in (*FILES.items(), VAD):
-                with (new / name).open("rb") as f:
-                    if hashlib.file_digest(f, "sha256").hexdigest() != want:
-                        raise RuntimeError("модель мови завантажилась з помилкою, натисни ще раз")
-            shutil.rmtree(self.folder, ignore_errors=True)
-            new.rename(self.folder)
-        finally:
-            shutil.rmtree(new, ignore_errors=True)
+        download(self.folder, BASE + ARCHIVE, FILES, DISK_NEED, step, {BASE + VAD[0]: VAD})
 
     # ---- reading ----
 
