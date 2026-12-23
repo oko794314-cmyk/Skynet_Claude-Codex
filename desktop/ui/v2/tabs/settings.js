@@ -14,13 +14,14 @@ import { levels, evening } from '../core/sound.js';
 import { say as speak, delay } from '../core/voice.js';
 import { ears, ENGINES } from '../core/ears.js';
 import { openRecords } from './records.js';
+import { hasPin, setPin, removePin, lock } from '../core/lock.js';
 import { pref, setPref, resetPrefs } from '../core/prefs.js';
 import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
 
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
-  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'shield'], ['keys', 'Клавіші', 'keyboard'], ['phone', 'Телефон і захист', 'smartphone'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']];
+  ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']];
 const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'];
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
@@ -32,7 +33,7 @@ const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
   'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
-  'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Місто для погоди': 'cloud-sun',
+  'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Skynet Defense': 'shield', 'Під’єднати телефон': 'qr-code', 'Код на вхід': 'key-round', 'Замикати після паузи': 'hourglass', 'Замкнути зараз': 'shield', 'Ховати, коли ти в іншому вікні': 'eye', 'Дозволи на дії': 'sliders-horizontal', 'Теки й термінал': 'folder', 'Як відкриваються вкладки': 'wand-sparkles', 'Місто для погоди': 'cloud-sun',
   'Скайнет сам підказує': 'sparkles', 'Скайнет вивчає мене': 'brain', 'Звук натискання': 'volume-2', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
   'Попередній інтерфейс': 'history', 'Ядро': 'cpu', 'Оновлення': 'refresh-cw', 'Дозвіл': 'shield', 'Доступ': 'folder', 'Термінал': 'terminal', 'Telegram': 'send', 'Ще одна тека': 'folder', 'Розпізнавання мови': 'mic', 'Перевірка розпізнавання': 'play' };
 const mark = (title) => (MARK[title] ? `<i class="mk">${icon(MARK[title], 19)}</i>` : '');
@@ -67,6 +68,7 @@ const VIEW = {
     ${row('Фон рухається', 'Трохи пливе за мишкою', `<label class="sw"><input type="checkbox" data-a="bgmotion" ${scene.motion ? 'checked' : ''}><i></i></label>`, 'рух паралакс')}
     ${row('Зірки й сніг', '', sw('dots'), 'крапки сніг зірки')}
     ${row('Анімації', 'Менше анімацій, якщо ноутбук пригальмовує', seg('motion', [['full', 'Всі'], ['less', 'Менше'], ['off', 'Без']]), 'анімація лаг швидкість')}
+    ${row('Як відкриваються вкладки', '', seg('tabAnim', [['rise', 'Знизу'], ['slide', 'Збоку'], ['zoom', 'Наближення'], ['drop', 'Крапля']]), 'анімація перехід')}
     ${row('Розмір усього', '', seg('textSize', [[90, 'Дрібно'], [100, 'Звично'], [110, 'Більше'], [125, 'Великий']]), 'шрифт текст масштаб')}
     ${row('Щільність бічної панелі', 'Наскільки крізь неї видно фон', range('data-num="glass"', pref('glass'), 55, 100, 5, '%'), 'прозорість скло панель')}`,
   panel: () => `<h3>Бокова панель</h3>${row('Панель стоїть', '', seg('sideRight', [[false, 'Зліва'], [true, 'Справа']]), 'бокова сторона')}
@@ -121,9 +123,16 @@ const VIEW = {
     <h3>Уся клавіатура</h3><div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
     ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
     ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
-  phone: () => `${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
-    ${row('Під’єднати телефон', 'QR-код на перепустці в акаунті', btn('Показати', 'qr-code', 'data-go-tab="account"'), 'телефон qr')}
-    <h3>Писати з телефона</h3>${slot('telegram')}`,
+  safety: () => `<h3>Замок на вікні</h3>
+    ${row('Код на вхід', hasPin() ? 'Скайнет питає код при запуску і після паузи. Ctrl+L замикає одразу' : 'Щоб ніхто сторонній не відкрив чати й нотатки. Файли він не шифрує', hasPin() ? btn('Прибрати', 'x', 'data-a="pinoff"') : btn('Поставити', 'key-round', 'data-a="pinon"', true), 'пароль пін код замок блокування')}
+    ${hasPin() ? row('Замикати після паузи', 'Якщо мишку й клавіші не чіпають', seg('lockAfter', [[0, 'Ні'], [1, '1 хв'], [5, '5 хв'], [15, '15 хв'], [60, '1 год']]), 'автоблокування') + row('Замкнути зараз', '', btn('Замкнути', 'shield', 'data-a="locknow"'), 'замок') : ''}
+    ${row('Ховати, коли ти в іншому вікні', 'Усе всередині стає розмитим, поки не повернешся', sw('privacyBlur'), 'приватність розмиття екран чужі очі')}
+    <h3>Що може агент</h3>
+    ${row('Дозволи на дії', 'Коли питати і що заборонено', btn('Налаштувати', 'sliders-horizontal', 'data-page-go="agent"'), 'дозвіл інструменти')}
+    ${row('Теки й термінал', 'Куди йому можна заходити', btn('Налаштувати', 'folder', 'data-page-go="access"'), 'доступ папки')}
+    <h3>Акаунт і телефон</h3>
+    ${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
+    ${row('Під’єднати телефон', 'QR-код на перепустці в акаунті', btn('Показати', 'qr-code', 'data-go-tab="account"'), 'телефон qr')}`,
   models: () => `<h3>Хто думає за Скайнета</h3>${slot('providers')}`,
   links: () => `<h3>Месенджери</h3>${slot('telegram')}<p class="muted" data-words="discord github пошта">Discord, GitHub і пошта в ядрі ще не підключаються, тому кнопок для них тут немає.</p>`,
   data: () => `${row('Зберегти копію', 'Файл з нотатками, чатами, віджетами й налаштуваннями', btn('Зберегти файл', 'download', 'data-a="export"'), 'резервна копія експорт')}
@@ -136,11 +145,11 @@ const VIEW = {
 
 /* The first screen: every section shows itself with a small moving picture. */
 const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
-  agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', phone: 'Defense і бот', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
+  agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', safety: 'замок і дозволи', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
 const ART = {
   look: () => '', panel: () => '<i></i><i></i>', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
-  keys: () => '<i></i>'.repeat(8), phone: () => `${icon('smartphone', 40, 1.6)}<i></i>`,
+  keys: () => '<i></i>'.repeat(8), safety: () => `${icon('shield', 42, 1.6)}<i></i>`,
   models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
 };
 const tiles = () => `<div class="stiles">${PAGES.map(([k, n], i) => `<button type="button" class="stile" data-page="${k}" style="--i:${i}"><span class="sart a-${k}" aria-hidden="true">${ART[k]()}</span><b>${n}</b><small>${HINT[k]}</small></button>`).join('')}</div>`;
@@ -314,6 +323,24 @@ export const settings = { mount(main) {
       if (b.dataset.on === 'true') return attempt(() => api('/integrations/telegram', 'DELETE'), 'telegram');
       const token = await ask('Токен бота', '', 'Встав токен від @BotFather', 'Підключити');
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
+    },
+    locknow: () => lock(),
+    pinon: () => sheet('Код на вхід', (b, close) => {
+      b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
+      $('form', b).onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target.elements;
+        if (f.a.value !== f.b.value) { $('.err', b).textContent = 'Коди не однакові'; return; }
+        const spare = await setPin(f.a.value);
+        b.innerHTML = `<p>Запиши запасний код. Він відчинить Скайнет, якщо забудеш свій. Більше я його не покажу.</p><pre class="codes">${spare}</pre>${btn('Записав', 'check', 'data-x', true)}`;
+        $('[data-x]', b).onclick = close;
+        redraw();
+      };
+    }),
+    pinoff: async () => {
+      const code = await ask('Прибрати замок', '', 'Твій код або запасний', 'Прибрати');
+      if (code === null) return;
+      if (await removePin(code)) redraw(); else toast('Не той код');
     },
     records: openRecords,
     earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),

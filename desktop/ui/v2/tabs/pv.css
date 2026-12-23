@@ -284,7 +284,7 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .key small{font-size:10.5px;line-height:1.15;color:var(--p);overflow:hidden;overflow-wrap:anywhere}
 .kb-say{margin:12px 0 0;color:var(--soft);font-weight:600}
 .a-keys{display:grid!important;grid-template-columns:repeat(4,18px);gap:5px;place-content:center}.a-keys i{display:block;width:18px;height:18px;border-radius:5px;background:#ffe6cd24;transition:translate .2s}.stile:hover .a-keys i:nth-child(odd){translate:0 3px;background:var(--p)}
-.a-phone i{position:absolute;right:30%;top:30%;width:12px;height:12px;border-radius:50%;background:var(--p)}
+.a-safety i{position:absolute;right:30%;top:30%;width:12px;height:12px;border-radius:50%;background:var(--p)}
 /* a nicer scroll thumb */
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,color-mix(in srgb,var(--p) 55%,#4a3e35),color-mix(in srgb,var(--p) 22%,#4a3e35)) content-box}
 .sec p.muted .ic{display:inline-block;vertical-align:-3px;margin-right:6px}
