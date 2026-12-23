@@ -172,7 +172,7 @@ def quick_router(q: Quick, runner: ScenarioRunner) -> APIRouter:
         while name.lower() in have:  # another command with this name keeps its own steps
             name, n = f"{base} ({n})", n + 1
         try:
-            sc, _ = runner.save_steps(name, rec["steps"], [phrase], "Готово: " + ", ".join(short(s) for s in rec["steps"]) + ".", exact=True)
+            sc, _ = runner.save_steps(name, rec["steps"], [phrase], "Запустив: " + ", ".join(short(s) for s in rec["steps"]) + ".", exact=True)
         except AppError as e:
             raise no(QuickError(e.message)) from None
         return {"id": sc["id"], "name": sc["name"], "phrase": phrase}
