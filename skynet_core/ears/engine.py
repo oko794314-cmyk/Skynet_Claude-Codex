@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 from collections import deque
@@ -21,12 +22,13 @@ from ..control import CONTROL
 from . import media, notes, recognizers
 from .capture import Microphone, Source, Speakers
 from .library import Library
+from .local import LocalModel
 
 log = logging.getLogger(__name__)
 
 JOBS = ("captions", "record", "dictate")
-DEFAULTS = {"engine": "", "translate": "", "place": "bottom", "size": "normal", "mic": True, "model": ""}
-CHOICES = {"engine": ("", *recognizers.ENGINES), "translate": ("", *notes.LANGS), "place": ("bottom", "top"), "size": ("small", "normal", "big")}
+DEFAULTS = {"engine": "pc", "translate": "", "place": "bottom", "size": "normal", "mic": True, "model": ""}
+CHOICES = {"engine": tuple(recognizers.ENGINES), "translate": ("", *notes.LANGS), "place": ("bottom", "top"), "size": ("small", "normal", "big")}
 FORGOTTEN_S = {"dictate": 60, "captions": 20 * 60, "record": 20 * 60}  # silence after which it ends by itself
 RECORD_MAX_S = 4 * 3600
 NAMES = {"captions": "субтитри", "record": "запис", "dictate": "диктування"}
@@ -76,13 +78,15 @@ class Pipe:
 
 
 class Ears:
-    def __init__(self, data_dir: Path | None, voice: Any, sources: Callable[[str], Source] | None = None,
+    def __init__(self, data_dir: Path | None = None, local: Any = None, sources: Callable[[str], Source] | None = None,
                  make: Callable[..., recognizers.Recognizer] = recognizers.make, typer: Callable[[str], str] = type_text,
                  clock: Callable[[], float] = time.monotonic) -> None:
         folder = Path(data_dir) if data_dir else Path.home() / "Skynet"
         self.library = Library(folder / "records")
         self._file = folder / "ears.json"
-        self.voice, self._make, self._type, self.clock = voice, make, typer, clock
+        self.local = local or LocalModel(Path(os.environ.get("SKYNET_MODELS_DIR") or folder / "models"))
+        self.local.on_part = self._tell
+        self._make, self._type, self.clock = make, typer, clock
         self._source = sources or (lambda who: Microphone() if who == "me" else Speakers())
         self.on: set[str] = set()
         self.pipes: dict[str, Pipe] = {}
@@ -131,6 +135,7 @@ class Ears:
         if self.record:
             rec = {"id": self.record["id"], "title": self.record["title"], "seconds": round(self.clock() - self.record_from)}
         return {"on": sorted(self.on), "record": rec, "error": self.error, "set": dict(self.set), "job": self.job,
+                "model": {"here": self.local.here(), "part": self.local.part},
                 "engines": [{"id": k, "name": v, "missing": recognizers.missing(k)} for k, v in recognizers.ENGINES.items()]}
 
     # ---- news ----
@@ -241,6 +246,27 @@ class Ears:
         for t in [*self._tasks, self._watch]:
             if t:
                 t.cancel()
+        await self.local.close()
+
+    def mic(self) -> recognizers.Recognizer:
+        """For the microphone in the window: the sound comes from there, only the words are ours."""
+        why = recognizers.missing(self.set["engine"])
+        if why:
+            raise RuntimeError(why)
+        return self._make(self.set["engine"], self.local, "uk", True)
+
+    def talk(self) -> None:
+        """The hotkey: the window starts or ends a spoken conversation, whatever program is in front."""
+        self._emit({"type": "talk"})
+
+    async def prepare(self) -> None:
+        """Fetches the local model in advance, so that the first word does not wait for it."""
+        try:
+            await self.local.get()
+            self.error = ""
+        except RuntimeError as e:
+            self.error = str(e)[:1].upper() + str(e)[1:]
+        self._tell()
 
     def _wanted(self, on: set[str]) -> set[str]:
         out = set()
@@ -256,7 +282,7 @@ class Ears:
 
     def _open(self, who: str) -> None:
         only_typing = who == "me" and "record" not in self.on
-        ear = self._make(self.set["engine"], self.voice, "uk" if only_typing else "", only_typing)
+        ear = self._make(self.set["engine"], self.local, "uk" if only_typing else "", only_typing)
         pipe = Pipe(who, self._source(who), ear)
         loop = asyncio.get_running_loop()
 
@@ -418,7 +444,7 @@ class Ears:
         link = media.is_link(source)
         if self.job:
             raise RuntimeError("я ще розбираю попередній файл")
-        why = "" if link and not self.set["engine"] else recognizers.missing(self.set["engine"])
+        why = recognizers.missing(self.set["engine"])
         if why:
             raise RuntimeError(why)
         self.job = {"title": title or (source if link else Path(source).name), "part": 0.0}
@@ -430,7 +456,7 @@ class Ears:
                 self._emit({"type": "job", "job": dict(self.job)})
 
         try:
-            self._filejob = asyncio.create_task(media.transcribe(source, self.set["engine"] or "pc", self.voice, step))
+            self._filejob = asyncio.create_task(media.transcribe(source, self.set["engine"], self.local, step))
             try:
                 lines, found = await self._filejob
             except asyncio.CancelledError:

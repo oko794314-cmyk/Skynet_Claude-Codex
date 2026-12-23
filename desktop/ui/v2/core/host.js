@@ -57,6 +57,12 @@ export const beacon = (path, method, body) => fetch(base + path, {
   method, keepalive: true, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 export const coreUrl = (path) => base + path;
+/** A live line to the core. A browser's WebSocket cannot send headers, so the token goes first. */
+export function socket(path) {
+  const ws = new WebSocket(new URL(base + path, location.href).href.replace(/^http/, 'ws'));
+  ws.addEventListener('open', () => ws.send(JSON.stringify({ token })));
+  return ws;
+}
 export async function post(path, body, type) { // raw bytes: sound for speech recognition
   const r = await fetch(base + path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body });
   if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(j?.detail?.message || `Помилка ядра ${r.status}`); }

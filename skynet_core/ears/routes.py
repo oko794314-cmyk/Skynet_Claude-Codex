@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, WebSocket
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -39,8 +40,11 @@ def no(text: str, code: int = 400) -> HTTPException:
 
 
 def hotkeys(ears: Ears, loop: asyncio.AbstractEventLoop) -> list[Any]:
-    """Ctrl+Alt+C subtitles, Ctrl+Alt+D dictation, Ctrl+Alt+R recording. Returns functions that remove them."""
+    """Ctrl+Alt+C subtitles, D dictation, R recording, A a spoken conversation. Returns functions that remove them."""
     out = []
+    talk = register_hotkey("ctrl+alt+a", lambda: loop.call_soon_threadsafe(ears.talk), 44)
+    if talk:
+        out.append(talk)
     for i, (job, keys) in enumerate(HOTKEYS.items()):
         remove = register_hotkey(keys, lambda j=job: asyncio.run_coroutine_threadsafe(ears.toggle(j), loop), 41 + i)
         if remove:
@@ -48,7 +52,7 @@ def hotkeys(ears: Ears, loop: asyncio.AbstractEventLoop) -> list[Any]:
     return out
 
 
-def ears_router(ears: Ears) -> APIRouter:
+def ears_router(ears: Ears, token: str = "") -> APIRouter:
     r = APIRouter(prefix="/ears")
 
     def saved(rid: str) -> dict[str, Any]:
@@ -110,6 +114,68 @@ def ears_router(ears: Ears) -> APIRouter:
                 ears.unsubscribe(listener)
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+    @r.post("/model", status_code=202)
+    async def model() -> dict[str, bool]:
+        ears._go(ears.prepare())
+        return {"ok": True}
+
+    @r.websocket("/mic")
+    async def mic(ws: WebSocket) -> None:
+        """The window's microphone. In: {"token"}, then Int16 PCM 16 kHz mono, then {"type": "end"}.
+        Out: {"type": "words", "text", "final"} while the person speaks, then {"type": "end"}; or {"type": "error"}."""
+        await ws.accept()
+        words: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        try:
+            first = json.loads(await asyncio.wait_for(ws.receive_text(), 10))
+            if token and not secrets.compare_digest(str(first.get("token", "")), token):
+                await ws.close(code=1008)
+                return
+            ear = ears.mic()
+        except RuntimeError as e:
+            await ws.send_json({"type": "error", "message": str(e)})
+            await ws.close()
+            return
+        except Exception:  # noqa: BLE001 - not our window
+            await ws.close(code=1008)
+            return
+
+        async def listen() -> None:
+            try:
+                await ear.run(lambda text, final: words.put_nowait({"type": "words", "text": text, "final": final}))
+                words.put_nowait({"type": "end"})
+            except RuntimeError as e:
+                words.put_nowait({"type": "error", "message": str(e)[:1].upper() + str(e)[1:]})
+            except Exception as e:  # noqa: BLE001
+                log.exception("microphone")
+                words.put_nowait({"type": "error", "message": f"Розпізнавання зупинилось: {type(e).__name__}"})
+
+        async def tell() -> None:
+            while True:
+                ev = await words.get()
+                await ws.send_text(json.dumps(ev, ensure_ascii=False))
+                if ev["type"] != "words":
+                    return
+
+        async def take() -> None:
+            while (m := await ws.receive())["type"] != "websocket.disconnect":
+                if m.get("bytes"):
+                    ear.feed(m["bytes"])
+                else:
+                    ear.finish()
+
+        jobs = [asyncio.create_task(f()) for f in (tell, take, listen)]
+        try:
+            await asyncio.wait(jobs[:2], return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for j in jobs:
+                j.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+        if jobs[0].done() and not jobs[0].cancelled():
+            try:
+                await ws.close()
+            except RuntimeError:  # the window has already gone
+                pass
 
     # ---- files and links ----
 

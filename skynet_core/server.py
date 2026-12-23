@@ -212,9 +212,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .ears.engine import Ears
     from .ears.routes import ears_router, hotkeys
 
-    ears = Ears(cfg.data_dir, voice.recognizer)
+    ears = Ears(cfg.data_dir)
+    voice.recognizer.own = ears.local
     app.state.ears = ears
-    app.include_router(ears_router(ears))
+    app.include_router(ears_router(ears, token))
     from .desktop_messengers import messenger_router
 
     messengers, telegram = messenger_router(save_env)

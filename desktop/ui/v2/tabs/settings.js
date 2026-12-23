@@ -10,7 +10,9 @@ import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { levels, evening } from '../core/sound.js';
-import { say as speak } from '../core/voice.js';
+import { say as speak, delay } from '../core/voice.js';
+import { ears, ENGINES } from '../core/ears.js';
+import { openRecords } from './records.js';
 import { pref, setPref, resetPrefs } from '../core/prefs.js';
 import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
@@ -23,7 +25,8 @@ const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['d
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
 
 /* a row's picture, chosen by what the row is called */
-const MARK = { 'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
+const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
+  'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
@@ -94,7 +97,8 @@ const VIEW = {
     ${row('Щовечора о 19:00', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
-    <h3>Як Скайнет тебе чує</h3>${slot('stt')}`,
+    <h3>Як Скайнет тебе чує</h3>${slot('stt')}
+    <h3>Режими на клавішах</h3>${slot('ears')}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
     ${row('Попередити заздалегідь', 'Ще до часу справи', seg('remindBefore', [[0, 'Ні'], [5, '5 хв'], [10, '10 хв'], [30, '30 хв']]), 'нагадування раніше')}
     ${row('Нагадувати про перерву', 'Поки Скайнет відкритий', seg('breakEvery', [[0, 'Ні'], [25, '25 хв'], [45, '45 хв'], [60, '1 год']]), 'відпочинок помодоро очі')}
@@ -144,10 +148,26 @@ const FILL = {
     return m.length ? select('data-a="chatmodel"', store.get('model', m[0].id), m.map((x) => [x.id, x.name || x.id])) : `${btn('Підключити модель', 'cpu', 'data-page-go="models"')}`;
   },
   stt: async () => {
-    const [engine, cloud] = await Promise.all([api('/voice/engine'), api('/voice/cloud')]);
-    return row('Розпізнавання мови', 'Працює на ноутбуці, без інтернету', select('data-a="stt"', engine.model, engine.options.map((o) => [o.id, o.name])), 'мікрофон whisper')
+    const cloud = (await api('/voice/cloud')).filter((c) => c.id === 'groq'), { engine } = ears.set, m = ears.model, s = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} с`;
+    return row('Розпізнавання мови', ears.engines.find((e) => e.id === engine)?.missing || ENGINES[engine].where, select('data-ears="engine"', engine, Object.entries(ENGINES).map(([id, e]) => [id, e.name])), 'мікрофон локально google groq')
+      + (engine === 'google' ? '' : row('Модель мови', m.part != null ? `Завантажую, ${Math.round(m.part * 100)}%` : m.here ? 'Parakeet, лежить на цьому комп’ютері' : 'Parakeet, 470 МБ, завантажується один раз', m.here || m.part != null ? '' : btn('Завантажити', 'download', 'data-a="earsmodel"'), 'parakeet завантажити'))
+      + (delay.last ? row('Затримка на цьому комп’ютері', `${delay.first ? `Перше слово за ${s(delay.first)}, ` : ''}кінець за ${s(delay.last)}. Остання диктовка`, '', 'швидкість мікрофон') : '')
       + row('Перевірка розпізнавання', 'Скайнет сам скаже фразу і розбере її', btn('Перевірити', 'mic', 'data-a="stttest"'), 'мікрофон тест')
       + cloud.map((c) => row(`${esc(c.name)} для розпізнавання`, c.connected ? 'ключ є' : 'хмарний, потрібен ключ', btn(c.connected ? 'Прибрати ключ' : 'Додати ключ', 'key-round', `data-cloud="${c.id}" data-on="${c.connected}"`), 'ключ мікрофон')).join('');
+  },
+  ears: () => {
+    const go = (id, label) => btn(ears.on.includes(id) ? 'Стоп' : label, ears.on.includes(id) ? 'square' : '', `data-ears-job="${id}"`), k = (x) => `<kbd>Ctrl Alt ${x}</kbd>`;
+    const pick = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-ears="${key}" data-v="${v}" aria-pressed="${ears.set[key] === v}">${n}</button>`).join('')}</div>`;
+    return row('Субтитри', 'Поверх будь-якої програми', k('C') + go('captions', 'Увімкнути'), 'титри лекція відео')
+      + row('Переклад субтитрів', '', select('data-ears="translate"', ears.set.translate, [['', 'Без перекладу'], ['uk', 'Українською'], ['en', 'Англійською'], ['pl', 'Польською'], ['de', 'Німецькою']]), 'мова')
+      + row('Де субтитри', '', pick('place', [['bottom', 'Знизу'], ['top', 'Згори']]), 'місце')
+      + row('Розмір субтитрів', '', pick('size', [['small', 'Малі'], ['normal', 'Звичайні'], ['big', 'Великі']]), 'шрифт')
+      + row('Запис', 'Созвон або лекція, потім підсумок', k('R') + go('record', 'Записати'), 'дзвінок зустріч')
+      + row('Мій голос у записі', '', `<label class="sw"><input type="checkbox" data-ears="mic" ${ears.set.mic ? 'checked' : ''} ${ears.record ? 'disabled' : ''}><i></i></label>`, 'мікрофон')
+      + row('Диктування', 'Друкує голосом, де стоїть курсор', k('D') + go('dictate', 'Диктувати'), 'друкувати')
+      + row('Розмова', 'Говориш з агентом, що б не було відкрито', k('A'), 'голос агент')
+      + row('Зона агента', 'Обведи місце на екрані, і відповідь з’явиться поруч', k('Z'), 'скріншот екран')
+      + row('Записи', 'Созвони, лекції й відео з підсумками', btn('Відкрити', 'film', 'data-a="records"'), 'підсумок відео');
   },
   perm: async () => {
     const p = await api('/agent/permissions');
@@ -291,6 +311,8 @@ export const settings = { mount(main) {
       const token = await ask('Токен бота', '', 'Встав токен від @BotFather', 'Підключити');
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
     },
+    records: openRecords,
+    earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),
     stttest: async (b) => {
       b.disabled = true; b.textContent = 'Перевіряю…';
       try { const r = await api('/voice/engine/test', 'POST'); toast(r.ok ? `Почув: «${r.text}» за ${(r.ms / 1000).toFixed(1)} с` : `Не вийшло: ${r.error || r.text}`); } catch (e) { toast(e.message); }
@@ -337,6 +359,8 @@ export const settings = { mount(main) {
       const i = order.indexOf(d.move), j = i + +d.by;
       if (j >= 0 && j < order.length) { [order[i], order[j]] = [order[j], order[i]]; setPref('sideOrder', order); redraw(); }
     }
+    else if (d.ears && d.v) ears.choose({ [d.ears]: d.v });
+    else if (d.earsJob) { b.disabled = true; await (ears.on.includes(d.earsJob) ? ears.off(d.earsJob) : ears.start(d.earsJob)); b.disabled = false; }
     else if (d.perm) attempt(() => api('/agent/permissions', 'PUT', { mode: d.perm }), 'perm');
     else if (d.access) attempt(() => access((a) => { a.mode = d.access; }), 'access');
     else if (d.pick) pickFolder((path) => attempt(() => access((a) => { a[d.pick] = [...new Set([...a[d.pick], path])]; }), 'access'));
@@ -369,20 +393,20 @@ export const settings = { mount(main) {
   };
   main.onchange = (e) => {
     const t = e.target, d = t.dataset;
-    if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); }
+    if (d.ears) ears.choose({ [d.ears]: t.type === 'checkbox' ? t.checked : t.value });
+    else if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); }
     else if (d.str) { setPref(d.str, t.value); if (d.str === 'voice' && t.value !== 'off') speak('Тепер я звучу так.'); }
     else if (d.show) setPref('sideHidden', t.checked ? pref('sideHidden').filter((x) => x !== d.show) : [...pref('sideHidden'), d.show]);
     else if (d.a === 'bgmotion') setScene({ motion: t.checked });
     else if (d.a === 'evening') { evening.set(t.checked ? { volume: levels.get('volume'), warmth: levels.get('warmth') } : null); redraw(); }
     else if (d.a === 'city') weather.setCity(t.value);
     else if (d.a === 'chatmodel') store.set('model', t.value);
-    else if (d.a === 'stt') attempt(async () => { await api('/voice/engine', 'PUT', { model: t.value }); toast('Модель завантажиться під час першого запису'); }, 'stt');
     else if (d.a === 'terminal') attempt(() => access((a) => { a.terminal = t.checked; }), 'access');
     else if (d.folder) attempt(() => api('/agent/folders', 'PUT', { paths: $$('[data-folder]', view()).filter((x) => x.checked).map((x) => x.dataset.folder) }), 'folders');
     else if (t.hasAttribute('data-accent-pick')) redraw();
   };
   body();
   sized.observe(view());
-  const off = on('host', redraw);
+  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), off = () => { offHost(); offEars(); };
   return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };

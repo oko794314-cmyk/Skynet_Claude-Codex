@@ -3,7 +3,8 @@
 import { $, icon, esc, store, emit, on, uid, toast, sheet, calm } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream, upload } from '../core/host.js';
-import { openTab, hasTab } from '../core/shell.js';
+import { openTab, hasTab, pin } from '../core/shell.js';
+import { ears } from '../core/ears.js';
 import { log } from '../core/log.js';
 import { run as runAct } from '../core/actions.js';
 import { levels } from '../core/sound.js';
@@ -112,9 +113,14 @@ on('chat-stop', stop);
 
 /* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
 const talk = { on: false, state: '', rec: null };
-const talkTo = (state) => { talk.state = state; emit('talk'); };
+const talkTo = (state) => {
+  talk.state = state; emit('talk');
+  if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
+};
+on('talk-key', () => { if (talk.on) { stop(); endTalk(); } else converse(); });
 const hear = () => new Promise((res) => {
-  talk.rec = listen({ state: (s) => talkTo(s === 'listening' ? 'Слухаю' : 'Розбираю'), done: res, fail: (m) => { toast(m); res(null); } });
+  talk.rec = listen({ state: (s) => talkTo(s === 'listening' ? 'Слухаю' : 'Розбираю'), words: (text) => emit('talk-words', text),
+    done: (text) => { emit('talk-words', ''); res(text); }, fail: (m) => { emit('talk-words', ''); toast(m); res(null); } }, { turn: true });
 });
 function endTalk() { talk.on = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
 async function converse() {
@@ -277,7 +283,7 @@ export function mount(main) {
   const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
   const drawTalk = () => { const b = $('[data-c=talk]', main); b.setAttribute('aria-pressed', talk.on); b.innerHTML = `${icon(talk.on ? 'square' : 'headphones', 17)}${talk.on ? talk.state || 'Слухаю' : 'Розмова'}`; };
   drawTalk();
-  const offs = [on('talk', drawTalk), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
+  const offs = [on('talk', drawTalk), on('talk-words', (t) => input.hear(t)), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
   draw(); down();
   if (!takePending() && innerWidth > 760) input.focus();
   return () => { offs.forEach((f) => f()); cancelAnimationFrame(frame); watch.disconnect(); input.destroy(); main.ondragover = main.ondrop = main.ondragleave = main.onclick = null; main.classList.remove('over'); };

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
 
 from skynet_core.control import CONTROL
-from skynet_core.ears import capture, media, notes, recognizers
+from skynet_core.ears import capture, local, media, notes, recognizers
 from skynet_core.ears.engine import Ears, echo
+from skynet_core.ears.local import Local
 
 TALK = (np.sin(np.arange(1600) * 0.2) * 9000).astype("<i2").tobytes()
 QUIET = bytes(3200)
@@ -43,15 +45,160 @@ def test_any_rate_becomes_16k_mono_with_the_same_tone(rate):
 
 # ---- recognizers ----
 
-def test_cutter_ends_a_phrase_at_a_pause_and_at_the_limit():
-    c = recognizers.Cutter()
-    assert [c.add(0.001) for _ in range(5)] == [""] * 5
-    assert c.add(0.1) == "start"
-    assert [c.add(0.1) for _ in range(5)] == ["go"] * 5
-    states = [c.add(0.0) for _ in range(8)]
-    assert "end" in states
-    assert c.add(0.1) == "start"
-    assert "end" in [c.add(0.1) for _ in range(200)]
+class Voices:
+    """A voice detector that hears loud pieces."""
+
+    def __init__(self):
+        self.loud = False
+
+    def accept_waveform(self, x):
+        self.loud = bool(np.abs(x).max() > 0.05)
+
+    def is_speech_detected(self):
+        return self.loud
+
+    def empty(self):
+        return True
+
+
+class Model:
+    """Reads as many words as there are loud pieces."""
+    part = None
+
+    def __init__(self, slow=0.0):
+        self.slow, self.reads = slow, 0
+
+    async def get(self, language=""):
+        return self
+
+    async def close(self):
+        pass
+
+    def here(self):
+        return True
+
+    def voices(self, **_):
+        return Voices()
+
+    def read(self, audio, language=""):
+        time.sleep(self.slow)
+        self.reads += 1
+        return [("слово", i / 16000) for i in range(0, len(audio), 1600) if np.abs(audio[i:i + 1600]).max() > 0.05]
+
+
+async def hears(ear, pieces, pace=0.0):
+    got = []
+    job = asyncio.create_task(ear.run(lambda text, final: got.append((text, final))))
+    for p in pieces:
+        ear.feed(p)
+        await asyncio.sleep(pace)
+    ear.finish()
+    await asyncio.wait_for(job, 5)
+    return got
+
+
+async def test_local_words_grow_and_the_finished_text_needs_no_second_reading():
+    m = Model()
+    got = await hears(Local(m), [QUIET] * 6 + [TALK] * 4 + [QUIET] * 8, pace=0.005)
+    guesses, finals = [t for t, f in got if not f], [t for t, f in got if f]
+    assert len(guesses) >= 2 and guesses == sorted(guesses, key=len)
+    assert finals == ["слово слово слово слово"] and guesses[-1] == finals[0]
+    assert m.reads <= 5  # silence after the words is not read again
+
+
+async def test_local_loses_nothing_when_the_computer_is_slow_or_the_person_never_stops():
+    got = await hears(Local(Model(0.05)), [TALK] * 3 + [QUIET] * 8 + [TALK] * 2)
+    assert [t for t, f in got if f] == ["слово слово слово", "слово слово"]
+    got = await hears(Local(Model()), [TALK] * 300)
+    assert sum(len(t.split()) for t, f in got if f) == 300
+
+
+def test_other_languages_get_a_handicap(tmp_path, monkeypatch):
+    m = local.LocalModel(tmp_path)
+    m.folder.mkdir()
+    (m.folder / "tokens.txt").write_text("<unk> 0\n▁так 1\n▁yes 2\nны 3\n, 4\n", encoding="utf-8")
+    (m.folder / "joiner.int8.onnx").write_bytes(b"head" + np.zeros(5, "<f4").tobytes() + b"tail")
+    monkeypatch.setattr(local, "BIAS_AT", 4)
+    data = m._joiner("uk").read_bytes()
+    assert data[:4] == b"head" and data[-4:] == b"tail"
+    assert np.frombuffer(data, "<f4", 5, 4).tolist() == [0, 0, -local.LATIN, -local.FOREIGN, 0]
+    assert m._joiner("").name == "joiner.int8.onnx"
+
+
+def test_a_long_phrase_is_cut_where_two_readings_agree():
+    say = lambda *w: [(x, float(i)) for i, x in enumerate(w)]  # noqa: E731
+    a = say("Це", "перше", "речення.", "Далі", "йде", "друге,", "а", "потім")
+    b = say("Це", "перше", "речення.", "Далі", "йде", "друге,", "а", "третє", "і")
+    assert local.cut_at(a, b, 8) == 3   # the end of a sentence
+    assert local.cut_at(a, b, 2) == 0   # too fresh
+    assert local.cut_at(a, say("Не", "перше"), 8) == 0
+    assert local.cut_at(a[3:], b[3:], 8) == 3  # a comma
+
+
+async def test_a_person_who_does_not_stop_sees_settled_words(monkeypatch):
+    monkeypatch.setattr(local, "CUT_S", 1.0)
+    monkeypatch.setattr(local, "OPEN_S", 0.5)
+    got = await hears(Local(Model()), [TALK] * 60, pace=0.01)
+    guesses, finals = [len(t.split()) for t, f in got if not f], [t for t, f in got if f]
+    assert guesses == sorted(guesses) and guesses[-1] > 20  # words already shown stay
+    assert [len(t.split()) for t in finals] == [60]         # and the whole phrase is read once more at the end
+
+
+async def test_silence_is_never_read():
+    m = Model()
+    assert await hears(Local(m), [QUIET] * 50) == [] and m.reads == 0
+
+
+async def test_a_cloud_that_fails_leaves_our_words():
+    async def broken(audio):
+        raise RuntimeError("offline")
+
+    async def good(audio):
+        return "Краще"
+
+    assert (await hears(Local(Model(), better=broken), [TALK] * 3))[-1] == ("слово слово слово", True)
+    assert (await hears(Local(Model(), better=good), [TALK] * 3))[-1] == ("Краще", True)
+
+
+async def test_the_model_is_fetched_once_and_checked(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import tarfile
+
+    import httpx
+
+    files = {n: n.encode() * 50 for n in local.FILES}
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:bz2") as tar:
+        for n, data in {**files, "../evil.txt": b"x"}.items():
+            info = tarfile.TarInfo(f"model/{n}")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    asked = []
+
+    def answer(request):
+        asked.append(request.url.path)
+        return httpx.Response(200, content=b"vad" if request.url.path.endswith("vad.onnx") else buf.getvalue())
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(local, "VAD", (local.VAD[0], hashlib.sha256(b"vad").hexdigest()))
+    monkeypatch.setattr(local.LocalModel, "_load", lambda self, language: object())
+    m = local.LocalModel(tmp_path / "models")
+    with pytest.raises(RuntimeError, match="помилкою"):  # not the files we know
+        await m.get()
+    assert not m.here() and m.part is None and not any((tmp_path / "models").iterdir())
+    monkeypatch.setattr(local, "FILES", {n: hashlib.sha256(d).hexdigest() for n, d in files.items()})
+    parts = []
+    m.on_part = lambda: parts.append(m.part)
+    await m.get()
+    assert m.here() and m.loaded and parts[0] == 0.0 and parts[-1] is None
+    assert sorted(p.name for p in m.folder.iterdir()) == sorted([*files, local.VAD[0]])
+    n = len(asked)
+    await m.close()
+    await m.get()
+    assert len(asked) == n
+    await m.close()
 
 
 class Line:
@@ -199,9 +346,9 @@ async def settle():
         await asyncio.sleep(0.01)
 
 
-async def test_nothing_listens_until_an_engine_is_picked(kit):
-    kit.e.set["engine"] = ""
-    with pytest.raises(RuntimeError, match="Обери"):
+async def test_nothing_listens_when_the_engine_cannot_work(kit, monkeypatch):
+    monkeypatch.setattr(recognizers, "missing", lambda e: "Потрібен ключ")
+    with pytest.raises(RuntimeError, match="ключ"):
         await kit.e.start("captions")
     assert not kit.sources and not kit.e.on
 
@@ -292,6 +439,7 @@ async def test_choices_are_checked_and_kept(kit, tmp_path):
         await kit.e.choose(mic="yes")
     await kit.e.choose(place="top")
     assert json.loads((tmp_path / "ears.json").read_text("utf-8"))["place"] == "top"
+    assert Ears(tmp_path / "new").set["engine"] == "pc"  # nothing goes to a cloud unless the person picked one
 
 
 def test_echo():
@@ -392,13 +540,14 @@ async def test_routes(tmp_path, monkeypatch):
 
     from skynet_core.ears.routes import ears_router
 
-    monkeypatch.setattr(recognizers, "missing", lambda e: "" if e else "Обери, де розпізнавати мову")
+    monkeypatch.setattr(recognizers, "missing", lambda e: "Потрібен ключ" if e == "groq" else "")
     e = Ears(tmp_path, None, Source, lambda *a: Ear())
     app = FastAPI()
     app.include_router(ears_router(e))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as c:
+        await c.put("/ears/set", json={"engine": "groq"})
         r = await c.post("/ears/on/captions")
-        assert r.status_code == 400 and "Обери" in r.json()["detail"]["message"]
+        assert r.status_code == 400 and "ключ" in r.json()["detail"]["message"]
         assert (await c.put("/ears/set", json={"engine": "pc"})).json()["set"]["engine"] == "pc"
         assert (await c.put("/ears/set", json={"nope": 1})).status_code == 400
         assert (await c.post("/ears/on/record")).json()["on"] == ["record"]
@@ -422,6 +571,37 @@ async def test_routes(tmp_path, monkeypatch):
         await settle()
         assert got == [(b"123", "Лекція")]
     await e.close()
+
+
+def test_the_window_microphone(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    from skynet_core.ears.routes import ears_router
+
+    monkeypatch.setattr(recognizers, "missing", lambda e: "")
+    e = Ears(tmp_path, Model())
+    app = FastAPI()
+    app.include_router(ears_router(e, "tok"))
+    with TestClient(app) as c:
+        with c.websocket_connect("/ears/mic") as ws:
+            ws.send_json({"token": "tok"})
+            for p in [TALK] * 3 + [QUIET] * 2:
+                ws.send_bytes(p)
+            ws.send_json({"type": "end"})
+            got = [ws.receive_json()]
+            while got[-1]["type"] != "end":
+                got.append(ws.receive_json())
+            assert got[-2] == {"type": "words", "text": "слово слово слово", "final": True}
+        with c.websocket_connect("/ears/mic") as ws:
+            ws.send_json({"token": "other"})
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        monkeypatch.setattr(recognizers, "missing", lambda e: "Потрібен ключ")
+        with c.websocket_connect("/ears/mic") as ws:
+            ws.send_json({"token": "tok"})
+            assert ws.receive_json() == {"type": "error", "message": "Потрібен ключ"}
 
 
 # ---- the agent ----
