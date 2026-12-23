@@ -17,7 +17,7 @@ const RIBBON = ['#bba0dc', '#f0b486', '#a9cf9a', '#a9cbea', '#f0a3b8'];
 export const account = { mount(main) {
   function draw() {
     const p = profile.get(), week = Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return { n: d.toLocaleDateString('uk', { weekday: 'short' }), c: log.all().filter((e) => dayKey(new Date(e.at)) === dayKey(d)).length }; }), total = week.reduce((s, x) => s + x.c, 0), max = Math.max(1, ...week.map((x) => x.c));
-    main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2><p>@${esc(p.nick)}</p><small>${esc(p.bio)}</small></div><div class="rear"><b>Усе твоє лишається тут</b><p>Нотатки, чати й налаштування зберігаються на цьому пристрої.</p></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає.</p></div>
+    main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2><p>@${esc(p.nick)}</p><small>${esc(p.bio)}</small><span class="qr">${icon('qr-code', 40, 1.5)}</span></div><div class="rear"><b>Усе твоє лишається тут</b><p>Нотатки, чати й налаштування зберігаються на цьому пристрої.</p></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає.</p></div>
       <div class="right">${head('Акаунт')}
       <div class="box"><h3>Вигляд перепустки</h3><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></div>
       <div class="box"><h3>Справи за тиждень: ${total}</h3><div class="week-bars">${week.map((d) => `<div><i style="height:${d.c / max * 100}%"></i><span>${d.n}</span></div>`).join('')}</div></div>
@@ -54,7 +54,9 @@ export const settings = { mount(main) {
   let page = store.get('setpage', 'look'), alive = true;
   const needApp = '<p class="muted">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
   const views = {
-    look: () => `<h3>Фон</h3><div class="scenes">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}" style="background-image:url('scenes/${k}.svg')"><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}" ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${icon('image-plus', 20)}<span>Своє фото</span></button></div><label class="row"><span>Рух на фоні</span><input type="checkbox" class="tog" data-s="motion" ${scene.motion ? 'checked' : ''}></label>`,
+    look: () => `<div class="look"><div class="live" aria-hidden="true" style="background-image:url('${scene.name === 'photo' && scene.photo ? scene.photo : `scenes/${scene.name}.svg`}')"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><i class="rail"></i><i class="w a"></i><i class="w b"></i><i class="w c"></i><i class="w d"></i><b>${new Date().getHours()}<br><em>${String(new Date().getMinutes()).padStart(2, '0')}</em></b><i class="ask"></i></div>
+      <div class="opts"><h3>Рух на фоні</h3><div class="seg">${[[false, 'Стоїть'], [true, 'Живе']].map(([v, n]) => `<button type="button" data-motion="${v}" aria-pressed="${scene.motion === v}">${n}</button>`).join('')}</div><label class="lab">Затемнення<input type="range" min="0" max="70" data-s="dim" value="${scene.dim || 0}" style="--v:${(scene.dim || 0) / .7}%"></label><p class="muted">Колір кнопок підлаштовується під фон.</p></div></div>
+      <div class="scenes strip">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('image-plus', 24)}</i><span>Своє фото</span></button></div>`,
     agent: () => `<h3>Як Скайнет з тобою говорить</h3><textarea class="field" rows="4" data-s="persona" placeholder="Коротко, по-дружньому, без зайвих пояснень">${esc(store.get('persona', ''))}</textarea><h3>Коли питати дозволу</h3><div class="perm">${needApp}</div>`,
     models: () => `<h3>Хто думає за Скайнета</h3><div class="providers">${needApp}</div>`,
     voice: () => `<h3>Звук</h3><label class="lab">Гучність<input type="range" min="0" max="100" data-s="volume" value="${levels.get('volume')}" style="--v:${levels.get('volume')}%"></label><label class="lab">Тепло екрана<input type="range" min="0" max="100" data-s="warmth" value="${levels.get('warmth')}" style="--v:${levels.get('warmth')}%"></label>${evening.get() ? `<div class="row"><span>Увечері повертаю твої рівні о 19:00</span>${btn('Прибрати', 'x', 'data-s="noevening"')}</div>` : ''}<div class="chips-row">${btn('Перевірити голос', 'volume-2', 'data-s="say"')}</div>`,
@@ -78,7 +80,8 @@ export const settings = { mount(main) {
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.page) { page = d.page; store.set('setpage', page); body(); }
+    if (d.motion) { setScene({ motion: d.motion === 'true' }); body(); }
+    else if (d.page) { page = d.page; store.set('setpage', page); body(); }
     else if (d.scene === 'photo') { if (scene.photo && scene.name !== 'photo') { setScene({ name: 'photo' }); body(); } else photo.click(); }
     else if (d.scene) { setScene({ name: d.scene }); body(); }
     else if (d.perm) { try { await api('/agent/permissions', 'PUT', { mode: d.perm }); } catch (err) { toast(err.message); } hostFill(); }
@@ -96,10 +99,10 @@ export const settings = { mount(main) {
   main.oninput = (e) => {
     const k = e.target.dataset.s;
     if (k === 'persona') store.set('persona', e.target.value);
+    else if (k === 'dim') { setScene({ dim: +e.target.value }); e.target.style.setProperty('--v', `${e.target.value / .7}%`); $('.live .dim', main).style.opacity = e.target.value / 100; }
     else if (k === 'volume' || k === 'warmth') { levels.set(k, +e.target.value); e.target.style.setProperty('--v', `${e.target.value}%`); }
   };
   main.onchange = async (e) => {
-    if (e.target.dataset.s === 'motion') setScene({ motion: e.target.checked });
     if (e.target.dataset.folder) { try { await api('/agent/folders', 'PUT', { paths: $$('[data-folder]', main).filter((x) => x.checked).map((x) => x.dataset.folder) }); } catch (err) { toast(err.message); } hostFill(); }
   };
   body();

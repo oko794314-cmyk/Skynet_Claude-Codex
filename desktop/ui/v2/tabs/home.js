@@ -76,7 +76,7 @@ export function mount(main) {
   function drawApps() {
     appBox.hidden = !st.apps;
     const tile = (a) => `<i>${icon(a.i, 24)}</i><span>${esc(a.n)}</span>`;
-    appBox.innerHTML = apps.all().map((a) => `<div data-id="${a.id}">${!host.real && a.url ? `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener">${tile(a)}</a>` : `<button type="button" class="app">${tile(a)}</button>`}<button type="button" class="kill" aria-label="Прибрати ${esc(a.n)}">${icon('x', 14, 2.4)}</button></div>`).join('') + `<div><button type="button" class="app" data-add><i>${icon('plus', 24)}</i><span>Додати</span></button></div>`;
+    appBox.innerHTML = apps.all().slice(0, 6).map((a) => `<div data-id="${a.id}">${!host.real && a.url ? `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener">${tile(a)}</a>` : `<button type="button" class="app">${tile(a)}</button>`}<button type="button" class="kill" aria-label="Прибрати ${esc(a.n)}">${icon('x', 14, 2.4)}</button></div>`).join('') + `<div><button type="button" class="app" data-add><i>${icon('plus', 24)}</i><span>Додати</span></button></div>`;
     line?.redraw();
   }
   appBox.onclick = (e) => {

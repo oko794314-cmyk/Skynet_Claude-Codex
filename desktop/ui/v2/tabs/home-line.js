@@ -4,7 +4,6 @@ import { levels, evening } from '../core/sound.js';
 import { scene, setScene, SCENES } from '../core/scene.js';
 import { run as runAct } from '../core/actions.js';
 import { log } from '../core/log.js';
-import { sets } from './day.js';
 import { flows, runLocal } from './flows.js';
 import { sendToChat } from './chat.js';
 import { say } from '../core/shell.js';
@@ -101,8 +100,8 @@ export function mountLine(box, home) {
     e.preventDefault();
     const text = inp.value.trim();
     if (!text && !files.length) { inp.focus(); return; }
-    const low = text.toLowerCase(), set = sets.all().find((x) => x.when?.phrase !== false && x.name.toLowerCase() === low), flow = flows.all().find((x) => x.triggers?.phrases?.some((p) => p.toLowerCase() === low));
-    if (!files.length && (set || flow)) { inp.value = ''; drawChips(); if (set) sets.run(set); else runLocal(flow); return; }
+    const low = text.toLowerCase(), flow = flows.all().find((x) => x.name.toLowerCase() === low || x.triggers?.phrases?.some((p) => p.toLowerCase() === low));
+    if (!files.length && flow) { inp.value = ''; drawChips(); runLocal(flow); return; }
     const { acts, marks } = parse(text, levels);
     if (!acts.length || files.length) { // the rest is work for the agent: hand it to the chat
       sendToChat(text, files.map((x) => x.f));

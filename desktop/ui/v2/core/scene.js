@@ -16,6 +16,7 @@ function paint() {
   root.setProperty('--p', p); root.setProperty('--p1', p1); root.setProperty('--p2', p2);
   bg.dataset.scene = scene.name;
   bg.classList.toggle('still', !scene.motion);
+  bg.style.setProperty('--dim-bg', (scene.dim || 0) / 100);
   const old = $('.pic', bg), pic = document.createElement('div');
   pic.className = 'pic';
   pic.style.backgroundImage = `url("${own ? scene.photo : new URL(`../scenes/${SCENES[scene.name] ? scene.name : 'hory'}.svg`, import.meta.url)}")`;
@@ -30,7 +31,7 @@ function paint() {
 /** Returns false when a photo did not fit into storage; it still shows until the window is closed. */
 export function setScene(patch) {
   scene = { ...scene, ...patch };
-  paint();
+  if (Object.keys(patch).join() === 'dim') $('#bg').style.setProperty('--dim-bg', scene.dim / 100); else paint();
   emit('scene', scene);
   return store.set('scene', scene);
 }

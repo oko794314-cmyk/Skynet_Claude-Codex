@@ -7,6 +7,8 @@ import { log } from '../core/log.js';
 const first = () => [
   { id: uid(), tab: 'Ідеї для відео', title: 'Як Скайнет сам купує квитки', text: 'Коротке відео, до 30 секунд. Почати одразу з дії, без вступу.', items: [['Записати екран із вибором місць', true], ['Показати кнопку «Стоп» великим планом', false], ['Озвучити голосом Скайнета', false]] },
   { id: uid(), tab: 'Навчання', title: 'Що здати до канікул', text: '', items: [['Есе з історії', false], ['Лабораторна 4', false]] },
+  { id: uid(), tab: 'Клієнти', title: 'Кому відповісти', text: 'Спитати, чи зручно в суботу.', items: [['Надіслати макет', false]] },
+  { id: uid(), tab: 'Покупки', title: 'Що купити', text: '', items: [['Килимок для мишки', false], ['Чай', true]] },
   { id: uid(), tab: 'Подарунки', title: 'Ідеї на Новий рік', text: 'Мамі: теплий плед. Олегу: килимок для мишки.', items: [] },
 ];
 export const notes = {
@@ -57,6 +59,7 @@ export function mount(main) {
   photo.onchange = async () => { if (!photo.files[0]) return; try { cur().photo = await shrinkImage(photo.files[0], 640); save(); drawCard(); } catch { toast('Це фото не відкрилося'); } photo.value = ''; };
   main.onclick = async (e) => {
     const n = cur(), t = e.target.closest('button'); if (!t) return;
+    if (!n && t.dataset.n !== 'new') return;
     if (t.dataset.ck !== undefined) { n.items[t.dataset.ck][1] = !n.items[t.dataset.ck][1]; save(); drawCard(); }
     else if (t.dataset.rm !== undefined) { n.items.splice(t.dataset.rm, 1); save(); drawCard(); }
     else if (t.dataset.n === 'new') { const c = { id: uid(), tab: 'Нове', title: '', text: '', items: [] }; list.unshift(c); at = c.id; find.value = ''; save(); log.add('notebook-text', 'Нова картка в нотатках'); draw(true); $('.title', card).focus(); }

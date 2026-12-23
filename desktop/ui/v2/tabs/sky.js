@@ -1,4 +1,4 @@
-// «Скайнет»: what it remembers (as stars), «show once», and a lens over any text.
+// «Скайнет»: what it remembers (as stars) and «show once».
 import { $, $$, icon, esc, store, uid, toast, on, clamp, plural, sheet } from '../core/lib.js';
 import { head, btn, mascot, choose, ask, fmtTime } from '../core/page.js';
 import { host, api } from '../core/host.js';
@@ -50,6 +50,8 @@ export const memory = { mount(main) {
 } };
 
 /* ---------- Покажи раз: do it once, get a scenario ---------- */
+const SHOW = [['Відкрив таблицю', 'grid'], ['Скопіював суми', 'table'], ['Вставив у звіт', 'doc'], ['Зберіг', 'save']];
+const example = () => `<p class="muted tag">Приклад, як це виглядає</p><div class="film demo">${SHOW.map(([n, k], i) => `<div style="--i:${i}"><i class="pic ${k}">${'<em></em>'.repeat({ grid: 6, table: 20, doc: 4, save: 2 }[k])}<b></b></i><span>${n}</span></div>`).join('')}</div><div class="learned"><div><h2>Звіт за тиждень</h2><p>Я зрозумів так: беру суми з таблиці, вставляю у звіт і зберігаю.</p><div class="chips-row"><button type="button" data-r="start">Показати свій порядок</button></div></div>${mascot(150)}</div>`;
 export const showonce = { mount(main) {
   const since = () => store.get('rec', 0);
   const steps = () => log.all().filter((e) => since() && e.at >= since() && e.act);
@@ -57,13 +59,12 @@ export const showonce = { mount(main) {
     const rec = since(), l = rec ? steps() : [];
     main.innerHTML = `<div class="page sky once">${head('Покажи раз, далі я сам', 'Натисни «Почати запис», зроби все як зазвичай у SkyNet (музика, гучність, програми, таймер, фон), і я зроблю з цього сценарій.', rec ? btn('Готово, збережи', 'check', 'data-r="save"', true) + btn('Скасувати', 'x', 'data-r="cancel"') : btn('Почати запис', 'circle-dot', 'data-r="start"', true))}
       ${rec ? `<p class="recording"><i></i>Записую з ${fmtTime(rec)}</p>` : ''}
-      <div class="film">${l.map((e, i) => `<div><i>${icon(e.icon, 30)}</i><span>${i + 1}. ${esc(e.text)}</span></div>`).join('') || `<div class="ghost"><i>${icon('play', 28)}</i><span>${rec ? 'Поки нічого. Піди на Головну й зроби перший крок' : 'Тут з’являться кадри твоїх дій'}</span></div>`}</div>
-      ${rec ? `<div class="chips-row">${btn('На Головну', 'house', 'data-go="home"')}${btn('До програм', 'app-window', 'data-go="apps"')}</div>` : mascot(150)}
+      ${rec ? `<div class="film">${l.map((e, i) => `<div style="--i:${i}"><i>${icon(e.icon, 30)}</i><span>${i + 1}. ${esc(e.text)}</span></div>`).join('') || `<div class="ghost"><i>${icon('play', 28)}</i><span>Поки нічого. Піди на Головну й зроби перший крок</span></div>`}</div><div class="chips-row">${btn('На Головну', 'house', 'data-go="home"')}${btn('До програм', 'app-window', 'data-go="apps"')}</div>` : example()}
       <p class="muted">Паролі й коди я не записую. Запис дій в інших програмах поки не працює.</p></div>`;
   }
   main.onclick = async (e) => {
     const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return;
-    if (r === 'start') store.set('rec', Date.now());
+    if (r === 'start') { store.set('rec', Date.now()); toast('Записую. Роби все як зазвичай'); }
     else if (r === 'cancel') store.set('rec', 0);
     else {
       const l = steps(); if (!l.length) return toast('Ще нічого записувати');
@@ -77,28 +78,4 @@ export const showonce = { mount(main) {
   draw();
   const off = on('log', draw);
   return () => { off(); main.onclick = null; };
-} };
-
-/* ---------- Лінза: hold it over text ---------- */
-const ARTICLE = [['Why quiet keyboards became a trend', 'Чому тихі клавіатури стали трендом'], ['The secret is not in the keys themselves.', 'Секрет не в самих клавішах.'], ['It sits under them, in the foam that absorbs the sound.', 'Він під ними, в піні, яка гасить звук.'], ['People type at night and nobody wakes up.', 'Люди друкують уночі, і ніхто не прокидається.'], ['Good switches cost less than a pair of sneakers.', 'Хороші перемикачі коштують менше за кросівки.']];
-export const lens = { mount(main) {
-  let at = 0;
-  main.innerHTML = `<div class="page sky lenspage">${head('Лінза', 'Наведи лінзу на рядок і дивись переклад. Тягни пальцем або мишкою.')}<div class="paper-doc">${ARTICLE.map(([en], i) => `<p data-l="${i}" tabindex="0">${en}</p>`).join('')}<div class="glass" aria-live="polite"><span></span></div></div>
-    <div class="chips-row center">${btn('Пояснити', 'sparkles', 'data-z="explain"')}${btn('Запам’ятати', 'star', 'data-z="keep"')}${btn('Свій текст', 'pencil', 'data-z="own"')}</div><p class="muted">Це приклад сторінки. Читати будь-яке вікно на екрані вміє додаток через «Зону агента», вона є в старому інтерфейсі.</p></div>`;
-  const doc = $('.paper-doc', main), glass = $('.glass', main);
-  const put = (i) => { at = i; const p = $(`[data-l="${i}"]`, doc); glass.style.top = `${p.offsetTop + p.offsetHeight / 2}px`; $('span', glass).textContent = ARTICLE[i]?.[1] || ''; $$('p', doc).forEach((x) => x.classList.toggle('on', x === p)); };
-  const move = (e) => { const r = doc.getBoundingClientRect(); glass.style.left = `${clamp(e.clientX - r.left, 40, r.width - 40)}px`; const p = $$('p', doc).find((x) => { const b = x.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom; }); if (p) put(+p.dataset.l); };
-  doc.onpointerdown = (e) => { doc.setPointerCapture(e.pointerId); move(e); doc.onpointermove = move; };
-  doc.onpointerup = doc.onpointercancel = () => { doc.onpointermove = null; };
-  doc.onkeydown = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = clamp(at + (e.key === 'ArrowDown' ? 1 : -1), 0, $$('p', doc).length - 1); put(n); $(`[data-l="${n}"]`, doc).focus(); } };
-  doc.addEventListener('focusin', (e) => { if (e.target.dataset.l) put(+e.target.dataset.l); });
-  main.onclick = async (e) => {
-    const z = e.target.closest('[data-z]')?.dataset.z; if (!z) return;
-    const line = $(`[data-l="${at}"]`, doc).textContent;
-    if (z === 'explain') sendToChat(`Поясни простими словами: «${line}»`);
-    else if (z === 'keep') { if (host.real) await api('/agent/memory', 'POST', { text: line }).catch((err) => toast(err.message)); else store.set('facts', [...(store.get('facts', null) || SEED), { id: Date.now(), text: line }]); toast('Запам’ятав'); }
-    else { const t = await ask('Встав свій текст', '', 'Текст англійською', 'Показати'); if (t) sendToChat(`Переклади українською: ${t}`); }
-  };
-  setTimeout(() => put(0), 50);
-  return () => { main.onclick = null; };
 } };

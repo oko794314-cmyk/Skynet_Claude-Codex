@@ -1,32 +1,31 @@
-// «Комп’ютер»: apps as bubbles, modes on a dial, a swipe that tidies the desktop.
+// «Комп’ютер»: apps as bubbles, a swipe that tidies the desktop.
 import { $, $$, icon, esc, store, uid, toast, on, clamp, calm, plural, sheet } from '../core/lib.js';
 import { head, btn, mascot, choose, ask } from '../core/page.js';
 import { apps } from '../core/apps.js';
-import { run, KINDS, quiet } from '../core/actions.js';
-import { SCENES } from '../core/scene.js';
-import { levels } from '../core/sound.js';
+import { run } from '../core/actions.js';
 import { log } from '../core/log.js';
 import { host, api } from '../core/host.js';
-import { openTab, say } from '../core/shell.js';
+import { modes } from './modes.js';
 
 /* ---------- Програми: the more often opened, the bigger the bubble ---------- */
 export const appsTab = { mount(main) {
   let open = null;
   const pins = () => store.get('pins', []);
   function draw() {
-    const all = apps.all(), max = Math.max(1, ...all.map((a) => a.count)), W = Math.min(main.clientWidth - 32, 900), H = Math.max(440, Math.min(560, W * 1.1));
+    const all = apps.all(), max = Math.max(1, ...all.map((a) => a.count)), W = Math.min(main.clientWidth - 32, 900), H = Math.max(460, Math.min(main.clientHeight - 240, 600));
     // the favourite in the middle, the others on rings around it, each pushed out until it touches nobody
     const placed = [];
     all.forEach((a, i) => {
-      const size = Math.round(clamp((i ? 76 : 134) + a.count / max * (i ? 40 : 30), 74, 164) * clamp(W / 700, .72, 1));
+      const size = Math.round((i ? 82 + a.count / max * 64 : 176) * clamp(W / 800, .64, 1));
       let x = 0, y = 0;
-      if (i) for (let t = 1; t < 600; t++) { const an = i * 2.4 + t * .21, r = 60 + t * 1.1; x = Math.cos(an) * r * clamp(W / H, .7, 1.7); y = Math.sin(an) * r; if (Math.abs(x) + size / 2 < W / 2 && Math.abs(y) + size / 2 < H / 2 && placed.every((p) => Math.hypot(p.x - x, p.y - y) > (p.size + size) / 2 + 12)) break; }
+      if (i) for (let t = 1; t < 600; t++) { const an = i * 2.4 + t * .21, r = 60 + t * 1.1; x = Math.cos(an) * r * clamp(W / H, .7, 1.7); y = Math.sin(an) * r; if (Math.abs(x) + size / 2 < W / 2 && Math.abs(y) + size / 2 < H / 2 && placed.every((p) => Math.hypot(p.x - x, p.y - y) > (p.size + size) / 2 + (W > 600 ? 26 : 10))) break; }
       placed.push({ a, x, y, size });
     });
     const o = placed.find((p) => p.a.id === open);
-    main.innerHTML = `<div class="page pc">${head('Чим частіше відкриваєш, тим більша кулька', 'Натисни на кульку, і вона розкриється.', btn('Додати', 'plus', 'data-p="add"'))}
+    main.innerHTML = `<div class="page pc">${head('Чим частіше відкриваєш, тим більша кулька', 'Натисни на кульку, і вона розкриється.', btn('Додати', 'plus', 'data-p="add"') + btn('Закріпити свої', 'pin', 'data-p="pins"'))}
+      ${!o && all[0]?.count ? `<button type="button" class="hintcard" data-a="${all[0].id}">${icon(all[0].i, 22)}<span>Найчастіше ти відкриваєш ${esc(all[0].n)}.</span></button>` : ''}
       <div class="bubbles ${o ? 'opened' : ''}" style="height:${H}px">${o ? `<div class="hub" style="--s:${Math.min(170, W * .36)}px">${icon(o.a.i, 40)}<b>${esc(o.a.n)}</b></div>${[['open', 'play', 'Відкрити'], ['pin', 'pin', pins().includes(o.a.id) ? 'Відкріпити' : 'Закріпити'], ['time', 'trophy', `${o.a.count} ${plural(o.a.count, 'раз', 'рази', 'разів')}`], ['mode', 'sliders-horizontal', 'У режим'], ['key', 'keyboard', 'Фраза'], ['rm', 'trash-2', 'Прибрати']].map(([k, i, n], j) => `<button type="button" class="sat ${j ? '' : 'go'}" data-s="${k}" style="--x:${Math.cos(j / 6 * 6.283 - 1.571) * Math.min(190, W * .34)}px;--y:${Math.sin(j / 6 * 6.283 - 1.571) * Math.min(190, W * .34)}px">${icon(i, 22)}<span>${n}</span></button>`).join('')}<button type="button" class="chip back" data-p="back">${icon('arrow-left', 16)}Назад</button>`
-      : placed.map((p, i) => `<button type="button" class="bubble ${i ? '' : 'fav'}" data-a="${p.a.id}" style="--s:${p.size}px;--x:${p.x}px;--y:${p.y}px;animation-delay:-${i * .7}s">${icon(p.a.i, p.size > 100 ? 34 : 24)}<span>${esc(p.a.n)}</span></button>`).join('')}</div></div>`;
+      : placed.map((p, i) => `<button type="button" class="bubble ${i ? '' : 'fav'}" data-a="${p.a.id}" style="--s:${p.size}px;--x:${p.x}px;--y:${p.y}px;animation-delay:-${i * .7}s;--i:${i}">${icon(p.a.i, p.size > 100 ? 34 : 24)}<span>${esc(p.a.n)}</span></button>`).join('')}</div></div>`;
   }
   async function add() {
     if (host.real) { try { const all = await apps.installed(); choose('Додати програму', all.slice(0, 300).map((x) => ({ id: x.id, name: x.name, icon: 'app-window' })), (id) => { apps.add({ n: all.find((x) => x.id === id).name, id }); draw(); }); } catch (e) { toast(e.message); } return; }
@@ -39,6 +38,7 @@ export const appsTab = { mount(main) {
     if (b.dataset.a) { open = b.dataset.a; draw(); }
     else if (b.dataset.p === 'back') { open = null; draw(); }
     else if (b.dataset.p === 'add') add();
+    else if (b.dataset.p === 'pins') sheet('Свої програми', (s) => { const paint = () => { s.innerHTML = `<p class="muted">Закріплені відкриваються разом у режимі «Своя».</p>${apps.all().map((x) => `<button type="button" class="pick" data-id="${esc(x.id)}" aria-pressed="${pins().includes(x.id)}">${icon(x.i, 20)}<span>${esc(x.n)}</span>${pins().includes(x.id) ? icon('check', 18) : ''}</button>`).join('')}`; }; s.onclick = (ev) => { const id = ev.target.closest('[data-id]')?.dataset.id; if (!id) return; const l = pins(); store.set('pins', l.includes(id) ? l.filter((x) => x !== id) : [...l, id]); paint(); }; paint(); });
     else if (b.dataset.s === 'open') { run({ kind: 'app', value: a.id }); draw(); }
     else if (b.dataset.s === 'pin') { const p = pins(); store.set('pins', p.includes(a.id) ? p.filter((x) => x !== a.id) : [...p, a.id]); toast(p.includes(a.id) ? `${a.n} відкріплено` : `${a.n} закріплено: відкривається в режимі «Своя»`); draw(); }
     else if (b.dataset.s === 'time') toast(`Відкривав звідси ${a.count} ${plural(a.count, 'раз', 'рази', 'разів')}`);
@@ -52,68 +52,6 @@ export const appsTab = { mount(main) {
   ro.observe(main);
   const off = on('apps', draw);
   return () => { ro.disconnect(); off(); main.onclick = null; };
-} };
-
-/* ---------- Режими: a dial; the chosen mode stays until it is switched off ---------- */
-const BASE = [
-  { id: 'work', name: 'Робота', icon: 'briefcase', volume: 25, warmth: 10, quiet: true, scene: 'hory', apps: [] },
-  { id: 'game', name: 'Гра', icon: 'gamepad-2', volume: 70, warmth: 0, quiet: true, scene: 'misto', apps: [] },
-  { id: 'chill', name: 'Чіл', icon: 'coffee', volume: 40, warmth: 45, quiet: false, scene: 'more', music: true, apps: [] },
-  { id: 'night', name: 'Ніч', icon: 'moon', volume: 10, warmth: 75, quiet: true, scene: 'nich', apps: [] },
-  { id: 'own', name: 'Своя', icon: 'sparkles', volume: 50, warmth: 20, quiet: false, scene: 'siayvo', apps: [] },
-];
-export const modes = {
-  all: () => store.get('modes', null) || BASE,
-  save: (l) => store.set('modes', l),
-  get active() { return store.get('mode', null); },
-  enter(id) {
-    const m = this.all().find((x) => x.id === id); if (!m) return;
-    if (!this.active) store.set('before-mode', { volume: levels.get('volume'), warmth: levels.get('warmth') });
-    store.set('mode', id);
-    run({ kind: 'volume', value: m.volume }, m.name); run({ kind: 'warmth', value: m.warmth }, m.name); run({ kind: 'scene', value: m.scene }, m.name);
-    run({ kind: 'quiet', value: m.quiet ? 600 : 0 }, m.name);
-    if (m.music) run({ kind: 'music' }, m.name);
-    [...(m.apps || []), ...(id === 'own' ? store.get('pins', []) : [])].forEach((a) => run({ kind: 'app', value: a }, m.name));
-  },
-  leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); } log.add('power', 'Вимкнув режим'); },
-};
-export const modesTab = { mount(main) {
-  let i = Math.max(0, modes.all().findIndex((m) => m.id === modes.active)), rot = 0;
-  const STEP = 34;
-  function draw() {
-    const list = modes.all(), m = list[i], act = modes.active === m.id;
-    main.innerHTML = `<div class="page pc dialpage"><div class="intro"><h1>${m.name}</h1><p>Крути колесо або натискай на назву. Коли вибрав, увімкни режим.</p></div>
-      <div class="facts">${[['bell-off', m.quiet ? 'Тиша' : 'Усе чутно', m.quiet ? 'Сповіщення не заважають' : 'Сповіщення приходять'], ['volume-2', `Гучність ${m.volume}`, ''], ['sun', m.warmth > 40 ? 'Тепле світло' : 'Звичайне світло', `тепло ${m.warmth}`], ['app-window', `${m.apps?.length || 0} ${plural(m.apps?.length || 0, 'програма', 'програми', 'програм')}`, apps.all().filter((a) => m.apps?.includes(a.id)).map((a) => a.n).join(', ')]].map(([ic, t, s]) => `<div>${icon(ic, 20)}<b>${t}</b><small>${esc(s)}</small></div>`).join('')}</div>
-      <div class="chips-row center">${btn(act ? 'Вимкнути режим' : `Увімкнути «${m.name}»`, act ? 'power' : 'play', 'data-m="on"', !act)}${btn('Налаштувати', 'sliders-horizontal', 'data-m="edit"')}</div>
-      <div class="dial" tabindex="0" role="slider" aria-label="Режим" aria-valuetext="${m.name}"><div class="wheel" style="--r:${-i * STEP}deg">${list.map((x, k) => `<button type="button" data-i="${k}" class="${k === i ? 'on' : ''}" style="--a:${k * STEP}deg">${icon(x.icon, 22)}<span>${x.name}</span>${modes.active === x.id ? '<i></i>' : ''}</button>`).join('')}</div>${mascot(120)}</div></div>`;
-  }
-  const go = (k) => { const n = modes.all().length; k = clamp(k, 0, n - 1); if (k === i) return; const from = -i * STEP; i = k; draw(); if (!calm()) $('.wheel', main).animate([{ rotate: `${from + i * STEP}deg` }, { rotate: '0deg' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' }); $('.dial', main).focus({ preventScroll: true, focusVisible: false }); };
-  main.onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.i) go(+b.dataset.i);
-    else if (b.dataset.m === 'on') { const m = modes.all()[i]; if (modes.active === m.id) modes.leave(); else modes.enter(m.id); draw(); }
-    else if (b.dataset.m === 'edit') edit();
-  };
-  function edit() {
-    const l = modes.all(), m = l[i];
-    sheet(`Режим «${m.name}»`, (b, close) => {
-      b.innerHTML = `<form><label class="lab">Гучність<input type="range" name="volume" min="0" max="100" value="${m.volume}" style="--v:${m.volume}%"></label><label class="lab">Тепло екрана<input type="range" name="warmth" min="0" max="100" value="${m.warmth}" style="--v:${m.warmth}%"></label><label class="lab">Фон<select class="field" name="scene">${Object.entries(SCENES).map(([k, s]) => `<option value="${k}" ${k === m.scene ? 'selected' : ''}>${s[0]}</option>`).join('')}</select></label><label class="row"><span>Тиша</span><input type="checkbox" class="tog" name="quiet" ${m.quiet ? 'checked' : ''}></label><label class="row"><span>Увімкнути музику</span><input type="checkbox" class="tog" name="music" ${m.music ? 'checked' : ''}></label><p class="muted">Відкрити програми</p><div class="chips-row">${apps.all().map((a) => `<label class="chip check"><input type="checkbox" name="app" value="${a.id}" ${m.apps?.includes(a.id) ? 'checked' : ''}>${esc(a.n)}</label>`).join('')}</div><button class="btn main">Зберегти</button></form>`;
-      b.oninput = (e) => { if (e.target.type === 'range') e.target.style.setProperty('--v', `${e.target.value}%`); };
-      $('form', b).onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); Object.assign(m, { volume: +f.get('volume'), warmth: +f.get('warmth'), scene: f.get('scene'), quiet: f.has('quiet'), music: f.has('music'), apps: f.getAll('app') }); modes.save(l); close(); draw(); };
-    });
-  }
-  let acc = 0;
-  const wheel = (e) => { if (!e.target.closest('.dial')) return; e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) > 60) { go(i + Math.sign(acc)); acc = 0; } };
-  main.addEventListener('wheel', wheel, { passive: false });
-  main.onkeydown = (e) => { if (e.target.closest('.dial') && e.key.startsWith('Arrow')) { e.preventDefault(); go(i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1)); } };
-  main.onpointerdown = (e) => {
-    if (!e.target.closest('.dial')) return;
-    const x0 = e.clientX;
-    const up = (ev) => { removeEventListener('pointerup', up); const d = ev.clientX - x0; if (Math.abs(d) > 40) go(i - Math.sign(d) * Math.ceil(Math.abs(d) / 180)); };
-    addEventListener('pointerup', up);
-  };
-  draw();
-  return () => { main.removeEventListener('wheel', wheel); main.onclick = main.onkeydown = main.onpointerdown = null; };
 } };
 
 /* ---------- Прибрати стіл: swipe, and files fly into folders ---------- */

@@ -76,7 +76,7 @@ export function mount(main) {
   }
   function details(id) {
     sheet(all.find((x) => x.id === id).name, (b, close) => {
-      sheetDraw = () => {
+      const paint = sheetDraw = () => {
         const p = all.find((x) => x.id === id), t = trust()[id] || {};
         if (!p) return close();
         const ideas = p.ideas || p.scenarios || [];
@@ -87,17 +87,17 @@ export function mount(main) {
           <p class="muted">Гроші й повідомлення людям агент завжди перепитує.</p>
           ${p.installed ? `<button type="button" class="btn" data-rm="${esc(id)}">${icon('trash-2', 17)}Видалити</button>` : busy.has(id) ? '<span class="pl-btn wait" role="status"><i></i>Ставлю</span>' : `<button type="button" class="btn main" data-i="${esc(id)}">Встановити</button>`}`;
       };
-      sheetDraw();
+      paint();
       b.onclick = (e) => {
         const x = e.target.closest('button'); if (!x) return;
         const d = x.dataset;
         if (d.i) change(d.i, 'add');
         else if (d.rm) { close(); change(d.rm, 'remove'); }
         else if (d.say) { close(); sendToChat(d.say); }
-        else if (d.tr) { const t = trust(); (t[id] ||= {})[d.tr] = d.v; store.set('trust', t); sheetDraw(); }
+        else if (d.tr) { const t = trust(); (t[id] ||= {})[d.tr] = d.v; store.set('trust', t); paint(); }
       };
       b.onchange = (e) => { if (e.target.dataset.t) change(e.target.dataset.t, 'toggle'); };
-      b.closest('dialog').addEventListener('close', () => { sheetDraw = null; });
+      b.closest('dialog').addEventListener('close', () => { if (sheetDraw === paint) sheetDraw = null; });
     });
   }
   q.oninput = () => draw();
