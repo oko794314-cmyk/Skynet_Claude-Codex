@@ -33,9 +33,10 @@ ACTIONS: dict[str, tuple[str, str, str]] = {
     "lock": ("Замок", "lock", "Заблокувати комп’ютер"),
 }
 RING = ["zone", "captions", "dictate", "ask", "text", "clips", "record"]  # the eighth is the person's scenario
+# the line has two: Ctrl+Alt+Space is often taken by other assistants
 DEFAULT = [("mouse:forward:hold", "ring"), ("mouse:back:hold", "zone"), ("ctrl+alt+q", "ring"), ("ctrl+alt+z", "zone"),
            ("ctrl+alt+c", "captions"), ("ctrl+alt+d", "dictate"), ("ctrl+alt+r", "record"), ("ctrl+alt+a", "talk"),
-           ("ctrl+alt+space", "ask"), ("ctrl+alt+w", "text"), ("ctrl+alt+x", "files"), ("ctrl+alt+v", "clips")]
+           ("ctrl+alt+space", "ask"), ("ctrl+alt+e", "ask"), ("ctrl+alt+w", "text"), ("ctrl+alt+x", "files"), ("ctrl+alt+v", "clips")]
 MAX = 36
 MOUSE = re.compile(r"mouse:(back|forward|middle):(hold|click)")
 # taken away from every program these would hurt more than help

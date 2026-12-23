@@ -211,6 +211,27 @@ def test_listening_is_started_from_the_menu_and_shown_as_running():
     assert {s["id"] for s in q.ring() if s["live"]} == {"do:captions"}
 
 
+def test_the_app_leaves_the_zone_key_to_the_table(tmp_path, monkeypatch):
+    """Two owners of Ctrl+Alt+Z in one process: the second was refused and the key could not be changed."""
+    import asyncio
+
+    from skynet_core import session, zone
+
+    taken = []
+    monkeypatch.setattr(zone, "start_zone_overlay", lambda *a: taken.append(a[2]))
+    monkeypatch.setattr(session, "start_stop_controls", lambda cfg: None)
+
+    async def go(channel):
+        cfg = Config(workspace=tmp_path, mcp_config=tmp_path / "none.json", data_dir=tmp_path / "d", desktop=True)
+        async with session.open_agent(cfg, confirm=None, channel=channel):
+            pass
+
+    asyncio.run(go("api"))
+    assert taken == []
+    asyncio.run(go("cli"))
+    assert taken == ["ctrl+alt+z"]
+
+
 def test_hotkeys_follow_the_table(monkeypatch):
     held, gone = {}, []
 

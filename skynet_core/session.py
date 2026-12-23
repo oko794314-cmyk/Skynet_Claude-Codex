@@ -195,7 +195,7 @@ async def open_agent(cfg: Config, confirm: ConfirmFn | None = None, on_event: Ev
                 agent.zone = ZoneService(MssGrabber(), zone_vision, cfg.vision_model or cfg.model, cfg.local_only,
                                          agent_task=run_text_task, chat=agent.small_talk,
                                          reader=LiteLLMModel(cfg.vision_model or cfg.model, cfg.fallback_models, max_tokens=6000))
-                if cfg.zone_hotkey:
+                if cfg.zone_hotkey and channel != "api":  # in the app this key is one of quick/binds.py
                     start_zone_overlay(agent.zone, asyncio.get_running_loop(), cfg.zone_hotkey)
             except ImportError as e:  # mss / pillow not installed
                 log.info("agent zone off: %s", e)

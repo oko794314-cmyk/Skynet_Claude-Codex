@@ -16,7 +16,7 @@ const alone = (k) => /^f\d+$/.test(k) || ['pause', 'scrolllock', 'insert'].inclu
 const DO = [['ring', 'Меню', 'circle-dot', 'Меню швидких дій'], ['zone', 'Зона', 'scan', 'Виділити місце на екрані й спитати'], ['captions', 'Субтитри', 'captions', 'Живі субтитри'], ['dictate', 'Диктувати', 'mic', 'Диктувати в будь-яке вікно'], ['record', 'Запис', 'circle-stop', 'Записати розмову з підсумком'], ['ask', 'Спитати', 'sparkles', 'Рядок поверх усього'], ['text', 'Текст', 'type', 'Переписати виділений текст'], ['clips', 'Копії', 'copy', 'Усе, що копіював'], ['app', 'SkyNet', 'app-window', 'Показати чи сховати SkyNet'], ['pause', 'Пауза', 'pause', 'Музика: пауза'], ['silent', 'Тиша', 'volume-x', 'Вимкнути звук']]
   .map(([id, name, ic, long]) => ({ id, name, icon: ic, long }));
 let sample = null;
-const demo = () => (sample ||= { binds: [['mouse:forward:hold', 'ring'], ['mouse:back:hold', 'zone'], ['ctrl+alt+q', 'ring'], ['ctrl+alt+z', 'zone'], ['ctrl+alt+c', 'captions'], ['ctrl+alt+d', 'dictate'], ['ctrl+alt+r', 'record'], ['ctrl+alt+space', 'ask'], ['ctrl+alt+w', 'text'], ['ctrl+alt+v', 'clips']].map(([on, d]) => ({ on, do: d })),
+const demo = () => (sample ||= { binds: [['mouse:forward:hold', 'ring'], ['mouse:back:hold', 'zone'], ['ctrl+alt+q', 'ring'], ['ctrl+alt+z', 'zone'], ['ctrl+alt+c', 'captions'], ['ctrl+alt+d', 'dictate'], ['ctrl+alt+r', 'record'], ['ctrl+alt+space', 'ask'], ['ctrl+alt+e', 'ask'], ['ctrl+alt+w', 'text'], ['ctrl+alt+v', 'clips']].map(([on, d]) => ({ on, do: d })),
   do: DO, history: true, keep: false, hold: 170, games: false, size: 'normal', slots: DO.slice(1, 9).map((d) => ({ ...d, id: `do:${d.id}` })) });
 const get = () => (host.real ? api('/quick/settings') : structuredClone(demo()));
 const put = async (change) => {
