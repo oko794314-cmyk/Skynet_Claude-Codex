@@ -1,9 +1,9 @@
 // Chat with the agent. In the app a message starts a real run of the Skynet core (steps, approvals, Stop);
 // in a browser there is no model, so only things Home can do itself are done, and it says so.
-import { $, icon, esc, store, emit, on, uid, toast, sheet, calm } from '../core/lib.js';
+import { $, icon, esc, store, emit, on, uid, toast, sheet, calm, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream, upload } from '../core/host.js';
-import { openTab, hasTab, pin } from '../core/shell.js';
+import { openTab, hasTab, pin, say as say2island } from '../core/shell.js';
 import { ears } from '../core/ears.js';
 import { log } from '../core/log.js';
 import { run as runAct } from '../core/actions.js';
@@ -36,7 +36,7 @@ export function sendToChat(text, files = []) {
   current = null; pending = { text, files }; openTab('chat'); emit('chat-pending'); }
 
 /* ---------- producing an answer (keeps going while another tab is open) ---------- */
-const changed = () => { save(); emit('chat-changed'); tell(); };
+const changed = () => { save(); emit('chat-changed'); tell(); toLine(); };
 /** The island shows what the answer in progress is doing. */
 function tell() {
   const m = live?.msg;
@@ -62,7 +62,7 @@ async function answer(chat, text, attached) {
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
-  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); };
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); };
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;
@@ -82,6 +82,7 @@ async function answer(chat, text, attached) {
       else if (kind === 'tool.started') msg.steps.push({ label: d.label });
       else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
       else if (kind === 'agent.status') msg.status = d.label;
+      else if (kind === 'recipe') msg.recipe = { run: r.id, steps: d.steps, keep: d.keep };
       else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
         if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
@@ -106,10 +107,37 @@ function stop() {
   l.msg.stopped = true; l.msg.busy = false; delete l.msg.run; delete l.msg.approval; delete l.msg.allowRest; // stopping is not an error
   tell();
   if (l.runId) api(`/runs/${l.runId}/cancel`, 'POST').catch((e) => toast(e.message));
-  touch(); emit('chat-changed');
+  touch(); emit('chat-changed'); toLine();
 }
 
 on('chat-stop', stop);
+
+/** The person's yes or no to what the agent asks right now. */
+async function decide(m, yes, rest = false) {
+  const a = m?.approval; if (!a || !live?.runId) return;
+  if (rest) m.allowRest = true;
+  delete m.approval; changed();
+  try { await api(`/runs/${live.runId}/approvals/${a.id}`, 'POST', { approved: yes }); } catch (err) { toast(err.message); }
+}
+
+/* ---------- the line over all programs (ui/quick.html) talks in the same conversation ---------- */
+const line = 'BroadcastChannel' in window ? new BroadcastChannel('skynet-quick') : null;
+function toLine() {
+  if (!line) return;
+  const list = byId(current)?.messages || [], m = list.at(-1);
+  if (m?.role !== 'assistant') return;
+  const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
+  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: m.text, steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && { label: a.label, what } } } });
+}
+if (line) line.onmessage = async ({ data: d }) => {
+  if (d.ask) { await send(d.ask); }
+  else if (d.hello) toLine();
+  else if (d.stop) stop();
+  else if (d.fresh) { current = null; emit('chat-changed'); }
+  else if (d.open) openTab('chat');
+  else if (d.allow !== undefined) decide(byId(current)?.messages.at(-1), d.allow);
+  else if (d.note) say2island({ icon: 'zap', text: d.note, always: true });
+};
 
 /* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
 const talk = { on: false, state: '', rec: null };
@@ -172,8 +200,8 @@ function paint(el, m) {
     part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
     return;
   }
-  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div>';
-  const [steps, said, pickEl, allow, wait, end, tools, time] = el.children;
+  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
+  const [steps, said, pickEl, allow, wait, end, kept, tools, time] = el.children;
   const list = m.steps || [];
   steps.hidden = !list.length;
   list.forEach((s, i) => {
@@ -192,9 +220,26 @@ function paint(el, m) {
   const thinking = m.busy && !m.approval;
   part(wait, thinking ? `w${m.status || ''}` : '', thinking ? `<span class="typing"><i></i><i></i><i></i>${esc(m.status || 'Думаю')}${m.allowRest ? ' · дозволено до кінця задачі' : ''}</span>` : '');
   part(end, `${!!m.stopped}${m.error || ''}`, `${m.stopped ? `<span class="stopped">${icon('square', 13)}Зупинено</span>` : ''}${m.error ? `<p class="err">${esc(m.error)}</p>` : ''}`);
+  const r = !m.busy && !m.stopped && m.recipe;
+  part(kept, r ? `r${r.phrase || ''}` : '', r ? `<div class="kept"><b>${icon('check', 16, 2.4)}Готово за ${r.steps} ${plural(r.steps, 'крок', 'кроки', 'кроків')}</b>${r.phrase ? `<span>Тепер це команда: скажи «${esc(r.phrase)}»</span>${btn('Показати', 'workflow', 'data-c="flows"')}` : btn('Зберегти як команду', 'zap', 'data-c="keep"')}</div>` : '');
   const ready = !m.busy && !!m.text;
   part(tools, ready ? 'y' : '', ready ? `<div class="tools"><button type="button" class="round" data-c="copy" aria-label="Копіювати">${icon('copy', 16)}</button><button type="button" class="round" data-c="say" aria-label="Прочитати вголос">${icon('volume-2', 16)}</button><button type="button" class="round" data-c="again" aria-label="Відповісти ще раз">${icon('rotate-ccw', 16)}</button></div>` : '');
   part(time, ready ? `t${pref('chatTimes')}${pref('hour12')}` : '', ready ? when(m) : '');
+}
+
+/** The same steps, next time without a model: only the phrase is asked for. */
+function keep(m) {
+  const i = byId(current).messages.indexOf(m), words = byId(current).messages[i - 1]?.text || '', r = m.recipe;
+  sheet('Зберегти як команду', (b, close) => {
+    b.innerHTML = `<form><label class="lab">Коли скажу<input class="field" name="p" maxlength="100" value="${esc(words.replace(/[.!?]+$/, '').slice(0, 100))}"></label><p class="muted">Зроблю одразу, без моделі:</p><ol class="keepsteps">${r.keep.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><button class="btn main">Зберегти</button></form>`;
+    const f = $('form', b);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const phrase = f.p.value.trim(); if (!phrase) return;
+      try { r.phrase = (await api(`/quick/recipes/${r.run}`, 'POST', { phrase })).phrase; save(); emit('chat-changed'); close(); } catch (err) { toast(err.message); }
+    };
+    setTimeout(() => f.p.select());
+  });
 }
 
 const HELLO = [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
@@ -273,12 +318,9 @@ export function mount(main) {
     else if (c === 'pick') { const o = m?.choice?.options[+e.target.closest('[data-i]').dataset.i]; if (o && !live) { send(o); draw(); down(); } }
     else if (c === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
     else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл', q.paths || []); } }
-    else if (c === 'yes' || c === 'no' || c === 'all') {
-      const a = m?.approval; if (!a || !live?.runId) return;
-      if (c === 'all') m.allowRest = true;
-      delete m.approval; draw();
-      try { await api(`/runs/${live.runId}/approvals/${a.id}`, 'POST', { approved: c !== 'no' }); } catch (err) { toast(err.message); }
-    }
+    else if (c === 'keep') keep(m);
+    else if (c === 'flows') openTab('flows');
+    else if (c === 'yes' || c === 'no' || c === 'all') decide(m, c !== 'no', c === 'all');
   };
   const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
   const drawTalk = () => { const b = $('[data-c=talk]', main); b.setAttribute('aria-pressed', talk.on); b.innerHTML = `${icon(talk.on ? 'square' : 'headphones', 17)}${talk.on ? talk.state || 'Слухаю' : 'Розмова'}`; };

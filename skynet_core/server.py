@@ -23,7 +23,7 @@ from . import usage
 from . import __version__
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
 from .accounts.local_data import LocalData, local_router
-from .chatstore import chats_router
+from .chatstore import ChatStore, chats_router
 from .config import CORE_DIR, Config
 from .control import CONTROL
 from .llm import ChatModel
@@ -149,6 +149,11 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
             ears_tools.EARS = ears
             ears_keys = hotkeys(ears, asyncio.get_running_loop()) if llm is None else []
+            events_watch = None
+            if llm is None:
+                await asyncio.to_thread(quick.start)
+                if sys.platform == "win32":
+                    events_watch = asyncio.create_task(watch.run())
             core_bg: list[asyncio.Task[Any]] = []
             if llm is None:  # the new core behind the chat: reminders, Stop hotkey, program list warm-up
                 try:
@@ -167,6 +172,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 ears_tools.EARS = None
                 for remove in ears_keys:
                     remove()
+                quick.stop()
+                if events_watch:
+                    events_watch.cancel()
                 await ears.close()
                 facts_file.STORE = None
                 for t in core_bg:
@@ -226,6 +234,29 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     scenarios = ScenarioRunner(lambda: app.state.agent, state, lock, cfg.data_dir)
     state["scenario_hook"] = scenarios.chat_hook
     app.include_router(scenario_router(scenarios))
+    from .quick.events import Watch
+    from .quick.routes import quick_router
+    from .quick.service import Quick
+
+    def chat_model() -> str:  # the model picked in the chat rewrites the selected text too
+        if cfg.data_dir is None:
+            return ""
+        try:
+            return str(json.loads(ChatStore(cfg.data_dir / "chats.db").value("v2.model") or '""'))
+        except ValueError:
+            return ""
+
+    from skynet.tools import appctl
+
+    quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model)
+    app.state.quick = quick
+    app.include_router(quick_router(quick, scenarios))
+
+    async def by_event(sc: dict[str, Any], rule: dict[str, Any]) -> None:
+        if not scenarios.is_running(sc["id"]):  # nobody asked for it just now: a step that needs a yes is refused
+            await scenarios.start(dict(sc), {"trigger": "event", "event": rule["on"]}, "event", interactive=False)
+
+    watch = Watch(scenarios.service.list, by_event, lambda text: appctl.tell("quick.note", {"text": text}))
     from .plugins import plugin_router
 
     app.include_router(plugin_router(lambda: app.state.agent.plugins))

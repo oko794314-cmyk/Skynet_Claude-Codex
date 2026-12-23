@@ -16,3 +16,4 @@ desktop/src-tauri/gen/
 firebase.setup.json
 .firebase/
 *-debug.log
+dist/

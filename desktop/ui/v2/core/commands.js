@@ -173,6 +173,11 @@ const NEWS = {
   },
 };
 
+/* the small window over all programs: a slot of the ring, a finished conversion */
+NEWS['quick.note'] = ({ text }) => say({ icon: 'zap', text, always: true });
+NEWS['quick.chat'] = () => openTab('chat');
+NEWS['quick.run'] = ({ id }) => { const s = flows.all().find((x) => x.id === id); if (s) runRemote(s); };
+
 /** Skynet speaks first. It only offers: nothing happens until the person presses the button. */
 NEWS.suggest = ({ id, icon, text, act, yes, brief }) => {
   const answer = (ok) => api(`/ui/suggest/${encodeURIComponent(id)}`, 'POST', { yes: ok }).catch((e) => ({ message: e.message }));

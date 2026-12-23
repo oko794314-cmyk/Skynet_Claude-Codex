@@ -4,6 +4,7 @@ import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
 import { fresh } from './home.js';
 import { flows } from './flows.js';
+import { quickBoard } from './quick-set.js';
 import { click } from '../core/click.js';
 import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, calm } from '../core/lib.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
@@ -114,7 +115,8 @@ const VIEW = {
     <h3>Коли питати дозволу</h3>${slot('perm')}
     <h3>Що може, а що ні</h3><div data-board="tools" data-words="інструменти дії дозволи заборонити"></div>`,
   access: () => `<h3>Куди йому можна заходити</h3><div data-board="folders" data-words="теки папки доступ заборонені дозволені"></div>${slot('access')}<h3>Де шукати документи</h3>${slot('folders')}`,
-  keys: () => `<div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
+  keys: () => `<h3>Поверх будь-якої програми</h3><div data-board="quick" data-words="виділений текст переписати файли конвертер кільце миша бокова кнопка буфер історія копіювань рядок"></div>
+    <h3>Уся клавіатура</h3><div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
     ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
     ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
   phone: () => `${row('Skynet Defense', 'Вхід на новому пристрої підтверджує телефон', btn('Відкрити', 'shield', 'data-go-tab="account"'), 'телефон захист вхід')}
@@ -285,7 +287,7 @@ export const settings = { mount(main) {
   function boards() {
     $$('[data-board]', view()).forEach((b) => {
       const k = b.dataset.board;
-      const made = k === 'folders' ? folderBoard(b, { pickFolder, changed: () => fill('access') }) : k === 'tools' ? toolBoard(b) : keyBoard(b, { flows: flows.all() });
+      const made = k === 'folders' ? folderBoard(b, { pickFolder, changed: () => fill('access') }) : k === 'tools' ? toolBoard(b) : k === 'quick' ? quickBoard(b, { flows: flows.all }) : keyBoard(b, { flows: flows.all() });
       made?.catch?.((e) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     });
   }

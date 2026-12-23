@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet quick</title>
+<link rel="stylesheet" href="quick.css">
+</head>
+<body>
+<!-- Віконце поверх усіх програм (Tauri, мітка quick): одна прозора сторінка на весь монітор, картка біля курсора.
+     Режими: text, files, clips, ask, ring. Що саме виділено, ядро взяло ще до показу (GET /quick/now/<режим>). -->
+<main id="card" hidden></main>
+<div id="ring" hidden></div>
+<script type="module" src="quick.js"></script>
+</body>
+</html>

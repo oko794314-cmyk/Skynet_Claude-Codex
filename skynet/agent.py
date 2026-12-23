@@ -380,6 +380,7 @@ class Agent:
             base.STOP.set()
         ev = {"type": "step_done", "id": sid, "tool": name, "ok": ok, "ms": int((time.perf_counter() - t0) * 1000),
               "status": runguard.classify(name, out)}  # success | error | refused | unknown
+        self.did.append((name, clean if clean is not None else args, ok and ev["status"] in ("success", "unknown")))
         if self._wait_ms:
             ev["wait_ms"], self._wait_ms = self._wait_ms, 0  # time the person took to answer the card, not the tool
         if isinstance(out, dict) and out.get("image"):
@@ -529,6 +530,7 @@ class Agent:
             ctx.extra["human"] = lambda what, passed: self.wait_human(what, passed, emit)
             base.STOP.clear()
             self.answer_text, self.used_tools, self.finished = "", [], True
+            self.did: list[tuple[str, dict[str, Any], bool]] = []  # every tool call of this task, whole, for «Зберегти як команду»
             self.state = runguard.RunState(text)
             self.autonomy = str(cfg.get("autonomy") or "auto")
             self._deadline = time.monotonic() + float(cfg.get("max_task_seconds") or 86400)

@@ -15,6 +15,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{Manager, RunEvent};
 
+mod quick;
+
 struct Backend {
     url: String,
     token: String,
@@ -278,6 +280,23 @@ async fn desk_window(
             watch_island(app.clone());
             return Ok(());
         }
+        "quick_show" => {
+            // віконце біля курсора (текст, файли, копії, рядок): name = режим
+            let mode = name.unwrap_or_default();
+            if ["text", "files", "clips", "ask", "ring"].contains(&mode.as_str()) {
+                quick::show(&app, &mode, false);
+            }
+            return Ok(());
+        }
+        "quick_hide" => {
+            quick::hide(&app);
+            return Ok(());
+        }
+        "quick_button" => {
+            // яка бокова кнопка миші відкриває кільце: 1 назад, 2 вперед, 0 вимкнено
+            quick::button(&app, x.unwrap_or(0));
+            return Ok(());
+        }
         "focus_main" => {
             if let Some(m) = app.get_webview_window("main") {
                 let _ = m.show();
@@ -404,11 +423,19 @@ fn from_config(name: &str) -> Option<PathBuf> {
     if line.is_empty() { None } else { Some(PathBuf::from(line)) }
 }
 
+/// Тека `name` поруч з програмою: так влаштована встановлена версія (scripts/build_release.py), де ядро
+/// і Python лежать усередині й не потрібні ні setup.bat, ні файли налаштувань від build-app.bat.
+fn bundled(name: &str) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.join(name);
+    dir.is_dir().then_some(dir)
+}
+
 /// Каталог ядра (корінь репозиторію Skynet_Claude-Codex): SKYNET_CORE_DIR, далі `core-dir.txt`, далі два рівні вгору
 /// від `desktop/src-tauri` (розробка). Імена свої, щоб не зачепити налаштування старого Skynet5 у тій самій теці.
 fn backend_dir() -> PathBuf {
     std::env::var_os("SKYNET_CORE_DIR")
         .map(PathBuf::from)
+        .or_else(|| bundled("core"))
         .or_else(|| from_config("core-dir.txt"))
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
@@ -418,6 +445,9 @@ fn python(dir: &PathBuf) -> PathBuf {
     let mut options: Vec<PathBuf> = Vec::new();
     if let Some(p) = std::env::var_os("SKYNET_CORE_PYTHON") {
         options.push(PathBuf::from(p));
+    }
+    if let Some(p) = bundled("python") {
+        options.push(p.join("python.exe"));
     }
     if let Some(p) = from_config("core-python.txt") {
         options.push(p);
@@ -440,6 +470,7 @@ fn spawn_backend(port: u16, token: &str) -> Result<Child, String> {
         .env("SKYNET_EXIT_ON_STDIN_EOF", "1")
         .env("PYTHONUTF8", "1")
         .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONNOUSERSITE", "1") // чужі пакети з профілю користувача не мають ламати ядро
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -707,7 +738,7 @@ fn main() {
                 if let tauri::WindowEvent::Destroyed = event {
                     window.app_handle().exit(0);
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();
@@ -738,6 +769,7 @@ fn main() {
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
                             open_zone(handle.clone(), &url, &token, false);
+                            quick::open(handle.clone(), &url, &token);
                             open_toast(handle, &url, &token);
                         }
                     }

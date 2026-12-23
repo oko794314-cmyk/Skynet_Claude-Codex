@@ -8,6 +8,7 @@ import { sendToChat } from './chat.js';
 import { run as runAct, speak } from '../core/actions.js';
 import { SCENES } from '../core/scene.js';
 import { log } from '../core/log.js';
+import { eventRows, eventName, eventIcon } from './flow-events.js';
 
 const P = (key, label, def = '', kind = 'text', options) => ({ key, label, default: def, kind, options });
 // the browser catalog: a part of the core's nodes plus the actions this window can really do
@@ -189,6 +190,7 @@ export function mount(main) {
   const when = (s) => {
     const t = s.triggers || {}, out = [];
     if (t.phrases?.length) out.push(`${icon('message-square', 14)}«${esc(t.phrases[0])}»`);
+    if (t.events?.length) out.push(`${icon(eventIcon(t.events[0]), 14)}${esc(eventName(t.events[0]))}`);
     if (t.hotkeys?.length) out.push(`${icon('keyboard', 14)}${esc(t.hotkeys[0])}`);
     return out.map((x) => `<span>${x}</span>`).join('') || '<span>тільки кнопкою</span>';
   };
@@ -242,7 +244,7 @@ export function mount(main) {
   const setRing = (el, v) => { el.style.setProperty('--v', level(v)); const em = $('.val', el); if (em) em.textContent = level(v); };
   function draw() {
     $('.title', main).textContent = sc.name;
-    $('[data-f=when] span', main).textContent = sc.triggers?.phrases?.[0] ? `«${sc.triggers.phrases[0]}»` : 'Коли запускати';
+    $('[data-f=when] span', main).textContent = sc.triggers?.phrases?.[0] ? `«${sc.triggers.phrases[0]}»` : sc.triggers?.events?.[0] ? eventName(sc.triggers.events[0]) : 'Коли запускати';
     const on = running?.sc === sc;
     $('[data-f=run]', main).innerHTML = icon(on ? 'square' : 'play', on ? 18 : 21, 2.2);
     $('[data-f=run]', main).setAttribute('aria-label', on ? 'Стоп' : 'Запустити');
@@ -296,8 +298,16 @@ export function mount(main) {
   function triggers() {
     sheet('Коли запускати', (b, close) => {
       const t = (sc.triggers ||= {}), s = sc;
-      b.innerHTML = `<form><label class="lab">Фраза в чаті чи на Головній<input class="field" name="p" value="${esc((t.phrases || []).join(', '))}" placeholder="мій вечір"></label><label class="lab">Клавіші (працює в додатку)<input class="field" name="h" value="${esc((t.hotkeys || []).join(', '))}" placeholder="ctrl+alt+g"></label><button class="btn main">Зберегти</button></form>`;
-      $('form', b).onsubmit = (e) => { e.preventDefault(); const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean); t.phrases = split(e.target.p.value); t.hotkeys = split(e.target.h.value); save(s); close(); if (sc === s) draw(); };
+      b.innerHTML = `<form><label class="lab">Фраза в чаті чи на Головній<input class="field" name="p" value="${esc((t.phrases || []).join(', '))}" placeholder="мій вечір"></label><label class="lab">Клавіші (працює в додатку)<input class="field" name="h" value="${esc((t.hotkeys || []).join(', '))}" placeholder="ctrl+alt+g"></label><p class="lab">Сам, коли щось сталося</p><div data-events></div><p class="err" hidden></p><button class="btn main">Зберегти</button></form>`;
+      const events = eventRows($('[data-events]', b), t.events || []);
+      b.oninput = () => { $('.err', b).hidden = true; };
+      $('form', b).onsubmit = (e) => {
+        e.preventDefault();
+        const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean), list = events(), bad = list.find((x) => x.app === '');
+        if (bad) { const p = $('.err', b); p.hidden = false; p.textContent = 'Напиши, яка програма'; return; }
+        if (split(e.target.p.value).join() !== (t.phrases || []).join()) delete t.exact; // the person's own phrase may be said loosely
+        t.phrases = split(e.target.p.value); t.hotkeys = split(e.target.h.value); t.events = list; save(s); close(); if (sc === s) draw();
+      };
     });
   }
   const zoom = (z, cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2) => { z = clamp(z, .35, 1.8); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); };

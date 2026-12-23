@@ -97,3 +97,6 @@
 .pi-pop .pi-connect{display:flex;align-items:center;gap:7px;color:var(--p);border-top:1px solid var(--line);border-radius:0 0 13px 13px}
 @media(max-width:560px){.pi:not(.open) .pi-model .pi-morph,.pi:not(.open) .pi-model .pi-chip .ic:last-child{display:none}}
 .pi:not(.open){max-width:520px}.pi-ghost{padding-right:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:560px){.pi-ghost{padding-right:150px}}.pi:not(.open) .pi-morph{max-width:110px;text-overflow:ellipsis}
+.kept{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}.kept>b{display:flex;align-items:center;gap:7px;background:var(--p);color:#2a1a10;border-radius:99px;padding:7px 15px 7px 11px;font-size:14px;font-weight:650}.kept>span{color:var(--l1)}
+.kept .btn{background:var(--l);color:#22172e;font-weight:600}
+.keepsteps{margin:0 0 16px;padding-left:22px;max-height:30vh;overflow:auto}.keepsteps li{padding:3px 0;overflow-wrap:anywhere}

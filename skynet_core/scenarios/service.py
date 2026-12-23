@@ -206,7 +206,12 @@ def clean_scenario(raw: dict[str, Any], known_tools: Callable[[], set[str]] | No
     phrases = [str(p).strip()[:100] for p in (trig.get("phrases") or []) if str(p).strip()][:MAX_PHRASES]
     rules = [clean_rule(r) for r in (trig.get("schedule") or [])[:MAX_RULES]]
     from ..control import normalize_hotkey
+    from ..quick.events import clean_event
 
+    try:
+        events = [clean_event(e) for e in (trig.get("events") or [])[:MAX_RULES]]
+    except ValueError as e:
+        raise AppError(str(e)) from None
     hotkeys: list[str] = []
     from_nodes = [str((n.get("params") or {}).get("keys") or "") for n in nodes if n["type"] == "hotkey"]
     for h in [*(trig.get("hotkeys") or []), *[x for x in from_nodes if x.strip()]][:5]:
@@ -217,7 +222,7 @@ def clean_scenario(raw: dict[str, Any], known_tools: Callable[[], set[str]] | No
         if k not in hotkeys:
             hotkeys.append(k)
     return {"name": name, "description": str(raw.get("description") or "")[:300], "enabled": bool(raw.get("enabled", True)), "nodes": nodes, "edges": edges,
-            "triggers": {"phrases": phrases, "schedule": rules, "hotkeys": hotkeys}, "view": raw.get("view") if isinstance(raw.get("view"), dict) else {}}
+            "triggers": {"phrases": phrases, "schedule": rules, "hotkeys": hotkeys, "events": events, "exact": bool(trig.get("exact"))}, "view": raw.get("view") if isinstance(raw.get("view"), dict) else {}}
 
 
 class ScenarioService:
@@ -301,6 +306,8 @@ class ScenarioService:
                 continue
             for ph in s.get("triggers", {}).get("phrases", []):
                 ok, rest = phrase_match(text, ph)
+                if s["triggers"].get("exact") and normalize(text) != normalize(ph):
+                    continue  # «гучність 80» is not «гучність 30»: steps kept from a done task fit only its own words
                 if ok and rest and str(s.get("author", "")).startswith("plugin:") and not uses_input(s):
                     continue  # "відкрий ворд і напиши лист": a plugin's command would drop the rest, so the agent takes it
                 if ok and (best is None or len(ph) > best[0]):

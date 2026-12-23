@@ -327,6 +327,7 @@ class Engine:
                 if lab:
                     run.emit("agent.status", {"label": str(lab)[:160], "icon": "plan" if kind == "route" else "brain"})
             elif kind == "model":
+                failed["model"] = "1"
                 run.emit("agent.status", {"label": "Думаю", "icon": "brain", "model": ev.get("model")})
             elif kind == "stopped":
                 failed["stopped"] = "1"
@@ -345,6 +346,12 @@ class Engine:
                 run.emit("chat.title", {"title": await naming})
             if run.status == "completed":
                 run.emit("message.completed", {"text": getattr(self.agent, "answer_text", ""), "finish_reason": "stop"})
+                if failed.get("model"):  # done with a model: the same steps can be kept as a command that needs none
+                    from .quick.recipe import RECIPES
+
+                    recipe = RECIPES.learn(run.id, text, getattr(self.agent, "did", []))
+                    if recipe:
+                        run.emit("recipe", recipe)
         except asyncio.CancelledError:
             run.status = "cancelled"
         except Exception as e:  # noqa: BLE001

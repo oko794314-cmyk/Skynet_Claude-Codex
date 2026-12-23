@@ -84,6 +84,15 @@ class ChatStore:
                     continue
         return out
 
+    def value(self, key: str) -> str:
+        """One of them, "" when it is not there."""
+        with closing(self._db()) as db:
+            row = db.execute("SELECT value FROM state WHERE key = ?", (key,)).fetchone()
+        try:
+            return _dpapi(bytes(row[0]), True).decode() if row else ""
+        except (OSError, ValueError):
+            return ""
+
     def set_state(self, changed: dict[str, str], removed: list[str]) -> None:
         with closing(self._db()) as db, db:
             for key, value in changed.items():
