@@ -1,9 +1,8 @@
 // Account: a pass on a lanyard, and the real account under it (tabs/cloud.js).
-import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, plural, dayKey, calm } from '../core/lib.js';
-import { head, btn, mascot, ask, glide } from '../core/page.js';
+import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, plural } from '../core/lib.js';
+import { head, btn, mascot, ask } from '../core/page.js';
 import { SCENES } from '../core/scene.js';
 import { host, api } from '../core/host.js';
-import { log } from '../core/log.js';
 import { emit } from '../core/lib.js';
 import { pushProfile, session, v1 } from '../core/session.js';
 import { mountCloud } from './cloud.js';
@@ -15,41 +14,20 @@ export const profile = {
 };
 const RIBBON = ['#bba0dc', '#f0b486', '#a9cf9a', '#a9cbea', '#f0a3b8'];
 
-// four drawers, each saying what is in it
-const TABS = [['look', 'Профіль', 'фото й перепустка', 'user-round'], ['guard', 'Безпека', 'вхід і пароль', 'shield'], ['devices', 'Пристрої', 'телефон і комп’ютери', 'monitor'], ['spend', 'Підписка', 'тариф і витрати', 'sparkles']];
-let tab = 'look';
-
 export const account = { mount(main) {
   let stopCloud = null;
-  const spots = new Map(), pills = () => glide($$('.me-tabs', main), spots);
-  const sized = new ResizeObserver(pills);
-  /** Only the chosen drawer is on screen; what was in the others stays where it was. */
-  function show(k) {
-    tab = k;
-    const page = $('.me-page', main);
-    page.dataset.tab = k;
-    $$('.me-tabs button', page).forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === k));
-    pills();
-    if (calm()) return;
-    const jelly = getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
-    $$('[data-of]', page).filter((n) => n.offsetParent).forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(22px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: i * 55, easing: jelly, fill: 'backwards' }));
-  }
   function draw() {
-    const p = profile.get(), week = Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return { n: d.toLocaleDateString('uk', { weekday: 'short' }), c: log.all().filter((e) => dayKey(new Date(e.at)) === dayKey(d)).length }; }), total = week.reduce((s, x) => s + x.c, 0), max = Math.max(1, ...week.map((x) => x.c));
+    const p = profile.get(), was = $$('details.more', main).map((d) => d.open);
     main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2>${p.nick ? `<p>@${esc(p.nick)}</p>` : ''}<small>${esc(p.bio)}</small><span class="pq" role="button" tabindex="0" aria-label="QR-код">${icon('qr-code', 34, 1.6)}<span class="pq-big"></span></span></div><div class="rear"></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає: на звороті тариф і пристрої.</p></div>
       <div class="right">${head('Акаунт')}
-      <div class="me-tabs" role="group" aria-label="Розділи акаунта">${TABS.map(([k, n, about, ic]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${icon(ic, 22)}<b>${n}</b><small>${about}</small></button>`).join('')}</div>
-      <div class="box" data-of="look"><h3>Вигляд перепустки</h3><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></div>
-      <div class="box" data-of="look"><h3>Справи за тиждень: ${total}</h3><div class="week-bars">${week.map((d) => `<div><i style="height:${d.c / max * 100}%"></i><span>${d.n}</span></div>`).join('')}</div></div>
-      <div class="box spending" data-of="spend"></div>
-      <div class="cloud">${host.real ? '' : '<div class="box" data-of="guard devices spend"><h3>Акаунт і пристрої</h3><p class="muted">Вхід, пристрої та Skynet Defense працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div></div></div>`;
-    $('.me-page', main).dataset.tab = tab;
+      <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Реєстрація, вхід і пристрої працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div>
+      <details class="box more"><summary><b>Оформити перепустку</b><small>фото, ім’я, фон, стрічка</small></summary><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></details>
+      <details class="box more"><summary><b>Витрати моделей</b><small>скільки токенів пішло</small></summary><div class="spending"></div></details></div></div>`;
+    $$('details.more', main).forEach((d, i) => { d.open = !!was[i]; });
     swing();
     passQr(p);
     rear();
     mountSpend($('.spending', main));
-    pills();
-    sized.disconnect(); sized.observe($('.me-tabs', main));
     stopCloud?.(); stopCloud = null;
     if (host.real) stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
   }
@@ -109,12 +87,11 @@ export const account = { mount(main) {
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.tab) show(d.tab);
-    else if (d.back) { profile.set({ back: d.back }); draw(); } else if (d.col) { profile.set({ colour: d.col }); draw(); }
+    if (d.back) { profile.set({ back: d.back }); draw(); } else if (d.col) { profile.set({ colour: d.col }); draw(); }
     else if (d.a === 'photo') file.click();
     else if (d.a) { const v = await ask({ name: 'Ім’я', nick: 'Нік', bio: 'Про себе' }[d.a], profile.get()[d.a]); if (v) { profile.set({ [d.a]: v.slice(0, d.a === 'bio' ? 60 : 20).replace(d.a === 'nick' ? /[^\w.]/g : /$^/, '') }); draw(); } }
   };
   draw();
-  const off = on('profile', draw), offMe = on('account', rear);
-  return () => { offMe(); off(); sized.disconnect(); stopCloud?.(); main.onclick = null; };
+  const off = on('profile', draw), offMe = on('session', rear);
+  return () => { offMe(); off(); stopCloud?.(); main.onclick = null; };
 } };

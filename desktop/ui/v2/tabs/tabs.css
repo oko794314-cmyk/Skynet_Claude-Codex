@@ -235,3 +235,7 @@ dialog.sheet.wide{width:min(760px,94vw);max-width:94vw}
 .pl-group>.pl>.pl-btn,.pl-group>.pl>.pl-state,.pl-group>.pl>.pl-btn.wait{grid-column:1/-1;align-self:end;justify-self:stretch;height:36px;min-width:0}.pl-group>.pl>.pl-state{font-size:13px;gap:6px;border-radius:18px;background:#ffe6cd0d}.pl-group>.pl>.pl-state .ic{width:16px;height:16px}
 .pl-group>.pl-more,.pl-group>.pl-note{grid-column:1/-1;border-radius:20px;border:1px solid var(--line);background:#1c1714eb}
 @container (max-width:560px){.pl-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pl-group>.pl{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;padding:12px}}
+/* ---------- the simple account ---------- */
+.more summary{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;min-height:34px;list-style:none}.more summary::after{content:"+";font-size:22px;color:var(--dim);transition:rotate .25s var(--ease)}.more[open] summary::after{rotate:45deg}.more summary small{margin-left:auto;color:var(--dim);font-size:13px;text-align:right}.more[open]>*:not(summary){margin-top:12px;animation:fx-up .35s var(--ease)}
+.gate .others{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}.gate .quiet{opacity:.55;font-size:12.5px}
+.box.more{display:block}.devices .muted .ic{display:inline;vertical-align:-3px;margin-right:4px}
