@@ -88,3 +88,12 @@
 .options{display:grid;gap:8px;justify-items:start}.options button{display:flex;align-items:center;gap:12px;max-width:100%;padding:10px 18px 10px 10px;border-radius:19px;background:#241e1a;border:1px solid var(--line);text-align:left;transition:border-color .2s,translate .35s var(--jelly);animation:msg-in .45s var(--jelly) backwards}
 .options button:nth-child(2){animation-delay:.06s}.options button:nth-child(3){animation-delay:.12s}.options button:nth-child(4){animation-delay:.18s}.options button:nth-child(5){animation-delay:.24s}
 .options button:hover,.options button:focus-visible{border-color:var(--l);translate:4px 0}.options i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:11px;background:var(--l);color:var(--on);font-style:normal;font-weight:700;font-size:14px}.options span{overflow-wrap:anywhere}
+/* the model is chosen right in the input, also while it is still a small pill */
+.pi:not(.open):not(.rec) .pi-bar{left:auto;right:128px;opacity:1;translate:0 0;filter:none;pointer-events:auto;z-index:2}
+.pi:not(.open) .pi-bar [data-pi=perm]{display:none}
+.pi:not(.open) .pi-pop{left:auto;right:0;transform-origin:100% 100%}
+.pi-model .pi-chip{border:1px solid #463b32}.pi-model .pi-chip .ic:last-child{opacity:.6}
+.pi-pop p{margin:0;padding:8px 12px;font-size:12.5px;white-space:normal}
+.pi-pop .pi-connect{display:flex;align-items:center;gap:7px;color:var(--p);border-top:1px solid var(--line);border-radius:0 0 13px 13px}
+@media(max-width:560px){.pi:not(.open) .pi-model .pi-morph,.pi:not(.open) .pi-model .pi-chip .ic:last-child{display:none}}
+.pi:not(.open){max-width:520px}.pi-ghost{padding-right:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:560px){.pi-ghost{padding-right:150px}}.pi:not(.open) .pi-morph{max-width:110px;text-overflow:ellipsis}

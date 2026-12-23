@@ -269,6 +269,7 @@ export const settings = { mount(main) {
     });
   }
   const sized = new ResizeObserver(() => glide());
+  setTimeout(() => { const want = sessionStorage.getItem('sk-settings'); sessionStorage.removeItem('sk-settings'); if (alive && want && !page) open(want); }, 60);
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
   main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;
