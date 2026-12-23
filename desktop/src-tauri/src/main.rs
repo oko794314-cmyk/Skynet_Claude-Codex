@@ -15,6 +15,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{Manager, RunEvent};
 
+mod quick;
+
 struct Backend {
     url: String,
     token: String,
@@ -276,6 +278,23 @@ async fn desk_window(
                 g.insert("zone".to_string(), list);
             }
             watch_island(app.clone());
+            return Ok(());
+        }
+        "quick_show" => {
+            // віконце біля курсора (текст, файли, копії, рядок): name = режим
+            let mode = name.unwrap_or_default();
+            if ["text", "files", "clips", "ask", "ring"].contains(&mode.as_str()) {
+                quick::show(&app, &mode, false);
+            }
+            return Ok(());
+        }
+        "quick_hide" => {
+            quick::hide(&app);
+            return Ok(());
+        }
+        "quick_button" => {
+            // яка бокова кнопка миші відкриває кільце: 1 назад, 2 вперед, 0 вимкнено
+            quick::button(&app, x.unwrap_or(0));
             return Ok(());
         }
         "focus_main" => {
@@ -719,7 +738,7 @@ fn main() {
                 if let tauri::WindowEvent::Destroyed = event {
                     window.app_handle().exit(0);
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();
@@ -750,6 +769,7 @@ fn main() {
                             open_overlay(handle.clone(), &url, &token);
                             open_island(handle.clone(), &url, &token);
                             open_zone(handle.clone(), &url, &token, false);
+                            quick::open(handle.clone(), &url, &token);
                             open_toast(handle, &url, &token);
                         }
                     }

@@ -291,7 +291,8 @@ class ScenarioRunner:
 
     # ---- modes said in words ----
 
-    def save_steps(self, name: str, steps: list[tuple[str, dict[str, Any]]], phrases: list[str], say: str) -> tuple[dict[str, Any], bool]:
+    def save_steps(self, name: str, steps: list[tuple[str, dict[str, Any]]], phrases: list[str], say: str,
+                   exact: bool = False) -> tuple[dict[str, Any], bool]:
         """(saved scenario, was there one with this name). The phrase now belongs to this scenario only."""
         from .corebox import to_nodes
 
@@ -302,7 +303,7 @@ class ScenarioRunner:
             left = [p for p in old if p.strip().lower() not in want]
             if (same is None or s["id"] != same["id"]) and left != old:
                 self.service.save({**s, "triggers": {**s["triggers"], "phrases": left}}, s["id"], str(s.get("author", "user")))
-        raw = {"name": name, "description": "Зібрано зі слів у чаті, працює без ШІ", "triggers": {"phrases": want, "schedule": []},
+        raw = {"name": name, "description": "Зібрано зі слів у чаті, працює без ШІ", "triggers": {"phrases": want, "schedule": [], "exact": exact},
                **to_nodes(steps, say)}
         if same is not None:
             raw["triggers"] = {**same.get("triggers", {}), "phrases": list(dict.fromkeys([*want, *same["triggers"].get("phrases", [])]))}
