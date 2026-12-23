@@ -82,12 +82,13 @@ export function mount(main) {
       d.classList.add('out');
       d.animate([{ transform: 'none', opacity: 1 }, { transform: offset(), opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = end;
     };
-    d.note = n;
+    d.note = n; d.paint = paint;
     paint(); d.showModal();
     if (!calm() && from) d.animate([{ transform: offset(), opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: JELLY() });
     (focus ? $(focus, d) : null)?.focus();
     d.oncancel = (e) => { e.preventDefault(); close(); };
     d.oninput = (e) => {
+      d.typed = Date.now();
       if (e.target.matches('.title')) n.title = e.target.value;
       else if (e.target.matches('.text')) { n.text = e.target.value; grow(); }
       else if (e.target.dataset.it) n.items[e.target.dataset.it][0] = e.target.value;
@@ -140,9 +141,12 @@ export function mount(main) {
     list = notes.all();
     const n = editing?.note;
     if (!n) return draw();
-    // the person is writing: their open card wins over what came from another device
-    const i = list.findIndex((x) => x.id === n.id);
-    if (i < 0) list.unshift(n); else list[i] = n;
+    // while the person is writing, their open card wins over what came from another device; a card that is only open shows the new text
+    const i = list.findIndex((x) => x.id === n.id), came = list[i];
+    if (i < 0) { list.unshift(n); return; }
+    list[i] = n;
+    if (Date.now() - (editing.typed || 0) < 4000 || JSON.stringify(came) === JSON.stringify(n)) return;
+    delete n.photo; Object.assign(n, came); editing.paint();
   });
   draw();
   return () => { offNotes(); editing?.remove(); editing = null; main.onclick = null; };
