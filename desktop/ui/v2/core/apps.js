@@ -7,7 +7,7 @@ const FIRST = [
   { n: 'Telegram', i: 'send', url: 'https://web.telegram.org/' }, { n: 'VS Code', i: 'code', url: 'https://vscode.dev/', find: 'visual studio code' },
 ];
 const LOOK = [[/telegram/i, 'send'], [/chrome|edge|firefox|opera|браузер/i, 'globe'], [/discord|teamspeak/i, 'headphones'], [/spotify|music|музик/i, 'music'], [/figma|photoshop|paint/i, 'pen-tool'], [/code|studio|термінал/i, 'code'], [/steam|game|cs|counter|гра/i, 'gamepad-2'], [/capcut|premiere|vlc|кіно/i, 'film'], [/калькулятор|calc/i, 'calculator'], [/провідник|файл|folder/i, 'folder'], [/^https?:/i, 'link']];
-let list = store.get('apps', null) || FIRST.map((a, k) => ({ id: uid() + k, count: 0, ...a }));
+let list = store.get('apps', null) || (host.real ? [] : FIRST.map((a, k) => ({ id: uid() + k, count: 0, ...a })));
 const save = () => { store.set('apps', list); emit('apps'); };
 
 export const apps = {
@@ -29,4 +29,15 @@ export const apps = {
     } catch (e) { toast(e.message); }
   },
 };
-on('host', () => emit('apps'));
+on('host', async () => {
+  if (!store.get('apps', null)) { // first start on this computer: the familiar programs that are really installed
+    try {
+      const all = await api('/system/apps');
+      const found = [/chrome|edge/i, /telegram/i, /visual studio code/i, /discord/i, /steam|counter-strike/i, /spotify/i, /blender|figma/i]
+        .map((re) => all.find((x) => re.test(x.name) && !/uninstall|видал|helper|updat/i.test(x.name))).filter(Boolean);
+      list = found.map((x) => ({ id: uid(), n: x.name, core: x.id, count: 0, i: (LOOK.find(([r]) => r.test(x.name)) || [0, 'app-window'])[1] }));
+      if (all.length) store.set('apps', list);
+    } catch { /* the row stays empty; «+» adds by hand */ }
+  }
+  emit('apps');
+});

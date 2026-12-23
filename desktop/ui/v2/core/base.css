@@ -10,6 +10,9 @@
   --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box;min-width:0}
+#boot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg);color:var(--soft);text-align:center;padding:24px}
+#boot[hidden],#boot button[hidden]{display:none}#boot img{border-radius:28px;animation:bootin 1.4s ease-in-out infinite alternate}
+@keyframes bootin{to{transform:translateY(-10px)}}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button,input,textarea,select{font:inherit;color:inherit}

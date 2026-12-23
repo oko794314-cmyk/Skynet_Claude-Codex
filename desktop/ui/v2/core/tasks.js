@@ -3,7 +3,8 @@ import { store, emit, on, uid, pad, dayKey, toast } from './lib.js';
 import { host, api } from './host.js';
 
 let list = store.get('tasks', null); // [{id, title, time, day, done, rang}]
-if (!list) {
+if (host.real) list = []; // the core's own list arrives with the «host» event
+else if (!list) {
   const day = dayKey();
   list = [['Тренування', '15:00'], ['Макет', '19:00'], ['Дзвінок', '20:30']].map(([title, time]) => ({ id: uid(), title, time, day, done: false }));
 }

@@ -1,9 +1,9 @@
 // Browser preview only: example data so every screen shows what it is for. Never runs inside the app.
 // Imported first in main.js, before the modules that read the storage.
 import { store, pad, dayKey } from './lib.js';
+import { host } from './host.js';
 
-const real = !!window.__TAURI__ || location.hash.includes('skapi=') || !!sessionStorage.getItem('skynet.served');
-export const demo = !real;
+export const demo = !host.real;
 
 if (demo && !store.get('demo3', false)) {
   store.set('demo3', true);

@@ -1,5 +1,5 @@
 // Side panel and island: the frame around every tab.
-import { $, $$, icon, store, emit, on, toast, esc, pad, dayKey } from './lib.js';
+import { $, $$, icon, store, emit, on, toast, esc, pad, dayKey, calm } from './lib.js';
 import { timer, beep } from './timer.js';
 import { music } from './music.js';
 import { weather } from './weather.js';
@@ -7,6 +7,7 @@ import { tasks } from './tasks.js';
 import './sound.js';
 import { quiet } from './actions.js';
 import { openSearch } from '../tabs/search.js';
+import { pref, sleeping } from './prefs.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
@@ -21,6 +22,15 @@ const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1
 NAMES.chat = 'Чат';
 NAMES.settings = 'Налаштування'; NAMES.account = 'Акаунт'; NAMES.search = 'Пошук';
 let tabs = {}, open = store.get('menu', {}), folded = store.get('folded', false), forced = false, current = '', leave = null;
+
+export const sections = () => MENU.filter(Boolean).map((m) => [m[0], m[1]]);
+/** The menu in the person's order, without what they hid. Home always stays. */
+function menu() {
+  const hidden = new Set(pref('sideHidden').filter((id) => id !== 'home')), order = pref('sideOrder');
+  if (!order.length) return MENU.filter((m, i) => m ? !hidden.has(m[0]) : i > 0);
+  const at = (m) => { const i = order.indexOf(m[0]); return i < 0 ? 99 : i; };
+  return MENU.filter((m) => m && !hidden.has(m[0])).sort((a, b) => at(a) - at(b));
+}
 
 export function openTab(id) {
   document.body.classList.remove('drawer');
@@ -39,7 +49,7 @@ export function openTab(id) {
 }
 
 /** A tab can ask for more room (editing Home); the person's own choice comes back afterwards. */
-export function needRoom(yes) { forced = yes; applyFold(); }
+export function needRoom(yes) { forced = yes; slide(applyFold); }
 function applyFold() {
   const f = folded || forced;
   document.body.classList.toggle('folded', f);
@@ -47,23 +57,35 @@ function applyFold() {
   $('#fold').innerHTML = icon(f ? 'panel-left-open' : 'panel-left-close', 19);
   emit('layout');
 }
+/** The panel changes width; the page jumps to its new place once and slides there, so nothing re-lays out on every frame. */
+function slide(change) {
+  const main = $('#main'), from = main.getBoundingClientRect().left;
+  change();
+  const d = from - main.getBoundingClientRect().left;
+  if (d && !calm()) main.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+export function toggleSide() {
+  if (innerWidth <= 760) { document.body.classList.toggle('drawer'); return; }
+  folded = !(folded || forced); forced = false; store.set('folded', folded); closeFly(); slide(applyFold);
+}
 
 function drawSide() {
   MENU[1][3] = [['chat', '＋ Новий чат', 'new'], ...store.get('chats', []).slice(0, 5).map((c) => ['chat', c.title, c.id])];
+  const me = store.get('profile', {}), name = me.name || 'Мій акаунт';
   $('#side').innerHTML = `
   <div class="brand"><img src="mascot.webp" width="36" height="36" alt=""><b>SkyNet</b><button type="button" id="fold" class="round"></button></div>
   <button type="button" class="find" data-go="search">${icon('search', 17)}<span>Знайти</span><kbd>Ctrl K</kbd></button>
-  <nav>${MENU.map((m) => !m ? '<hr>' : m[3]
+  <nav>${menu().map((m) => !m ? '<hr>' : m[3]
     ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n, c]) => `<button type="button" data-go="${i}" ${c ? `data-chat="${esc(c)}"` : ''}>${esc(n)}</button>`).join('')}</div></div></div>`
     : `<button type="button" class="it" data-go="${m[0]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span></button>`).join('')}</nav>
-  <div class="me"><button type="button" class="who" data-go="account"><i>S</i><span>Svat</span></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
+  <div class="me"><button type="button" class="who" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
 }
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
 let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null;
 /** Message in the island: {icon, text, actions:[{label, run or href}]}. It leaves by itself unless `keep`. */
 export function say(n) {
-  if (quiet.on && !n.always && !n.actions) return;
+  if ((quiet.on || sleeping()) && !n.always && !n.actions) return;
   notice = n; shown = '';
   clearTimeout(noticeAt);
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
@@ -74,7 +96,7 @@ export function pin(n) { pinned = n; shown = ''; drawIsle(); }
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
 
 function drawIsle() {
-  const box = $('#isle'), now = new Date(), hm = now.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' });
+  const box = $('#isle'), now = new Date(), hm = now.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12'), ...(pref('isleSeconds') ? { second: '2-digit' } : {}) });
   let kind, html;
   const n = notice || pinned;
   if (n) {
@@ -89,7 +111,8 @@ function drawIsle() {
   } else {
     const w = weather.now;
     kind = `idle${hm}${w?.t}${battery?.level}${battery?.charging}`;
-    html = `${w && !w.sample ? `<span>${w.t}°</span>` : ''}${battery ? `<span>${Math.round(battery.level * 100)}%</span>` : ''}<b>${hm}</b>`;
+    kind += `${pref('isleWeather')}${pref('isleBattery')}${pref('isleClock')}`;
+    html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span>${Math.round(battery.level * 100)}%</span>` : ''}${pref('isleClock') ? `<b>${hm}</b>` : ''}` || '<b>SkyNet</b>';
   }
   if (kind !== shown) {
     shown = kind;
@@ -102,25 +125,62 @@ function drawIsle() {
   } else if (timer.on && !n) $('[data-left]', box).textContent = timer.text();
 }
 
-const closeFly = () => $$('.grp.fly').forEach((g) => g.classList.remove('fly'));
+/* Fly-out lists of the folded panel. Moving the pointer toward an open list must not swap it for a neighbour's. */
+let openT = 0, closeT = 0, pinnedFly = false, trail = [];
+function closeFly() { clearTimeout(openT); clearTimeout(closeT); pinnedFly = false; $$('.grp.fly').forEach((g) => g.classList.remove('fly')); }
 const isRail = () => document.body.classList.contains('folded') && innerWidth > 760;
+function openFly(g) {
+  closeFly();
+  g.classList.add('fly');
+  const list = $('.sub', g);
+  list.style.top = '-8px';
+  const over = g.getBoundingClientRect().top - 8 + list.offsetHeight - (innerHeight - 10);
+  if (over > 0) list.style.top = `${-8 - over}px`;
+}
+/** Is the pointer travelling into this list? (Inside the triangle «where it was → the list's near edge».) */
+function aiming(list) {
+  const a = trail[0], p = trail[trail.length - 1];
+  if (!a || a === p || performance.now() - p.t > 120) return false;
+  const r = list.getBoundingClientRect(), x = document.body.classList.contains('side-right') ? r.right : r.left;
+  const side = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+  const b = { x, y: r.top - 30 }, c = { x, y: r.bottom + 30 };
+  const d = [side(p, a, b), side(p, b, c), side(p, c, a)];
+  return !(d.some((v) => v < 0) && d.some((v) => v > 0));
+}
 function wireGroups() {
   $$('.grp').forEach((g) => {
     const headBtn = $('.it', g);
     headBtn.onclick = () => {
-      if (isRail()) { const was = g.classList.contains('fly'); closeFly(); g.classList.toggle('fly', !was); return; }
+      if (isRail()) { // a click keeps the list open until something is chosen or clicked elsewhere
+        if (pinnedFly && g.classList.contains('fly')) closeFly(); else { openFly(g); pinnedFly = true; }
+        return;
+      }
       if (g.dataset.g === 'chat' && current !== 'chat') { openTab('chat'); open.chat = true; }
       else open[g.dataset.g] = !g.classList.contains('open');
       g.classList.toggle('open', !!open[g.dataset.g]);
       headBtn.setAttribute('aria-expanded', !!open[g.dataset.g]);
       store.set('menu', open);
     };
-    let t;
-    g.onpointerenter = (e) => { if (e.pointerType === 'mouse' && isRail()) { clearTimeout(t); closeFly(); g.classList.add('fly'); } };
-    g.onpointerleave = (e) => { if (e.pointerType === 'mouse') t = setTimeout(() => g.classList.remove('fly'), 180); };
+    g.onpointerenter = (e) => {
+      if (e.pointerType !== 'mouse' || !isRail()) return;
+      clearTimeout(closeT); clearTimeout(openT);
+      if (g.classList.contains('fly') || pinnedFly) return;
+      const attempt = () => {
+        const other = $('.grp.fly');
+        if (other && aiming($('.sub', other))) { openT = setTimeout(attempt, 100); return; }
+        openFly(g);
+      };
+      if ($('.grp.fly')) openT = setTimeout(attempt, 140); else openFly(g);
+    };
+    g.onpointerleave = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(openT);
+      if (g.classList.contains('fly') && !pinnedFly) closeT = setTimeout(closeFly, 350);
+    };
   });
   $$('#side [data-go]').forEach((b) => { if (b.dataset.go === current && !b.dataset.chat) b.setAttribute('aria-current', 'page'); });
 }
+const redraw = () => { closeFly(); drawSide(); applyFold(); wireGroups(); };
 
 export const hasTab = (id) => !!tabs?.[id];
 export function startShell(list) {
@@ -141,20 +201,27 @@ export function startShell(list) {
     openTab(b.dataset.go);
     if (b.dataset.chat) emit('open-chat', b.dataset.chat);
   });
-  $('#fold').onclick = () => {
-    if (innerWidth <= 760) { document.body.classList.remove('drawer'); return; }
-    folded = !(folded || forced); forced = false; store.set('folded', folded); closeFly(); applyFold();
-  };
+  // on the panel itself: it is redrawn whenever chats or settings change, and the button must survive that
+  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); });
+  addEventListener('pointermove', (e) => { trail = [...trail.slice(-3), { x: e.clientX, y: e.clientY, t: performance.now() }]; }, { passive: true });
   $('#more').onclick = () => document.body.classList.toggle('drawer');
   $('#main').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('#main').scrollTop > 40), { passive: true });
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 
   wireGroups();
-  on('chats', () => { drawSide(); applyFold(); wireGroups(); });
+  on('chats', redraw); on('profile', redraw); on('side', () => slide(redraw));
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grp')) closeFly(); });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeFly(); document.body.classList.remove('drawer'); }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); openSearch(); }
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.code === 'KeyK') { e.preventDefault(); openSearch(); }
+    if (!pref('hotkeys')) return;
+    if (e.code === 'KeyB') { e.preventDefault(); toggleSide(); }
+    else if (e.code === 'Comma') { e.preventDefault(); openTab('settings'); }
+    else if (/^Digit[1-9]$/.test(e.code)) {
+      const id = $$('#side nav > .it, #side nav > .grp > .sub button[data-go]:not([data-chat])').map((b) => b.dataset.go)[+e.code.slice(5) - 1];
+      if (id) { e.preventDefault(); openTab(id); }
+    }
   });
 
   $('#isle').onclick = (e) => {
@@ -165,13 +232,13 @@ export function startShell(list) {
     else { const act = (notice || pinned)?.actions?.[a]; if (notice) endNotice(); act?.run?.(); }
   };
   navigator.getBattery?.().then((b) => { battery = b; b.onlevelchange = b.onchargingchange = drawIsle; drawIsle(); }).catch(() => {});
-  on('timer', drawIsle); on('music', drawIsle); on('weather', drawIsle);
+  on('timer', drawIsle); on('music', drawIsle); on('weather', drawIsle); on('prefs', () => { shown = ''; drawIsle(); });
   on('timer-end', () => say({ icon: 'timer', text: 'Час вийшов', keep: true, actions: [{ label: 'Добре', run: () => {} }, { label: 'Ще 5 хв', run: () => timer.start(300) }] }));
   on('evening', () => say({ icon: 'sun', text: 'Вечір: повернув твої гучність і тепло екрана' }));
   setInterval(() => {
     const d = new Date(), due = tasks.due(`${pad(d.getHours())}:${pad(d.getMinutes())}`, dayKey(d));
-    if (!due.length) return;
-    if (!quiet.on) beep();
+    if (!due.length || !pref('reminders')) return;
+    if (!quiet.on && !sleeping()) beep();
     say({ icon: 'bell', text: due.map((t) => t.title).join(', '), keep: true, actions: [
       { label: 'Готово', run: () => due.forEach((t) => tasks.done(t.id, true)) }, { label: 'Ще 10 хв', run: () => due.forEach((t) => tasks.snooze(t)) }] });
   }, 5000);

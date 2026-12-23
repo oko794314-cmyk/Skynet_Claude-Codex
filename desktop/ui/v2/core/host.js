@@ -22,8 +22,8 @@ export async function api(path, method = 'GET', body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!r.ok) {
-    const j = await r.json().catch(() => null);
-    throw new Error(j?.detail?.message || j?.error?.message || `Помилка ядра ${r.status}`);
+    const j = await r.json().catch(() => null), d = j?.detail || j?.error || {};
+    throw Object.assign(new Error(d.message || `Помилка ядра ${r.status}`), d, { status: r.status });
   }
   return r.status === 204 ? null : r.json();
 }
@@ -34,16 +34,29 @@ export async function apiBlob(path) {
 }
 
 export const host = { real: false };
-(async () => {
-  let at = null;
-  try { at = await find(); } catch { return; }
-  if (!at) return;
+/** True when this window has a core behind it. Inside the app a core that does not answer is an error. */
+export async function connect() {
+  const at = await find();
+  if (!at) return false;
   [base, token] = at;
-  for (let i = 0; i < 40; i++) { // the core needs a few seconds to start
-    try { if ((await fetch(`${base}/health`, { headers: { Authorization: `Bearer ${token}` } })).ok) { host.real = true; emit('host'); return; } } catch { /* not up yet */ }
+  for (let i = 0; i < 80; i++) { // the core needs a few seconds to start
+    try { if ((await fetch(`${base}/health`, { headers: { Authorization: `Bearer ${token}` } })).ok) { host.real = true; return true; } } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-})();
+  throw new Error('ядро не відповідає. Закрий Скайнета і відкрий ще раз');
+}
+/** Tells the tabs, once they exist, to fetch what lives in the core. */
+export const ready = () => { if (host.real) emit('host'); };
+/** A last write while the window is closing. */
+export const beacon = (path, method, body) => fetch(base + path, {
+  method, keepalive: true, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+export const coreUrl = (path) => base + path;
+export async function post(path, body, type) { // raw bytes: sound for speech recognition
+  const r = await fetch(base + path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body });
+  if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(j?.detail?.message || `Помилка ядра ${r.status}`); }
+  return r;
+}
 
 /** Server-sent events of a run; calls fn(kind, data) until the run ends. */
 export async function stream(path, signal, fn) {

@@ -3,6 +3,7 @@ import './core/demo.js'; // must stay first: it fills the browser preview before
 import { startShell, openTab } from './core/shell.js';
 import { startScene } from './core/scene.js';
 import { store } from './core/lib.js';
+import { apply, pref } from './core/prefs.js';
 import * as home from './tabs/home.js';
 import * as chat from './tabs/chat.js';
 import * as notes from './tabs/notes.js';
@@ -21,5 +22,7 @@ import { settings, account } from './tabs/me.js';
 const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, candle, capsule, memory, showonce, settings, account };
 
 startScene();
+apply();
 startShell(TABS);
-openTab(TABS[store.get('tab', 'home')] ? store.get('tab', 'home') : 'home');
+const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start');
+openTab(TABS[first] ? first : 'home');

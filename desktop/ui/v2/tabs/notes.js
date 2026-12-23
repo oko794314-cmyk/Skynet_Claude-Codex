@@ -3,8 +3,9 @@ import { $, icon, esc, store, uid, toast, shrinkImage } from '../core/lib.js';
 import { head, btn, ask } from '../core/page.js';
 import { sendToChat } from './chat.js';
 import { log } from '../core/log.js';
+import { host } from '../core/host.js';
 
-const first = () => [
+const first = () => host.real ? [] : [
   { id: uid(), tab: 'Ідеї для відео', title: 'Як Скайнет сам купує квитки', text: 'Коротке відео, до 30 секунд. Почати одразу з дії, без вступу.', items: [['Записати екран із вибором місць', true], ['Показати кнопку «Стоп» великим планом', false], ['Озвучити голосом Скайнета', false]] },
   { id: uid(), tab: 'Навчання', title: 'Що здати до канікул', text: '', items: [['Есе з історії', false], ['Лабораторна 4', false]] },
   { id: uid(), tab: 'Клієнти', title: 'Кому відповісти', text: 'Спитати, чи зручно в суботу.', items: [['Надіслати макет', false]] },

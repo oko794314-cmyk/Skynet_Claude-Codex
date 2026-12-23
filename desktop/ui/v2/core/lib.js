@@ -9,7 +9,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const icon = (name, size = 20, width = 1.75) =>
   `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => /motion-(off|less)/.test(document.body.className) || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** Ukrainian plural: plural(5, 'день', 'дні', 'днів') */
 export const plural = (n, one, few, many) => {
@@ -24,7 +24,9 @@ export const store = {
   },
   /** Returns false when the browser refused (storage full or blocked), so the caller can tell the person. */
   set(key, value) {
-    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); return true; } catch { return false; }
+    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { return false; }
+    store.onwrite?.(key); // the app copies it into the core's database (core/sync.js)
+    return true;
   },
 };
 

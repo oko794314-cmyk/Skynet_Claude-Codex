@@ -1,0 +1,25 @@
+// Start: find the core, bring the person's things from its database, then open the interface.
+// In a plain browser there is no core, and the interface opens at once with sample data.
+import { connect, ready } from './core/host.js';
+
+const splash = document.getElementById('boot');
+const say = (text, retry) => {
+  splash.hidden = false;
+  splash.querySelector('p').textContent = text;
+  splash.querySelector('button').hidden = !retry;
+};
+splash.querySelector('button').onclick = () => location.reload();
+
+(async () => {
+  const slow = setTimeout(() => say('Скайнет прокидається…'), 350);
+  try {
+    if (await connect()) await (await import('./core/sync.js')).load();
+    await import('./main.js');
+    ready();
+    splash.hidden = true;
+  } catch (e) {
+    say(`Не вдалося запуститися: ${e.message}`, true);
+    console.error(e);
+  }
+  clearTimeout(slow);
+})();
