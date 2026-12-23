@@ -45,6 +45,19 @@ export function mountCloud(box, localName) {
   let mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
   const signed = (d) => { hold = null; turn++; entered(d); if (d.recovery) codes(d.recovery); };
 
+  async function letter(d) { // the account appears after the link in the letter is opened
+    const mine = ++turn; hold = d; gate();
+    while (alive && mine === turn) {
+      await new Promise((r) => setTimeout(r, 3000));
+      if (mine !== turn || !alive) return;
+      try {
+        const s = await v1('wait', { id: d.id, secret: d.secret });
+        if (mine !== turn) return;
+        if (s.status === 'approved') return signed(s);
+        if (s.status !== 'pending') { hold = null; turn++; mode = 'in'; return gate('Час вийшов. Увійди, і я надішлю новий лист'); }
+      } catch (e) { if (e.code && e.code !== 'offline') { hold = null; turn++; mode = 'in'; return gate(e.message); } }
+    }
+  }
   async function waitFor(d) { // the new device shows a number and waits for «yes» from a trusted one
     const mine = ++turn; hold = d; gate();
     while (alive && mine === turn) {
@@ -67,6 +80,7 @@ export function mountCloud(box, localName) {
   async function enter(body) {
     try {
       const d = await v1('login', body);
+      if (d.letter) return void letter(d);
       if (d.pending) return void waitFor({ ...d, body });
       if (d.need_recovery) { hold = { spare: true, body }; return gate(); }
       signed(d);
@@ -104,17 +118,19 @@ export function mountCloud(box, localName) {
     const google_ = session.info.google ? `<button type="button" class="btn" data-acc="google">${icon('globe', 17)}Увійти через Google</button>` : '';
     let title = '', fields = '', ok = '', extra = '';
     if (hold?.ticket) { title = `<p>${esc(hold.email)} підтверджено. Придумай пароль.</p>`; fields = input('name', 'Ім’я', `maxlength="40" value="${esc(localName())}"`) + pass('password', 'Пароль, від 10 символів', true); ok = 'Готово'; }
+    else if (hold?.letter) { title = `<p>Я надіслав лист на ${esc(hold.email)}. Відкрий посилання в ньому, і я впущу тебе сам. Листа немає? Глянь у «Спам».</p>`; extra = '<button type="button" class="btn" data-acc="cancel">Скасувати</button>'; }
     else if (hold?.spare) { title = '<p>Немає жодного довіреного пристрою. Введи запасний код.</p>'; fields = input('recovery', 'Запасний код', 'autocomplete="off" required'); ok = 'Увійти'; }
     else if (hold) {
       title = `<p>Підтвердь на іншому пристрої: там вибери це число.</p><b class="bignum">${+hold.number}</b>`;
-      fields = hold.body ? input('code', 'Або код із пристрою', 'inputmode="numeric" autocomplete="one-time-code" required') : ''; ok = hold.body ? 'Увійти з кодом' : '';
+      fields = hold.body ? input('code', 'Або код із пристрою', 'autocomplete="one-time-code" required') : ''; ok = hold.body ? 'Увійти з кодом' : '';
       extra = `<button type="button" class="btn" data-acc="cancel">Скасувати</button>${hold.body ? '<button type="button" class="btn" data-acc="spare">Пристрою немає під рукою</button>' : ''}`;
     } else if (mode === 'new') { fields = input('name', 'Ім’я', `maxlength="40" value="${esc(localName())}"`) + input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass('password', 'Пароль, від 10 символів', true) + '<span data-mail></span>'; ok = 'Створити акаунт'; extra = google_; }
     else if (mode === 'link') { fields = input('link', 'Код або посилання з іншого пристрою', 'autocomplete="off" required'); ok = 'Під’єднати'; }
+    else if (mode === 'lost' && session.info.letter) { title = '<p>Надішлю лист, у ньому поставиш новий пароль. Потім увійди з ним: вхід підтвердиш на іншому пристрої або запасним кодом.</p>'; fields = input('email', 'Пошта', 'type="email" autocomplete="email" required'); ok = 'Надіслати лист'; }
     else if (mode === 'lost') { const by = session.info.mail && !spare; fields = input('email', 'Пошта', 'type="email" required') + (by ? '<span data-mail></span>' : input('recovery', 'Запасний код', 'autocomplete="off" required')) + pass('password', 'Новий пароль, від 10 символів', true); ok = 'Повернути акаунт'; extra = session.info.mail ? `<button type="button" class="btn" data-acc="how">${by ? 'Маю запасний код' : 'Код на пошту'}</button>` : ''; }
     else { fields = input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass(); ok = 'Увійти'; extra = `${google_}<button type="button" class="btn" data-acc="lost">Забув пароль</button>`; }
     g.innerHTML = `${hold ? '' : tabs}${title}<form>${fields}<p class="err" role="alert">${esc(error)}</p><div class="chips-row">${ok ? `<button class="btn main">${ok}</button>` : ''}${extra}</div></form>
-      ${hold ? '' : `<button type="button" class="link" data-acc="server">${session.server ? `Сервер: ${esc(session.server.replace('https://', ''))}` : 'Акаунт зберігається на цьому комп’ютері. Змінити'}</button>`}`;
+      ${hold ? '' : `<button type="button" class="link" data-acc="server">${session.info.firebase ? 'Акаунт у хмарі Firebase' : session.server ? `Сервер: ${esc(session.server.replace('https://', ''))}` : 'Акаунт зберігається на цьому комп’ютері. Змінити'}</button>`}`;
     onSubmit(g, async (v) => {
       if (hold?.ticket) return signed(await v1('google/finish', { ...v, ticket: hold.ticket }));
       if (hold) return enter({ ...hold.body, ...v });
@@ -123,6 +139,10 @@ export function mountCloud(box, localName) {
         const m = v.link.trim().match(/^(https:\/\/[^/\s]+)\/d#([\w-]+)$/);
         if (m && m[1] !== session.server) { await call('server', { url: m[1] }, 'PUT'); await refresh(); }
         return void waitFor(await v1('claim', { code: m ? m[2] : v.link.trim() }));
+      }
+      if (session.info.letter) { // Firebase: a letter with a link instead of a code
+        if (mode === 'lost') { await v1('mail-code', { email: v.email }); mode = 'in'; gate(); return toast('Лист надіслано. Постав новий пароль і повертайся'); }
+        return void letter(await v1('register', v));
       }
       const slot = $('[data-mail]', g);
       if (session.info.mail && slot && !slot.firstChild) { // the server can send letters: first check the address is theirs
@@ -205,7 +225,7 @@ export function mountCloud(box, localName) {
   }
   function draw() {
     if (!alive) return;
-    const state = !session.ready ? 'wait' : session.signed ? `in${JSON.stringify([session.me?.devices, session.me?.recovery_left, session.me?.plan])}` : `out${session.info.google}${session.info.mail}${session.server}`;
+    const state = !session.ready ? 'wait' : session.signed ? `in${JSON.stringify([session.me?.devices, session.me?.recovery_left, session.me?.plan])}` : `out${session.info.google}${session.info.mail}${session.info.letter}${session.server}`;
     if (state !== shown && !(state.startsWith('out') && shown.startsWith('out') && box.querySelector('input:focus'))) {
       shown = state;
       $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate" data-of="guard devices acc"></div>';

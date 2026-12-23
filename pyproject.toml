@@ -51,7 +51,7 @@ include = ["skynet_core*", "skynet", "skynet.*"]
 
 [tool.setuptools.package-data]
 skynet = ["lab/*"]
-"skynet_core.accounts" = ["*.html"]
+"skynet_core.accounts" = ["web/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
