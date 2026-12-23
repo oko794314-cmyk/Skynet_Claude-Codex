@@ -22,6 +22,7 @@ const LOCAL = [
   ['now', 'Зараз', 'time', 'clock', [], ['out']], ['notify', 'Сповіщення', 'net', 'bell', [P('text', 'Текст', '{{last}}', 'textarea')], ['out']],
   ['act:music', 'Музика', 'app', 'music', [P('value', 'Що зробити', 'play', 'select', [['play', 'Увімкнути'], ['pause', 'Пауза'], ['next', 'Наступна']])], ['out']], ['act:volume', 'Гучність', 'app', 'volume-2', [P('value', 'Від 0 до 100', 35, 'number')], ['out']],
   ['act:warmth', 'Тепліший екран', 'app', 'sun', [P('value', 'Від 0 до 100', 40, 'number')], ['out']], ['act:app', 'Відкрити програму', 'app', 'app-window', [P('value', 'Назва з Головної', 'Chrome')], ['out']],
+  ['act:click', 'Клацнути мишкою', 'app', 'mouse-pointer-click', [P('value', 'Місце (записується «Покажи раз»)', '')], ['out']], ['act:drag', 'Перетягнути', 'app', 'mouse-pointer-click', [P('value', 'Місце (записується «Покажи раз»)', '')], ['out']],
   ['act:url', 'Відкрити сайт', 'app', 'globe', [P('value', 'Адреса', 'https://youtube.com')], ['out']], ['act:speak', 'Сказати вголос', 'app', 'message-square', [P('value', 'Текст', 'Все готово')], ['out']],
   ['act:timer', 'Таймер', 'app', 'timer', [P('value', 'Хвилини', 25, 'number')], ['out']], ['act:scene', 'Фон', 'app', 'image', [P('value', 'Фон', 'nich', 'select', Object.entries(SCENES).map(([k, v]) => [k, v[0]]))], ['out']],
 ].map(([type, label, category, ic, params, ports]) => ({ type, label, category, icon: ic, params, ports }));
@@ -88,7 +89,8 @@ export async function runLocal(sc, mark = () => {}, alive = () => true) {
     let ports = ['out'];
     await new Promise((r) => setTimeout(r, t === 'wait' ? clamp(+p.seconds || 0, 0, 600) * 1000 : 350));
     if (!alive()) return;
-    if (t.startsWith('act:')) { const kind = t.slice(4), num = ['volume', 'warmth', 'timer'].includes(kind); vars.last = runAct({ kind, value: num ? +p.value || 0 : fill(p.value, vars) }, sc.name); }
+    if (t === 'act:click' || t === 'act:drag') { if (await runAct({ kind: t.slice(4), value: p.value }, sc.name) === false) { mark(n.id, 'bad'); return; } }
+    else if (t.startsWith('act:')) { const kind = t.slice(4), num = ['volume', 'warmth', 'timer'].includes(kind); vars.last = runAct({ kind, value: num ? +p.value || 0 : fill(p.value, vars) }, sc.name); }
     else if (t === 'notify' || t === 'result') { say({ icon: 'bell', text: fill(p.text ?? '{{last}}', vars) || sc.name, always: true }); }
     else if (t === 'template') vars.last = fill(p.text, vars);
     else if (t === 'now') vars.last = new Date().toLocaleString('uk');
@@ -120,6 +122,7 @@ export function mount(main) {
     if (p.kind === 'select') { const o = p.options.find((x) => Array.isArray(x) && x[0] === v); if (o) return o[1]; }
     if (n.type === 'act:timer') return `${v} хв`;
     if (n.type === 'wait') return `${v} с`;
+    if (n.type === 'act:click' || n.type === 'act:drag') { try { return JSON.parse(v).app.slice(0, 20); } catch { return ''; } }
     return String(v).replace(/^https?:\/\//, '').slice(0, 20);
   };
 

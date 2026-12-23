@@ -1,12 +1,15 @@
 """«Покажи раз»: watch what the person does, so it can be repeated as a scenario.
 
-Only two things are written down: which program came to the front, and key combinations with
-Ctrl, Alt or Win. Plain typing is never read, so passwords and messages cannot end up here.
+Written down: a program the person opens during the recording (not the ones already open), mouse clicks and drags
+(where inside that program's window), key combinations with Ctrl, Alt or Win, Enter, Esc and Tab, and when each
+happened, so that the pauses can be repeated. Typed letters are never read, so passwords and messages cannot end
+up here; windows with keys, passwords or a bank are left out altogether.
 Nothing is recorded unless the person pressed «Почати запис», and it stops by itself.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import threading
 import time
@@ -14,13 +17,17 @@ from pathlib import Path
 from typing import Any, Protocol
 
 LIMIT_S = 15 * 60
-LIMIT_STEPS = 60
+LIMIT_STEPS = 200
+DRAG_PX = 8
+DOUBLE_S = 0.45
+BUTTONS = {"left": 0x01, "right": 0x02, "middle": 0x04}
+LONE = ("enter", "esc", "tab")  # keys that mean an action by themselves
 # virtual-key codes: letters, digits, F1..F12 and the keys people use in shortcuts
 KEYS: dict[str, int] = {
     **{chr(c).lower(): c for c in range(0x41, 0x5B)},
     **{str(d): 0x30 + d for d in range(10)},
     **{f"f{n}": 0x6F + n for n in range(1, 13)},
-    "tab": 0x09, "enter": 0x0D, "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "tab": 0x09, "enter": 0x0D, "esc": 0x1B, "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
     "delete": 0x2E, "home": 0x24, "end": 0x23, "printscreen": 0x2C,
 }
 MODS: dict[str, tuple[int, ...]] = {"ctrl": (0x11,), "alt": (0x12,), "shift": (0x10,), "win": (0x5B, 0x5C)}
@@ -31,6 +38,8 @@ SHELL = {"explorer": "Провідник", "searchhost": "", "startmenuexperienc
 class Probe(Protocol):
     def window(self) -> tuple[str, str]: ...  # (program file path, window title)
     def down(self, vk: int) -> bool: ...
+    def opened(self) -> set[str]: ...  # programs that already have a window
+    def pointer(self) -> tuple[int, int, int, int]: ...  # cursor x, y inside the front window, and its width, height
 
 
 class WinProbe:
@@ -63,6 +72,23 @@ class WinProbe:
         finally:
             self.kernel.CloseHandle(w.HANDLE(handle))
 
+    def opened(self) -> set[str]:
+        from skynet.tools.windows import windows
+
+        return {pname.lower().removesuffix(".exe") for _, _, pname in windows() if pname}
+
+    def pointer(self) -> tuple[int, int, int, int]:
+        from skynet.tools.windows import window_rect
+
+        c, w = self.ctypes, self.wintypes
+        point = w.POINT()
+        self.user.GetCursorPos(c.byref(point))
+        hwnd = self.user.GetForegroundWindow()
+        if not hwnd:
+            return point.x, point.y, 0, 0
+        left, top, right, bottom = window_rect(hwnd)
+        return point.x - left, point.y - top, right - left, bottom - top
+
     def down(self, vk: int) -> bool:
         return bool(self.user.GetAsyncKeyState(vk) & 0x8000)
 
@@ -77,6 +103,8 @@ class Recorder:
         self._lock = threading.Lock()
         self._app = ""
         self._held: set[str] = set()
+        self._open: set[str] = set()
+        self._press: dict[str, tuple[int, int, str, float] | None] = {}
 
     @property
     def supported(self) -> bool:
@@ -92,8 +120,13 @@ class Recorder:
         self.stop()
         if self.probe is None:
             self.probe = WinProbe()
+        try:
+            already = self.probe.opened()
+        except OSError:
+            already = set()
         with self._lock:
             self.steps, self.since, self._app, self._held = [], time.time(), "", set()
+            self._open, self._press = already, {}
         self._stop = threading.Event()
         if run:
             self._thread = threading.Thread(target=self._loop, args=(self._stop,), daemon=True)
@@ -127,30 +160,115 @@ class Recorder:
         path, title = self.probe.window()
         stem = Path(path.replace("\\", "/")).stem if path else ""
         name = SHELL.get(stem.lower(), stem)
-        own = any(o in f"{stem} {title}".lower() for o in OWN)
+        own = any(o in f"{stem} {title}".lower() for o in OWN) or _private(title)
         if name and not own and path != self._app:
             self._app = path
-            self._add({"kind": "app", "value": name, "path": path, "text": f"Відкрив {name}"})
+            if stem.lower() not in self._open and stem.lower() not in SHELL:  # opened now, not just switched to
+                self._open.add(stem.lower())
+                self._add({"kind": "app", "value": name, "path": path, "text": f"Відкрив {name}"})
+        self._mouse(stem, name, own)
         down = self.probe.down
         mods = [m for m, codes in MODS.items() if any(down(c) for c in codes)]
+        chord = any(m in mods for m in ("ctrl", "alt", "win"))
         pressed: set[str] = set()
-        if any(m in mods for m in ("ctrl", "alt", "win")):
-            for key, code in KEYS.items():
-                if not down(code):
-                    continue
-                pressed.add(key)
-                altgr = "ctrl" in mods and "alt" in mods and "win" not in mods and len(key) == 1 and key.isalpha()
-                if key in self._held or own or altgr or (key == "tab" and "alt" in mods):
-                    continue  # Alt+Tab is already seen as the program that came to the front
-                combo = "+".join([*mods, key])
-                self._add({"kind": "keys", "value": combo, "text": f"Натиснув {combo.title()}"})
+        for key, code in KEYS.items():
+            if not (chord or key in LONE) or not down(code):
+                continue
+            pressed.add(key)
+            altgr = "ctrl" in mods and "alt" in mods and "win" not in mods and len(key) == 1 and key.isalpha()
+            if key in self._held or own or altgr or (key == "tab" and "alt" in mods):
+                continue  # Alt+Tab is already seen as the program that came to the front
+            combo = "+".join([*mods, key])
+            self._add({"kind": "keys", "value": combo, "text": f"Натиснув {combo.title()}"})
         self._held = pressed
 
-    def _add(self, step: dict[str, Any]) -> None:
+    def _mouse(self, app: str, name: str, own: bool) -> None:
+        """A button is written down when it is let go: a click, a double click or a drag."""
+        assert self.probe is not None
+        for button, code in BUTTONS.items():
+            held = self.probe.down(code)
+            start = self._press.get(button)
+            if held and start is None:
+                x, y, w, h = self.probe.pointer()
+                inside = not own and app and 0 <= x <= w and 0 <= y <= h
+                self._press[button] = (x, y, app if inside else "", time.time())
+            elif not held and start is not None:
+                self._press[button] = None
+                x, y, where, at = start
+                if not where or where != app:
+                    continue
+                x2, y2, _, _ = self.probe.pointer()
+                spot: dict[str, Any] = {"app": where, "x": x, "y": y, "button": button}
+                if abs(x2 - x) > DRAG_PX or abs(y2 - y) > DRAG_PX:
+                    self._add({"kind": "drag", "value": json.dumps({**spot, "x2": x2, "y2": y2}), "text": f"Перетягнув у {name}"}, at)
+                    continue
+                with self._lock:
+                    last = self.steps[-1] if self.steps else None
+                    if last and last["kind"] == "click" and at - last["at"] < DOUBLE_S:
+                        was = json.loads(last["value"])
+                        if was["app"] == where and was["button"] == button and abs(was["x"] - x) <= DRAG_PX and abs(was["y"] - y) <= DRAG_PX:
+                            last["value"] = json.dumps({**was, "double": True})
+                            last["text"] = f"Двічі клацнув у {name}"
+                            continue
+                self._add({"kind": "click", "value": json.dumps(spot), "text": f"Клацнув{' правою' if button == 'right' else ''} у {name}"}, at)
+
+    def _add(self, step: dict[str, Any], at: float | None = None) -> None:
         with self._lock:
             last = self.steps[-1] if self.steps else None
             if len(self.steps) < LIMIT_STEPS and not (last and last["kind"] == "app" == step["kind"] and last["value"] == step["value"]):
-                self.steps.append({**step, "at": time.time()})
+                self.steps.append({**step, "at": at or time.time()})
+
+
+def _private(title: str) -> bool:
+    try:
+        from skynet.tools.windows import is_sensitive
+    except Exception:  # noqa: BLE001
+        return False
+    return is_sensitive(title)
+
+
+def replay(step: dict[str, Any]) -> None:
+    """Repeat one recorded click or drag inside the same program's window. Only for a scenario the person runs."""
+    spot = [int(step[k]) for k in ("x", "y")]
+    end = [int(step[k]) for k in ("x2", "y2")] if "x2" in step else None
+    button, app = str(step.get("button", "left")), str(step.get("app", ""))
+    if button not in BUTTONS or not app:
+        raise ValueError("Незрозумілий крок")
+    if sys.platform != "win32":
+        raise RuntimeError("Клацати мишкою можна лише на Windows")
+    import ctypes
+
+    from skynet.tools import windows
+
+    end_at = time.time() + 8  # a program that has just been started needs a moment for its window
+    while True:
+        hwnd = next((h for h, _, pname in windows.windows() if pname.lower().removesuffix(".exe") == app.lower()), None)
+        if hwnd or time.time() > end_at:
+            break
+        time.sleep(0.3)
+    if not hwnd:
+        raise RuntimeError(f"Не бачу вікна «{app}»")
+    try:
+        windows.focus(hwnd)
+    except Exception as e:  # noqa: BLE001 - a private window is refused
+        raise RuntimeError(str(e)) from None
+    left, top, right, bottom = windows.window_rect(hwnd)
+    if not all(0 <= x <= right - left and 0 <= y <= bottom - top for x, y in [spot, *([end] if end else [])]):
+        raise RuntimeError(f"Вікно «{app}» стало меншим, це місце вже поза ним")
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    press_flag, release_flag = {"left": (0x02, 0x04), "right": (0x08, 0x10), "middle": (0x20, 0x40)}[button]
+    u.SetCursorPos(left + spot[0], top + spot[1])
+    time.sleep(0.05)
+    u.mouse_event(press_flag, 0, 0, 0, 0)
+    if end:
+        for i in range(1, 11):
+            u.SetCursorPos(left + spot[0] + (end[0] - spot[0]) * i // 10, top + spot[1] + (end[1] - spot[1]) * i // 10)
+            time.sleep(0.02)
+    u.mouse_event(release_flag, 0, 0, 0, 0)
+    if step.get("double"):
+        time.sleep(0.08)
+        u.mouse_event(press_flag, 0, 0, 0, 0)
+        u.mouse_event(release_flag, 0, 0, 0, 0)
 
 
 def press(combo: str) -> None:
@@ -158,7 +276,7 @@ def press(combo: str) -> None:
     parts = [p.strip().lower() for p in combo.split("+") if p.strip()]
     mods = [p for p in parts if p in MODS]
     keys = [p for p in parts if p in KEYS]
-    if len(keys) != 1 or not mods or len(mods) + len(keys) != len(parts) or mods == ["shift"]:
+    if len(keys) != 1 or len(mods) + len(keys) != len(parts) or ((not mods or mods == ["shift"]) and keys[0] not in LONE):
         raise ValueError("Незрозуміле поєднання клавіш")
     if sys.platform != "win32":
         raise RuntimeError("Натискати клавіші можна лише на Windows")

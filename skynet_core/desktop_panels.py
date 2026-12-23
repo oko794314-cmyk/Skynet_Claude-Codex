@@ -32,7 +32,7 @@ MAX_UPLOAD = 50 * 1024 * 1024
 
 
 from .accounts.server import qr_svg
-from .recorder import Recorder, icon_png, press
+from .recorder import Recorder, icon_png, press, replay
 from . import tidy, warmth
 from .access import ACCESS
 from .dayplan import DayPlan
@@ -531,6 +531,14 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         try:
             press(body.get("keys", ""))
         except (ValueError, RuntimeError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return Response(status_code=204)
+
+    @router.post("/system/replay", status_code=204)
+    def replay_mouse(body: dict[str, Any]) -> Response:
+        try:
+            replay(body)
+        except (ValueError, KeyError, TypeError, RuntimeError) as e:
             raise HTTPException(400, {"message": str(e)}) from None
         return Response(status_code=204)
 

@@ -1,3 +1,6 @@
+import json
+import time
+
 import pytest
 
 from skynet_core.recorder import KEYS, MODS, Recorder, press
@@ -7,12 +10,20 @@ class Fake:
     def __init__(self) -> None:
         self.win = ("", "")
         self.keys: set[int] = set()
+        self.already: set[str] = set()
+        self.at = (10, 20)
 
     def window(self):
         return self.win
 
     def down(self, vk):
         return vk in self.keys
+
+    def opened(self):
+        return self.already
+
+    def pointer(self):
+        return (*self.at, 800, 600)
 
 
 def test_records_programs_and_shortcuts_but_no_typing():
@@ -38,3 +49,42 @@ def test_records_programs_and_shortcuts_but_no_typing():
 def test_replay_refuses_plain_typing(combo):
     with pytest.raises(ValueError):
         press(combo)
+
+
+def test_already_open_programs_are_not_recorded_but_clicks_and_drags_are():
+    probe = Fake()
+    probe.already = {"telegram"}
+    rec = Recorder(probe)
+    rec.start(run=False)
+    probe.win = (r"C:\Apps\Telegram.exe", "Чат")  # was open before: switching to it is not «opened»
+    rec.tick()
+    for _ in range(2):  # a double click
+        probe.keys = {0x01}
+        rec.tick()
+        probe.keys = set()
+        rec.tick()
+    time.sleep(0.5)
+    probe.keys = {0x01}
+    rec.tick()
+    probe.at = (200, 220)
+    rec.tick()
+    probe.keys = set()
+    rec.tick()
+    probe.keys = {KEYS["enter"]}
+    rec.tick()
+    steps = rec.stop()
+    assert [s["kind"] for s in steps] == ["click", "drag", "keys"]
+    assert json.loads(steps[0]["value"]) == {"app": "Telegram", "x": 10, "y": 20, "button": "left", "double": True}
+    assert json.loads(steps[1]["value"])["x2"] == 200
+
+
+def test_nothing_is_recorded_from_a_private_window():
+    probe = Fake()
+    rec = Recorder(probe)
+    rec.start(run=False)
+    probe.win = (r"C:\Apps\KeePass.exe", "KeePass")
+    probe.keys = {0x01}
+    rec.tick()
+    probe.keys = set()
+    rec.tick()
+    assert rec.stop() == []

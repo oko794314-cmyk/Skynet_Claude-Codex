@@ -150,14 +150,14 @@ function drawIsle() {
   box.style.height = '';
   const n = notice || pinned;
   if (n) {
-    kind = 'say' + n.text;
+    kind = 'say|' + n.text;
     html = `${bubble(icon(n.icon || 'bell', 17))}<span class="grow">${esc(n.text)}</span>${(n.actions || []).map((a, i) => a.href ? `<a class="pill main" href="${esc(a.href)}" target="_blank" rel="noopener" data-a="${i}">${esc(a.label)}</a>` : pillOf(a, i)).join('')}${n.actions ? '' : `<button type="button" class="pill" data-a="x">Гаразд</button>`}`;
   } else if (timer.on) {
-    kind = 'timer' + timer.paused;
+    kind = 'timer|' + timer.paused;
     html = `${bubble(icon(timer.paused ? 'pause' : 'timer', 15), 'cd')}<b class="big" data-left>${timer.text()}</b><button type="button" class="pill bad" data-a="stop">Стоп</button>`;
   } else if (music.now?.playing) {
     const m = music.now;
-    kind = 'music' + m.title + (m.cover || '');
+    kind = 'music|' + m.title + (m.cover || '');
     html = `${m.cover ? bubble(`<img src="${esc(m.cover)}" alt="">`) : bubble('<i class="eq"><i></i><i></i><i></i></i>')}<span class="grow">${lines(esc(m.title), esc(m.artist || ''))}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 17, 2.2)}</button>`;
   } else {
     const w = weather.now;

@@ -61,17 +61,17 @@ export const showonce = { mount(main) {
   let pc = { supported: false, active: false, since: 0, steps: [] }, poll = 0, alive = true, busy = false, shown = 0;
   const since = () => store.get('rec', 0), done = () => store.get('rec-done', null);
   // what was done inside SkyNet, plus what the core saw on the computer: programs and shortcuts
-  const steps = () => (since() ? [...log.all().filter((e) => e.at >= since() && e.act), ...pc.steps.map((x) => ({ at: x.at * 1000, icon: x.kind === 'keys' ? 'keyboard' : 'app-window', text: x.text, act: { kind: x.kind, value: x.value }, app: x.kind === 'app' ? x.value : '' }))].sort((a, b) => a.at - b.at) : []);
+  const steps = () => (since() ? [...log.all().filter((e) => e.at >= since() && e.act), ...pc.steps.map((x) => ({ at: x.at * 1000, icon: { keys: 'keyboard', click: 'mouse-pointer-click', drag: 'mouse-pointer-click' }[x.kind] || 'app-window', text: x.text, act: { kind: x.kind, value: x.value }, app: x.kind === 'app' ? x.value : '' }))].sort((a, b) => a.at - b.at) : []);
   const passed = () => { const s = Math.max(0, Math.floor((Date.now() - since()) / 1000)); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
   const card = (e, i, more = '') => `<li style="--i:${i}" class="${i >= shown ? 'fresh' : ''}"><i>${e.app ? appIcon(e.app, 'app-window', 30) : icon(e.icon || 'check', 24)}</i><span><small>Крок ${i + 1}</small>${esc(e.text)}</span>${more}</li>`;
-  const privacy = () => `<p class="muted">${!host.real ? 'У браузері записуються лише дії всередині SkyNet. Програми й клавіші записує додаток на Windows.' : 'Записую, які програми ти відкриваєш, поєднання з Ctrl, Alt, Win і дії в SkyNet. Звичайний набір тексту і кліки не читаю, тому паролі сюди не потраплять.'}</p>`;
+  const privacy = () => `<p class="muted">${!host.real ? 'У браузері записуються лише дії всередині SkyNet. Програми й клавіші записує додаток на Windows.' : 'Записую, які програми ти відкрив під час запису, кліки, перетягування, паузи, Enter, Esc, Tab і поєднання з Ctrl, Alt, Win. Набраний текст і коліщатко не записую, тому паролі сюди не потраплять.'}</p>`;
   function draw() {
     const rec = since(), review = done(), l = rec ? steps() : review || [];
     let body;
     if (rec) body = `<div class="rec-live box"><i class="rec-dot"></i><b class="rec-time">${passed()}</b><p>Іде запис. Роби все як зазвичай, потім повернись і натисни «Стоп».</p><button type="button" class="btn rec-stop" data-r="stop">${icon('square', 20)}<span>Стоп</span></button><button type="button" class="btn" data-r="cancel">${icon('x', 18)}<span>Скасувати</span></button></div>
       <ol class="rec-steps">${l.map((e, i) => card(e, i)).join('') || '<li class="wait"><i></i><span>Чекаю на перший крок: відкрий будь-яку програму</span></li>'}</ol>`;
     else if (review) body = review.length ? `<h2>Ось що я побачив</h2><ol class="rec-steps">${review.map((e, i) => card(e, i, `<button type="button" class="round" data-del="${i}" aria-label="Прибрати крок">${icon('x', 16)}</button>`)).join('')}</ol><div class="chips-row">${btn('Зберегти сценарій', 'check', 'data-r="save"', true)}${btn('Записати ще раз', 'circle-dot', 'data-r="start"')}${btn('Викинути', 'trash-2', 'data-r="cancel"')}</div>`
-      : `<div class="box"><h3>Нічого не записалося</h3><p class="muted">Запис бачить відкриті програми, поєднання клавіш і дії в SkyNet. Спробуй ще раз і, наприклад, відкрий браузер.</p><div class="chips-row">${btn('Записати ще раз', 'circle-dot', 'data-r="start"', true)}${btn('Закрити', 'x', 'data-r="cancel"')}</div></div>`;
+      : `<div class="box"><h3>Нічого не записалося</h3><p class="muted">Запис бачить нові програми, кліки, клавіші й дії в SkyNet. Спробуй ще раз і, наприклад, відкрий браузер.</p><div class="chips-row">${btn('Записати ще раз', 'circle-dot', 'data-r="start"', true)}${btn('Закрити', 'x', 'data-r="cancel"')}</div></div>`;
     else body = `<div class="rec-idle"><button type="button" class="rec-go" data-r="start">${icon('circle-dot', 40)}<span>Почати запис</span></button></div>${example()}`;
     main.innerHTML = `<div class="page sky once">${head('Покажи раз, далі я сам', 'Натисни запис, зроби все як зазвичай, натисни «Стоп», і це стане сценарієм.')}${body}${privacy()}</div>`;
     shown = l.length;
@@ -104,9 +104,11 @@ export const showonce = { mount(main) {
   async function save() {
     const l = done() || []; if (!l.length) return;
     const name = await ask('Як назвати сценарій', 'Мій порядок'); if (!name) return;
-    const acts = l.flatMap((x, i) => { // a program needs a moment before keys reach it
+    const acts = l.flatMap((x, i) => { // the pauses are repeated too, and a program needs a moment before keys reach it
       const one = { type: `act:${x.act.kind}`, params: x.act.value === undefined ? {} : { value: x.act.value } };
-      return x.act.kind === 'keys' && l[i - 1]?.act.kind === 'app' ? [{ type: 'wait', params: { seconds: 3 } }, one] : [one];
+      const gap = i ? Math.round(Math.min(60, (x.at - l[i - 1].at) / 1000) * 10) / 10 : 0;
+      const wait = l[i - 1]?.act.kind === 'app' ? Math.max(3, gap) : gap >= 0.6 ? gap : 0;
+      return wait ? [{ type: 'wait', params: { seconds: wait } }, one] : [one];
     });
     const nodes = [{ id: 'n0', type: 'start', name: '', x: 40, y: 120, params: {} }, ...acts.map((x, i) => ({ id: `n${i + 1}`, name: '', x: 40 + 250 * (i + 1), y: 120 + (i % 2) * 90, ...x }))];
     flows.save([{ id: `new${uid()}`, name, nodes, edges: nodes.slice(1).map((n, i) => ({ id: uid(), from: nodes[i].id, port: 'out', to: n.id })), triggers: { phrases: [name.toLowerCase()] } }, ...flows.all()]);
