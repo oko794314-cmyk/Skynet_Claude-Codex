@@ -91,6 +91,16 @@ TEMPLATES: list[tuple[dict[str, Any], bool]] = [
 ]
 
 
+def untouched(scenario: dict[str, Any]) -> bool:
+    """Is it still the ready example, exactly as shipped? The person's own changes make it theirs."""
+    raw = next((t for t, _ in TEMPLATES if t["name"] == scenario.get("name")), None)
+    if raw is None or raw["triggers"]["phrases"] != scenario.get("triggers", {}).get("phrases"):
+        return False
+    steps = [[(n["type"], {k: str(v) for k, v in n.get("params", {}).items() if v not in ("", None)}) for n in s["nodes"]]
+             for s in (raw, scenario)]
+    return steps[0] == steps[1]
+
+
 def seed_protocols(service: ScenarioService, marker: Any = None) -> int:
     """Adds the ready protocols once (a marker file remembers it, so deleted ones do not come back)."""
     if marker is not None and marker.exists():

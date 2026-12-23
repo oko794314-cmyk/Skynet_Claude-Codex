@@ -26,6 +26,7 @@ from ..control import CONTROL
 from ..tools.base import PREAPPROVED, UNATTENDED, tool_category
 from .engine import Env, RunResult, ScenarioEngine
 from .nodes import CATEGORIES, NODES
+from .protocols import untouched
 from .service import ScenarioService, clean_rule, clean_scenario, next_fires
 from .types import AppError, ToolResult
 
@@ -83,7 +84,7 @@ class ScenarioRunner:
         """The chat agent's own tools (corebox.py), only inside the app on the person's PC; None in tests and elsewhere."""
         from skynet import winenv
 
-        if not winenv.isolated():
+        if not winenv.in_window():
             return None
         if self._core is None:
             from .corebox import CoreBox
@@ -212,7 +213,7 @@ class ScenarioRunner:
         from ..desktop_api import Run
 
         inputs = {"text": "", "rest": "", "trigger": trigger, **(inputs or {})}
-        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}")
+        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}", title=f"Сценарій «{scenario['name']}»")
         self.state["runs"][run.id] = run
         sid = str(scenario.get("id") or run.id)
         core = self.core()
@@ -282,6 +283,10 @@ class ScenarioRunner:
         if hit is None:
             return None
         scenario, inputs = hit
+        from skynet.tools import appctl
+
+        if untouched(scenario) and appctl.mode_command(text):
+            return None  # «режим гри» is the window's own mode; the shipped example does not stand in its way
         return self.start(dict(scenario), inputs, "chat")
 
     # ---- modes said in words ----
@@ -301,7 +306,11 @@ class ScenarioRunner:
                **to_nodes(steps, say)}
         if same is not None:
             raw["triggers"] = {**same.get("triggers", {}), "phrases": list(dict.fromkeys([*want, *same["triggers"].get("phrases", [])]))}
-        return self.service.save(raw, same["id"] if same else None, "user"), same is not None
+        saved = self.service.save(raw, same["id"] if same else None, "user")
+        from skynet.tools import appctl
+
+        appctl.tell("scenarios.changed", {"text": f"{'Оновив' if same else 'Новий'} сценарій «{name}»"})
+        return saved, same is not None
 
     def make_mode(self, text: str) -> dict[str, Any] | None:
         from skynet import modes

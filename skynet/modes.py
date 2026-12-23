@@ -57,13 +57,13 @@ NOT_PLAIN = re.compile(r"\b(не|але|окрім|крім|через|поті�
 
 def _music(t: str, query: str) -> Step | None:
     """The service the person named is the service; anything more than a plain wish goes to the model."""
-    cloud = bool(SOUNDCLOUD.search(t))
+    tube = bool(YOUTUBE.search(t))
     query = " ".join(YOUTUBE.sub(" ", SOUNDCLOUD.sub(" ", query)).split()).strip(" ,")
     query = "" if re.fullmatch(r"(?:якусь|якийсь|щось|там|музику|пісню|трек)(?: (?:там|музику|пісню|трек))*", query) else query
     if NOT_PLAIN.search(t) or len(query) > 60:
         return None
-    return ("play_soundcloud", {"query": query or "lofi chill mix"}) if cloud else \
-        ("play_youtube", {"query": query or "музика для настрою мікс"})
+    return ("play_youtube", {"query": query or "музика для настрою мікс"}) if tube else \
+        ("music", {"action": "play", **({"query": query} if query else {})})
 
 
 def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
@@ -145,5 +145,5 @@ def say(s: Step) -> str:
     n, a = s
     return {"set_volume": lambda: f"гучність {a['percent']}%", "set_brightness": lambda: f"яскравість {a['percent']}%",
             "open_app": lambda: a["name"], "close_app": lambda: f"закрити {a['name']}", "open_url": lambda: a["url"].split("://")[-1],
-            "play_youtube": lambda: "музика", "play_soundcloud": lambda: "музика на SoundCloud", "window": lambda: "згорнути вікна", "wait": lambda: f"пауза {a['seconds']} с",
+            "play_youtube": lambda: "музика", "play_soundcloud": lambda: "музика на SoundCloud", "music": lambda: "музика фоном", "window": lambda: "згорнути вікна", "wait": lambda: f"пауза {a['seconds']} с",
             "media_key": lambda: "без звуку"}.get(n, lambda: n)()

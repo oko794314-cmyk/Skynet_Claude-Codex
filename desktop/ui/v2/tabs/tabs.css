@@ -143,3 +143,5 @@
   .stars{height:480px}.star{width:84px}.star.leaf b{font-size:12px}
   .notes .ph .field,.settings .ph .field{width:100%}.card{padding:14px 18px 20px}.ph .acts{width:100%}
 }
+
+.steps3{display:grid;gap:12px;margin:14px 0;padding-left:22px}.steps3 li{line-height:1.6}.steps3 .btn{margin-left:8px;vertical-align:middle}.joined{font-weight:600}.joined.ok{color:var(--p)}.link{margin-top:14px}
