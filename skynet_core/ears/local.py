@@ -79,6 +79,7 @@ class LocalModel:
         self.load_s = 0.0
         self._ears: dict[str, Any] = {}  # by language; '' hears any
         self._gate = asyncio.Lock()
+        self._getting: dict[str, asyncio.Task[None]] = {}
         self._read = threading.Lock()   # one reading at a time: two would only slow each other down
         self._used: dict[str, float] = {}
         self._rest: asyncio.Task[None] | None = None
@@ -91,8 +92,17 @@ class LocalModel:
         return bool(self._ears)
 
     async def get(self, language: str = "") -> LocalModel:
-        """Fetches and loads what is missing. RuntimeError has a text for the person."""
+        """Fetches and loads what is missing. RuntimeError has a text for the person.
+        Who stops waiting does not stop the work: the next one finds the model ready, and two never write one file."""
         language = language if language in ALPHABET else ""
+        work = self._getting.get(language)
+        if work is None or work.done():
+            work = self._getting[language] = asyncio.create_task(self._get(language))
+            work.add_done_callback(lambda t: t.cancelled() or t.exception())  # perhaps nobody waits any more
+        await asyncio.shield(work)
+        return self
+
+    async def _get(self, language: str) -> None:
         async with self._gate:
             self._used[language] = time.monotonic()
             if language not in self._ears:
@@ -108,9 +118,10 @@ class LocalModel:
                 self.load_s = time.monotonic() - t
             if self._rest is None or self._rest.done():
                 self._rest = asyncio.create_task(self._let_go())
-        return self
 
     async def close(self) -> None:
+        for t in self._getting.values():
+            t.cancel()
         if self._rest:
             self._rest.cancel()
         self._ears.clear()
@@ -296,6 +307,7 @@ class Local:
         self.every, self.cut_s = (0.12, CUT_S) if quick else (0.6, 14.0)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        self.ready = False  # the model is still being fetched or loaded
 
     def feed(self, pcm: bytes) -> None:
         self.queue.put_nowait(pcm)
@@ -306,6 +318,7 @@ class Local:
     async def run(self, say: Callable[[str, bool], None]) -> None:
         await self.model.get(self.language)
         ear = self.model.voices()
+        self.ready = True
         louder = Louder()
         before: deque[np.ndarray] = deque()
         empty = np.zeros(0, np.float32)

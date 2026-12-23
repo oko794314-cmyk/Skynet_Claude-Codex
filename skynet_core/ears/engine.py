@@ -30,6 +30,7 @@ JOBS = ("captions", "record", "dictate")
 DEFAULTS = {"engine": "pc", "translate": "", "place": "bottom", "size": "normal", "mic": True, "model": ""}
 CHOICES = {"engine": tuple(recognizers.ENGINES), "translate": ("", *notes.LANGS), "place": ("bottom", "top"), "size": ("small", "normal", "big")}
 FORGOTTEN_S = {"dictate": 60, "captions": 20 * 60, "record": 20 * 60}  # silence after which it ends by itself
+HINT_S = 8  # nothing was heard since the start: say so
 RECORD_MAX_S = 4 * 3600
 NAMES = {"captions": "субтитри", "record": "запис", "dictate": "диктування"}
 
@@ -89,6 +90,9 @@ class Ears:
         self._make, self._type, self.clock = make, typer, clock
         self._source = sources or (lambda who: Microphone() if who == "me" else Speakers())
         self.on: set[str] = set()
+        self._want: set[str] = set()    # asked to start, waiting for the previous one to end
+        self._ending: set[str] = set()  # off for the person, the last words are still being read
+        self._heard = self._hinted = self._waited = False
         self.pipes: dict[str, Pipe] = {}
         self.record: dict[str, Any] | None = None
         self.record_from = 0.0
@@ -132,7 +136,7 @@ class Ears:
 
     def state(self) -> dict[str, Any]:
         rec = None
-        if self.record:
+        if self.record and "record" in self.on:
             rec = {"id": self.record["id"], "title": self.record["title"], "seconds": round(self.clock() - self.record_from)}
         return {"on": sorted(self.on), "record": rec, "error": self.error, "set": dict(self.set), "job": self.job,
                 "model": {"here": self.local.here(), "part": self.local.part},
@@ -176,11 +180,15 @@ class Ears:
         why = recognizers.missing(self.set["engine"])
         if why:
             raise RuntimeError(why)
+        self._want.add(job)
         async with self._lock:
-            if job in self.on:
+            if job in self.on or job not in self._want:  # Stop was pressed while this waited
+                self._want.discard(job)
                 return
+            self._want.discard(job)
             self.error = ""
             self.heard_at = self.clock()
+            self._heard = self._hinted = False
             self.on.add(job)
             if job == "record":
                 self.record = self.library.create("call", title or "Запис")
@@ -198,38 +206,49 @@ class Ears:
             if job == "record":
                 self._overlay(state="rec", on=True)
             else:
-                self._overlay(state="on", text="Говори, я друкую" if job == "dictate" else "Слухаю…")
+                self._overlay(state="on", text=self._waiting() or self._hello())
         self._tell()
 
     async def stop(self, job: str) -> dict[str, Any] | None:
-        """Returns the finished recording when `job` is record."""
-        done = None
-        async with self._lock:
-            if job not in self.on:
-                return None
-            still = self._wanted(self.on - {job})
-            for who in [w for w in self.pipes if w not in still]:
-                await self._close(who)  # the last words still belong to the job
-            if job == "record" and self.record:
-                for p in self.pipes.values():  # subtitles go on: take the half-said phrase into the recording
-                    if p.guess:
-                        self._keep(p.who, p.guess, p.began)
-                rec, self.record = self.record, None
-                self._overlay(state="rec", on=False)
-                if self.library.lines(rec["id"]):
-                    done = self.library.change(rec["id"], state="heard", seconds=round(self.clock() - self.record_from))
-                else:
-                    self.library.delete(rec["id"])
-            self.on.discard(job)
-            if not self.on & {"captions", "dictate"}:
-                self._overlay(state="off")
+        """Returns the finished recording when `job` is record.
+        The person sees it off at once; the last words are finished after that."""
+        self._want.discard(job)
+        if job not in self.on:
+            return None
+        done, ended = None, self.clock()
+        self.on.discard(job)
+        self._ending.add(job)
+        if job == "record":
+            self._overlay(state="rec", on=False)
+        if not self.on & {"captions", "dictate"}:
+            self._overlay(state="off")
+        self._tell()
+        try:
+            async with self._lock:
+                still = self._wanted(self.on)
+                for who in [w for w in self.pipes if w not in still]:
+                    await self._close(who, last=job != "captions")
+                if job == "record" and self.record:
+                    for p in self.pipes.values():  # subtitles go on: take the half-said phrase into the recording
+                        if p.guess:
+                            self._keep(p.who, p.guess, p.began)
+                    rec, self.record = self.record, None
+                    if self.library.lines(rec["id"]):
+                        done = self.library.change(rec["id"], state="heard", seconds=round(ended - self.record_from))
+                    else:
+                        self.library.delete(rec["id"])
+                        if not self.error:
+                            self.error = "Запис порожній: я не почув жодного слова"
+                            self._overlay(state="note", text=self.error)
+        finally:
+            self._ending.discard(job)
         self._tell()
         return done
 
     async def toggle(self, job: str) -> None:
         """A hotkey: nobody reads an exception there, so the reason is shown over the screen."""
         try:
-            if job in self.on:
+            if job in self.on or job in self._want:
                 rec = await self.stop(job)
                 if rec:
                     self.sum_up_later(rec["id"])
@@ -268,6 +287,17 @@ class Ears:
             self.error = str(e)[:1].upper() + str(e)[1:]
         self._tell()
 
+    def _hello(self) -> str:
+        return "Говори, я друкую" if "dictate" in self.on else "Слухаю…"
+
+    def _waiting(self) -> str:
+        """Why there are no words yet, '' when the recognizer already listens."""
+        if all(getattr(p.ear, "ready", True) for p in self.pipes.values()):
+            return ""
+        if self.local.here():
+            return "Готую модель мови…"
+        return f"Завантажую модель мови, це один раз: {round((self.local.part or 0) * 100)}%"
+
     def _wanted(self, on: set[str]) -> set[str]:
         out = set()
         if on & {"captions", "record"}:
@@ -292,8 +322,9 @@ class Ears:
         def hear(pcm: bytes) -> None:
             if self.pipes.get(who) is pipe:
                 if recognizers.rms(pcm) > recognizers.LOUD:
-                    self.heard_at = self.clock()
-                pipe.ear.feed(pcm)
+                    self.heard_at, self._heard = self.clock(), True
+                if self.local.part is None or getattr(ear, "ready", True) or "record" in self.on:
+                    ear.feed(pcm)  # subtitles do not need what was said minutes ago, before the model came
 
         async def run() -> None:
             try:
@@ -307,16 +338,20 @@ class Ears:
         pipe.task = asyncio.create_task(run())
         pipe.source.start(sink, lambda text: loop.call_soon_threadsafe(self._broken, who, text))
 
-    async def _close(self, who: str) -> None:
+    async def _close(self, who: str, last: bool = True) -> None:
+        """last=False: nobody needs the words that are still being read."""
         pipe = self.pipes.get(who)
         if pipe is None:
             return
         await asyncio.to_thread(pipe.source.stop)
         pipe.ear.finish()
+        if self.local.part is not None and not getattr(pipe.ear, "ready", True):
+            last = False  # the model is still on its way
         if pipe.task:
-            await asyncio.wait([pipe.task], timeout=20 if self.set["engine"] != "google" else 5)
+            if last:
+                await asyncio.wait([pipe.task], timeout=20 if self.set["engine"] != "google" else 5)
             pipe.task.cancel()
-        if pipe.guess:
+        if last and pipe.guess:
             self._say(pipe, pipe.guess, True)
         self.pipes.pop(who, None)
 
@@ -349,6 +384,7 @@ class Ears:
     async def _look_after(self) -> None:
         while self.on:
             await asyncio.sleep(1)
+            self._explain()
             quiet = self.clock() - self.heard_at
             for job in list(self.on):
                 late = job == "record" and self.clock() - self.record_from > RECORD_MAX_S
@@ -359,6 +395,20 @@ class Ears:
                     if job != "dictate":
                         self.error = "Запис зупинено: минуло 4 години" if late else f"Довго було тихо, тож {NAMES[job]} вимкнено"
                         self._tell()
+
+    def _explain(self) -> None:
+        """Nothing on the screen looks like a broken program: say what it is waiting for."""
+        why = self._waiting()
+        if why:
+            self.heard_at, self._waited = self.clock(), True  # waiting for the model is not silence
+            self._overlay(state="on", text=why)
+        elif self._waited:
+            self._waited = False
+            self._overlay(state="on", text=self._hello())
+        elif self.on and not self._heard and not self._hinted and self.clock() - self.heard_at > HINT_S:
+            self._hinted = True
+            self._overlay(state="note", text="Не чую тебе. Перевір мікрофон у Windows" if self.on == {"dictate"} else
+                          "Поки тихо: на комп'ютері нічого не звучить")
 
     # ---- words ----
 
@@ -392,7 +442,7 @@ class Ears:
         if not final:
             return
         self._keep(who, text, began)
-        if who == "me" and "dictate" in self.on:
+        if who == "me" and "dictate" in self.on | self._ending:
             self._go(self._put(text))
         if shown and who == "them" and self.set["translate"] and not notes.already(text, self.set["translate"]):
             self._go(self._translate(line, text, list(self._context)))
