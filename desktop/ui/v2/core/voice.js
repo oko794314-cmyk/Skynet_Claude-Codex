@@ -4,9 +4,10 @@ import { toast } from './lib.js';
 import { host, post, api } from './host.js';
 import { pref } from './prefs.js';
 
-let playing = null, turn = 0;
+let playing = null, turn = 0, after = null;
+const ended = () => { const f = after; after = null; f?.(); };
 export function hush() {
-  turn++;
+  turn++; ended();
   window.speechSynthesis?.cancel();
   if (playing) { playing.pause(); URL.revokeObjectURL(playing.src); playing = null; }
 }
@@ -14,24 +15,28 @@ function native(text) {
   if (!window.speechSynthesis) { toast('Цей браузер не вміє говорити вголос'); return false; }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'uk-UA'; u.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('uk')) || null;
+  u.onend = u.onerror = ended;
   speechSynthesis.speak(u);
   return true;
 }
-/** Reads the text aloud; stops whatever was being said. */
-export function say(text) {
+/** Reads the text aloud; stops whatever was being said. `done` is called when it falls silent, whatever the reason.
+    Returns false when nothing will be said (`done` is not called then). */
+export function say(text, done) {
   hush();
   const clean = String(text).replace(/```[\s\S]*?```/g, ' ').replace(/[*_#>|`~]+/g, ' ').replace(/https?:\/\/\S+/g, 'посилання').trim().slice(0, 4800);
   if (!clean) return false;
-  if (!host.real) return native(clean);
-  if (pref('voice') === 'off') { toast('Озвучку вимкнено в Налаштуваннях → Голос'); return false; }
+  after = done || null;
+  if (!host.real) return native(clean) || (after = null, false);
+  if (pref('voice') === 'off') { after = null; toast('Озвучку вимкнено в Налаштуваннях → Голос'); return false; }
   const mine = turn;
   (async () => {
     try {
       const sound = await (await post('/voice/speak', JSON.stringify({ text: clean, voice: pref('voice') }), 'application/json')).blob();
       if (mine !== turn) return;
       playing = new Audio(URL.createObjectURL(sound));
+      playing.onended = playing.onerror = ended;
       await playing.play();
-    } catch (e) { if (mine === turn) { toast(`Голос Скайнета не відповів (${e.message}). Кажу системним`); native(clean); } }
+    } catch (e) { if (mine === turn) { toast(`Голос Скайнета не відповів (${e.message}). Кажу системним`); if (!native(clean)) ended(); } }
   })();
   return true;
 }

@@ -53,6 +53,10 @@ class ZoneIn(BaseModel):
     allow_cloud: bool = False
 
 
+class ZoneReadIn(ZoneIn):
+    to: str = "uk"  # the language to translate into
+
+
 class ZoneLiveIn(ZoneIn):
     interval: float = 0.8  # seconds between looks at the rectangle (a look happens only when it changed)
 
@@ -141,6 +145,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                         logging.getLogger(__name__).exception("scenario tick failed")
 
             clock = asyncio.create_task(scenario_clock())
+            from skynet.tools import ears as ears_tools
+
+            ears_tools.EARS = ears
+            ears_keys = hotkeys(ears, asyncio.get_running_loop()) if llm is None else []
             core_bg: list[asyncio.Task[Any]] = []
             if llm is None:  # the new core behind the chat: reminders, Stop hotkey, program list warm-up
                 try:
@@ -156,6 +164,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 yield
             finally:
                 plan_tools.PLAN = None
+                ears_tools.EARS = None
+                for remove in ears_keys:
+                    remove()
+                await ears.close()
                 facts_file.STORE = None
                 for t in core_bg:
                     t.cancel()
@@ -195,7 +207,14 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     app.include_router(panels_router(lambda: app.state.agent, save_env))
     from .desktop_voice import voice_router
 
-    app.include_router(voice_router(lambda: app.state.agent, save_env, token))
+    voice = voice_router(lambda: app.state.agent, save_env, token)
+    app.include_router(voice)
+    from .ears.engine import Ears
+    from .ears.routes import ears_router, hotkeys
+
+    ears = Ears(cfg.data_dir, voice.recognizer)
+    app.state.ears = ears
+    app.include_router(ears_router(ears))
     from .desktop_messengers import messenger_router
 
     messengers, telegram = messenger_router(save_env)
@@ -283,6 +302,20 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         if isinstance(region, str):
             return {"ok": False, "answer": region}
         return {"ok": True, "answer": await service.ask(region, body.question)}
+
+    @app.post("/zone/translate")
+    async def zone_translate(body: ZoneReadIn) -> dict[str, Any]:
+        """The text of the area translated in place: where each piece stands (0..1 of the area) and what it says."""
+        service = app.state.agent.zone
+        if service is None:
+            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        if service.blocked or (not is_local_model(service.model_name) and not body.allow_cloud):
+            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}."}
+        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        if isinstance(region, str):
+            return {"ok": False, "answer": region}
+        items = await service.translate(region, body.to)
+        return {"ok": True, "items": items, "answer": "" if items else "Тексту тут не видно."}
 
     usage.configure(cfg.data_dir)
 
