@@ -102,12 +102,13 @@ async def window(run_box: list[Run]) -> None:
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
+    ap.add_argument("--env", type=Path, help="a .env file with the key, when this copy has none; it is only read")
     ap.add_argument("only", nargs="*", type=int)
     o = ap.parse_args()
     from skynet_core import config as core_config  # noqa: F401  reads .env with the person's keys
     from skynet_core.config import Config
 
-    Config.load()
+    Config.load(o.env)
     from skynet import config
 
     keys = {k: v for k, v in config.load().items() if k.endswith("_key") or k.endswith("_base")}
@@ -119,7 +120,9 @@ async def main() -> int:
     from skynet_core.full_engine import route
     from skynet_core.memory import Store
 
-    settings = {**keys, **(route(o.model) or {}), "auto_look": "off"}  # no screenshots of the person's screen
+    settings = {**keys, **(route(o.model) or {}), "auto_look": "off",  # no screenshots of the person's screen
+                "vault_dir": str(root / "vault"), "documents_dir": str(root / "docs")}
+    config.save({k: settings[k] for k in ("auto_look", "vault_dir", "documents_dir")})  # no keys in the file; tools read the settings by themselves: nothing may land in the person's Documents
     box = [Run()]
     for name, t in list(base.REGISTRY.items()):
         if name not in REAL:  # nothing on this PC is touched
