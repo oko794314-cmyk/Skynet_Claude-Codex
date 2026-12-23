@@ -118,6 +118,7 @@ FRESH = re.compile(r"найновіш|найсвіжіш|найкрутіш|на
                    r"курс (долар|євро|валют|біткоїн|крипт)|скільки коштує|\bціна\b|\bпогод|хто (переміг|виграв)|коли вийде|"
                    r"вийшл?[аи]?\b|ресторан|latest|newest|самая (новая|крутая|лучшая)")
 LOCAL_SUBJECT = ("файл", "папк", "вікн", "екран", "на комп", "на пк", "нотатк", "батаре", "встановлен", "у мене", "в мене")
+OWN_DAY = re.compile(r"\b(план|розклад|графік|брифінг|справ[аиу]?\b|задач|мій день|тренуван|режим)")  # the person's day is not on the internet
 
 
 def needs_fresh(text: str) -> bool:
@@ -125,6 +126,8 @@ def needs_fresh(text: str) -> bool:
     if any(w in low for w in LOCAL_SUBJECT) or low.startswith(("відкрий", "запусти", "увімкни", "вмикай", "включи",
                                                                "закрий", "згорни", "постав", "нагадай", "зміни", "поміняй")):
         return False
+    if OWN_DAY.search(low):  # «план на сьогодні»; «тарифні плани, найновіші ціни» still needs the internet
+        low = re.sub(r"на (зараз|сьогодні|даний момент)", "", low)
     return bool(FRESH.search(low))
 
 
@@ -137,6 +140,11 @@ def is_greeting(text: str) -> bool:
     low = " ".join(re.sub(r"[^\w'’ʼ ]+", " ", (text or "").lower()).split())
     low = re.sub(r"^(скайнет|skynet|скай) ", "", low)
     return bool(GREETING.fullmatch(low)) and not any(w in low for w in ACTION_WORDS + SCREEN_WORDS)
+
+
+def is_morning(text: str) -> bool:
+    """«доброго ранку» is also «що в мене сьогодні»."""
+    return bool(re.search(r"\bдобр(?:ий|ого|ої) ран", (text or "").lower()))
 
 
 CORRECTION = re.compile(r"^(ні[,! ]|не те\b|не так\b|не той\b|не ту\b|неправильно|ти не |я ж |я ж таки|я просив|я казав|я тобі казав|знову не|це не те)", re.I)

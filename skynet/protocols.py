@@ -115,6 +115,10 @@ def _chain(t: str) -> list[tuple[str, dict[str, Any]]] | None:
 KEEP_ME = re.compile(r",? ?(?:а |але )?(?:себе не (?:згортай|чіпай)|не згортай (?:себе|скайнет)|(?:окрім|крім|кроме) (?:себе|тебе|скайнет\w*|skynet))")
 
 
+BRIEF = re.compile(r"(?:дай |зроби |покажи |розкажи )?(?:мій |мені |ранковий )*(?:брифінг|бриф)|(?:розкажи|покажи)(?: мені)? (?:про )?мій день|"
+                   r"(?:що|які)(?: там)? (?:в|у) мене (?:сьогодні|на сьогодні)|(?:що|які)(?: в мене| у мене)? (?:плани )?на сьогодні")
+
+
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
     from . import modes
@@ -123,6 +127,10 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     mode = appctl.mode_command(text)
     if mode:
         return [("app_mode", mode)]
+    if appctl.undo_command(text):
+        return [("app_settings", {"action": "undo"})]
+    if BRIEF.fullmatch(" ".join(clean(text).split())):
+        return [("briefing", {})]
     t = modes.tidy(clean(text))
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay

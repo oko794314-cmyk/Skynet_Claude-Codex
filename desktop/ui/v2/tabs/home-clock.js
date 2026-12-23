@@ -1,4 +1,4 @@
-// Three faces of the big clock: digits, hands, words.
+// Four faces of the big clock: digits, hands, words, horizon.
 import { $, pad } from '../core/lib.js';
 
 const NOM = ['дванадцята', 'перша', 'друга', 'третя', 'четверта', 'п’ята', 'шоста', 'сьома', 'восьма', 'дев’ята', 'десята', 'одинадцята'];
@@ -23,6 +23,7 @@ export function drawClock(box, face, seconds) {
     box.className = `clock ${face}`;
     box.innerHTML = face === 'arrows'
       ? `<svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rim" cx="100" cy="100" r="96"/>${Array.from({ length: 12 }, (_, i) => `<line class="tick ${i % 3 ? '' : 'q'}" x1="100" y1="13" x2="100" y2="${i % 3 ? 19 : 25}" transform="rotate(${i * 30} 100 100)"/>`).join('')}<line class="h" x1="100" y1="106" x2="100" y2="52"/><line class="m" x1="100" y1="108" x2="100" y2="28"/>${seconds ? '<line class="s" x1="100" y1="114" x2="100" y2="22"/>' : ''}<circle class="pin" cx="100" cy="100" r="5"/></svg>`
+      : face === 'horizon' ? '<svg viewBox="0 0 220 130" aria-hidden="true"><path class="arc" d="M16 110A94 94 0 0 1 204 110"/><line class="land" x1="4" y1="110" x2="216" y2="110"/><circle class="sun" r="11"/></svg><b></b>'
       : face === 'words' ? '<span></span><b></b>' : `<span></span><b></b>${seconds ? '<small></small>' : ''}`;
   }
   const text = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -32,6 +33,12 @@ export function drawClock(box, face, seconds) {
     $('.h', box).style.transform = `rotate(${(d.getHours() % 12 + m / 60) * 30}deg)`;
     $('.m', box).style.transform = `rotate(${m * 6}deg)`;
     if (seconds) $('.s', box).style.transform = `rotate(${d.getSeconds() * 6}deg)`;
+    return;
+  }
+  if (face === 'horizon') { // the sun crosses from 6 to 18, the moon the other half
+    const h = d.getHours() + d.getMinutes() / 60, day = h >= 6 && h < 18, k = ((h - (day ? 6 : 18) + 24) % 24) / 12, a = Math.PI * (1 - k), sun = $('.sun', box);
+    sun.setAttribute('cx', 110 + 94 * Math.cos(a)); sun.setAttribute('cy', 110 - 94 * Math.sin(a)); sun.classList.toggle('moon', !day);
+    $('b', box).textContent = text;
     return;
   }
   const [a, b] = face === 'words' ? words(d) : [pad(d.getHours()), pad(d.getMinutes())];

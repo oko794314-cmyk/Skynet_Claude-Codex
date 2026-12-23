@@ -79,7 +79,7 @@ LABELS = {
     "plan": ("План", "plan"), "find_leads": ("Шукаю клієнтів на картах", "search"),
     "message_draft": ("Набираю повідомлення", "keyboard"), "message_send": ("Надсилаю повідомлення", "keyboard"),
     "message_batch": ("Розсилка", "keyboard"), "check_messages": ("Переглядаю повідомлення", "eye"),
-    "app_control": ("Керую SkyNet", "app"), "app_mode": ("Режим SkyNet", "app"), "day_plan": ("План дня", "plan"),
+    "app_control": ("Керую SkyNet", "app"), "app_mode": ("Режим SkyNet", "app"), "app_settings": ("Налаштування SkyNet", "app"), "briefing": ("Збираю брифінг", "plan"), "day_plan": ("План дня", "plan"),
     "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
     "calculate": ("Рахую", "tool"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
@@ -185,13 +185,14 @@ class Engine:
             from .control import CONTROL
 
             tool_base.SIGNAL = CONTROL.signal  # the agent's cursor, clicks and highlights reach the window's overlay
-            from skynet import webbridge
+            from skynet import initiative, webbridge
             from skynet.tools import music
 
             from .desktop_media import _reader
 
             music.NOW = _reader.get
             tasks.append(asyncio.create_task(webbridge.run()))  # the person's own browser, through the extension
+            tasks.append(asyncio.create_task(initiative.loop()))
             loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
 
             async def fire(r: dict[str, Any]) -> None:

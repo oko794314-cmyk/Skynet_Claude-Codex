@@ -61,7 +61,8 @@ CANNOT: list[str] = [
 def sections() -> list[dict[str, Any]]:
     out = []
     for key, icon, title in SECTIONS:
-        tools = [t for t in base.REGISTRY.values() if t.category == key]
+        tools = sorted((t for t in base.REGISTRY.values() if t.category == key),  # in the order they are written, whatever was imported first
+                       key=lambda t: (t.func.__module__, t.func.__code__.co_firstlineno))
         if not tools:
             continue
         out.append({"key": key, "icon": icon, "title": title, "can": CAN.get(key, ""),

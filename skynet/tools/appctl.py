@@ -98,6 +98,11 @@ async def feed(after: int, wait: float) -> dict[str, Any]:
         _sleepers.discard(me)
 
 
+def listening() -> bool:
+    """Is a window waiting for news right now."""
+    return bool(_sleepers)
+
+
 def window_note() -> str:
     """What the person sees in SkyNet now, for the model."""
     if not CONTEXT.get("tab"):
@@ -210,13 +215,12 @@ def _scene(value: str) -> str:
 
 
 @tool("app_control", "Керувати самим застосунком SkyNet: state (що відкрито), open_tab, color, scene (фон), timer, quiet (тиша), "
-      "run_scenario, setting; нотатки людини: note_write, note_read, note_list.",
-      {"action": {"type": "string", "enum": ["state", "open_tab", "color", "scene", "timer", "quiet", "run_scenario", "setting",
+      "run_scenario, widget_add, widget_remove, widgets (Головна); нотатки людини: note_write, note_read, note_list.",
+      {"action": {"type": "string", "enum": ["state", "open_tab", "color", "scene", "timer", "quiet", "run_scenario", "widget_add", "widget_remove", "widgets",
                                              "note_write", "note_read", "note_list"]},
        "value": {"type": "string", "description": "вкладка (Ранок, Режими, Музика…); колір; фон (гори, ліс, море, сяйво, місто, ніч, "
-                                                  "дюни, сніг); хвилини (0 = вимкнути); назва сценарію; значення"},
-       "target": {"type": "string", "description": "color: accent|background; setting: textSize, motion, dots, sideRight, beeps, "
-                                                   "reminders, readAloud, chatWidth, hour12"},
+                                                  "дюни, сніг); хвилини (0 = вимкнути); назва сценарію чи віджета"},
+       "target": {"type": "string", "description": "color: accent|background"},
        "folder": {"type": "string", "description": "назва нотатки"}, "text": {"type": "string", "maxLength": 5000},
        "new": {"type": "boolean", "description": "створити нову нотатку"}},
       ["action"], level=FREE, timeout=15)
@@ -233,8 +237,8 @@ async def app_control(action: str, value: str = "", target: str = "accent", fold
         if not m:
             raise ToolError("скажи, на скільки хвилин (0 = вимкнути)")
         return await ask_window(f"app.{action}", {"minutes": min(1440.0, float(m[0].replace(",", ".")))})
-    if action == "setting":
-        return await ask_window("app.setting", {"key": target, "value": value})
+    if action.startswith("widget"):
+        return await ask_window("home.widgets", {"action": {"widget_add": "add", "widget_remove": "remove"}.get(action, "list"), "name": value})
     if action == "run_scenario":
         return await ask_window("app.scenario", {"name": value})
     if action == "state":
@@ -249,15 +253,51 @@ async def app_control(action: str, value: str = "", target: str = "accent", fold
     return await ask_window("notes.list", {})
 
 
+CHANGED_AT = 0.0  # when settings were last changed by the agent: «поверни як було» right after it means them
+
+
+@tool("app_settings", "Будь-яке налаштування вікна SkyNet: list (query: знайти назву й можливі значення), set (items), "
+      "undo (повернути, як було до останньої зміни). Дозволи, теки, ключі й акаунт міняє лише людина.",
+      {"action": {"type": "string", "enum": ["list", "set", "undo"]}, "query": {"type": "string", "maxLength": 60},
+       "items": {"type": "array", "items": {"type": "object", "properties": {
+           "key": {"type": "string", "description": "назва по-людськи: Розмір усього, Анімації, Панель справа, Голос Скайнета, Тихі години з, "
+                                                    "Погода в острівці, Затемнення фону, Як Скайнет говорить…"},
+           "value": {"type": "string", "description": "значення словами: так/ні, 110, +10, більше, жіночий, 22:00"}}, "required": ["key", "value"]}}},
+      ["action"], level=FREE, timeout=15)
+async def app_settings(action: str, query: str = "", items: list | None = None) -> str:
+    global CHANGED_AT
+    if action == "list":
+        return await ask_window("set.list", {"query": query})
+    if action == "undo":
+        out = await ask_window("set.undo", {})
+        CHANGED_AT = 0.0
+        return out
+    clean = [{"key": str(i["key"])[:60], "value": str(i.get("value", ""))[:1500]} for i in items or [] if isinstance(i, dict) and i.get("key")]
+    if not clean:
+        raise ToolError("скажи, що змінити: items [{key, value}]")
+    out = await ask_window("set.put", {"items": clean[:20]})
+    CHANGED_AT = time.monotonic()
+    return out
+
+
+def undo_command(text: str) -> bool:
+    """«Поверни як було» within ten minutes after the agent changed settings."""
+    t = " ".join(re.sub(r"^\s*(скайнет|skynet|скай)[\s,!.:-]*", "", text.lower()).split()).strip(" .!?")
+    return bool(CHANGED_AT) and time.monotonic() - CHANGED_AT < 600 and bool(
+        re.fullmatch(r"(?:ні,? )?(?:поверни|верни|зроби)(?: все| усе| назад)? як було|поверни назад|верни назад|скасуй(?: це| зміни)?|відміни(?: це| зміни)?", t))
+
+
 @tool("app_mode", "Режими SkyNet (Робота, Гра, Чіл, Ніч, Навчання, Кіно…): on (name) увімкнути, off вимкнути, list, "
       "save (name і що змінити) створити чи налаштувати.",
       {"action": {"type": "string", "enum": ["on", "off", "list", "save"]}, "name": {"type": "string", "maxLength": 14},
        "volume": {"type": "integer", "minimum": 0, "maximum": 100}, "warmth": {"type": "integer", "minimum": 0, "maximum": 100},
        "quiet": {"type": "boolean"}, "music": {"type": "boolean"}, "scene": {"type": "string"},
        "apps": {"type": "array", "items": {"type": "string"}, "description": "програми, які відкрити"},
-       "timer": {"type": "integer", "minimum": 0, "maximum": 600}}, ["action"], level=FREE, timeout=15)
+       "timer": {"type": "integer", "minimum": 0, "maximum": 600},
+       "more": {"type": "object", "description": "інші поля режиму, назви полів показує list"}}, ["action"], level=FREE, timeout=15)
 async def app_mode(action: str, name: str = "", volume: int | None = None, warmth: int | None = None, quiet: bool | None = None,
-                   music: bool | None = None, scene: str = "", apps: list | None = None, timer: int | None = None) -> str:
+                   music: bool | None = None, scene: str = "", apps: list | None = None, timer: int | None = None,
+                   more: dict | None = None) -> str:
     if action in ("list", "off"):
         return await ask_window(f"mode.{action}", {})
     if not name.strip():
@@ -268,6 +308,6 @@ async def app_mode(action: str, name: str = "", volume: int | None = None, warmt
             raise ToolError(f"режиму «{name}» немає. Є: {', '.join(m['name'] for m in known_modes())}. Новий: action=save")
         return await ask_window("mode.on", {"id": hit["id"] if hit else "", "name": name})
     want = {"volume": volume, "warmth": warmth, "quiet": quiet, "music": music, "timer": timer,
-            "scene": _scene(scene) if scene else None, "apps": [str(a) for a in apps] if apps is not None else None}
+            "scene": _scene(scene) if scene else None, "apps": [str(a) for a in apps] if apps is not None else None, "more": more or None}
     return await ask_window("mode.save", {"id": hit["id"] if hit else "", "name": name.strip(),
                                           "set": {k: v for k, v in want.items() if v is not None}})

@@ -10,7 +10,6 @@ const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
 const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', approved: 'Підтверджено вхід', denied: 'Відхилено вхід', password_changed: 'Змінено пароль', recovery_used: 'Вхід запасним кодом', recovery_new: 'Нові запасні коди' };
 const input = (name, label, extra = '') => `<label class="lab">${label}<input class="field" name="${name}" ${extra}></label>`;
 const pass = (name = 'password', label = 'Пароль', fresh = false) => input(name, label, `type="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" required${fresh ? ' minlength="10"' : ''}`);
-const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} млн` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} тис` : String(n));
 
 function onSubmit(root, run) {
   const f = $('form', root), err = $('.err', root);
@@ -233,19 +232,7 @@ export function mountCloud(box, localName) {
     }
     ring(); saved();
   }
-  async function costs() {
-    const out = $('.costs', box);
-    try {
-      const u = await api('/account/usage');
-      const sum = (d) => (d ? d.input + d.output : 0), at = (back) => dayKey(new Date(Date.now() - back * 864e5));
-      const last = (n) => Array.from({ length: n }, (_, i) => sum(u.days[at(i)])).reduce((a, b) => a + b, 0);
-      const top = u.models[0] ? u.models[0].input + u.models[0].output : 1;
-      out.innerHTML = `<h3>Токени моделей</h3><div class="stats">${[['сьогодні', 1], ['тиждень', 7], ['місяць', 30]].map(([n, k]) => `<div><b>${short(last(k))}</b><small>${n}</small></div>`).join('')}</div>
-        ${u.models.slice(0, 5).map((m) => `<div class="model-row"><span>${esc(m.model)}</span><b>${short(m.input + m.output)}</b><i style="width:${Math.max(3, Math.round((m.input + m.output) / top * 100))}%"></i></div>`).join('') || '<p class="muted">Скайнет ще не витрачав токенів.</p>'}`;
-    } catch (e) { out.innerHTML = `<h3>Токени моделей</h3><p class="muted">${esc(e.message)}</p>`; }
-  }
-
-  box.innerHTML = '<div class="who-box"></div><div class="box costs" data-of="acc"></div>';
+  box.innerHTML = '<div class="who-box"></div>';
   box.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
@@ -274,6 +261,6 @@ export function mountCloud(box, localName) {
   };
   const offs = [on('session', draw), on('defense', () => { if (alive) ring(); }), on('synced', () => { if (alive) saved(); })];
   watch(true);
-  draw(); costs(); refresh();
+  draw(); refresh();
   return () => { alive = false; turn++; watch(false); offs.forEach((f) => f()); box.onclick = null; };
 }

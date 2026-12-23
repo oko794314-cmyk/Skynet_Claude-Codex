@@ -46,12 +46,15 @@ class Access:
         self.blocked: list[str] = []
         self.terminal = False  # keep shell and generated code working although they can get around the list
         self.notes: Path | None = None  # Skynet's own notes: open like the workspace unless blocked
+        self.secrets: list[str] = []  # keys and sign-ins: closed to the agent whatever the lists say
 
     def configure(self, data_dir: Path | None, workspace: Path, notes: Path | None = None) -> "Access":
         self.__init__()
         self.notes = Path(notes).expanduser().resolve() if notes else None
         self.workspace = Path(workspace).expanduser().resolve()
         self.file = Path(data_dir) / "access.json" if data_dir else None
+        if data_dir:
+            self.secrets = [_norm((Path(data_dir) / n).resolve()) for n in ("account.session", "accounts", "browser-profile")]
         if self.file and self.file.is_file():
             try:
                 self._apply(json.loads(self.file.read_text(encoding="utf-8")))
@@ -85,6 +88,8 @@ class Access:
 
     def denied(self, path: str | Path) -> str | None:
         """Why this path is off limits, or None."""
+        if why := self.secret(path):
+            return why
         if not self.active:
             return None
         raw = os.path.expandvars(str(path)).strip()
@@ -106,8 +111,28 @@ class Access:
             return f"«{raw}» не входить у дозволені теки"
         return None
 
+    def secret(self, path: str | Path) -> str | None:
+        if not self.secrets:
+            return None
+        try:
+            p = Path(os.path.expandvars(str(path)).strip()).expanduser()
+            full = _norm((p if p.is_absolute() else self.workspace / p).resolve())
+        except (OSError, ValueError):
+            return None
+        if any(_within(full, s) for s in self.secrets):
+            return "це ключі й вхід акаунта, агент їх не відкриває"
+        return None
+
     def check_call(self, name: str, args: dict[str, Any]) -> str | None:
         """Why this tool call must not run, or None."""
+        for key, value in args.items():
+            for item in value if isinstance(value, list) else [value]:
+                if key in PATH_KEYS and isinstance(item, str) and item.strip() and (why := self.secret(item)):
+                    return why
+        if name in CODE_TOOLS or name.startswith(CODE_PREFIXES):
+            text = _norm(str(args.get("command", "")).replace("/", os.sep))
+            if any(n in text for n in ("account.session", "accounts.key", "browser-profile")):
+                return "команда лізе в ключі й вхід акаунта"
         if not self.active:
             return None
         if name in CODE_TOOLS or name.startswith(CODE_PREFIXES):

@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .store import AccountError, Accounts
+from ..datadir import data_dir as data_home
 
 
 def base_folder() -> Path:
@@ -28,7 +29,7 @@ def base_folder() -> Path:
         return Path(folder)
     from ..config import Config
 
-    return (Config.load().data_dir or Path.home() / ".skynet") / "accounts"
+    return (Config.load().data_dir or data_home()) / "accounts"
 
 
 def backups(store: Accounts, folder: Path) -> None:

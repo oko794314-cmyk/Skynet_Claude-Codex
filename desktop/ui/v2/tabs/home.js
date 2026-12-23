@@ -11,8 +11,8 @@ import { drawClock } from './home-clock.js';
 import { mountLine } from './home-line.js';
 
 const make = (type) => ({ id: uid(), type, h: WIDGETS[type].h, data: {} });
-const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make('music')]], face: 'digits', apps: true, seconds: false });
-const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами' };
+export const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make('music')]], face: 'digits', apps: true, seconds: false });
+const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами', horizon: 'Горизонт' };
 
 export function mount(main) {
   let st = store.get('home', null) || fresh();
