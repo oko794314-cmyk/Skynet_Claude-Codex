@@ -17,6 +17,7 @@ export const levels = {
     else if (k === 'volume') music.setVolume(state[k]);
     else $('#warm').style.opacity = state[k] / 260;
     emit('levels');
+    emit('shape', k === 'volume' ? { icon: 'volume', label: `Гучність ${state[k]}`, value: state[k] } : { icon: 'sun', label: `Тепло ${state[k]}`, value: state[k] });
   },
 };
 $('#warm').style.opacity = state.warmth / 260;

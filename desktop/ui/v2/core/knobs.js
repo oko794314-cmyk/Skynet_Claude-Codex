@@ -37,6 +37,12 @@ const P = {
   chatTimes: { name: 'Час під повідомленнями', words: 'чат година' }, readAloud: { name: 'Читати відповіді вголос', words: 'озвучувати' },
   hour12: { name: 'Формат часу', words: 'годинник', of: { false: '24 години', true: '12 годин' } },
   weekStart: { name: 'Перший день тижня', words: 'календар', of: { 1: 'понеділок', 0: 'неділя' } },
+  isleShapes: { name: 'Живі форми острівця', words: 'анімація крапля' }, isleEyes: { name: 'Очі острівця', words: 'маскот курсор' },
+  isleSize: { name: 'Розмір острівця', words: 'масштаб', of: { small: 'малий', normal: 'звичний', big: 'великий' } },
+  autoScene: { name: 'Фон за часом доби', words: 'авто ранок день вечір ніч' }, chatChime: { name: 'Звук, коли відповідь готова', words: 'сигнал' },
+  breakEvery: { name: 'Нагадувати про перерву', words: 'відпочинок помодоро очі', of: { 0: 'ні', 25: '25 хв', 45: '45 хв', 60: '60 хв' } },
+  greet: { name: 'Вітатися вранці', words: 'привітання' },
+  remindBefore: { name: 'Попередити заздалегідь', words: 'нагадування раніше до справи', of: { 0: 'ні', 5: '5 хв', 10: '10 хв', 30: '30 хв' } },
   proactive: { name: 'Скайнет сам підказує', words: 'проактивність підказки ініціатива' },
 };
 const MINE = { // choices that live outside prefs
@@ -54,7 +60,7 @@ const MINE = { // choices that live outside prefs
 function all() {
   const out = {};
   for (const [k, was] of Object.entries(DEFAULTS)) {
-    const mine = P[k] || { name: k }, of = mine.of || (prefs.CHOICES?.[k] && Object.fromEntries([prefs.CHOICES[k]].flat().map((v) => [v, String(v)])));
+    const mine = P[k] || { name: k }, of = mine.of || (mine.min == null && prefs.CHOICES?.[k] && Object.fromEntries([prefs.CHOICES[k]].flat().map((v) => [v, String(v)])));
     out[k] = { ...mine, of, type: mine.type || (of ? 'choice' : typeof was === 'boolean' ? 'bool' : typeof was === 'number' ? 'number' : Array.isArray(was) ? 'skip' : 'text'),
       get: () => pref(k), set: (v) => setPref(k, v) };
   }

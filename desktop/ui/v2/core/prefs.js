@@ -16,7 +16,11 @@ export const DEFAULTS = {
   enterSends: true, chatSize: 16, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
+  isleShapes: true, isleEyes: true, isleSize: 'normal',
+  autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };
+/** Choices that take one of a few values; the agent reads them to know what it may set. */
+export const CHOICES = { motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30] };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 
 export const pref = (k) => all[k];

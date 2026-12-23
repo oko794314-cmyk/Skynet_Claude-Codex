@@ -84,8 +84,12 @@ async def window(run_box: list[Run]) -> None:
     """Stands in for the app's window: takes the agent's commands and answers as the real one does."""
     from skynet.tools import appctl
 
+    seq = 0
     while True:
-        for c in (await appctl.feed(10 ** 9, 5))["commands"]:
+        got = await appctl.feed(seq, 5)
+        seq = got["seq"]
+        await asyncio.sleep(0)
+        for c in got["commands"]:
             run_box[0].commands.append(c)
             a = c["args"]
             text = {"set.put": lambda: "; ".join(f"{i['key']}: змінено на {i['value']}" for i in a["items"]), "set.undo": lambda: "Повернув як було",

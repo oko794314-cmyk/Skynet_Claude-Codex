@@ -128,7 +128,7 @@ def next_offer(now: datetime, context: dict[str, Any], plan: Any) -> dict[str, A
         soon = [i for i in items if not i["done"] and i["time"]
                 and 540 < (datetime.combine(now.date(), datetime.strptime(i["time"], "%H:%M").time()) - now).total_seconds() <= 660]
         busy = context.get("mode") in ("Кіно", "Дзвінок", "Стрім")  # nothing but a coming appointment may interrupt these
-        if soon and new(f"soon:{soon[0]['id']}"):
+        if soon and not context.get("warns") and new(f"soon:{soon[0]['id']}"):
             i = soon[0]
             offer = {"key": f"soon:{i['id']}", "icon": "clock", "text": f"Через 10 хвилин: {i['title']}.", "yes": "Показати", "act": {"tab": "morning"}}
         elif busy:

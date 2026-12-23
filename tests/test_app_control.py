@@ -270,6 +270,7 @@ def test_silent_when_asked_or_busy(quiet_home):
     assert initiative.next_offer(now, {**CTX, "proactive": False}, quiet_home) is None
     assert initiative.next_offer(now, {**CTX, "mode": "Кіно"}, quiet_home) is None
     quiet_home.add("Дзвінок", WED.date().isoformat(), "09:15")
+    assert initiative.next_offer(now, {**CTX, "mode": "Кіно", "warns": True}, quiet_home) is None  # the window warns by itself
     assert "Через 10 хвилин: Дзвінок" in initiative.next_offer(now, {**CTX, "mode": "Кіно"}, quiet_home)["text"]
 
 

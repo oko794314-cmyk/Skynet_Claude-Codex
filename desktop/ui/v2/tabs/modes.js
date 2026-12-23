@@ -1,11 +1,15 @@
 // «Режими»: a big dial. The chosen mode stays until it is switched off.
-import { $, $$, icon, esc, store, on, emit, calm, plural, sheet, uid } from '../core/lib.js';
+import { $, $$, icon, esc, store, on, emit, toast, calm, plural, sheet, uid } from '../core/lib.js';
 import { btn, mascot } from '../core/page.js';
 import { apps } from '../core/apps.js';
 import { run, quiet } from '../core/actions.js';
-import { SCENES } from '../core/scene.js';
+import { SCENES, setScene } from '../core/scene.js';
 import { levels } from '../core/sound.js';
 import { log } from '../core/log.js';
+import { pref, setPref } from '../core/prefs.js';
+import { host, api } from '../core/host.js';
+import { openTab } from '../core/shell.js';
+import { flows, runRemote, runLocal } from './flows.js';
 
 const BASE = [
   { id: 'work', name: 'Робота', icon: 'briefcase', volume: 25, warmth: 10, quiet: true, scene: 'hory', apps: [] },
@@ -20,6 +24,31 @@ const BASE = [
   { id: 'call', name: 'Дзвінок', icon: 'phone', volume: 60, warmth: 10, quiet: true, scene: 'more', apps: [], pause: true },
   { id: 'own', name: 'Своя', icon: 'sparkles', volume: 50, warmth: 20, quiet: false, scene: 'siayvo', apps: [] },
 ];
+/** What a mode can do besides its name and icon; the agent reads this to know what it may set. */
+export const MODE_FIELDS = {
+  volume: { name: 'Гучність', type: 'number', min: 0, max: 100 },
+  music: { name: 'Увімкнути музику', type: 'bool' },
+  pause: { name: 'Зупинити музику', type: 'bool' },
+  song: { name: 'Що саме ввімкнути', type: 'text' },
+  warmth: { name: 'Тепло екрана', type: 'number', min: 0, max: 100 },
+  scene: { name: 'Фон', type: 'text', values: Object.keys(SCENES) },
+  accent: { name: 'Колір кнопок', type: 'text', values: ['', '#f0b486', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'] },
+  dots: { name: 'Зірки й сніг', type: 'text', values: ['', 'on', 'off'] },
+  motion: { name: 'Анімації', type: 'text', values: ['', 'full', 'less', 'off'] },
+  quiet: { name: 'Тиша', type: 'bool' },
+  quietFor: { name: 'Тиша, хвилин', type: 'number', min: 0, max: 600 },
+  apps: { name: 'Програми', type: 'list' },
+  sites: { name: 'Сайти', type: 'list' },
+  keys: { name: 'Клавіші', type: 'text' },
+  scenario: { name: 'Сценарій (id)', type: 'text' },
+  phrase: { name: 'Сказати вголос', type: 'text' },
+  timer: { name: 'Таймер, хвилин', type: 'number', min: 0, max: 600 },
+  tab: { name: 'Відкрити вкладку', type: 'text', values: ['', 'home', 'chat', 'notes', 'flows', 'morning', 'music'] },
+  at: { name: 'Вмикати о (ГГ:ХХ)', type: 'text' },
+  days: { name: 'Дні, 1 це понеділок', type: 'list' },
+};
+const DAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'];
+const TABS_ = [['', 'Нічого'], ['home', 'Головну'], ['chat', 'Чат'], ['notes', 'Нотатки'], ['flows', 'Сценарії'], ['morning', 'Ранок'], ['music', 'Музику']];
 const PICK = ['sparkles', 'star', 'heart', 'rocket', 'brain', 'headphones', 'book-open', 'coffee', 'gamepad-2', 'sprout'];
 const SAY = { work: 'йду працювати', game: 'йду грати', chill: 'відпочиваю', night: 'на добраніч', own: 'мій режим', study: 'вчитися', film: 'дивимось кіно', stream: 'починаю стрім', sport: 'тренування', read: 'почитаю', call: 'у мене дзвінок' };
 export const modes = {
@@ -32,18 +61,43 @@ export const modes = {
   get active() { return store.get('mode', null); },
   enter(id) {
     const m = this.all().find((x) => x.id === id); if (!m) return;
-    if (!this.active) store.set('before-mode', { volume: levels.get('volume'), warmth: levels.get('warmth') });
+    if (!this.active) store.set('before-mode', { volume: levels.get('volume'), warmth: levels.get('warmth'), accent: pref('accent'), dots: pref('dots'), motion: pref('motion') });
+    const was = store.get('before-mode', {});
     store.set('mode', id);
-    run({ kind: 'volume', value: m.volume }, m.name); run({ kind: 'warmth', value: m.warmth }, m.name); run({ kind: 'scene', value: m.scene }, m.name);
-    run({ kind: 'quiet', value: m.quiet ? 600 : 0 }, m.name);
-    if (m.music) run({ kind: 'music' }, m.name);
+    run({ kind: 'volume', value: m.volume }, m.name); run({ kind: 'warmth', value: m.warmth }, m.name);
+    setPref('accent', m.accent || was.accent || ''); // before the scene, so that the scene paints over it correctly
+    run({ kind: 'scene', value: m.scene }, m.name);
+    run({ kind: 'quiet', value: m.quiet ? m.quietFor || 600 : 0 }, m.name);
+    // the look: what this mode does not choose goes back to the person's own
+    setPref('dots', m.dots ? m.dots === 'on' : was.dots ?? true);
+    setPref('motion', m.motion || was.motion || 'full');
+    if (m.song && host.real) api('/music/play', 'POST', { query: m.song }).catch((e) => toast(e.message));
+    else if (m.music || m.song) run({ kind: 'music' }, m.name);
     if (m.pause) run({ kind: 'music', value: 'pause' }, m.name);
     if (m.timer) run({ kind: 'timer', value: m.timer }, m.name);
+    (m.sites || []).forEach((u) => run({ kind: 'url', value: /^https?:/.test(u) ? u : `https://${u}` }, m.name));
+    if (m.keys) run({ kind: 'keys', value: m.keys }, m.name);
+    if (m.phrase) run({ kind: 'speak', value: m.phrase }, m.name);
+    const sc = m.scenario && flows.all().find((x) => String(x.id) === m.scenario);
+    if (sc) (host.real ? runRemote : runLocal)(sc)?.catch?.((e) => toast(e.message));
+    if (m.tab) openTab(m.tab);
     [...new Set([...(m.apps || []), ...(id === 'own' ? store.get('pins', []) : [])])].forEach((a) => run({ kind: 'app', value: a }, m.name));
+    emit('shape', { icon: 'mode', label: `Режим «${m.name}»` });
     emit('modes');
   },
-  leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); } log.add('power', 'Вимкнув режим'); emit('modes'); },
+  leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); if ('accent' in b) { setPref('accent', b.accent); setScene({}); setPref('dots', b.dots); setPref('motion', b.motion); } } log.add('power', 'Вимкнув режим'); emit('shape', { icon: 'power', label: 'Режим вимкнено' }); emit('modes'); },
 };
+
+/** A mode that has its own time switches itself on, once that day. */
+function onTime() {
+  const d = new Date(), hm = d.toTimeString().slice(0, 5), day = (d.getDay() + 6) % 7 + 1, today = d.toDateString();
+  const done = store.get('mode-ran', {});
+  const m = modes.all().find((x) => x.at === hm && (!x.days?.length || x.days.map(Number).includes(day)) && done[x.id] !== today);
+  if (!m) return;
+  store.set('mode-ran', { ...done, [m.id]: today });
+  if (modes.active !== m.id) { modes.enter(m.id); toast(`Увімкнув режим «${m.name}»`, { label: 'Вимкнути', run: () => modes.leave() }); }
+}
+setInterval(onTime, 15e3);
 
 // the dial: ten places around the circle (the five modes twice), so it turns without ever jumping
 const STEP = 36, C = 500, R = 480, IN = 320;
@@ -76,6 +130,7 @@ export const modesTab = { mount(main) {
       ['volume-2', `Звук ${m.volume}`, m.music ? 'і музика' : 'гучність комп’ютера'],
       ['sun', m.warmth > 40 ? 'Тепле світло' : 'Ясне світло', `тепло екрана ${m.warmth}`],
       ['app-window', names.length ? `${names.length} ${plural(names.length, 'програма', 'програми', 'програм')}` : 'Без програм', names.join(', ') || 'додай у «Налаштувати»'],
+      ...(m.at ? [['timer', `О ${m.at}`, m.days?.length ? m.days.map((n) => DAYS[n - 1]).join(' ') : 'щодня']] : []),
     ].map(([i, t, s], k) => `<div style="--i:${k}">${icon(i, 24)}<b>${t}</b><small>${esc(s)}</small></div>`).join('');
     wheel.style.transform = `rotate(${-pos * STEP}deg)`;
     $$('.slot', main).forEach((g) => {
@@ -114,9 +169,27 @@ export const modesTab = { mount(main) {
   function edit() {
     const l = modes.all(), m = l[mod(pos, l.length)];
     sheet(`Режим «${m.name}»`, (b, close) => {
-      b.innerHTML = `<form><label class="lab">Гучність<input type="range" name="volume" min="0" max="100" value="${m.volume}" style="--v:${m.volume}%"></label><label class="lab">Тепло екрана<input type="range" name="warmth" min="0" max="100" value="${m.warmth}" style="--v:${m.warmth}%"></label><label class="lab">Фон<select class="field" name="scene">${Object.entries(SCENES).map(([k, s]) => `<option value="${k}" ${k === m.scene ? 'selected' : ''}>${s[0]}</option>`).join('')}</select></label><label class="row"><span>Тиша</span><input type="checkbox" class="tog" name="quiet" ${m.quiet ? 'checked' : ''}></label><label class="row"><span>Увімкнути музику</span><input type="checkbox" class="tog" name="music" ${m.music ? 'checked' : ''}></label><p class="muted">Відкрити програми</p><div class="chips-row">${apps.all().map((a) => `<label class="chip check"><input type="checkbox" name="app" value="${a.id}" ${m.apps?.includes(a.id) ? 'checked' : ''}>${esc(a.n)}</label>`).join('')}</div><button class="btn main">Зберегти</button></form>`;
+      const range = (name, v) => `<input type="range" name="${name}" min="0" max="100" value="${v}" style="--v:${v}%">`;
+      const select = (name, v, list) => `<select class="field" name="${name}">${list.map(([k, n]) => `<option value="${esc(k)}" ${String(k) === String(v ?? '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+      const text = (name, v, hint) => `<input class="field" name="${name}" value="${esc(v || '')}" placeholder="${esc(hint)}">`;
+      const lab = (ic, title, control) => `<label class="lab"><span>${icon(ic, 17)}${title}</span>${control}</label>`;
+      const tog = (ic, title, name, on_) => `<label class="row"><span>${icon(ic, 17)}${title}</span><input type="checkbox" class="tog" name="${name}" ${on_ ? 'checked' : ''}></label>`;
+      const group = (ic, title, body, open) => `<details class="mgroup" ${open ? 'open' : ''}><summary>${icon(ic, 19)}<b>${title}</b>${icon('chevron-down', 17)}</summary><div>${body}</div></details>`;
+      b.innerHTML = `<form class="mode-edit">
+        ${group('volume-2', 'Звук', lab('volume-2', 'Гучність', range('volume', m.volume)) + tog('music', 'Увімкнути музику', 'music', m.music) + tog('pause', 'Зупинити те, що грає', 'pause', m.pause) + lab('search', 'Що саме ввімкнути', text('song', m.song, 'Напр. lofi для навчання')), true)}
+        ${group('monitor', 'Екран і вигляд', lab('sun', 'Тепло екрана', range('warmth', m.warmth)) + lab('image', 'Фон', select('scene', m.scene, Object.entries(SCENES).map(([k, x]) => [k, x[0]]))) + lab('palette', 'Колір кнопок', select('accent', m.accent, MODE_FIELDS.accent.values.map((c, i) => [c, ['За фоном', 'Персиковий', 'Зелений', 'М’ятний', 'Блакитний', 'Бузковий', 'Рожевий', 'Жовтий'][i]]))) + lab('sparkles', 'Зірки й сніг', select('dots', m.dots, [['', 'Як завжди'], ['on', 'Увімкнути'], ['off', 'Прибрати']])) + lab('wand-sparkles', 'Анімації', select('motion', m.motion, [['', 'Як завжди'], ['full', 'Всі'], ['less', 'Менше'], ['off', 'Без']])))}
+        ${group('bell-off', 'Тиша', tog('bell-off', 'Не турбувати', 'quiet', m.quiet) + lab('hourglass', 'Як довго', select('quietFor', m.quietFor || 600, [[30, '30 хвилин'], [60, '1 година'], [120, '2 години'], [600, 'Поки режим увімкнений']])))}
+        ${group('rocket', 'Що запустити', `<p class="muted">Програми</p><div class="chips-row">${apps.all().map((a) => `<label class="chip check"><input type="checkbox" name="app" value="${a.id}" ${m.apps?.includes(a.id) ? 'checked' : ''}>${esc(a.n)}</label>`).join('') || '<span class="muted">Додай програми на вкладці «Програми»</span>'}</div>`
+          + lab('globe', 'Сайти, по одному в рядку', `<textarea class="field" name="sites" rows="2" placeholder="youtube.com">${esc((m.sites || []).join('\n'))}</textarea>`) + lab('workflow', 'Сценарій', select('scenario', m.scenario, [['', 'Без сценарію'], ...flows.all().map((x) => [String(x.id), x.name])])) + lab('keyboard', 'Натиснути клавіші', text('keys', m.keys, 'Напр. win+d')) + lab('message-square', 'Сказати вголос', text('phrase', m.phrase, 'Напр. Гарної роботи')) + lab('timer', 'Таймер, хвилин', `<input class="field" type="number" name="timer" min="0" max="600" value="${m.timer || ''}" placeholder="0">`) + lab('layout', 'Відкрити вкладку', select('tab', m.tab, TABS_)))}
+        ${group('calendar-days', 'Вмикати самому', lab('timer', 'О котрій', `<input class="field" type="time" name="at" value="${m.at || ''}">`) + `<div class="chips-row">${DAYS.map((d, i) => `<label class="chip check"><input type="checkbox" name="day" value="${i + 1}" ${m.days?.map(Number).includes(i + 1) ? 'checked' : ''}>${d}</label>`).join('')}</div><p class="muted">Спрацює, поки Скайнет відкритий. Без днів означає щодня.</p>`)}
+        <button class="btn main">Зберегти</button></form>`;
       b.oninput = (e) => { if (e.target.type === 'range') e.target.style.setProperty('--v', `${e.target.value}%`); };
-      $('form', b).onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); Object.assign(m, { volume: +f.get('volume'), warmth: +f.get('warmth'), scene: f.get('scene'), quiet: f.has('quiet'), music: f.has('music'), apps: f.getAll('app') }); modes.save(l); close(); draw(); };
+      $('form', b).onsubmit = (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target), t = (k) => String(f.get(k) || '').trim();
+        Object.assign(m, { volume: +f.get('volume'), warmth: +f.get('warmth'), scene: t('scene'), accent: t('accent'), dots: t('dots'), motion: t('motion'), quiet: f.has('quiet'), quietFor: +f.get('quietFor'), music: f.has('music'), pause: f.has('pause'), song: t('song'), apps: f.getAll('app'), sites: t('sites').split(/\s+/).filter(Boolean), keys: t('keys'), scenario: t('scenario'), phrase: t('phrase'), timer: +f.get('timer') || 0, tab: t('tab'), at: t('at'), days: f.getAll('day').map(Number) });
+        modes.save(l); close(); draw();
+      };
     });
   }
   let acc = 0, last = 0, dragged = false, x0 = null;

@@ -213,7 +213,7 @@ let told = '', wait = 0;
 function context() {
   clearTimeout(wait);
   wait = setTimeout(() => {
-    const now = { tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? music.now.title : '', proactive: !!pref('proactive') && !quiet.on && !sleeping(), modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
+    const now = { tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? music.now.title : '', proactive: !!pref('proactive') && !quiet.on && !sleeping(), warns: pref('remindBefore') > 0, modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
     if (JSON.stringify(now) === told) return;
     api('/ui/context', 'POST', now).then(() => { told = JSON.stringify(now); }).catch(() => {});
   }, 150);
