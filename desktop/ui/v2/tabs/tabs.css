@@ -170,6 +170,6 @@ dialog.sheet.nt-edit{width:min(560px,94vw);padding:20px 24px 24px;max-height:88v
 .me-tabs{position:relative;display:flex;gap:4px;padding:4px;border-radius:999px;background:#1c1714ee;border:1px solid var(--line)}
 .me-tabs>button{flex:1;height:40px;border-radius:20px;font-size:14px;font-weight:600;color:var(--dim)}.me-tabs>button[aria-pressed=true]{color:var(--on)}
 .me-page .cloud,.me-page .who-box{display:grid;gap:18px}.me-page .who-box:empty{display:none}
-.me-page[data-tab=look] [data-of]:not([data-of~=look]),.me-page[data-tab=guard] [data-of]:not([data-of~=guard]),.me-page[data-tab=devices] [data-of]:not([data-of~=devices]),.me-page[data-tab=acc] [data-of]:not([data-of~=acc]){display:none}
-.me-page[data-tab=look] .cloud{display:none}
+.me-page[data-tab=look] [data-of]:not([data-of~=look]),.me-page[data-tab=spend] [data-of]:not([data-of~=spend]),.me-page[data-tab=guard] [data-of]:not([data-of~=guard]),.me-page[data-tab=devices] [data-of]:not([data-of~=devices]),.me-page[data-tab=acc] [data-of]:not([data-of~=acc]){display:none}
+.me-page[data-tab=look] .cloud,.me-page[data-tab=spend] .cloud{display:none}
 .pass .rear .rq{display:grid;justify-items:center;gap:12px}.pass .rq img{width:190px;height:190px;background:#fff;border-radius:14px;padding:8px}.pass .rq b{font-size:18px;letter-spacing:2px}.pass .rq small{color:var(--dim);font-size:13px}

@@ -7,6 +7,7 @@ import { log } from '../core/log.js';
 import { emit } from '../core/lib.js';
 import { pushProfile, session, v1 } from '../core/session.js';
 import { mountCloud } from './cloud.js';
+import { mountSpend } from './spend.js';
 
 export const profile = {
   get: () => ({ name: host.real ? 'Я' : 'Svat', nick: host.real ? '' : 'svat', bio: host.real ? '' : 'Роблю свого Скайнета', colour: '#bba0dc', photo: '', back: 'dyuny', ...store.get('profile', {}) }),
@@ -14,7 +15,7 @@ export const profile = {
 };
 const RIBBON = ['#bba0dc', '#f0b486', '#a9cf9a', '#a9cbea', '#f0a3b8'];
 
-const TABS = [['look', 'Вигляд'], ['guard', 'Захист'], ['devices', 'Пристрої'], ['acc', 'Акаунт']];
+const TABS = [['look', 'Вигляд'], ['guard', 'Захист'], ['devices', 'Пристрої'], ['spend', 'Розхід'], ['acc', 'Акаунт']];
 let tab = 'look';
 
 export const account = { mount(main) {
@@ -39,10 +40,12 @@ export const account = { mount(main) {
       <div class="me-tabs" role="group" aria-label="Розділи акаунта">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
       <div class="box" data-of="look"><h3>Вигляд перепустки</h3><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></div>
       <div class="box" data-of="acc"><h3>Справи за тиждень: ${total}</h3><div class="week-bars">${week.map((d) => `<div><i style="height:${d.c / max * 100}%"></i><span>${d.n}</span></div>`).join('')}</div></div>
+      <div class="box spending" data-of="spend"></div>
       <div class="cloud">${host.real ? '' : '<div class="box" data-of="guard devices acc"><h3>Акаунт і пристрої</h3><p class="muted">Вхід, пристрої та Skynet Defense працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div></div></div>`;
     $('.me-page', main).dataset.tab = tab;
     swing();
     passQr(p);
+    mountSpend($('.spending', main));
     pills();
     sized.disconnect(); sized.observe($('.me-tabs', main));
     stopCloud?.(); stopCloud = null;

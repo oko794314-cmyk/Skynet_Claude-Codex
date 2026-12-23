@@ -10,6 +10,7 @@ import { sendToChat } from './chat.js';
 /* ---------- Пам’ять: a constellation of facts ---------- */
 const GROUP = [['Навчання', /есе|сесі|пар[аи]|лаб|вчит|універ|школ|екзамен/i], ['Люди', /мам|тат|друг|брат|сестр|олег|подруг/i], ['Ігри', /гр[аи]|cs|steam|катк/i], ['Звички', /./]];
 const SEED = ['Есе треба здати до 24 грудня', 'Любить короткі перекази', 'Друг Олег грає з тобою в CS2', 'Лягаєш о другій ночі', 'Чай, а не кава', 'У CS2 любить вечірні катки'].map((text, i) => ({ id: i + 1, text }));
+const STARTERS = [['Як мене звати', 'Мене звати '], ['Чим я займаюся', 'Я займаюся '], ['Що я слухаю', 'Люблю слухати '], ['Коли лягаю спати', 'Лягаю спати о '], ['У що граю', 'Граю в ']];
 export const memory = { mount(main) {
   let facts = [], sel = null, alive = true;
   const local = () => store.get('facts', null) || SEED;
@@ -36,11 +37,12 @@ export const memory = { mount(main) {
     const s = facts.find((f) => f.id === sel);
     main.innerHTML = `<div class="page sky">${head('Що я знаю про тебе', 'Кожна зірка це один факт. Натисни, щоб виправити чи забути.', btn('Додати факт', 'plus', 'data-f="add"', true))}
       <div class="stars"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines.map(([a, b, c, d, id]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" class="${id === sel && id ? 'on' : ''}"/>`).join('')}</svg><span class="star me" style="left:50%;top:50%"><i></i><b>Ти</b></span>${pts.map((p) => p.id ? `<button type="button" class="star leaf ${p.id === sel ? 'on' : ''}" data-id="${p.id}" style="left:${p.x}%;top:${p.y}%" title="${esc(p.name)}"><i></i><b>${esc(p.name)}</b></button>` : `<span class="star hub" style="left:${p.x}%;top:${p.y}%"><i></i><b>${p.name}</b></span>`).join('')}</div>
-      ${s ? `<div class="box pop"><p>${esc(s.text)}</p><div class="chips-row">${btn('Виправити', 'pencil', 'data-f="edit"', true)}${btn('Забути', 'trash-2', 'data-f="forget"')}</div></div>` : facts.length ? '' : '<p class="muted">Я ще нічого не запам’ятав.</p>'}</div>`;
+      ${s ? `<div class="box pop"><p>${esc(s.text)}</p><div class="chips-row">${btn('Виправити', 'pencil', 'data-f="edit"', true)}${btn('Забути', 'trash-2', 'data-f="forget"')}</div></div>` : facts.length ? '' : `<p class="muted">Я ще нічого не запам’ятав. Почни з одного:</p><div class="chips-row starters">${STARTERS.map(([t], i) => `<button type="button" class="chip" data-f="start" data-i="${i}">${t}</button>`).join('')}</div>`}</div>`;
   }
   main.onclick = async (e) => {
     const id = e.target.closest('[data-id]')?.dataset.id, f = e.target.closest('[data-f]')?.dataset.f;
     if (id) { sel = +id; draw(); }
+    else if (f === 'start') { const [q, begin] = STARTERS[+e.target.closest('[data-i]').dataset.i], t = await ask(q, begin, begin); if (t && t.trim() !== begin.trim()) change(0, t.slice(0, 500)); }
     else if (f === 'add') { const t = await ask('Що запам’ятати', '', 'Наприклад: п’ю чай без цукру'); if (t) change(0, t.slice(0, 500)); }
     else if (f === 'edit') { const s = facts.find((x) => x.id === sel), t = await ask('Виправити факт', s.text); if (t) change(sel, t.slice(0, 500)); }
     else if (f === 'forget') { const s = facts.find((x) => x.id === sel); sel = null; await change(s.id, null); toast('Забув', { label: 'Повернути', run: () => change(0, s.text) }); }

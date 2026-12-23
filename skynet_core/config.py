@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
+from .datadir import data_dir
 
 CORE_DIR = Path(__file__).resolve().parent.parent
 
@@ -39,7 +40,7 @@ class Config:
     command_timeout: int = 120  # seconds for one terminal command
     mcp_config: Path = CORE_DIR / "mcp_servers.json"
     # Memory, reminders and other state live here. None turns memory off (used in tests).
-    data_dir: Path | None = Path.home() / ".skynet"
+    data_dir: Path | None = field(default_factory=data_dir)
     # Screen, mouse and keyboard tools (Windows). Off in tests.
     desktop: bool = False
     # Model that can see images; "" means the main model.
@@ -90,6 +91,8 @@ class Config:
         cfg.vision_model = os.environ.get("SKYNET_VISION_MODEL", "")
         if dd := os.environ.get("SKYNET_DATA_DIR"):
             cfg.data_dir = Path(dd).expanduser()
+        else:
+            cfg.data_dir = data_dir(move=True)  # ~/.skynet becomes ~/Skynet, once
         cfg.orchestrator = os.environ.get("SKYNET_ORCHESTRATOR", "1") != "0"
         cfg.notes_dir = Path(os.environ.get("SKYNET_NOTES_DIR") or Path.home() / "SkynetNotes").expanduser()
         cfg.web = os.environ.get("SKYNET_WEB", "1") != "0"

@@ -288,3 +288,12 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 /* a nicer scroll thumb */
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,color-mix(in srgb,var(--p) 55%,#4a3e35),color-mix(in srgb,var(--p) 22%,#4a3e35)) content-box}
 .sec p.muted .ic{display:inline-block;vertical-align:-3px;margin-right:6px}
+
+/* spending */
+.spend{display:flex;gap:6px;height:150px;align-items:stretch;margin-top:14px}
+.spend button{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;font-size:12px;color:var(--dim);padding:0}
+.spend i{width:100%;border-radius:8px;background:linear-gradient(var(--p1),var(--p2));position:relative;overflow:hidden;animation:grow .7s var(--jelly) both;animation-delay:calc(var(--i)*35ms);transform-origin:bottom;transition:filter .2s,scale .35s var(--jelly)}
+.spend em{position:absolute;left:0;right:0;top:0;background:#0000004d}
+.spend button:hover i,.spend button[aria-pressed=true] i{filter:brightness(1.18);scale:1.12 1}
+@keyframes grow{from{transform:scaleY(0)}}
+.spend-say{color:var(--soft);font-size:14px;margin:10px 0 0;min-height:2.6em}
