@@ -77,7 +77,7 @@ TASKS: list[tuple[list[str], Check, int]] = [
     (["подивись відео https://youtu.be/dQw4w9WgXcQ і зроби з нього сценарій"], lambda r: r.did("watch_video", "dqw4w9wgxcq"), 60),
 ]
 REAL = {"app_settings", "app_mode", "app_control", "day_plan", "briefing", "calculate", "plan", "remember", "forget", "more_tools", "capabilities",
-        "memory_search", "memory_read", "memory_write", "memory_list", "set_reminder", "list_reminders", "cancel_reminder", "save_protocol", "list_protocols"}
+        "memory_search", "memory_read", "memory_write", "memory_list", "save_protocol", "list_protocols"}
 
 
 async def window(run_box: list[Run]) -> None:
@@ -119,7 +119,7 @@ async def main() -> int:
     from skynet_core.full_engine import route
     from skynet_core.memory import Store
 
-    settings = {**keys, **(route(o.model) or {})}
+    settings = {**keys, **(route(o.model) or {}), "auto_look": "off"}  # no screenshots of the person's screen
     box = [Run()]
     for name, t in list(base.REGISTRY.items()):
         if name not in REAL:  # nothing on this PC is touched
