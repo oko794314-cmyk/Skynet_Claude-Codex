@@ -612,6 +612,7 @@ class Agent:
                             res if name in ("capabilities", "weather", "currency_rate", "briefing", "day_plan") else res[:200])
             out = ("\n" if any("\n" in o for o in outs) else "; ").join(outs)
             if not bad:
+                out = re.sub(r" \[[a-z]*\d+\](?=\n|$)", "", out)  # row numbers of the plan are for the model
                 self.answer_text = out[:1].upper() + out[1:]
                 await emit({"type": "text", "text": self.answer_text})
                 self.history += [{"role": "user", "text": text},
