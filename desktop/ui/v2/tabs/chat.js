@@ -35,7 +35,12 @@ export function sendToChat(text, files = []) {
   current = null; pending = { text, files }; openTab('chat'); emit('chat-pending'); }
 
 /* ---------- producing an answer (keeps going while another tab is open) ---------- */
-const changed = () => { save(); emit('chat-changed'); };
+const changed = () => { save(); emit('chat-changed'); tell(); };
+/** The island shows what the answer in progress is doing. */
+function tell() {
+  const m = live?.msg;
+  emit('agent', m ? { label: m.approval ? 'Чекаю твого дозволу' : [...m.steps].reverse().find((s) => s.ok === undefined)?.label || (m.text ? 'Пишу відповідь' : m.status || 'Думаю') } : null);
+}
 function demo(msg, text) {
   const { acts } = parse(text, levels);
   const lines = acts.map((a) => {
@@ -56,7 +61,7 @@ async function answer(chat, text, attached) {
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
-  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); };
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); };
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;
@@ -97,9 +102,12 @@ function stop() {
   const l = live; live = null;
   l.abort.abort();
   l.msg.stopped = true; l.msg.busy = false; delete l.msg.run; delete l.msg.approval; delete l.msg.allowRest; // stopping is not an error
+  tell();
   if (l.runId) api(`/runs/${l.runId}/cancel`, 'POST').catch((e) => toast(e.message));
   touch(); emit('chat-changed');
 }
+
+on('chat-stop', stop);
 
 async function send(text, files = []) {
   if (live) stop();

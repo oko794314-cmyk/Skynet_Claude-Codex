@@ -22,14 +22,14 @@ export function composer(root, o) {
       <div class="pi-bar">
         <div class="pi-model" hidden><button type="button" class="pi-chip" data-pi="models" aria-haspopup="listbox" aria-expanded="false">${icon('brain', 15)}<span class="pi-morph"><b></b></span></button><div class="pi-pop" role="listbox" aria-label="Модель"><i class="pi-hover"></i></div></div>
         <button type="button" class="pi-chip" data-pi="perm" hidden></button>
-        <span class="grow"></span>
-        <button type="button" class="pi-plus" data-pi="file" aria-label="Додати файл">${icon('plus', 19, 2)}</button>
       </div>
+      <button type="button" class="pi-tool pi-attach" data-pi="file" aria-label="Додати файл" title="Додати файл">${icon('paperclip', 18, 2)}</button>
+      <button type="button" class="pi-tool pi-mic" data-pi="mic" aria-label="Сказати голосом" title="Сказати голосом" aria-pressed="false">${icon('mic', 18, 2)}</button>
       <div class="pi-wave" aria-hidden="true">${'<i></i>'.repeat(5)}</div>
-      <button type="button" class="pi-go" data-pi="go"><span class="a-send">${icon('arrow-up', 19, 2.4)}</span><span class="a-mic">${icon('mic', 18, 2)}</span><span class="a-stop"><i></i></span></button>
+      <button type="button" class="pi-go" data-pi="go"><span class="a-send">${icon('arrow-up', 19, 2.4)}</span><span class="a-stop"><i></i></span></button>
       <input type="file" multiple hidden>
     </form></div>`;
-  const box = $('.pi', root), card = $('.pi-card', box), ta = $('textarea', box), pick = $('[type=file]', box), tray = $('.pi-tray>div', box), go = $('.pi-go', box);
+  const box = $('.pi', root), card = $('.pi-card', box), ta = $('textarea', box), pick = $('[type=file]', box), tray = $('.pi-tray>div', box), go = $('.pi-go', box), mic = $('.pi-mic', box);
   const model = $('.pi-model', box), pop = $('.pi-pop', box), perm = $('[data-pi=perm]', box), bars = $$('.pi-wave i', box);
   let files = kept, open = false, rec = null, urls = new Map();
   ta.value = draft;
@@ -38,9 +38,10 @@ export function composer(root, o) {
   const full = () => ta.value.trim() || files.length;
 
   function state() {
-    const running = o.running(), act = rec ? 'stop' : full() ? 'send' : running ? 'stop' : host.real ? 'mic' : 'send';
+    const running = o.running(), act = !full() && running ? 'stop' : 'send';
     go.dataset.act = act;
-    go.setAttribute('aria-label', { send: 'Надіслати', stop: rec ? 'Досить слухати' : 'Стоп', mic: 'Сказати голосом' }[act]);
+    go.setAttribute('aria-label', { send: 'Надіслати', stop: 'Стоп' }[act]);
+    mic.setAttribute('aria-pressed', !!rec);
     go.classList.toggle('idle', act === 'send' && !full());
     box.classList.toggle('open', open || !!full() || !!rec || running);
     box.classList.toggle('has-files', files.length > 0);
@@ -81,6 +82,7 @@ export function composer(root, o) {
   }
   function dictate() {
     if (rec) return rec.stop();
+    if (!host.real) return toast('Голос працює в додатку на ноутбуці');
     hush();
     const before = ta.value, hint = ta.placeholder;
     const over = () => { rec = null; ta.placeholder = hint; bars.forEach((b) => { b.style.scale = ''; }); state(); };
@@ -158,11 +160,9 @@ export function composer(root, o) {
     else if (act === 'perm') {
       const next = perm.dataset.mode === 'ask' ? 'smart' : 'ask';
       try { await api('/agent/permissions', 'PUT', { mode: next }); permission(next); toast(MODES[next][2]); } catch (err) { toast(err.message); }
-    } else if (act === 'go') {
-      const what = go.dataset.act;
-      if (what === 'send') submit();
-      else if (what === 'mic') dictate();
-      else if (rec) rec.stop();
+    } else if (act === 'mic') dictate();
+    else if (act === 'go') {
+      if (go.dataset.act === 'send') submit();
       else o.stop();
     }
   };

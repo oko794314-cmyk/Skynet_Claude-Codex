@@ -134,6 +134,7 @@ function apply(items) {
   if (touched.has('scene')) restoreScene(store.get('scene', {}));
   if (touched.has('city')) weather.setCity(store.get('city', weather.city));
   if (touched.has('profile')) emit('profile');
+  if (touched.has('modes')) emit('modes');
   if (touched.has('home')) emit('home-remote');
   alive = new Set(here().keys());
 }

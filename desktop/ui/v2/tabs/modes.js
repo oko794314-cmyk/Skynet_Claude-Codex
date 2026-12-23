@@ -1,5 +1,5 @@
 // «Режими»: a big dial. The chosen mode stays until it is switched off.
-import { $, $$, icon, esc, store, on, calm, plural, sheet, uid } from '../core/lib.js';
+import { $, $$, icon, esc, store, on, emit, calm, plural, sheet, uid } from '../core/lib.js';
 import { btn, mascot } from '../core/page.js';
 import { apps } from '../core/apps.js';
 import { run, quiet } from '../core/actions.js';
@@ -28,7 +28,7 @@ export const modes = {
     const mine = store.get('modes', null);
     return mine ? [...mine, ...BASE.filter((b) => !mine.some((m) => m.id === b.id))] : BASE;
   },
-  save: (l) => store.set('modes', l),
+  save: (l) => { store.set('modes', l); emit('modes'); },
   get active() { return store.get('mode', null); },
   enter(id) {
     const m = this.all().find((x) => x.id === id); if (!m) return;
@@ -40,8 +40,9 @@ export const modes = {
     if (m.pause) run({ kind: 'music', value: 'pause' }, m.name);
     if (m.timer) run({ kind: 'timer', value: m.timer }, m.name);
     [...new Set([...(m.apps || []), ...(id === 'own' ? store.get('pins', []) : [])])].forEach((a) => run({ kind: 'app', value: a }, m.name));
+    emit('modes');
   },
-  leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); } log.add('power', 'Вимкнув режим'); },
+  leave() { const b = store.get('before-mode', null); store.set('mode', null); quiet.set(0); if (b) { levels.set('volume', b.volume); levels.set('warmth', b.warmth); } log.add('power', 'Вимкнув режим'); emit('modes'); },
 };
 
 // the dial: ten places around the circle (the five modes twice), so it turns without ever jumping
@@ -68,7 +69,7 @@ export const modesTab = { mount(main) {
     page.classList.toggle('night', m.id === 'night');
     $('h1', main).textContent = m.name;
     $('.mh p', main).innerHTML = `Крути коліщатко або скажи «${SAY[m.id] || m.name.toLowerCase()}».<br>Комп’ютер сам підлаштується.`;
-    $('.mh .chips-row', main).innerHTML = btn(act ? 'Вимкнути режим' : `Увімкнути «${m.name}»`, act ? 'power' : 'play', 'data-m="on"', !act) + btn('Налаштувати', 'sliders-horizontal', 'data-m="edit"') + btn('Новий режим', 'plus', 'data-m="new"');
+    $('.mh .chips-row', main).innerHTML = btn(act ? 'Вимкнути' : 'Увімкнути', act ? 'power' : 'play', 'data-m="on"', !act) + [['edit', 'sliders-horizontal', 'Налаштувати режим'], ['new', 'plus', 'Новий режим']].map(([k, i, t]) => `<button type="button" class="round edge" data-m="${k}" aria-label="${t}" title="${t}">${icon(i, 20)}</button>`).join('');
     const names = apps.all().filter((a) => m.apps?.includes(a.id)).map((a) => a.n);
     $('.facts', main).innerHTML = [
       [m.quiet ? 'bell-off' : 'bell', m.quiet ? 'Тиша' : 'Усе чутно', m.quiet ? 'Не відволікаю' : 'Сповіщення приходять'],
@@ -127,5 +128,12 @@ export const modesTab = { mount(main) {
   addEventListener('pointerup', up);
   draw();
   const off = on('apps', draw);
-  return () => { off(); removeEventListener('pointerup', up); main.removeEventListener('wheel', onWheel); main.onclick = null; };
+  // the agent can switch a mode on while this tab is open: turn the dial to it, the short way
+  let seen = modes.active;
+  const offMode = on('modes', () => {
+    const now = modes.active;
+    if (now && now !== seen) { const k = n(), i = modes.all().findIndex((m) => m.id === now); if (i >= 0) pos += mod(i - mod(pos, k) + Math.floor(k / 2), k) - Math.floor(k / 2); }
+    seen = now; draw();
+  });
+  return () => { off(); offMode(); removeEventListener('pointerup', up); main.removeEventListener('wheel', onWheel); main.onclick = null; };
 } };
