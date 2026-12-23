@@ -117,7 +117,7 @@
 .scenes.small{grid-template-columns:repeat(8,minmax(0,1fr));margin-bottom:10px}.scenes.small button{height:44px;padding:0}
 .ribbon{width:34px;height:34px;border-radius:17px;background:var(--c);border:3px solid #1d1714}.ribbon[aria-pressed=true]{outline:2px solid var(--ink)}
 .week-bars{display:flex;gap:10px;height:110px}.week-bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;font-size:13px;color:var(--dim)}.week-bars i{width:100%;min-height:5px;border-radius:6px;background:linear-gradient(var(--p1),var(--p2))}
-.settings nav{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}.settings .view{display:grid;gap:14px;max-width:760px}.settings .view h3{margin:4px 0 0}.settings .ph .field{width:240px}
+.settings .view{display:grid;gap:14px;max-width:760px}.settings .view h3{margin:4px 0 0}.settings .ph .field{width:240px}
 
 @container(max-width:760px){
   .facts{grid-template-columns:1fr 1fr}.athome .cols,.me-page{grid-template-columns:minmax(0,1fr)}.me-page .right{padding-top:0}.me-page{padding-top:0;gap:20px}
@@ -165,3 +165,11 @@ dialog.sheet.nt-edit{width:min(560px,94vw);padding:20px 24px 24px;max-height:88v
 .nt-edit>.btn{align-self:flex-start}
 
 .steps3{display:grid;gap:12px;margin:14px 0;padding-left:22px}.steps3 li{line-height:1.6}.steps3 .btn{margin-left:8px;vertical-align:middle}.joined{font-weight:600}.joined.ok{color:var(--p)}.link{margin-top:14px}
+
+/* account: the pass on the left, one drawer at a time on the right */
+.me-tabs{position:relative;display:flex;gap:4px;padding:4px;border-radius:999px;background:#1c1714ee;border:1px solid var(--line)}
+.me-tabs>button{flex:1;height:40px;border-radius:20px;font-size:14px;font-weight:600;color:var(--dim)}.me-tabs>button[aria-pressed=true]{color:var(--on)}
+.me-page .cloud,.me-page .who-box{display:grid;gap:18px}.me-page .who-box:empty{display:none}
+.me-page[data-tab=look] [data-of]:not([data-of~=look]),.me-page[data-tab=guard] [data-of]:not([data-of~=guard]),.me-page[data-tab=devices] [data-of]:not([data-of~=devices]),.me-page[data-tab=acc] [data-of]:not([data-of~=acc]){display:none}
+.me-page[data-tab=look] .cloud{display:none}
+.pass .rear .rq{display:grid;justify-items:center;gap:12px}.pass .rq img{width:190px;height:190px;background:#fff;border-radius:14px;padding:8px}.pass .rq b{font-size:18px;letter-spacing:2px}.pass .rq small{color:var(--dim);font-size:13px}

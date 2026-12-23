@@ -28,3 +28,20 @@ export function ask(title, value = '', hint = '', ok = 'Зберегти') {
     });
   });
 }
+
+/** The highlight under the chosen option (`aria-pressed`) slides there from where it was, also
+    across a redraw when the same `spots` map is passed again. */
+export function glide(groups, spots) {
+  groups.forEach((g) => {
+    const on = g.querySelector(':scope>[aria-pressed=true]'), first = g.querySelector(':scope>button');
+    if (!first) return;
+    const key = Object.keys(first.dataset).join() + (first.dataset.pref || '');
+    let pill = g.querySelector(':scope>.glide');
+    if (!pill) {
+      pill = document.createElement('i'); pill.className = 'glide'; g.prepend(pill); g.classList.add('glides');
+      const was = spots.get(key); if (was) { Object.assign(pill.style, was); pill.getBoundingClientRect(); }
+    }
+    const to = on ? { left: `${on.offsetLeft}px`, top: `${on.offsetTop}px`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px`, opacity: '1' } : { opacity: '0' };
+    Object.assign(pill.style, to); if (on?.offsetWidth) spots.set(key, to);
+  });
+}
