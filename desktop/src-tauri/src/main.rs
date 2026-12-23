@@ -404,11 +404,19 @@ fn from_config(name: &str) -> Option<PathBuf> {
     if line.is_empty() { None } else { Some(PathBuf::from(line)) }
 }
 
+/// Тека `name` поруч з програмою: так влаштована встановлена версія (scripts/build_release.py), де ядро
+/// і Python лежать усередині й не потрібні ні setup.bat, ні файли налаштувань від build-app.bat.
+fn bundled(name: &str) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.join(name);
+    dir.is_dir().then_some(dir)
+}
+
 /// Каталог ядра (корінь репозиторію Skynet_Claude-Codex): SKYNET_CORE_DIR, далі `core-dir.txt`, далі два рівні вгору
 /// від `desktop/src-tauri` (розробка). Імена свої, щоб не зачепити налаштування старого Skynet5 у тій самій теці.
 fn backend_dir() -> PathBuf {
     std::env::var_os("SKYNET_CORE_DIR")
         .map(PathBuf::from)
+        .or_else(|| bundled("core"))
         .or_else(|| from_config("core-dir.txt"))
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
@@ -418,6 +426,9 @@ fn python(dir: &PathBuf) -> PathBuf {
     let mut options: Vec<PathBuf> = Vec::new();
     if let Some(p) = std::env::var_os("SKYNET_CORE_PYTHON") {
         options.push(PathBuf::from(p));
+    }
+    if let Some(p) = bundled("python") {
+        options.push(p.join("python.exe"));
     }
     if let Some(p) = from_config("core-python.txt") {
         options.push(p);
@@ -440,6 +451,7 @@ fn spawn_backend(port: u16, token: &str) -> Result<Child, String> {
         .env("SKYNET_EXIT_ON_STDIN_EOF", "1")
         .env("PYTHONUTF8", "1")
         .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONNOUSERSITE", "1") // чужі пакети з профілю користувача не мають ламати ядро
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
