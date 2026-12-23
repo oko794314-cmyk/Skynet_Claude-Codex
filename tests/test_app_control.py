@@ -288,3 +288,11 @@ async def test_brief_names_what_is_late_and_what_clashes(plan):
     plan.add("Монтаж", (today + timedelta(days=1)).isoformat(), "10:00")
     out = await dayplan.brief({}, now)
     assert "не відмічено: 09:00 Лист" in out and "Накладка: дві справи о 15:00" in out and "Завтра 1 справа, перша: 10:00 Монтаж" in out
+
+
+def test_own_day_is_not_searched_on_the_internet():
+    from skynet.runguard import needs_fresh
+
+    assert not needs_fresh("Склади мені план на сьогодні: спитай, що важливо")
+    assert not needs_fresh("які справи на сьогодні")
+    assert needs_fresh("курс долара на сьогодні") and needs_fresh("яка погода, склади план на сьогодні")
