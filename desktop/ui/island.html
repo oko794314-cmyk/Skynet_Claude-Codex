@@ -89,7 +89,7 @@ html,body{margin:0;height:100%;background:transparent!important;overflow:hidden;
     if (e.source !== f.contentWindow || e.origin !== location.origin || !e.data) return;
     const m = e.data;
     if (m.type === "skynet-media-control") mediaCtl(m.action);
-    else if (m.type === "skynet-task-action" && bc) bc.postMessage({ type: "island-to-main", msg: m }); // задачі живуть у головному вікні
+    else if ((m.type === "skynet-task-action" || m.type === "skynet-tasks-changed") && bc) bc.postMessage({ type: "island-to-main", msg: m }); // задачі живуть у головному вікні
     else if ((m.type === "skynet-tasks-hello" || m.type === "skynet-activity-hello") && bc) bc.postMessage({ type: "hello" });
     else if (m.type === "skynet-island-act") { // швидкі дії з «Головної»: виконує головне вікно
       if (m.action === "focus") desk("focus_main");

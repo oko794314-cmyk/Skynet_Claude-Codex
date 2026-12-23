@@ -98,7 +98,7 @@ export function say(n) {
 export function pin(n) { pinned = n; shown = ''; drawIsle(); }
 /** What the agent is doing right now, seen on every tab:
     null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}]}. */
-export function work(w) { doing = w; if (!w) unfolded = false; drawIsle(); }
+export function work(w) { doing = w; if (!w) unfolded = false; emit('work', w); drawIsle(); }
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
 
 const bubble = (inner, cls = '') => `<i class="ib ${cls}">${inner}</i>`;
