@@ -1,4 +1,5 @@
 // «Ранок»: the day as a mountain ridge. Every task with a time stands on its own point of the ridge.
+import { host } from '../core/host.js';
 import { $, icon, esc, store, toast, on, dayKey, pad, plural, clamp, calm } from '../core/lib.js';
 import { head, btn, ask } from '../core/page.js';
 import { tasks } from '../core/tasks.js';
@@ -41,7 +42,7 @@ export const morning = { mount(main) {
       <div class="cards">
         <button type="button" class="note" data-d="history">${icon('check', 22)}<span>${done ? `${done} із ${list.length} уже зроблено` : `У плані ${list.length} ${plural(list.length, 'справа', 'справи', 'справ')}, натисни на неї, коли зробиш`}</span></button>
         <button type="button" class="note" data-d="weather">${icon(w.icon || 'sun', 22)}<span>${w.sample ? 'Погода за вікном з’явиться в додатку' : `${w.t}° за вікном, вітер ${w.wind ?? 0} км/год`}</span></button>
-        <button type="button" class="note l" data-d="mail">${icon('mail', 22)}<span>Пошту розберу, коли під’єднаєш її в Плагінах</span></button>
+        ${host.real ? '' : `<button type="button" class="note l" data-d="mail">${icon('mail', 22)}<span>Пошту розберу, коли під’єднаєш її в Плагінах</span></button>`}
       </div></div>`;
     drawn = true;
     main.dataset.tell = `${hello}. ${text}`;

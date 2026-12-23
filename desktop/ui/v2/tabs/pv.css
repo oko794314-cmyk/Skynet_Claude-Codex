@@ -207,3 +207,4 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .set .seg{flex:none;max-width:100%}.set .seg button{flex:none;padding:0 14px;white-space:nowrap}
 .set .seg:has([data-perm]) button{white-space:normal}
 .sec .live{height:190px;max-height:190px;aspect-ratio:auto;width:100%;flex:none;margin-bottom:10px}
+.chat>header .chip{min-width:0;flex:0 1 auto}.chat .model{min-width:0;flex:0 1 auto}

@@ -1,6 +1,6 @@
 // Scenarios: first the list of what you already have, then the node editor of one of them.
 // Same node types, ports and saved format as the core. In a browser a small runner walks the graph here.
-import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm } from '../core/lib.js';
+import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on } from '../core/lib.js';
 import { head, btn, mascot, ask, choose } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
 import { say } from '../core/shell.js';
@@ -40,10 +40,37 @@ const examples = () => [
   chain('ex4', 'Іду спати', 'moon', 'на добраніч', [['act:music', { value: 'pause' }], ['act:warmth', { value: 70 }], ['act:volume', { value: 10 }]]),
 ];
 let demo = null; // the same examples for the whole visit, until something is saved
+let remote = []; // in the app the scenarios live in the core; this is the last list it gave
 export const flows = {
-  all: () => store.get('flows', null) || (demo ||= examples()),
-  save: (l) => store.set('flows', l),
+  all: () => (host.real ? remote : store.get('flows', null) || (demo ||= examples())),
+  save(l) {
+    if (!host.real) return store.set('flows', l);
+    remote = l;
+    l.filter((s) => String(s.id).startsWith('new')).forEach(async (s) => { // made elsewhere in the window («Покажи раз»)
+      try { s.id = (await api('/scenarios', 'POST', s)).id; } catch (e) { toast(e.message); }
+    });
+    return true;
+  },
 };
+on('host', async () => { if (host.real) try { remote = await api('/scenarios'); } catch { /* the tab asks again */ } });
+
+/** Runs a scenario the core has: its questions come on top of any tab, its messages into the island. */
+export async function runRemote(sc) {
+  try {
+    const r = await api(`/scenarios/${sc.id}/run`, 'POST', { text: '' });
+    say({ icon: 'workflow', text: `Виконую «${sc.name}»`, always: true });
+    await stream(`/runs/${r.run_id}/events`, new AbortController().signal, (kind, d) => {
+      if (kind === 'approval.requested') sheet(d.label || 'Продовжити?', (b, close) => {
+        let yes = false;
+        b.innerHTML = `${btn('Так', 'check', 'data-y', true)}${btn('Ні', 'x', 'data-n')}`;
+        b.onclick = (e) => { if (e.target.closest('button')) { yes = !!e.target.closest('[data-y]'); close(); } };
+        b.closest('dialog').addEventListener('close', () => api(`/runs/${r.run_id}/approvals/${d.id}`, 'POST', { approved: yes }).catch((e) => toast(e.message)));
+      });
+      else if (kind === 'error') toast(d.message);
+      else if (kind === 'message.completed' && d.text) say({ icon: 'workflow', text: d.text.slice(0, 160), always: true });
+    });
+  } catch (e) { toast(e.message); }
+}
 
 const fill = (v, vars) => String(v ?? '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k) => vars[k] ?? '');
 /** The browser runner. `mark(nodeId, state)` lights the block being done. */
@@ -379,6 +406,6 @@ export function mount(main) {
   };
 
   showList();
-  if (host.real) Promise.all([api('/scenarios/nodes'), api('/scenarios')]).then(([c, l]) => { if (!alive) return; catalog = [...c.nodes, ...c.tools]; list = l; showList(); }).catch((e) => toast(e.message));
+  if (host.real) Promise.all([api('/scenarios/nodes'), api('/scenarios')]).then(([c, l]) => { if (!alive) return; catalog = [...c.nodes, ...c.tools]; list = remote = l; showList(); }).catch((e) => toast(e.message));
   return () => { alive = false; off(); halt(); main.onclick = null; };
 }
