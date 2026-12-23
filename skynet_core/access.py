@@ -54,7 +54,7 @@ class Access:
         self.workspace = Path(workspace).expanduser().resolve()
         self.file = Path(data_dir) / "access.json" if data_dir else None
         if data_dir:
-            self.secrets = [_norm((Path(data_dir) / n).resolve()) for n in ("account.session", "accounts", "browser-profile")]
+            self.secrets = [_norm((Path(data_dir) / n).resolve()) for n in ("account.session", "accounts", "browser-profile", "plugins-auth")]
         if self.file and self.file.is_file():
             try:
                 self._apply(json.loads(self.file.read_text(encoding="utf-8")))

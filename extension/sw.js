@@ -1,5 +1,6 @@
-// SkyNet's hand in the browser the person already has open. It touches only soundcloud.com tabs, never brings a tab
-// or a window to the front, and talks only to SkyNet on this computer.
+// SkyNet's hand in the browser the person already has open: music in a soundcloud.com tab, and the tabs themselves
+// (list, open, switch, close, group) for the Chrome plugin. It talks only to SkyNet on this computer. The text of other
+// sites is readable only after the person clicks the SkyNet icon and agrees; music never brings a tab to the front.
 const CORE = 'ws://127.0.0.1:8797';
 const SITE = 'https://soundcloud.com/*';
 let ws = null, beat = 0;
@@ -98,6 +99,54 @@ const DO = {
   async state() { const tab = await pick(); return tab ? say(await inPage(tab, look)) : fail('no-tab', 'вкладки SoundCloud немає'); },
 };
 
+/* ---------- the Chrome plugin: the person's tabs ---------- */
+const SITES = { origins: ['https://*/*', 'http://*/*'] };
+const brief = (t) => ({ id: t.id, title: (t.title || '').slice(0, 140), url: t.url || t.pendingUrl || '', active: t.active, audible: !!t.audible, pinned: t.pinned });
+const tabOf = (id) => chrome.tabs.get(id).catch(() => null);
+const GONE = fail('no-tab', 'такої вкладки вже немає');
+async function front(tab) { // a window in the background shows the tab only once it is focused
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true });
+}
+function pageText() {
+  const pick = document.querySelector('main, article, [role=main]'), all = document.body?.innerText || '';
+  const main = pick?.innerText || '';
+  return { title: document.title, text: (main.length > 400 ? main : all).replace(/\n{3,}/g, '\n\n').slice(0, 20000) };
+}
+Object.assign(DO, {
+  async 'tabs.list'() {
+    const at = await chrome.windows.getLastFocused().catch(() => null);
+    return { ok: true, items: (await chrome.tabs.query({})).map((t) => ({ ...brief(t), focused: t.windowId === at?.id })) };
+  },
+  async 'tabs.open'({ url, background }) {
+    if (url && !/^https?:\/\//i.test(url)) return fail('bad', 'відкриваю лише адреси http і https');
+    const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+    if (!w) { const made = await chrome.windows.create(url ? { url } : {}); return { ok: true, id: made.tabs?.[0]?.id }; }
+    const tab = await chrome.tabs.create({ windowId: w.id, active: !background, ...(url ? { url } : {}) });
+    if (!background) await front(tab);
+    return { ok: true, id: tab.id };
+  },
+  async 'tabs.go'({ id }) { const tab = await tabOf(id); if (!tab) return GONE; await front(tab); return { ok: true, title: tab.title }; },
+  async 'tabs.close'({ ids }) {
+    const l = (await Promise.all(ids.map(tabOf))).filter(Boolean); if (!l.length) return GONE;
+    await chrome.tabs.remove(l.map((t) => t.id));
+    return { ok: true, count: l.length, titles: l.map((t) => (t.title || '').slice(0, 60)) };
+  },
+  async 'tabs.reopen'() { const s = await chrome.sessions.restore().catch(() => null); return s ? { ok: true, title: s.tab?.title || 'вікно' } : fail('nothing', 'немає що повертати'); },
+  async 'tabs.arrange'({ action, ids, name }) {
+    const l = (await Promise.all(ids.map(tabOf))).filter(Boolean); if (!l.length) return GONE;
+    if (action === 'group') { const g = await chrome.tabs.group({ tabIds: l.map((t) => t.id) }); if (name) await chrome.tabGroups.update(g, { title: name }); }
+    else for (const t of l) await chrome.tabs.update(t.id, { pin: { pinned: true }, unpin: { pinned: false }, mute: { muted: true }, unmute: { muted: false } }[action] || {});
+    return { ok: true, count: l.length };
+  },
+  async 'tabs.read'({ id }) {
+    const tab = await tabOf(id); if (!tab) return GONE;
+    if (!/^https?:/.test(tab.url || '')) return fail('bad', 'це службова сторінка Chrome, її не прочитати');
+    if (!await chrome.permissions.contains({ origins: [`${new URL(tab.url).origin}/*`] })) return fail('access', 'читати сторінки ще не дозволено: клацни значок SkyNet біля адресного рядка і натисни «Дозволити»');
+    return { ok: true, ...await inPage(tab, pageText) };
+  },
+});
+
 /* ---------- the link with SkyNet ---------- */
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const news = async () => send({ type: 'tabs', count: (await tabs()).length });
@@ -105,6 +154,7 @@ function connect() {
   if (ws && ws.readyState < 2) return;
   const me = (ws = new WebSocket(CORE));
   me.onopen = () => {
+    send({ type: 'hello', version: chrome.runtime.getManifest().version });
     news();
     chrome.action.setTitle({ title: 'SkyNet: з’єднано' });
     clearInterval(beat); beat = setInterval(() => send({ type: 'ping' }), 20000); // also keeps this worker awake
@@ -121,7 +171,7 @@ chrome.alarms.create('link', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
-chrome.action.onClicked.addListener(connect);
+chrome.action.onClicked.addListener(() => { chrome.permissions.request(SITES); connect(); }); // Chrome itself asks; «no» keeps everything but reading
 chrome.tabs.onUpdated.addListener((_, c, t) => { if (c.status === 'complete' && t.url?.startsWith('https://soundcloud.com/')) { connect(); news(); } });
 chrome.tabs.onRemoved.addListener(news);
 connect();

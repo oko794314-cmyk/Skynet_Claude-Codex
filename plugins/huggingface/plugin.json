@@ -1,0 +1,35 @@
+{
+ "id": "huggingface",
+ "name": "Hugging Face",
+ "letter": "H",
+ "category": "Для розробки",
+ "icon": "bot",
+ "color": "#f2d27c",
+ "description": "Шукає моделі, набори даних і демо",
+ "apps": [
+  "hugging face",
+  "huggingface",
+  "хагінгфейс"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "HF_TOKEN",
+   "label": "Токен Hugging Face (можна без нього)",
+   "url": "https://huggingface.co/settings/tokens",
+   "optional": true
+  }
+ ],
+ "mcp": {
+  "url": "https://huggingface.co/mcp",
+  "headers": {
+   "Authorization": "Bearer ${HF_TOKEN}"
+  }
+ },
+ "ideas": [
+  "Знайди маленьку модель для розпізнавання мови"
+ ],
+ "version": "1"
+}

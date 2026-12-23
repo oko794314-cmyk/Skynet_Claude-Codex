@@ -1,17 +1,25 @@
 {
  "id": "powerpoint",
  "name": "PowerPoint",
- "description": "слайдшоу, слайди, експорт у PDF",
- "version": "1",
+ "description": "Презентації: створює й показує",
+ "version": "2",
  "letter": "P",
  "apps": [
   "powerpoint",
+  "паверпоінт",
   "павер поінт",
-  "презентація"
+  "презентація",
+  "презентацію"
  ],
  "permissions": [
   "windows",
   "input",
   "files"
+ ],
+ "category": "Робота й навчання",
+ "icon": "presentation",
+ "color": "#f0a287",
+ "ideas": [
+  "Зроби презентацію про SkyNet на 6 слайдів"
  ]
 }

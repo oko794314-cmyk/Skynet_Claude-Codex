@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from . import catalog, config, dataset, health, llm, memory, modes, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
+from . import catalog, config, dataset, health, llm, memory, modes, plugs, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
 from .tools import base
 
 # Importing the modules registers their tools.
@@ -69,7 +69,7 @@ def system_prompt(cfg: dict[str, Any], groups: set[str] | None = None, local: bo
     f = memory.facts()
     facts = ("Що відомо про людину:\n" + "\n".join(f"- {x}" for x in f)) if f else ""
     text = SYSTEM.format(home=winenv.home(),
-                         film_site=cfg.get("film_site"), facts=facts)
+                         film_site=cfg.get("film_site"), facts=plugs.line().lstrip("\n") + ("\n" if plugs.line() and facts else "") + facts)
     persona = str(cfg.get("persona") or "").strip()
     if persona:  # «Поведінка» from the main window's settings: how to talk, never above the rules
         text += "\nЯк спілкуватись (налаштування людини, правила вище важливіші):\n" + persona[:1500]
@@ -169,7 +169,7 @@ def group_of(tool_name: str) -> str:
 def pick_groups(text: str, history: list[dict[str, Any]]) -> set[str]:
     low = text.lower()
     groups = {g for g, kws in KEYWORDS.items() if any(k in low for k in kws)}
-    groups |= {g for g, rx in SHORT_NAMES.items() if rx.search(low)}
+    groups |= {g for g, rx in SHORT_NAMES.items() if rx.search(low)} | plugs.match(text)
     for m in history[-12:]:  # keep what this conversation has been using
         for c in m.get("calls", []) if m["role"] == "assistant" else []:
             g = group_of(c["name"])
@@ -206,7 +206,7 @@ def local_level(cfg: dict[str, Any], level: str | None, step: int, history: list
            + "; ".join(f"{g} ({h})" for g, h in GROUP_HELP.items()) + ".",
            {"group": {"type": "string", "enum": list(GROUPS)}}, ["group"], timeout=2, category="internal")
 def more_tools(group: str) -> str:
-    return "додано: " + ", ".join(sorted(GROUPS[group]))
+    return "додано: " + ", ".join(sorted(GROUPS[group])) + plugs.instructions(group)
 
 
 # After these, Skynet looks at the screen by itself, so the model checks what really happened.
@@ -646,7 +646,7 @@ class Agent:
                     note += "\n[Що було раніше (це довідка, НЕ завдання):\n" + recent + "]"
         except Exception:  # noqa: BLE001
             pass
-        note += done_note
+        note += done_note + ("" if hello else plugs.note(goal))
         if hello and runguard.is_morning(text):
             try:
                 note += "\n[Брифінг, вплети найважливіше у відповідь двома-трьома реченнями:\n" + await dayplan.brief(cfg) + "]"

@@ -1,8 +1,4 @@
 # PowerPoint
-- Відкрити програму: open_app("PowerPoint"). Відкрити файл: find_files → open_file (.pptx).
-- Слайдшоу: F5 з початку, Shift+F5 з поточного слайда, Esc завершити. Далі: Right/PageDown, назад: Left/PageUp, B — чорний екран.
-- Новий слайд: Ctrl+M. Зберегти: Ctrl+S. Зберегти як (у т.ч. PDF): F12 і в «Тип файлу» обрати PDF.
-- Перед натисканням клавіш: focus_window на вікно PowerPoint (у назві є «PowerPoint»).
-- Перевір результат: ui_elements або look_at_screen (видно номер слайда чи режим показу).
-- Не видаляй слайди й не перезаписуй файли без прохання.
-- Без відкриття PowerPoint: прочитати слайди — office_read; нова презентація — powerpoint_create (title + slides [{title, bullets}]). Потім open_file і F5 для показу.
+- Нова презентація: make_presentation, зміст придумай сам, якісно. Відкрити: open_path, показ: f5, з поточного слайда shift+f5, вийти esc.
+- Під час показу: далі right, назад left, чорний екран b. Як PDF: f12 і тип файлу PDF.
+- Наявні слайди не видаляй без прохання.

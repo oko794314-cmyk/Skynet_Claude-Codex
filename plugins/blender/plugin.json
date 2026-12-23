@@ -1,0 +1,33 @@
+{
+ "id": "blender",
+ "name": "Blender",
+ "letter": "B",
+ "category": "Робота й навчання",
+ "icon": "box",
+ "color": "#f0a35e",
+ "description": "Будує й змінює 3D-сцени в Blender",
+ "apps": [
+  "blender",
+  "блендер"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "blender-mcp"
+  ],
+  "env": {
+   "DISABLE_TELEMETRY": "true"
+  }
+ },
+ "steps": [
+  "Встанови в Blender доповнення BlenderMCP (addon.py з github.com/ahujasid/blender-mcp)",
+  "У Blender: клавіша N → BlenderMCP → Connect"
+ ],
+ "ideas": [
+  "Додай у сцену стіл і лампу"
+ ],
+ "version": "1"
+}

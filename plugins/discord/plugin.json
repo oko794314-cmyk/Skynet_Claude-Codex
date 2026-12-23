@@ -1,8 +1,8 @@
 {
  "id": "discord",
  "name": "Discord",
- "description": "голосові канали, мікрофон",
- "version": "1",
+ "description": "Мікрофон, канали й повідомлення; з ботом читає твій сервер",
+ "version": "2",
  "letter": "D",
  "apps": [
   "discord",
@@ -13,5 +13,25 @@
   "windows",
   "input",
   "messages"
+ ],
+ "native": "discord",
+ "category": "Спілкування",
+ "icon": "headphones",
+ "color": "#aab0f4",
+ "secrets": [
+  {
+   "name": "DISCORD_BOT_TOKEN",
+   "label": "Токен свого бота (не обов’язково)",
+   "url": "https://discord.com/developers/applications",
+   "optional": true
+  }
+ ],
+ "steps": [
+  "Без токена працюють клавіші й чати через програму",
+  "Щоб SkyNet читав твій сервер: створи бота, увімкни Message Content Intent, додай його на сервер і встав токен"
+ ],
+ "ideas": [
+  "Вимкни мікрофон у Discord",
+  "Що писали в загальному каналі?"
  ]
 }

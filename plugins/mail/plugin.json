@@ -1,0 +1,65 @@
+{
+ "id": "mail",
+ "native": "mail",
+ "name": "Gmail і пошта",
+ "letter": "@",
+ "category": "Спілкування",
+ "icon": "mail",
+ "color": "#f0a3a3",
+ "description": "Розбирає листи, пише чернетки, надсилає після твого «так»",
+ "apps": [
+  "gmail",
+  "пошта",
+  "пошті",
+  "пошту",
+  "поштою",
+  "мейл",
+  "імейл",
+  "email",
+  "лист",
+  "листи",
+  "листів",
+  "листа"
+ ],
+ "permissions": [
+  "messages",
+  "web"
+ ],
+ "trust": {
+  "write": "ask"
+ },
+ "secrets": [
+  {
+   "name": "MAIL_ADDRESS",
+   "label": "Твоя адреса, напр. imya@gmail.com",
+   "secret": false
+  },
+  {
+   "name": "MAIL_PASSWORD",
+   "label": "Пароль додатка (для Gmail 16 літер)",
+   "url": "https://myaccount.google.com/apppasswords"
+  },
+  {
+   "name": "MAIL_IMAP",
+   "label": "Сервер IMAP, якщо пошта не Gmail, ukr.net чи iCloud",
+   "secret": false,
+   "optional": true
+  },
+  {
+   "name": "MAIL_SMTP",
+   "label": "Сервер SMTP, якщо пошта інша",
+   "secret": false,
+   "optional": true
+  }
+ ],
+ "steps": [
+  "Увімкни двоетапну перевірку в Google",
+  "Створи «пароль додатка» за посиланням і встав сюди. Звичайний пароль не підійде"
+ ],
+ "ideas": [
+  "Що нового в пошті?",
+  "Знайди лист із квитками",
+  "Підготуй відповідь на останній лист"
+ ],
+ "version": "1"
+}

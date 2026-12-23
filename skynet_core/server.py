@@ -86,7 +86,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, mcp_conn):
+        async with open_agent(cfg, confirm=confirm, llm=llm, channel="api") as (agent, _):
             app.state.agent = agent
             if llm is None:
                 from .llm import preload
@@ -123,12 +123,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             scenarios.share_with_agent()
             scenarios.loop = asyncio.get_running_loop()
             scenarios.sync_hotkeys()  # «Ctrl+Alt+1» starts a scenario even when the window is hidden
-            agent.plugins.mcp = mcp_conn
             agent.plugins.box = getattr(agent, "all_tools", None) or agent.tools
-            from .desktop_api import save_env as _save_env
-
-            agent.plugins.save_env = _save_env
-            mcp_start = asyncio.create_task(agent.plugins.start_enabled())  # MCP plugins start in the background
+            agent.plugins.chat = llm is None  # tests with a scripted model use the classic engine only
+            agent.plugins.share()
+            await agent.plugins.start_enabled()  # they connect in the background
 
             async def scenario_clock() -> None:  # scenarios with a schedule start on their minute
                 while True:
@@ -159,7 +157,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 for t in core_bg:
                     t.cancel()
                 clock.cancel()
-                mcp_start.cancel()
+                await agent.plugins.stop()
                 accounts.stop()  # closes the public address of the account server
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
 

@@ -139,6 +139,10 @@ def route(model: str) -> dict[str, Any] | None:
 
 
 def label(tool: str) -> tuple[str, str]:
+    from skynet import plugs
+
+    if title := plugs.label(tool):
+        return title, "tool"
     return LABELS.get(tool, (tool.replace("_", " "), "tool"))
 
 
