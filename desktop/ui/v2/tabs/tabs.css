@@ -177,10 +177,10 @@ dialog.sheet.nt-edit{width:min(560px,94vw);padding:20px 24px 24px;max-height:88v
 .steps3{display:grid;gap:12px;margin:14px 0;padding-left:22px}.steps3 li{line-height:1.6}.steps3 .btn{margin-left:8px;vertical-align:middle}.joined{font-weight:600}.joined.ok{color:var(--p)}.link{margin-top:14px}
 
 /* account: the pass on the left, one drawer at a time on the right */
-.me-tabs{position:relative;display:flex;gap:4px;padding:4px;border-radius:999px;background:#1c1714ee;border:1px solid var(--line)}
-.me-tabs>button{flex:1;height:40px;border-radius:20px;font-size:14px;font-weight:600;color:var(--dim)}.me-tabs>button[aria-pressed=true]{color:var(--on)}
+.me-tabs{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;border-radius:24px;background:#1c1714ee;border:1px solid var(--line)}
+.me-tabs>button{display:grid;justify-items:center;gap:3px;padding:12px 6px;border-radius:18px;font-size:14px;color:var(--dim);text-align:center}.me-tabs>button b{font-size:15px}.me-tabs>button small{font-size:11.5px;opacity:.8;line-height:1.25}.me-tabs>button[aria-pressed=true]{color:var(--on)}
 .me-page .cloud,.me-page .who-box{display:grid;gap:18px}.me-page .who-box:empty{display:none}
-.me-page[data-tab=look] [data-of]:not([data-of~=look]),.me-page[data-tab=spend] [data-of]:not([data-of~=spend]),.me-page[data-tab=guard] [data-of]:not([data-of~=guard]),.me-page[data-tab=devices] [data-of]:not([data-of~=devices]),.me-page[data-tab=acc] [data-of]:not([data-of~=acc]){display:none}
+.me-page[data-tab=look] [data-of]:not([data-of~=look]),.me-page[data-tab=spend] [data-of]:not([data-of~=spend]),.me-page[data-tab=guard] [data-of]:not([data-of~=guard]),.me-page[data-tab=devices] [data-of]:not([data-of~=devices]){display:none}
 .me-page[data-tab=look] .cloud,.me-page[data-tab=spend] .cloud{display:none}
 .pass .rear .rq{display:grid;justify-items:center;gap:12px}.pass .rq img{width:190px;height:190px;background:#fff;border-radius:14px;padding:8px}.pass .rq b{font-size:18px;letter-spacing:2px}.pass .rq small{color:var(--dim);font-size:13px}
 .evs{display:grid;gap:8px;margin-bottom:10px}.ev{display:flex;align-items:center;gap:9px}.ev select{flex:1.3;min-width:0}.ev input{flex:1;min-width:0}.ev input.short{flex:0 0 84px}.ev em{font-style:normal;color:var(--dim)}.ev .round{flex:none}
@@ -197,3 +197,8 @@ dialog.sheet.nt-edit{width:min(560px,94vw);padding:20px 24px 24px;max-height:88v
 .rec-steps li.fresh{animation:up .45s var(--ease) both}.rec-steps li>i{width:46px;height:46px;border-radius:13px;background:#f5ebdd;color:#2a1f17;display:grid;place-items:center;flex:none}
 .rec-steps li>span{flex:1;min-width:0}.rec-steps small{display:block;color:var(--dim);font-size:12px}
 .rec-steps li.wait>i{background:#2a221d;animation:twinkle 1.6s infinite}
+@container (max-width:560px){.me-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pass .rear{gap:4px;padding:24px 20px;justify-content:flex-start}.pass .rear .lab{text-transform:uppercase;letter-spacing:.12em;font-size:11px;margin-top:8px}.pass .rear h2{color:var(--p)}.pass .rear p{font-size:14px;line-height:1.5}
+.pass .rear ul{list-style:none;padding:0;margin:4px 0;width:100%;display:grid;gap:7px}.pass .rear li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:13px;background:#ffe6cd0f;font-size:14px;text-align:left}.pass .rear li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pass .rear li i{width:8px;height:8px;border-radius:4px;background:#a9cf9a;box-shadow:0 0 8px #a9cf9a}
+.pass.flip .rear li{animation:up .45s var(--ease) both;animation-delay:calc(.25s + var(--i) * 80ms)}
+.me-tabs .pill,.me-tabs>i{border-radius:18px!important}
