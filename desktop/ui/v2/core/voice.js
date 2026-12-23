@@ -78,7 +78,8 @@ export function listen(fn) {
     node.onaudioprocess = (e) => {
       if (over) return;
       const data = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(data));
-      const loud = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length) > 0.015, now = Date.now();
+      const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length), loud = rms > 0.015, now = Date.now();
+      fn.level?.(rms);
       if (loud) { heard = true; quietAt = now; }
       if ((heard && now - quietAt > 1600) || now - started > 60000 || (!heard && now - started > 9000)) stop();
     };

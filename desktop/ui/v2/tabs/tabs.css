@@ -3,42 +3,11 @@
 .check input{accent-color:var(--p)}
 .empty-state{display:grid;justify-items:center;gap:18px;text-align:center;color:var(--dim);padding:40px 0}
 
-/* chat */
-#main.t-chat{overflow:hidden}
-.chat{display:flex;flex-direction:column;height:100%;max-width:860px;margin:0 auto;padding:12px 20px 16px}
-.chat>header{display:flex;gap:10px;align-items:center;padding:4px 0 8px;margin-top:48px}
-.chat>header .chip{max-width:46vw}.chat>header .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chat .model{width:auto;max-width:190px;min-height:42px;border-radius:21px;font-size:14px}
-.feed{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#57493d transparent;display:flex;flex-direction:column;gap:18px;padding:12px 2px}
-.me-msg{align-self:flex-end;max-width:80%;display:grid;justify-items:end;gap:8px;animation:rise .25s var(--ease)}
-.me-msg p{padding:12px 18px;border-radius:22px 22px 6px 22px;background:linear-gradient(180deg,var(--p1),var(--p2));color:var(--on);white-space:pre-wrap;overflow-wrap:anywhere}
-.att,.chat .files>div{display:flex;align-items:center;gap:11px;padding:8px 14px 8px 12px;border-radius:17px;background:#241e1a;border:1px solid var(--line)}
-.att b,.att small,.chat .files b,.chat .files small{display:block;font-size:14px}.att small,.chat .files small{color:var(--dim)}
-.ai{align-self:flex-start;max-width:92%;display:grid;gap:10px;animation:rise .25s var(--ease)}.ai>p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.55}
-.ai code{background:#0006;padding:1px 6px;border-radius:6px}
-.steps{list-style:none;margin:0;padding:12px 16px;border-radius:18px;background:#1c1714e6;border:1px solid var(--line);display:grid;gap:8px;font-size:14px}
-.steps li{display:flex;gap:10px;align-items:center;color:var(--dim)}.steps .ok .ic{color:#a9cf9a}.steps .bad .ic{color:var(--bad)}.steps .run{color:var(--ink)}.steps .run .ic{color:var(--l);animation:spin 1.2s linear infinite}
-@keyframes spin{to{rotate:360deg}}
-.allow{display:grid;gap:10px;border-color:var(--l)}
-.typing{display:flex;align-items:center;gap:5px;color:var(--l1);font-size:14px}.typing i{width:6px;height:6px;border-radius:3px;background:var(--l);animation:twinkle 1s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s;margin-right:6px}
-.stopped{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px}
-.tools{display:flex;margin:-4px 0 0 -12px;color:var(--dim)}
-.foot .files{display:flex;gap:8px;overflow:auto;padding-bottom:10px}.foot .files>div{flex:none}
-.composer{display:flex;align-items:flex-end;gap:6px;padding:8px;border-radius:30px;border:1px solid #463b32;background:linear-gradient(180deg,#241e1af2,#171310f2)}
-.composer:focus-within,#main.over .composer{border-color:var(--p)}
-.composer textarea{flex:1;resize:none;border:0;outline:0;background:none;font-size:16px;line-height:1.4;padding:11px 4px;max-height:160px}
-.composer .go{margin:0;width:44px;height:44px}.go.stop{background:var(--badbg);color:var(--bad)}
-.hello{margin:auto;text-align:center;display:grid;gap:30px;justify-items:center}.hello h1{font-size:clamp(28px,4cqi,40px);letter-spacing:-1.2px}
-.hello>div{display:flex;gap:36px;align-items:center;justify-content:center;flex-wrap:wrap}
-.hello .ideas{display:grid;gap:10px;text-align:left}.hello .ideas button{min-height:48px;padding:0 22px;border-radius:18px;text-align:left;font-weight:600;background:#1c1714e6;border:1px solid var(--line);transition:transform .2s var(--ease),border-color .2s}.hello .ideas button:first-child{background:var(--l);color:var(--on)}.hello .ideas button:hover{transform:translateX(8px);border-color:var(--p)}
 .chat-row{display:flex;align-items:center}.chat-row .pick{flex:1}
 
 /* notes */
 .notes .ph .field{width:220px}
-.drawer-box{max-width:760px;margin:0 auto}
-.spines{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px;padding:0 20px;margin-bottom:-2px}
-.spines button{max-width:210px;text-align:left;padding:10px 18px calc(10px + var(--i) * 4px);border-radius:16px 16px 0 0;font-weight:600;font-size:14px;background:hsl(28 24% calc(18% + var(--i) * 4%));border:1px solid #57493d;border-bottom:0;transition:transform .2s var(--ease)}
-.spines button small{display:block;font-weight:400;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.spines button:hover{transform:translateY(-8px)}
+.drawer-box{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start;max-width:1120px;margin:0 auto}
 .card{position:relative;background:linear-gradient(180deg,#f7eddd,#eadbc4);color:#2a1f17;border-radius:24px;padding:18px 28px 26px;box-shadow:0 30px 70px #000a}
 .card .top{display:flex;align-items:center;gap:4px}.card .round{color:#6a5642}.card .round:hover{background:#0000000f;color:#2a1f17}
 .tabname{font-weight:600;font-size:14px;padding:6px 14px;border-radius:12px;background:#0000000d}
@@ -167,11 +136,10 @@
   .inspect{left:12px;right:12px;width:auto;top:auto;bottom:16px;max-height:50%}.scenes.small{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:760px){
-  .chat{padding:8px 12px 10px}#main.t-chat,#main.t-flows{padding-bottom:86px}.chat>header{margin-top:50px}.chat .model{max-width:110px}
+  #main.t-flows{padding-bottom:86px}
   #main.t-flows .editor{padding:8px}.editor>header{margin-top:48px;gap:8px}.editor>header .chip{max-width:120px;padding:0 12px}.editor .title{font-size:20px}
   .sc{grid-template-columns:52px minmax(0,1fr) 48px 36px;grid-template-areas:"ic name play more" "chain chain chain chain";gap:12px;padding:14px 10px 14px 14px}.sc-ic{width:52px;height:52px;border-radius:17px}.sc-play{width:48px;height:48px}.sc-name h3{font-size:17px}
   .pl{gap:12px;padding:12px}.pl-ic{width:44px;height:44px;border-radius:14px}.pl-btn,.pl-state{min-width:0}.pl-btn{padding:0 14px}.pl-state{font-size:0;gap:0;padding:0 8px}.pl-state .ic{width:22px;height:22px}.pl-seg{width:100%}.pl-find{min-width:100%}
   .stars{height:480px}.star{width:84px}.star.leaf b{font-size:12px}
-  .hello{gap:16px}.hello .mascot{width:120px;height:120px}.hello>div{gap:14px}
   .notes .ph .field,.settings .ph .field{width:100%}.card{padding:14px 18px 20px}.ph .acts{width:100%}
 }

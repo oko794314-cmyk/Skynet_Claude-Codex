@@ -8,6 +8,7 @@
   --panel:linear-gradient(180deg,#25201b,#181411);--line:#3a3028;--field:#211c18;--raise:#2e2620;
   --bad:#ffb4a0;--badbg:#3a2622;
   --ease:cubic-bezier(.2,.8,.2,1);
+  --jelly:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.154,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1);
 }
 *{box-sizing:border-box;min-width:0}
 #boot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg);color:var(--soft);text-align:center;padding:24px}
