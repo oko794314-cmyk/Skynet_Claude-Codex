@@ -322,6 +322,14 @@ def test_only_repeatable_tasks_are_offered():
     assert r.learn("r3", "x", DID[:1]) is None and r.get("r3") is None
 
 
+def test_a_search_on_the_way_is_not_kept_and_nothing_is_promised():
+    r = recipe.Recipes()
+    found = ("open_url", {"url": "https://soundcloud.com/search?q=Synthwave%20Classics"}, True)
+    got = r.learn("r1", "Synthwave Classics", [found, ("music", {"action": "play", "query": "Synthwave Classics"}, True)])
+    assert got["keep"] == ["увімкнути Synthwave Classics"]
+    assert r.learn("r2", "знайди synthwave", [found])["keep"] == ["відкрити soundcloud.com"]
+
+
 def test_a_kept_command_answers_only_to_its_own_words(client, monkeypatch):
     monkeypatch.setattr("skynet.winenv.in_window", lambda: True)  # the core with the programs and the volume
     recipe.RECIPES.learn("run-7", "постав гучність 30", DID)
