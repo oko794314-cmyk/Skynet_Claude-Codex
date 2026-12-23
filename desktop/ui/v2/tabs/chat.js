@@ -81,6 +81,7 @@ async function answer(chat, text, attached) {
       else if (kind === 'tool.started') msg.steps.push({ label: d.label });
       else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
       else if (kind === 'agent.status') msg.status = d.label;
+      else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
         if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
         else msg.approval = d;
@@ -139,8 +140,8 @@ function paint(el, m) {
     part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
     return;
   }
-  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div>';
-  const [steps, said, allow, wait, end, tools, time] = el.children;
+  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div>';
+  const [steps, said, pickEl, allow, wait, end, tools, time] = el.children;
   const list = m.steps || [];
   steps.hidden = !list.length;
   list.forEach((s, i) => {
@@ -151,7 +152,10 @@ function paint(el, m) {
   while (steps.children.length > list.length) steps.lastChild.remove();
   said.hidden = !m.text;
   said.classList.toggle('writing', !!m.busy);
-  if (said.dataset.k !== m.text) { said.dataset.k = m.text; said.innerHTML = rich(m.text); }
+  const words = m.choice ? m.choice.question : m.text; // the options are buttons, not a second list
+  if (said.dataset.k !== words) { said.dataset.k = words; said.innerHTML = rich(words); }
+  const open = m.choice && !m.busy && m === byId(current)?.messages.at(-1);
+  part(pickEl, m.choice ? `c${open}` : '', m.choice && open ? `<div class="options">${m.choice.options.map((o, i) => `<button type="button" data-c="pick" data-i="${i}"><i>${i + 1}</i><span>${esc(o)}</span></button>`).join('')}</div>` : '');
   part(allow, m.approval ? m.approval.id : '', m.approval ? asking(m) : '');
   const thinking = m.busy && !m.approval;
   part(wait, thinking ? `w${m.status || ''}` : '', thinking ? `<span class="typing"><i></i><i></i><i></i>${esc(m.status || 'Думаю')}${m.allowRest ? ' · дозволено до кінця задачі' : ''}</span>` : '');
@@ -233,6 +237,7 @@ export function mount(main) {
     else if (c === 'new') { current = null; draw(); input.focus(); }
     else if (c === 'list') list();
     else if (c === 'down') feed.scrollTo({ top: feed.scrollHeight, behavior: calm() ? 'auto' : 'smooth' });
+    else if (c === 'pick') { const o = m?.choice?.options[+e.target.closest('[data-i]').dataset.i]; if (o && !live) { send(o); draw(); down(); } }
     else if (c === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
     else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл', q.paths || []); } }
     else if (c === 'yes' || c === 'no' || c === 'all') {

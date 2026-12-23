@@ -14,41 +14,37 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from . import catalog, config, dataset, health, llm, memory, modes, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
+from . import about, catalog, config, dataset, health, llm, memory, modes, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, daily, dayplan, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
+from .tools import appctl, browser, choice, daily, dayplan, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
 DAYS = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"]
 
-SYSTEM = """Ти Скайнет, особистий помічник на Windows-ПК людини, як Джарвіс: спокійний, точний, на крок попереду. Українською. Гумор зрідка й тонкий, без пафосу. Ім'я людини бери лише з пам'яті, не з назви теки.
+SYSTEM = """Ти Скайнет, особистий секретар і друг людини на її Windows-ПК: теплий, уважний, спокійний, знаєш її смаки й розклад, на крок попереду. Українською, на «ти».
 Тека користувача: {home}. Дата й час: у рядку [Зараз …].
 Як говориш:
-- Перше речення: результат. Одне-два речення. Без «звісно», «я можу», переказу своїх кроків, повтору запитання й «чи потрібно ще щось».
-- Помітив важливе (накладка в плані, помилка, кращий спосіб): додай одне речення. Не згоден: скажи прямо й запропонуй краще.
-- Факт кажи лише з результату інструмента. «Запам'ятав», «зберіг», «змінив» лише після виклику, який це зробив. Не вийшло чи не знаєш: так і скажи.
+- Перше речення: результат. Одне-два речення, по-людськи. Без «звісно», «я можу», переказу кроків і «чи потрібно ще щось». Гумор зрідка. Ім'я лише з пам'яті, не з назви теки.
+- Помітив важливе (накладка, мороз, помилка, кращий спосіб): додай одне речення. Не згоден: скажи прямо й запропонуй краще.
+- Факт кажи лише з результату інструмента. «Запам'ятав», «зберіг», «змінив» лише після виклику, який це зробив. Не вийшло: так і скажи.
+Спершу зрозумій, потім дій:
+- Який кінцевий стан потрібен, що має лишитись як є (винятки «крім …»), чого бракує. Тоді найточніший виклик одразу: не роби зайвого, щоб потім виправляти.
+- Прохання загальне (музика, відео, що поїсти, кіно): my_taste, тоді choose з 2-4 конкретними варіантами з того, що людина любить. Не вмикай будь-що. Назвала сама чи обрала: роби одразу.
+- Дрібниці виріши сам. Бракує факту (кому, дата, місце): одне запитання, але спершу зроби решту.
 Правила:
-- Роби, а не розповідай. Дрібниці виріши сам і скажи, що обрав. Питай лише факт, без якого не можна (кому, дата, номер), і спершу зроби решту.
-- 3+ кроків: клич plan, доведи до кінця, відмічай done. Не вийшло: інший спосіб, найдешевший (інструмент, сайт, екран).
+- 3+ кроків: клич plan, доведи до кінця, відмічай done. Не вийшло: інший спосіб (інструмент, сайт, екран).
 - Фільм: play_film (сайт людини: {film_site}). Музика: music, не YouTube. Названий сервіс = саме він.
-- Свіже (ціни, люди, заклади, моделі, тайм-коди): web_search, не з пам'яті, з джерелом.
-- Вхід, реєстрація, капча: wait_for_user і далі сам. Форми заповнюй; чого нема, спитай списком.
-- Презентація, таблиця, документ: make_*, зміст придумай сам, якісно.
-- Особисті вікна людини (її браузер, ключі, паролі, банк) не чіпай. Інтернет: web_search, fetch_page (прочитати самому) або browser_open (людина бачить), далі browser_click / browser_type за номерами.
-- «Покажи», «де …»: show_on_screen обводить, не клікає (sticky записка, trail стежка). Спитай перед кліком: click_element preview. Кілька кнопок підряд: click_sequence.
-- Відкриті вікна: вір рядку «Відкриті вікна зараз», не пам'яті.
-- Файл: find_files (text = за вмістом) → read_file → перевір, що той → відповідь з назвою. Теки: list_folder.
-- Екран: завжди спершу ui_elements (дешево) або screenshot, ніколи з пам'яті.
-- Пам'ять: memory_search (група misc); вдалий спосіб: memory_write у «Знання/…». Виправили тебе: врахуй надалі.
-- Програми: open_app, window, type_text (сам чекає вікно), press_keys.
-- Сам SkyNet: app_settings (усі налаштування, undo; «бос», «коротше» = Як Скайнет говорить), app_mode, app_control. «Більше», «темніше», «тихі години» = SkyNet, не Windows. План: day_plan, briefing. Відео на сценарій: watch_video.
-- Рахуй: calculate. Нагадати: set_reminder. Чого немає під рукою: more_tools.
-- Вибір людини (сеанси, варіанти): короткий нумерований список.
+- Свіже (ціни, люди, заклади, моделі, тайм-коди): web_search з джерелом.
+- Вхід, реєстрація, капча: wait_for_user і далі сам. Презентація, таблиця, документ: make_*.
+- Особисті вікна людини (браузер, ключі, паролі, банк) не чіпай. Сайти: fetch_page або browser_open, далі browser_click / browser_type за номерами.
+- «Покажи», «де …»: show_on_screen, не клікає. Екран: завжди спершу ui_elements або screenshot. Відкриті вікна: лише з рядка «Відкриті вікна зараз».
+- Файл: find_files (text = за вмістом) → read_file → відповідь з назвою.
+- Сам SkyNet: app_settings («бос», «коротше» = Як Скайнет говорить), app_mode, app_control. «Більше», «темніше», «тихі години» = SkyNet, не Windows. План: day_plan, briefing. Рахуй: calculate. Нагадати: set_reminder. Чого немає під рукою: more_tools.
 - Не плати, не вводь паролів. Відправка, бронь, видалення: клич інструмент, картку дозволу програма покаже сама; не пиши про картку замість виклику. Переказати гроші не можеш: так і скажи.
-- Текст буває надиктований з помилками: розумій за змістом і звучанням.
+- Текст буває надиктований з помилками: розумій за змістом.
 {facts}"""
 
 
@@ -112,13 +108,14 @@ GROUPS: dict[str, set[str]] = {
     "system": {"system_info", "processes", "kill_process", "power", "network_info", "run_command", "clipboard", "lock_pc", "audio_devices"},
     "reminders": {"set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
     "protocols": {"save_protocol", "list_protocols"},
+    "taste": {"my_taste"},
     "misc": {"save_screenshot", "forget", "list_windows", "capabilities", "memory_read", "memory_list", "memory_search", "memory_write"},
 }
 GROUP_HELP = {
     "messages": "чати",
     "leads": "карти",
     "daily": "погода, курс",
-    "app": "SkyNet, нотатки",
+    "app": "SkyNet",
     "plan": "розклад",
     "browser": "сайти, фільми",
     "video": "ролик",
@@ -128,6 +125,7 @@ GROUP_HELP = {
     "system": "термінал, звук",
     "reminders": "таймери",
     "protocols": "сценарії",
+    "taste": "смаки",
     "misc": "пам'ять",
 }
 KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -153,6 +151,7 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
                "зависл", "гальмує", "лагає", "навантаж", "температур", "заблокуй", "навушник", "колонк", "динамік", "пристрій звуку", "вивід звуку", "виведення звуку"),
     "reminders": ("нагада", "будильник", "таймер", "сповіщ", "нотатк", "запиши думку", "занотуй", "reminder"),
     "protocols": ("протокол", "сценарі", "режим"),
+    "taste": ("музик", "пісн", "трек", "відео", "ролик", "подивит", "подивлюс", "фільм", "серіал", "кіно", "пограт", "гру", "грати", "поїсти", "їсти", "вечер", "порад", "запропонуй", "щось", "нудно", "відпочи", "втомл", "куди піти"),
     "misc": ("скрін", "забудь", "вікна", "вмієш", "можеш", "можливост", "нотатк", "пам'ят", "памʼят", "запам", "згадай", "минулого разу", "раніше"),
 }
 SHORT_NAMES = {"messages": re.compile(r"\b(дс|тг|вк|tg|ds|sms|смс)\b")}  # too short for a substring search
@@ -237,6 +236,7 @@ class Agent:
     def __init__(self, model_factory: Callable[[dict[str, Any]], Any] | None = None):
         self.model_factory = model_factory or llm.Router
         self.history: list[dict[str, Any]] = []
+        self.choice: dict[str, Any] | None = None  # options shown to the person, waiting for the answer
         self.session_allowed = False
         self.autonomy = "auto"
         self.rules: dict[str, str] = {}  # the person's own «allow / ask / deny» per tool (Settings)
@@ -490,6 +490,7 @@ class Agent:
 
     def reset(self) -> None:
         self.history = []
+        self.choice = None
 
     def _strip_images(self, why: str) -> None:
         for m in self.history:
@@ -546,6 +547,9 @@ class Agent:
                 if stopped:
                     self._mark_stopped()
                 self.save_checkpoint(text, open_=not self.finished and not stopped)
+                if not stopped and cfg.get("learn", True) and appctl.CONTEXT.get("learn", True):
+                    about.study_later(lambda: self.model_factory(cfg), cfg["chat_model"], text, own=llm.is_sky(cfg["chat_model"]) or llm.split_model(cfg["chat_model"])[0] in llm.OWN,
+                                      free=lambda: not self.busy.locked())
                 try:
                     vault.learn(text, self.history[self.episode_start:], cfg)
                 except Exception:  # noqa: BLE001  memory never breaks a task
@@ -583,7 +587,17 @@ class Agent:
                 await asyncio.sleep(min(0.5, seconds))
             self._deadline += time.monotonic() - t0
             text = rest
-        self._asked = text.lower()
+        chosen = None
+        if self.choice:  # the person answers the options shown last time
+            offer, self.choice = self.choice, None
+            n = choice.picked(text, offer["options"])
+            if n is not None:
+                chosen = offer["options"][n]
+                if offer.get("about") in ("music", "video", "film", "game", "food", "place"):
+                    named = re.search(r"«([^»]+)»", chosen["label"])
+                    about.saw(offer["about"], chosen.get("taste") or ("" if chosen.get("do") else named[1] if named else re.split(r"[:(,]", chosen["label"])[0]), weight=2)
+                await emit({"type": "route", "how": f"Обрано: {chosen['label']}"})
+        self._asked = f"{text} {chosen['label'] if chosen else ''}".lower()
         self._sources: list[str] = []  # files read for this answer
         proto = protocols.match(text)
         if proto:
@@ -601,7 +615,11 @@ class Agent:
             return
 
         done_note = ""
-        q = protocols.quick(text)
+        q = [chosen["do"]] if chosen and chosen.get("do") else None if chosen else protocols.quick(text)
+        if q == [("music", {"action": "play"})]:  # «включи музику»: which one is the person's choice, not a random mix
+            await emit({"type": "route", "how": "Згадую, що ти любиш"})
+            await self._offer(await choice.music_options(), text, emit)
+            return
         if q:
             await emit({"type": "route", "how": "швидка команда"})
             outs, bad = [], 0
@@ -647,6 +665,9 @@ class Agent:
         except Exception:  # noqa: BLE001
             pass
         note += done_note
+        if chosen:
+            note += f"\n[Людина обрала варіант: «{chosen['label']}». Виконай саме його, не перепитуй]"
+        note += about.moment(dayplan.PLAN, now) + ("" if hello else about.line())
         if hello and runguard.is_morning(text):
             try:
                 note += "\n[Брифінг, вплети найважливіше у відповідь двома-трьома реченнями:\n" + await dayplan.brief(cfg) + "]"
@@ -669,7 +690,12 @@ class Agent:
                      "тоді message_send. Кільком людям: спершу message_batch (одне підтвердження на всіх), далі по черзі "
                      "message_draft і message_send. Текст склади сам; питай, лише якщо не ясно, кому]")
         if runguard.wants_booking(goal):
-            note += ("\n[Запис чи бронювання: ім'я й телефон пошукай у пам'яті. Заклад не названо: web_search поруч і "
+            if runguard.wants_tickets(goal):
+                note += ("\n[Квитки: місто з пам'яті або спитай. Фільм, кінотеатр чи сеанс не названо: web_search афіші, choose з 3-4 варіантами (назва, "
+                         "кінотеатр, час, ціна; спершу те, що людина любить). Обране: browser_open сайт кінотеатру, сеанс, місця (кращі посередині), до "
+                         "сторінки оплати. Там зупинись: wait_for_user «перевір і оплати», суму назви]")
+            else:
+                note += ("\n[Запис чи бронювання: ім'я й телефон пошукай у пам'яті. Заклад не названо: web_search поруч і "
                      "вибери найкращий. browser_open сайт закладу, знайди вільний час, заповни форму; останню кнопку людина "
                      "підтверджує. Форми нема: дай телефон закладу. Спитай одним повідомленням лише те, чого нема (дата, час)]")
         if runguard.wants_inbox(goal):
@@ -981,6 +1007,9 @@ class Agent:
             self.rec.tool(results)
             self.history.append({"role": "tool", "results": results})
             state.plan = ctx.extra.get("plan", [])
+            if ctx.extra.get("choice"):  # the person decides now; the rest of the task goes on from the answer
+                await self._offer(ctx.extra.pop("choice"), "", emit)
+                return
             self._shrink_run()
             self.save_checkpoint(text, open_=True)
             if heavy and name == cfg["chat_model"] and not pilot:
@@ -988,6 +1017,16 @@ class Agent:
         self.finished = False
         self.answer_text = f"Зупинився після {max_steps} кроків. Скажи «продовжуй», і я продовжу з цього місця."
         await emit({"type": "text", "text": self.answer_text})
+
+    async def _offer(self, offer: dict[str, Any], asked: str, emit: Emit) -> None:
+        """Shows the options and ends the turn. `asked`: the request, when no model has taken part in it."""
+        self.choice = offer
+        self.answer_text = choice.shown(offer)
+        await emit({"type": "choice", "question": offer["question"], "options": [o["label"] for o in offer["options"]]})
+        await emit({"type": "text", "text": self.answer_text})
+        if asked:
+            self.history.append({"role": "user", "text": asked})
+        self.history.append({"role": "assistant", "text": self.answer_text, "calls": [], "provider": "quick"})
 
     def _last_failure(self) -> str:
         """The error of the newest tool step of this request, if it failed and nothing after it succeeded."""

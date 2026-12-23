@@ -56,8 +56,12 @@ def wants_message(text: str) -> bool:
 
 def wants_booking(text: str) -> bool:
     low = (text or "").lower()
-    return any(w in low for w in ("заброн", "бронюв", "зарезерв", "забронир", "столик", "reserve", "book a", "запиши мене",
+    return wants_tickets(low) or any(w in low for w in ("заброн", "бронюв", "зарезерв", "забронир", "столик", "reserve", "book a", "запиши мене",
                                   "запиши нас", "стрижк", "манікюр", "запис до ", "запис на ", "записатись", "записатися"))
+
+
+def wants_tickets(text: str) -> bool:
+    return bool(re.search(r"квит(ок|к)|білет|\bсеанс", (text or "").lower())) and not re.search(r"скільки|квитанц", (text or "").lower())
 
 
 def wants_inbox(text: str) -> bool:

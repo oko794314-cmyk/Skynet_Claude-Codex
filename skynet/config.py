@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
     "chat_thinking": "minimal",
     "task_model": "gemini-3.1-flash-lite",
     "task_thinking": "low",
+    "learn": True,  # quietly write down lasting facts the person says about themselves (skynet/about.py)
     "film_site": "uaserials.com",
     "max_steps": 1000,  # computer-use tasks take many small steps (look, click, look)
     "max_task_seconds": 86400,  # a long job may run a day; loops are cut by the run rules, not by the clock  # the whole run, not counting the time a permission card waits for the person

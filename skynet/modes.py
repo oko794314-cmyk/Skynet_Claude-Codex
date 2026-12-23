@@ -19,6 +19,7 @@ STEP_WORDS = r"запусти|відкрий|увімкни|включи|зак�
 
 def tidy(text: str) -> str:
     t = text.lower().replace("’", "'").replace("ʼ", "'").replace("`", "'")
+    t = re.sub(r"\s*,?\s*\b(?:будь[ -]ласка|пожалуйста|плиз|плз)\b\s*,?", " ", t)  # «включи, будь ласка, музику» is one clause
     return " ".join(POLITE.sub(" ", t).split()).strip(" .,!?—-")
 
 
