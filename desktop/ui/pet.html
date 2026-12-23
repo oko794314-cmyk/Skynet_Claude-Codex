@@ -7,6 +7,16 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; }
   #pet { position: fixed; inset: 0; cursor: grab; touch-action: none; }
   #pet.held { cursor: grabbing; }
+  #say { position: fixed; left: 50%; top: 4px; transform: translate(-50%, -6px) scale(.96); transform-origin: 50% 100%; width: max-content; max-width: 95vw; box-sizing: border-box; padding: 8px 11px; border-radius: 15px; opacity: 0; pointer-events: none;
+    background: rgba(35, 27, 24, .96); border: 1px solid rgba(255, 236, 214, .16); color: #f7ecdf; font: 500 12.5px/1.32 "Onest", "Segoe UI", system-ui, sans-serif; text-align: center; transition: opacity .18s, transform .22s cubic-bezier(.2, 1.3, .4, 1); }
+  #say.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #say p { margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+  #say div { display: flex; justify-content: center; gap: 6px; margin-top: 7px; }
+  #say div:empty { display: none; }
+  #say button { min-height: 28px; padding: 0 13px; border: 0; border-radius: 10px; background: rgba(255, 236, 214, .12); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  #say button:first-child { background: #c3b1f2; color: #251b2c; }
+  #say button:hover, #say button:focus-visible { filter: brightness(1.12); outline: none; }
+  @media (max-width: 200px) { #say { font-size: 11px; padding: 6px 8px; } #say button { padding: 0 9px; } }
   #menu { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: none; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(94vw, 226px); padding: 7px; box-sizing: border-box;
     border-radius: 16px; background: rgba(35, 27, 24, .96); border: 1px solid rgba(255, 236, 214, .14); font: 600 12px "Onest", "Segoe UI", system-ui, sans-serif; }
   #menu.on { display: flex; }
@@ -16,7 +26,10 @@
 </head>
 <body>
 <div id="pet" aria-hidden="true"></div>
+<div id="say" role="status"><p></p><div></div></div>
 <div id="menu" role="menu">
+  <button data-m="ask" role="menuitem">Спитати</button>
+  <button data-m="today" role="menuitem">Що сьогодні</button>
   <button data-m="stay" role="menuitem">Сиди тут</button>
   <button data-m="app" role="menuitem">Відкрити Skynet</button>
   <button data-m="size" role="menuitem">Розмір</button>
@@ -32,14 +45,15 @@ let conf = {}; try { conf = JSON.parse(sessionStorage.getItem("skynet.served") |
 const api = async (path) => { const r = await fetch(conf.url + path, { headers: { Authorization: "Bearer " + conf.token } }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 const IPC = window.__TAURI__ && window.__TAURI__.core;
 const desk = (action, o) => (IPC ? IPC.invoke("desk_window", { action, ...(o || {}) }).catch(() => {}) : Promise.resolve());
-const bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-island") : null;
+const bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-pet") : null;
+const tell = (m) => bc && bc.postMessage(m); // головне вікно: ui/v2/core/pet.js
 const host = document.getElementById("pet"), menu = document.getElementById("menu");
 const { SIZES, BOX, create, fit, body } = window.SkPetBrain;
-const size = () => (SIZES[localStorage.getItem("skynet.petSize")] ? localStorage.getItem("skynet.petSize") : "m");
+let size = "m", stay = false; // справжні значення надсилає головне вікно, там же вони й зберігаються
 
 /* ---------- вікно ---------- */
 const k = () => devicePixelRatio || 1;
-let unit = SIZES[size()], pet = null, view = null, waiting = null, grab = null;
+let unit = SIZES[size], pet = null, view = null, waiting = null, grab = null;
 const corner = (x, y) => [Math.round((x - (BOX.w / 2) * unit) * k()), Math.round((y - (BOX.h - BOX.foot) * unit) * k())];
 const shell = {
   move(x, y, ms, ease) { const [px, py] = corner(x, y); desk("pet_move", { x: px, y: py, ms: Math.round(ms), name: ease }); },
@@ -47,13 +61,15 @@ const shell = {
   grab(on) { desk(on ? "pet_grab" : "pet_drop"); },
   hide(on) { desk(on ? "pet_away" : "pet_back"); },
 };
-const resize = (name) => { localStorage.setItem("skynet.petSize", name); unit = SIZES[name]; return desk("pet_size", { w: Math.round(BOX.w * unit * k()), h: Math.round(BOX.h * unit * k()) }); };
+const resize = (name) => { size = name; unit = SIZES[name]; return desk("pet_size", { w: Math.round(BOX.w * unit * k()), h: Math.round(BOX.h * unit * k()) }); };
 const setSize = async (name) => { await resize(name); fit(view); pet.resize(name); };
 let hitKey = "";
 const hits = () => {
   if (!pet) return;
-  const full = menu.classList.contains("on"), r = full ? [0, 0, innerWidth, innerHeight] : view.model.away ? null : body(unit, view.state === "sit" && pet.on);
-  const list = r ? [r.map((v) => Math.round(v * k()))] : [], key = JSON.stringify(list);
+  const full = menu.classList.contains("on"), r = [];
+  if (full) r.push([0, 0, innerWidth, innerHeight]); else if (!view.model.away) r.push(body(unit, view.state === "sit" && pet.on));
+  if (talk.classList.contains("on")) { const b = talk.getBoundingClientRect(); r.push([b.x, b.y, b.width, b.height]); }
+  const list = r.map((q) => q.map((v) => Math.round(v * k()))), key = JSON.stringify(list);
   if (key !== hitKey) { hitKey = key; desk("pet_hit", { rects: list }); }
 };
 
@@ -74,18 +90,23 @@ const up = () => {
   pet.hand.drop(w ? w.x / k() + (BOX.w / 2) * unit : pet.pos.x, w ? w.y / k() + (BOX.h - BOX.foot) * unit : pet.pos.y);
 };
 host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);
-host.addEventListener("dblclick", () => desk("focus_main"));
+host.addEventListener("dblclick", () => desk("quick_show", { name: "ask" })); // рядок «спитай», відповідь прийде в чат
+// файл, кинутий на маскота, іде в чат
+host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); if (view && view.model.emotion !== "surprised") view.model.emote("surprised", 1); } });
+host.addEventListener("drop", (e) => { e.preventDefault(); const files = [...e.dataTransfer.files]; if (!files.length) return; tell({ type: "files", files }); if (pet) pet.react("message"); });
 const closeMenu = () => menu.classList.remove("on");
 let menuT = 0;
 const keepMenu = () => { clearTimeout(menuT); menuT = setTimeout(closeMenu, 8000); };
-host.addEventListener("contextmenu", (e) => { e.preventDefault(); menu.querySelector('[data-m="stay"]').textContent = pet && pet.stay ? "Гуляй" : "Сиди тут"; menu.classList.toggle("on"); keepMenu(); });
+host.addEventListener("contextmenu", (e) => { e.preventDefault(); if (talk.classList.contains("on") && !talk.querySelector("button")) hush(); menu.querySelector('[data-m="stay"]').textContent = pet && pet.stay ? "Гуляй" : "Сиди тут"; menu.classList.toggle("on"); keepMenu(); });
 menu.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-m]"); if (!b) return; keepMenu();
-  if (b.dataset.m === "size") { const names = Object.keys(SIZES), next = names[(names.indexOf(size()) + 1) % names.length]; await setSize(next); return; }
+  if (b.dataset.m === "size") { const names = Object.keys(SIZES), next = names[(names.indexOf(size) + 1) % names.length]; await setSize(next); tell({ type: "set", key: "petSize", value: next }); return; }
   closeMenu();
-  if (b.dataset.m === "stay") { pet.stay = !pet.stay; localStorage.setItem("skynet.petStay", pet.stay ? "1" : "0"); }
+  if (b.dataset.m === "stay") { pet.stay = stay = !pet.stay; tell({ type: "set", key: "petStay", value: stay }); }
+  if (b.dataset.m === "ask") desk("quick_show", { name: "ask" });
+  if (b.dataset.m === "today") tell({ type: "today" });
   if (b.dataset.m === "app") desk("focus_main");
-  if (b.dataset.m === "hide") { localStorage.setItem("skynet.pet", "0"); desk("pet_hide"); }
+  if (b.dataset.m === "hide") { tell({ type: "set", key: "pet", value: false }); desk("pet_hide"); }
 });
 
 /* ---------- світ від оболонки (фізичні пікселі, тут — CSS) ---------- */
@@ -95,34 +116,46 @@ window.__world = (w) => {
   pet.world({ area: d(w.area), wins: w.wins.map(d), cursor: { x: w.cursor.x / k(), y: w.cursor.y / k() }, full: w.full });
 };
 
+/* ---------- що він каже ---------- */
+const talk = document.getElementById("say"); let talkT = 0, said = 0;
+const hush = () => { clearTimeout(talkT); talk.classList.remove("on"); if (pet) pet.hold(0); };
+function say(m) {
+  clearTimeout(talkT); closeMenu(); said = m.id; // меню й бульбашка не лежать одне на одному
+  talk.firstElementChild.textContent = m.text;
+  talk.lastElementChild.replaceChildren(...(m.actions || []).map((name, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.onclick = (e) => { e.stopPropagation(); hush(); tell({ type: "press", id: said, i }); }; return b; }));
+  talk.classList.add("on"); pet.hold(m.ms || 600000);
+  if (m.ms) talkT = setTimeout(hush, m.ms);
+}
+talk.addEventListener("click", hush);
+
 /* ---------- життя застосунку ---------- */
-let agent = false, music = false, voice = null;
-const mood = () => { if (!pet) return; pet.setMode(voice ? "listen" : agent ? "work" : music ? "dance" : null, { think: voice === "think" }); desk("pet_shy", { taskbar: agent }); };
-if (bc) bc.onmessage = (e) => {
-  const m = e.data || {}; if (!pet) return;
-  if (m.type === "pet-size" && SIZES[m.size]) setSize(m.size);
-  else if (m.type === "approval") pet.react("ask");
-  else if (m.type === "approval-done") pet.react("answered");
-  else if (m.type === "note") pet.react(m.kind === "alert" ? "alert" : m.kind === "done" ? "done" : "message");
-  else if (m.type === "island-msg" && m.msg && m.msg.type === "skynet-activity") {
-    const a = m.msg.act, was = agent; voice = a && a.kind === "voice" ? (/Думаю/.test(a.label) ? "think" : "hear") : null; agent = !!a && a.kind === "agent";
-    mood(); if (was && !agent && !voice) pet.react("done");
-  }
+let agent = false, music = false, voice = "";
+const mood = () => {
+  if (!pet) return;
+  pet.setMode(voice ? "listen" : agent ? "work" : music ? "dance" : null, { think: voice === "Розбираю" });
+  desk("pet_shy", { taskbar: agent }); desk("pet_ears", { taskbar: music });
 };
-let seq = 0, first = true;
-const news = async () => { try { const list = await api("/notifications?after=" + seq); if (!list.length) { first = false; return; } seq = list[list.length - 1].seq; if (!first) { const kinds = list.map((n) => n.kind); for (const kind of ["alert", "message", "done"]) if (kinds.includes(kind)) { pet.react(kind); break; } } first = false; } catch (_) {} };
+if (bc) bc.onmessage = ({ data: m }) => {
+  if (!pet) return;
+  if (m.type === "conf") { if (SIZES[m.size] && m.size !== size) setSize(m.size); if (!!m.stay !== stay) { stay = !!m.stay; pet.stay = stay; } }
+  else if (m.type === "mode") { agent = m.work; voice = m.voice; mood(); }
+  else if (m.type === "react") pet.react(m.kind);
+  else if (m.type === "say") say(m);
+  else if (m.type === "hush") hush();
+};
+window.__beat = () => { if (view && view.state === "dance") view.model.beat(); }; // удар музики чує оболонка: лише гучність, без запису звуку
 const tune = async () => { try { const n = await api("/system/media"), on = !!(n && (n.now || n).playing); if (on !== music) { music = on; mood(); } } catch (_) {} };
 
 /* ---------- старт ---------- */
 try {
   const { createMascot } = await import("./mascot/mascot.js");
-  await resize(size());
+  await resize(size);
   view = createMascot(host, { quality: "tiny", shadow: true, followPointer: false, maxFps: 30, pixelRatio: 2 });
-  fit(view); pet = create(view, shell, { size: size(), stay: localStorage.getItem("skynet.petStay") === "1" });
+  fit(view); pet = create(view, shell, { size, stay });
   if (waiting) window.__world(waiting);
   setInterval(() => { hits(); view.fps = view.state === "sleep" ? 12 : view.state === "sit" && !view.model.emotion ? 24 : 30; }, 90); // сидить і спить — менше кадрів, менше роботи відеокарті
-  setInterval(news, 3500); setInterval(tune, 6000); news(); tune();
-  if (bc) bc.postMessage({ type: "hello" });
+  setInterval(tune, 6000); tune();
+  tell({ type: "hello" });
   desk("pet_back");
 } catch (e) { console.warn("Маскот не запустився:", e.message); desk("pet_hide"); } // немає WebGL: просто без маскота
 </script>

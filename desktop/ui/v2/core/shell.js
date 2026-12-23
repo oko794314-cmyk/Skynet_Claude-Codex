@@ -101,6 +101,7 @@ let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null, doin
 export function say(n) {
   if ((quiet.on || sleeping()) && !n.always && !n.actions) return;
   notice = n; shown = '';
+  emit('say', n);
   clearTimeout(noticeAt);
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
   drawIsle();

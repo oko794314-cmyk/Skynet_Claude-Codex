@@ -145,7 +145,7 @@ if (line) line.onmessage = async ({ data: d }) => {
 /* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
 const talk = { on: false, state: '', rec: null, loud: null };
 const talkTo = (state) => {
-  talk.state = state; emit('talk');
+  talk.state = state; emit('talk', state);
   if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
 };
 on('talk-key', () => { if (talk.on) { stop(); endTalk(); } else converse(); });

@@ -1,5 +1,5 @@
 // What the agent is doing right now, in the island on every tab: the step, the list of steps, Stop, and its question.
-import { on, plural, toast } from './lib.js';
+import { on, emit, plural, toast } from './lib.js';
 import { api } from './host.js';
 import { log } from './log.js';
 import { openTab, say, tabName, work } from './shell.js';
@@ -13,7 +13,8 @@ const inChat = () => tabName() === tabName('chat');
 const answer = (run, ask, approved) => api(`/runs/${run}/approvals/${ask.id}`, 'POST', { approved }).catch((e) => toast(e.message));
 
 function draw() {
-  const entry = [...jobs].at(-1);
+  const entry = [...jobs].at(-1), q = [...jobs].findLast(([, x]) => x.ask);
+  emit('question', q ? { run: q[0], ...q[1].ask } : null); // the mascot asks from any place, even while the chat is open
   if (!entry) { if (last) { last = ''; work(null); } return; }
   const [run, j] = entry;
   const asking = j.ask && !inChat() && !document.querySelector('dialog[open]'); // the chat and scenario windows ask on their own card
@@ -32,6 +33,7 @@ function draw() {
 export function live({ run, kind, data: d }) {
   if (kind === 'run.status' && d.status !== 'running') {
     const j = jobs.get(run); jobs.delete(run);
+    if (j && d.status !== 'cancelled' && !run.startsWith('sc')) emit('run-over', { ok: d.status === 'completed', steps: j.steps.length, title: j.err || j.title || 'завдання' });
     if (j && !inChat() && !run.startsWith('sc')) { // a scenario reports by itself
       const n = j.steps.filter((s) => s.ok).length;
       say({ icon: d.status === 'completed' ? 'check' : 'triangle-alert', always: true, text: `${d.status === 'completed' ? 'Готово' : d.status === 'cancelled' ? 'Зупинив' : 'Не вийшло'}: ${j.err || j.title || 'завдання'}${n ? ` (${n} ${plural(n, 'дія', 'дії', 'дій')})` : ''}`.slice(0, 160),

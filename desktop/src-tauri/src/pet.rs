@@ -2,7 +2,7 @@
 // Куди йти, вирішує сторінка pet.html; тут — плавний рух, прив'язка до чужого вікна та відомості про екран:
 // лише рамки видимих вікон і курсор (без назв і вмісту). Потік живе, поки існує вікно маскота.
 use std::fmt::Write;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -10,7 +10,7 @@ use tauri::Manager;
 
 pub const LABEL: &str = "pet";
 const START_W: f64 = 234.0;
-const START_H: f64 = 267.0;
+const START_H: f64 = 315.0;
 
 struct Tween {
     from: (f64, f64),
@@ -74,7 +74,7 @@ pub fn open(handle: tauri::AppHandle, url: &str, token: &str) {
 /// Дії вікна маскота. Повертає None, якщо дія не його.
 #[allow(clippy::too_many_arguments)]
 pub fn action(window: &tauri::WebviewWindow, action: &str, name: Option<&str>, on: Option<bool>, x: Option<i32>, y: Option<i32>, w: Option<u32>, h: Option<u32>, ms: Option<u32>, hwnd: Option<i64>) -> Option<Result<(), String>> {
-    if !matches!(action, "pet_move" | "pet_attach" | "pet_grab" | "pet_drop" | "pet_away" | "pet_back" | "pet_size" | "pet_shy") {
+    if !matches!(action, "pet_move" | "pet_attach" | "pet_grab" | "pet_drop" | "pet_away" | "pet_back" | "pet_size" | "pet_shy" | "pet_ears") {
         return None;
     }
     if window.label() != LABEL {
@@ -114,16 +114,43 @@ pub fn action(window: &tauri::WebviewWindow, action: &str, name: Option<&str>, o
                 let _ = window.set_size(tauri::PhysicalSize::new(w.clamp(80, 1600), h.clamp(80, 1600)));
             }
         }
+        // грає музика: слухати гучність колонок, щоб танцювати в такт
+        "pet_ears" => EARS.store(on.unwrap_or(false), Ordering::SeqCst),
         // поки агент працює з екраном, маскот не потрапляє в його знімки; решту часу його видно і в записі екрана
         _ => os::hide_from_capture(window, on.unwrap_or(false)),
     }
     Some(Ok(()))
 }
 
+static EARS: AtomicBool = AtomicBool::new(false);
+
+/// Знаходить удари в гучності: різкий стрибок над середнім рівнем останніх секунд. Самого звуку тут немає.
+#[derive(Default)]
+struct Beat {
+    slow: f32,
+    fast: f32,
+    since: u32,
+}
+impl Beat {
+    /// Одне вимірювання (~40 на секунду); true = удар.
+    fn hears(&mut self, level: f32) -> bool {
+        let rise = level - self.fast;
+        self.fast += (level - self.fast) * 0.5;
+        self.slow += (level - self.slow) * 0.03;
+        self.since = self.since.saturating_add(1);
+        let hit = self.since >= 11 && level > 0.02 && level > self.slow * 1.12 && rise > self.slow * 0.12;
+        if hit {
+            self.since = 0;
+        }
+        hit
+    }
+}
+
 /// Рухає вікно ~60 разів на секунду, лише коли є куди рухати, і кілька разів на секунду розповідає сторінці про екран.
 fn live(window: tauri::WebviewWindow, me: u64) {
     let app = window.app_handle().clone();
     let (mut placed, mut told, mut last, mut raised) = ((i32::MIN, 0), Instant::now() - Duration::from_secs(9), String::new(), Instant::now());
+    let (mut meter, mut beat, mut heard) = (None, Beat::default(), Instant::now());
     loop {
         if GENERATION.load(Ordering::SeqCst) != me || app.get_webview_window(LABEL).is_none() {
             return;
@@ -168,6 +195,17 @@ fn live(window: tauri::WebviewWindow, me: u64) {
                 }
             }
         }
+        if !EARS.load(Ordering::SeqCst) {
+            meter = None;
+        } else if heard.elapsed() >= Duration::from_millis(24) {
+            heard = Instant::now();
+            if meter.is_none() {
+                meter = Some(os::Meter::open());
+            }
+            if meter.as_ref().and_then(|m| m.as_ref()).is_some_and(|m| beat.hears(m.level())) {
+                let _ = window.eval("window.__beat&&window.__beat()");
+            }
+        }
         if raised.elapsed() > Duration::from_secs(4) {
             raised = Instant::now();
             let _ = window.set_always_on_top(true); // Windows іноді опускає «поверх усіх» вікно
@@ -180,7 +218,7 @@ fn world(app: &tauri::AppHandle, window: &tauri::WebviewWindow, pet: (i32, i32))
     let mon = app.primary_monitor().ok().flatten()?;
     let (a, p, s) = (mon.work_area(), mon.position(), mon.size());
     // власні службові вікна (острівець, сповіщення, оверлеї, сам маскот) — не меблі
-    let skip: Vec<isize> = ["pet", "island", "toast", "overlay", "zone"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect();
+    let skip: Vec<isize> = ["pet", "island", "toast", "overlay", "zone", "quick"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect();
     let mut wins = String::new();
     for (id, (x, y, w, h), max) in os::windows(&skip) {
         let _ = write!(wins, "{}{{\"id\":{id},\"x\":{x},\"y\":{y},\"w\":{w},\"h\":{h},\"max\":{max}}}", if wins.is_empty() { "" } else { "," });
@@ -258,6 +296,62 @@ mod os {
         }
     }
 
+    /// Гучність того, що зараз грає з колонок (IAudioMeterInformation): лише одне число, не звук.
+    pub struct Meter(*mut *const [usize; 8]);
+
+    #[repr(C)]
+    struct GUID(u32, u16, u16, [u8; 8]);
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(reserved: *const core::ffi::c_void, kind: u32) -> i32;
+        fn CoCreateInstance(class: *const GUID, outer: *const core::ffi::c_void, context: u32, iid: *const GUID, out: *mut *mut *const [usize; 8]) -> i32;
+    }
+    const ENUMERATOR: GUID = GUID(0xBCDE0395, 0xE52F, 0x467C, [0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E]);
+    const I_ENUMERATOR: GUID = GUID(0xA95664D2, 0x9614, 0x4F35, [0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6]);
+    const I_METER: GUID = GUID(0xC02216F6, 0x8C67, 0x4B5B, [0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64]);
+    type Obj = *mut *const [usize; 8];
+
+    unsafe fn release(o: Obj) {
+        let f: extern "system" fn(Obj) -> u32 = core::mem::transmute((**o)[2]);
+        f(o);
+    }
+
+    impl Meter {
+        /// Колонки, які Windows вважає основними. Кличе лише потік маскота: у ньому об'єкт і живе.
+        pub fn open() -> Option<Meter> {
+            unsafe {
+                CoInitializeEx(core::ptr::null(), 0);
+                let (mut all, mut device, mut meter): (Obj, Obj, Obj) = (core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
+                if CoCreateInstance(&ENUMERATOR, core::ptr::null(), 1, &I_ENUMERATOR, &mut all) < 0 || all.is_null() {
+                    return None;
+                }
+                let endpoint: extern "system" fn(Obj, i32, i32, *mut Obj) -> i32 = core::mem::transmute((**all)[4]); // GetDefaultAudioEndpoint
+                let found = endpoint(all, 0, 1, &mut device);
+                release(all);
+                if found < 0 || device.is_null() {
+                    return None;
+                }
+                let activate: extern "system" fn(Obj, *const GUID, u32, *const core::ffi::c_void, *mut Obj) -> i32 = core::mem::transmute((**device)[3]); // Activate
+                let made = activate(device, &I_METER, 1, core::ptr::null(), &mut meter);
+                release(device);
+                (made >= 0 && !meter.is_null()).then_some(Meter(meter))
+            }
+        }
+        pub fn level(&self) -> f32 {
+            let mut peak = 0f32;
+            unsafe {
+                let read: extern "system" fn(Obj, *mut f32) -> i32 = core::mem::transmute((**self.0)[3]); // GetPeakValue
+                read(self.0, &mut peak);
+            }
+            peak
+        }
+    }
+    impl Drop for Meter {
+        fn drop(&mut self) {
+            unsafe { release(self.0) };
+        }
+    }
+
     /// Видима рамка вікна без тіні; None — згорнуте, приховане або закрите.
     pub fn frame(h: isize) -> Option<Rect> {
         unsafe {
@@ -316,6 +410,15 @@ mod os {
     pub fn cursor() -> Option<(i32, i32)> {
         None
     }
+    pub struct Meter;
+    impl Meter {
+        pub fn open() -> Option<Meter> {
+            None
+        }
+        pub fn level(&self) -> f32 {
+            0.0
+        }
+    }
     pub fn hide_from_capture(_w: &tauri::WebviewWindow, _on: bool) {}
     pub fn frame(_h: isize) -> Option<Rect> {
         None
@@ -325,5 +428,20 @@ mod os {
     }
     pub fn fullscreen(_m: Rect, _skip: &[isize]) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Beat;
+
+    #[test]
+    fn hears_every_drum_and_not_the_hum() {
+        let mut beat = Beat::default();
+        // 120 ударів на хвилину поверх рівного гулу: 40 вимірювань на секунду, удар кожні 20
+        let hits = (0..800).filter(|i| beat.hears(if i % 20 < 3 { 0.6 } else { 0.35 })).count();
+        assert!((36..=41).contains(&hits), "{hits}");
+        let mut quiet = Beat::default();
+        assert!((0..400).filter(|_| quiet.hears(0.4)).count() <= 1);
     }
 }

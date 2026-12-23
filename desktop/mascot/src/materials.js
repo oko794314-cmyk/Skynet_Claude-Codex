@@ -213,20 +213,20 @@ export function createMaterials({ shells = 6 } = {}) {
   // ворс: кілька тонких шарів, у кожному вищому лишаються тільки найдовші волокна
   const fur = (color, o) => Array.from({ length: shells }, (_, i) => {
     const k = (i + 1) / shells;
-    return textured(std(color, { roughness: 1, transparent: true }), tex, { ...o, bump: 0.55, fuzz: 0.35, shell: [k, 0.027 * k] });
+    return textured(std(color, { roughness: 1, transparent: true }), tex, { ...o, bump: 0.55, fuzz: 0.35, shell: [k, 0.02 * k] });
   });
-  const HOOD = '#5b4456', CLOAK = '#5f565a', hood = { scale: 0.42, speckle: 1.0, folds: 0.24 }, cloak = { scale: 0.42, speckle: 0.8, folds: 0.15, stitch: true };
+  const HOOD = '#5b4456', CLOAK = '#5f565a', hood = { scale: 0.62, speckle: 0.75, folds: 0.3 }, cloak = { scale: 0.62, speckle: 0.62, folds: 0.17, stitch: true };
   return {
     face,
     hood: textured(wool(HOOD, '#a88a98'), tex, { ...hood, bump: 1.1, fuzz: 0.5 }),
     cloak: textured(wool(CLOAK, '#9a9090'), tex, { ...cloak, bump: 1.1, fuzz: 0.4 }),
     hoodFur: fur(HOOD, hood), cloakFur: fur(CLOAK, cloak),
-    skull: textured(std('#e8d3c4', { roughness: 0.82 }), tex, { scale: 0.33, bump: 0.3, speckle: 0.12, face }),
-    bone: textured(std('#e8d3c4', { roughness: 0.82 }), tex, { scale: 0.33, bump: 0.3, speckle: 0.12 }),
-    boot: textured(std('#463a3e', { roughness: 0.68 }), tex, { scale: 0.33, bump: 0.42, speckle: 0.28 }),
+    skull: textured(std('#dfccbf', { roughness: 0.82 }), tex, { scale: 0.33, bump: 0.3, speckle: 0.12, face }),
+    bone: textured(std('#dfccbf', { roughness: 0.82 }), tex, { scale: 0.33, bump: 0.3, speckle: 0.12 }),
+    boot: textured(std('#484144', { roughness: 0.68 }), tex, { scale: 0.33, bump: 0.42, speckle: 0.28 }),
     stone: textured(std('#a8958e', { roughness: 0.85 }), tex, { scale: 0.36, bump: 0.42, speckle: 0.26 }),
-    pole: textured(std('#b093b4', { roughness: 0.75, vertexColors: false }), tex, { scale: 0.36, bump: 0.36, speckle: 0.22 }),
-    blade: textured(std('#a59ea2', { roughness: 0.5, metalness: 0.75 }), tex, { scale: 0.5, bump: 0.42, speckle: 0.34 }),
+    pole: textured(std('#aa95b8', { roughness: 0.75, vertexColors: false }), tex, { scale: 0.36, bump: 0.36, speckle: 0.22 }),
+    blade: textured(std('#b9b2b4', { roughness: 0.46, metalness: 0.62 }), tex, { scale: 0.95, bump: 0.6, speckle: 0.6 }),
     dark: new MeshStandardMaterial({ color: '#33292d', roughness: 0.9 }),
     glow: new MeshBasicMaterial({ color: '#efdcff', toneMapped: false }),
     lens: new MeshStandardMaterial({ color: '#8a55c0', emissive: '#9a55e0', emissiveIntensity: 0.9, roughness: 0.3 }),

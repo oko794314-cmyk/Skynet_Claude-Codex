@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { createMaterials, random } from './materials.js';
 import * as parts from './parts.js';
-import { REST, ANIMATIONS, EMOTIONS } from './poses.js';
+import { REST, ANIMATIONS, EMOTIONS, DANCE } from './poses.js';
 
 export { ANIMATIONS, EMOTIONS };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -71,7 +71,7 @@ export function buildMascot({ quality = 'high' } = {}) {
   } return base; };
 
   // голова й каптур
-  const skull = mesh(parts.skull(), M.skull, head);
+  const skull = mesh(parts.skull(), M.skull, head); skull.receiveShadow = false; // тінь каптура вже намальована по краю
   const hatBase = new Bone(); head.add(hatBase);
   const hat = [hatBase];
   for (let i = 0; i < 4; i++) { const b = new Bone(), p = V(...parts.HAT_BONES[i]); if (i) p.sub(V(...parts.HAT_BONES[i - 1])); b.position.copy(p); hat[i].add(b); hat.push(b); }
@@ -88,21 +88,21 @@ export function buildMascot({ quality = 'high' } = {}) {
   furry(skinned(parts.cloak(), M.cloak, hems, torso), M.cloakFur);
   furry(mesh(parts.collar(), M.cloak, torso), M.cloakFur);
   const cl = parts.clasp(0.045), clasp = mesh(cl.frame, M.stone, torso);
-  clasp.position.set(0.12, 2.64, 1.44); clasp.rotation.set(-0.42, 0.05, 0.08);
+  clasp.position.set(0.12, 3.0, 2.1); clasp.rotation.set(-0.16, 0.05, 0.06);
   const plate = mesh(new BoxGeometry(0.42, 0.42, 0.06), M.dark, clasp); plate.position.z = 0.03;
 
   // руки: кістки ставить IK, тож вони лежать просто в body
-  const arm = (side, L1, L2, flare, droop, fat) => {
+  const arm = (side, L1, L2, flare, droop, fat, cut) => {
     const a = new Bone(), b = new Bone(); b.position.y = -L1; a.add(b); body.add(a);
-    furry(skinned(parts.sleeve(L1, L2, flare, droop, fat), M.cloak, [a, b], body), M.cloakFur);
+    furry(skinned(parts.sleeve(L1, L2, flare, droop, fat, cut), M.cloak, [a, b], body), M.cloakFur);
     return { a, b, L1, L2, shoulder: V(side * 1.02, 2.3, side < 0 ? 0.05 : -0.2) };
   };
-  const armS = arm(-1, 1.45, 1.35, 0.64, 0.2, 0.74), armW = arm(1, 1.05, 1.45, 0.98, 1.7, 0.6);
+  const armS = arm(-1, 1.45, 1.35, 0.64, 0.2, 0.74), armW = arm(1, 1.05, 1.45, 0.92, 1.7, 0.6, -0.42);
 
   // посох і кулак — одне ціле
   const staff = new Group(); body.add(staff);
   const st = parts.staff(cell * 0.85);
-  mesh(st.blade, M.blade, staff); mesh(st.stone, M.stone, staff); mesh(st.rings, M.stone, staff); mesh(st.pole, M.pole, staff); mesh(st.port, M.stone, staff); mesh(st.holes, M.dark, staff, false);
+  mesh(st.blade, M.blade, staff).receiveShadow = false; mesh(st.stone, M.stone, staff); mesh(st.rings, M.stone, staff); mesh(st.pole, M.pole, staff); mesh(st.port, M.stone, staff); mesh(st.holes, M.dark, staff, false);
   const lens = mesh(new SphereGeometry(0.2, 20, 12), M.lens, staff, false); lens.position.set(parts.LENS[0], parts.LENS[1], 0.5); lens.scale.set(1.05, 0.7, 0.45);
   const core = mesh(new SphereGeometry(0.075, 12, 8), M.glow, staff, false); core.position.set(parts.LENS[0], parts.LENS[1], 0.59); core.scale.set(1.2, 0.85, 0.5);
   const fist = mesh(parts.fist(cell * 0.7), M.bone, staff); fist.rotation.z = -0.5; fist.scale.setScalar(0.9);
@@ -302,8 +302,20 @@ export function buildMascot({ quality = 'high' } = {}) {
     for (const s of hatSprings) { const goal = s.target(V()); for (let i = 0; i < n2; i++) s.step(step / n2, goal); s.apply(0.85); }
   }
 
+  // Чує удар музики: підлаштовує темп і фазу танцю, поступово, щоб рух не смикався
+  let tempo = 0, hitAt = -9;
+  function beat() {
+    let gap = clock - hitAt; hitAt = clock;
+    if (gap > 2.4 || gap < 0.2) return;
+    while (gap < 0.55) gap *= 2; while (gap > 1.1) gap /= 2;
+    if (!tempo) { tempo = gap; ctx.beat = (time * DANCE) / (2 * Math.PI); }
+    tempo += (gap - tempo) * 0.18;
+    ctx.beat += (Math.round(ctx.beat * 2) / 2 - ctx.beat) * 0.3; // удар припадає на крок або на половину кроку
+  }
+
   function update(dt) {
     dt = Math.min(dt, 0.1); time += dt; clock += dt;
+    if (tempo) ctx.beat += dt / tempo;
     if (onceLeft > 0 && (onceLeft -= dt) <= 0) play('idle');
     const goal = ANIMATIONS[state](time, ctx);
     blend = Math.min(1, blend + dt / blendLen); const b = blend * blend * (3 - 2 * blend);
@@ -368,7 +380,7 @@ export function buildMascot({ quality = 'high' } = {}) {
     get state() { return state; },
     onState(f) { listeners.add(f); return () => listeners.delete(f); },
     look(x, y) { look.tx = Math.max(-1.3, Math.min(1.3, x)); look.ty = Math.max(-1.3, Math.min(1.3, y)); look.tk = 1; },
-    lookFree() { look.tk = 0; },
+    lookFree() { look.tk = 0; }, beat,
     dispose() { root.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); }); M.dispose(); haloMat.dispose(); badgeTex.dispose(); badge.material.dispose(); portalMat.dispose(); confMat.dispose(); confetti.dispose(); },
   };
 }

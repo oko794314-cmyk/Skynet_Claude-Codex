@@ -5,7 +5,7 @@
    світ:  { area: {x,y,w,h}, wins: [{id,x,y,w,h,max}] згори вниз, cursor: {x,y}, full: bool } */
 (() => {
   "use strict";
-  const BOX = { w: 15.6, h: 17.8, foot: 2.7 }; // розмір вікна маскота в одиницях моделі; foot — запас під звислі ноги
+  const BOX = { w: 15.6, h: 21, foot: 2.7 }; // розмір вікна маскота в одиницях моделі; foot — запас під звислі ноги
   const SIZES = { s: 11, m: 15, l: 21 };
   const STEP = { walk: 4.4, run: 9.5 }; // одиниць моделі за секунду, щоб ноги не ковзали
   const SEAT_LEFT = 3.2, SEAT_RIGHT = 3, CLOSE = 150, HEAD = 11; // справа лишаємо вільними кнопки вікна
@@ -19,6 +19,7 @@
     let from = { x: 0, y: 0 }, to = { x: 0, y: 0 }, t0 = 0, dur = 0, ease = "line";
     let on = null; // вікно, на якому він зараз: {id, dx}; null = на підлозі
     let mode = null, held = false, quiet = performance.now(), cursorAt = performance.now(), lastWin = null, lastScare = 0, asking = false;
+    let holdTill = 0;
     let loose = null; // у русі: {id, y} — поверхня, по якій іде; id null = підлога або повітря
     const now = () => performance.now();
 
@@ -96,6 +97,7 @@
       for (let i = 0; i < 30 || now() - cursorAt > 60000; i++) await wait(5000, my); // раніше будить курсор, клік або новина
     }
     async function wander(my) {
+      if (now() < holdTill) { if (m.state !== "sit") m.play("idle"); await wait(400, my); return; } // щось каже: стоїть, щоб можна було прочитати й натиснути
       if (!/^(idle|sit|sleep)$/.test(m.state)) m.play("idle");
       if (mode && (mode.kind !== "dance" || mode.fresh || Math.random() < 0.45)) { mode.fresh = false; await modes[mode.kind](my); return; }
       if (now() - cursorAt > 240000 / pace || (now() - quiet > 420000 / pace && Math.random() < 0.3)) return sleepy(my);
@@ -196,6 +198,7 @@
       resize(s) { u = SIZES[s] || u; const p = pos(); move(p.x, p.y); act((my) => drop(my, false), true); },
       goTo(id) { const w = winOf(id); if (w) act(async (my) => { await portal(w, my); await sit(my); await wait(rest(9, 22), my); }); },
       do(name, ms = 2500) { act(async (my) => { m.ctx.ledge = !!on; m.play(name); await wait(ms, my); }); },
+      hold(ms) { holdTill = ms ? now() + ms : 0; if (ms && /^(walk|run)$/.test(m.state)) act(async () => {}); },
       run(x) { act((my) => go(x, true, my)); },
       dispose() { dead = true; ++token; },
     };

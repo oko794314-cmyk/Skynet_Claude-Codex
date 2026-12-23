@@ -143,7 +143,6 @@
     const el = document.createElement("div"); el.className = "lk-hi";
     el.innerHTML = `<img src="look/mascot.png" alt=""><div><b>${hi}. Чим займемось?</b><nav>${list.map((s) => `<button data-run="${esc(s.id)}">${esc(s.name)}</button>`).join("")}<button data-chat>Просто написати</button></nav></div><button class="x" title="Закрити" aria-label="Закрити">×</button>`;
     home.appendChild(el); document.body.classList.add("lk-greet");
-    if (window.SkMascot) SkMascot.mount(el.querySelector("img"), "wave").then((m) => { if (m) setTimeout(() => m.play("idle"), 3200); });
     const close = () => { el.classList.add("out"); document.body.classList.remove("lk-greet"); setTimeout(() => el.remove(), 220); };
     el.addEventListener("click", async (e) => {
       const run = e.target.closest("[data-run]");

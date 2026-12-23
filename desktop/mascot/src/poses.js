@@ -12,15 +12,16 @@ export const REST = {
   hx: -0.21, hy: 4.88, hz: 0.12, hRoll: -0.16, hYaw: 0.02, hPitch: 0.03, skullYaw: 0, skullPitch: 0,
   ax: -1.5, ay: 0, az: 0.35, aYaw: -0.15, aPitch: 0,
   bx: 1.35, by: 0, bz: 0.05, bYaw: 0.85, bPitch: 0,
-  sx: -2.22, sy: 5.85, sz: 2.1, sRoll: 0, sYaw: 0, sPitch: 0,
-  wx: 2.55, wy: 4.3, wz: 1.0, fx: 0.93, fy: 0.3, fz: 0.25, nx: -0.3, ny: 0.9, nz: 0.35, curl: 0,
-  ex: 0, ey: -0.35, ez: -1, // куди дивиться лікоть вільної руки
+  sx: -1.9, sy: 5.68, sz: 2.1, sRoll: 0, sYaw: 0, sPitch: 0,
+  wx: 2.5, wy: 4.36, wz: 0.3, fx: 0.93, fy: 0.3, fz: 0.25, nx: -0.3, ny: 0.9, nz: 0.35, curl: 0,
+  ex: 0, ey: -1, ez: 0.1, // куди дивиться лікоть вільної руки
   lidA: 0.57, slopeA: 0.22, bendA: 0.5, lowA: -1, lidB: 0.21, slopeB: 0.34, bendB: 0, lowB: -1,
   gx: -1, gy: 0, mx: 0.32, mw: 0.2, mc: 0.09, mt: 0.1, mo: 0,
   pupil: 1, blush: 0, tear: 0,
   spark: 1, px: 3.35, py: 5.55, pz: 1.75, dots: 0,
 };
 
+export const DANCE = 7.2;
 function idle(t) {
   const b = sin(t * 1.9), s = sin(t * 0.95);
   // раз на кілька секунд переводить погляд
@@ -133,8 +134,9 @@ function work(t) {
   };
 }
 
-function dance(t) {
-  const w = t * 7.2, s = sin(w / 2), k = abs(sin(w / 2));
+// Під музику такт рахує beat (ціле число = удар), без неї він тримає свій темп
+function dance(t, { beat } = {}) {
+  const w = beat == null ? t * DANCE : beat * TAU, s = sin(w / 2), k = abs(sin(w / 2));
   return {
     y: k * 0.16, x: s * 0.25, squash: -0.05 + k * 0.08, tx: s * 0.2, tRoll: s * 0.17, tYaw: s * 0.22, hx: 0, hRoll: -s * 0.24, hYaw: s * 0.1, hPitch: cos(w) * 0.05,
     ax: -1.1, az: 0.2, ay: max(0, s) * 0.45, aPitch: max(0, s) * 0.35, bx: 1.1, bz: 0.2, by: max(0, -s) * 0.45, bPitch: max(0, -s) * 0.35, bYaw: 0.3, aYaw: -0.3,

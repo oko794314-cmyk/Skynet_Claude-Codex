@@ -221,8 +221,7 @@
       ${b.action === "phrase" ? `<input class="op-in op-wide" data-bx="${esc(b.id)}" value="${esc(b.extra || "")}" placeholder="Яку фразу надіслати" aria-label="Фраза">` : ""}</div>`;
     el.innerHTML = '<section class="op-g kb-card" data-kbd></section>' + group("Працюють у будь-якій програмі", (bs.length ? bs.map(one).join("") : none("Поки жодної комбінації")) + `<div class="op-foot">${btn("badd", "Додати комбінацію", MAIN)}</div>`)
       + group("У вікні Скайнета", [["Ctrl+N", "Новий чат"], ["Ctrl+B", "Шторка дня"], ["Escape", "Закрити те, що відкрито"]].map(([k, n]) => row(n, `<span class="op-keys op-still">${caps(k)}</span>`)).join(""))
-      + none("Комбінацію для сценарію задають у самому сценарії.");
-
+      + none("Комбінацію для сценарію задають у самому сценарії.");
     if (window.SkKeys) window.SkKeys.mount(el.querySelector("[data-kbd]"));
   });
   function capture(id, done, cancel) { // чекаємо на натискання просто в сторінці, без окремого вікна
@@ -245,8 +244,7 @@
     const on = !(window.SkIslandDesk && !window.SkIslandDesk.enabled);
     el.innerHTML = `<div class="op-isle${on ? "" : " off"}${flag("eyes", "1") ? " eyes" : ""}${flag("wave", "1") ? " wave" : ""}${flag("lyrics", "1") ? " ly" : ""}" aria-hidden="true"><div class="isl"><span class="e"><i></i><i></i></span><span class="c"></span><span class="t"><span>Назва пісні · Виконавець</span><span>рядок із <em>пісні</em> під музику</span></span><span class="h">${new Date().toTimeString().slice(0, 5)}</span></div></div>`
       + group("Острівець", row("Показувати", sw("isle", on, "Показувати острівець"), "угорі екрана, поверх інших програм"))
-      + group("Що в ньому", ISLE.map(([k, n, h, def]) => row(n, sw("isle:" + k, flag(k, def), n), h)).join(""))
-      + (window.SkPet ? group("Маскот", row("Живе на робочому столі", sw("pet", window.SkPet.enabled, "Маскот на робочому столі"), "ходить екраном, сидить на вікнах, реагує на роботу агента") + row("Розмір", seg("petsize", [["s", "Малий"], ["m", "Середній"], ["l", "Великий"]], window.SkPet.size))) : "");
+      + group("Що в ньому", ISLE.map(([k, n, h, def]) => row(n, sw("isle:" + k, flag(k, def), n), h)).join(""));
   });
 
   /* ================= Про Скайнет ================= */
@@ -259,8 +257,7 @@
 
   /* ---------- сторінка ---------- */
   let host = null, seq = 0;
-  // вікно може зʼєднуватися зі сторінкою вже після mount, тому isConnected тут не питаємо
-
+  // вікно може зʼєднуватися зі сторінкою вже після mount, тому isConnected тут не питаємо
   const pane = () => host && host.querySelector(".op-pane");
   let query = "";
   const SYN = { "Годинник": "час годинник стрілки цифри", "Твій колір": "колір акцент тема", "Фон": "шпалери фон картинка гори ліс море ніч", "Теки": "тека папка файли доступ заборона", "Самостійність": "дозвіл питати" };
@@ -331,7 +328,7 @@
     tstop: () => api("/agent/trusted", { method: "DELETE" }),
     updcheck: () => window.SkUpdate.check(true), updgo: () => { window.SkUpdate.install(); },
   };
-  const SEG = { petsize: (v) => { window.SkPet.resize(v); draw(); },
+  const SEG = {
     amode: (v) => putAccess({ ...C.access, mode: v }),
     theme: (v) => { ST.eveAuto = v === "auto"; setEvening(v === "eve"); }, bg: (v) => { desk().bgm = v; deskDone(); }, vmode: (v) => setMode(v),
     mode: async (v) => { trust = v === "trusted" && !(C.perm && C.perm.trusted); if (v !== "trusted") C.perm = await put("/agent/permissions", { mode: v }); },
@@ -360,7 +357,6 @@
     if (d.sw === "speak") return flip(t, (v) => { speak(v); setTimeout(draw, 170); });
     if (d.sw === "lite") return flip(t, (v) => window.SkPerf.lite(v));
     const isle = () => pane().querySelector(".op-isle");
-    if (d.sw === "pet") return flip(t, (v) => window.SkPet.set(v));
     if (d.sw === "isle") return flip(t, (v) => { isle().classList.toggle("off", !v); return window.SkIslandDesk && window.SkIslandDesk.set(v); });
     if (d.sw && d.sw.startsWith("isle:")) return flip(t, (v) => { isle().classList.toggle({ eyes: "eyes", wave: "wave", lyrics: "ly" }[d.sw.slice(5)], v); localStorage.setItem("skynet.island." + d.sw.slice(5), v ? "1" : "0"); });
     if (d.sw) return flip(t, async (v) => { const i = +d.sw.split(":")[1]; C.folders[i].on = v; try { await put("/agent/folders", { paths: C.folders.filter((f) => f.on).map((f) => f.path) }); } catch (err) { C.folders[i].on = !v; throw err; } });

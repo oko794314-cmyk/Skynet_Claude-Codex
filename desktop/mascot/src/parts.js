@@ -35,7 +35,7 @@ export const HAT = [[-0.1, 1.2, -0.2, 2.0], [0.12, 2.35, -0.3, 1.52], [0.5, 3.35
 export const HAT_BONES = [[0.12, 2.35, -0.3], [0.8, 3.9, -0.48], [2.0, 4.35, -0.4], [2.7, 3.7, -0.2], [4.5, 3.32, 0]];
 const FOLD = [[-2.35, 1.35], [-1.5, 2.05], [-0.6, 2.62], [0.25, 2.95], [0.95, 2.85]];
 const RIM = [[0.62, 2.42, 1.95], [-0.3, 2.02, 2.0], [-1.33, 1.06, 1.9], [-2.12, 0.2, 1.6], [-2.6, -0.6, 1.2], [-2.52, -1.2, 1.25], [-1.95, -1.42, 1.5],
-  [-0.85, -1.4, 1.75], [0.25, -1.56, 1.78], [1.05, -1.28, 1.7], [1.85, -0.75, 1.45], [2.2, 0.05, 1.25], [2.4, 0.95, 1.1], [1.6, 1.95, 1.6]];
+  [-0.85, -1.4, 1.75], [0.12, -1.47, 1.8], [1.05, -1.28, 1.7], [1.85, -0.75, 1.45], [2.2, 0.05, 1.25], [2.4, 0.95, 1.1], [1.6, 1.95, 1.6]];
 
 export function hood(cell) {
   const rim = spline(RIM, 5, true);
@@ -76,7 +76,7 @@ export function hood(cell) {
     if (z > -1.2) {
       // найближча точка краю: від неї тканина тягнеться назад, до потилиці
       const [flat2, bz, by] = nearRim(x, y);
-      const edge = Math.hypot(flat2, (z - bz) * 0.92) - 0.17 - 0.07 * smooth(-0.3, -1.3, by);
+      const edge = Math.hypot(flat2, (z - bz) * 0.92) - 0.17 - 0.07 * smooth(-0.3, -1.3, by) + 0.13 * Math.exp(-(((x + 0.05) / 0.55) ** 2)) * smooth(-0.8, -1.3, y);
       const back = clamp((bz - z) / 1.6);
       d = smax(d, -Math.max(flat2, 0.1 - z), 0.2);
       const wide = 0.06 + 0.42 * back * (2 - back) * smooth(-2, 0.5, by) - 0.75 * smooth(0.4, -1.0, z);
@@ -161,7 +161,7 @@ function cloth(nu, nv, closed, point, shade, sew) {
 
 // ---------- Плащ (0 = рівень подолу, верх = шия) ----------
 export const HEMS = 8, WAIST = 1.75;
-const PROFILE = spline([[2.98, 0.72], [2.8, 0.98], [2.5, 1.22], [2.05, 1.4], [1.5, 1.66], [0.8, 2.06], [0, 2.5]], 8);
+const PROFILE = spline([[2.98, 0.72], [2.8, 0.98], [2.5, 1.22], [2.05, 1.4], [1.5, 1.7], [0.85, 2.14], [0.3, 2.46], [0, 2.5]], 8);
 const ring = (t) => { const f = t * (PROFILE.length - 1), i = Math.min(Math.floor(f), PROFILE.length - 2); return [mix(PROFILE[i][0], PROFILE[i + 1][0], f - i), mix(PROFILE[i][1], PROFILE[i + 1][1], f - i)]; };
 const bump1 = (a, c, w) => { let d = ((a - c + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.exp(-(d * d) / (w * w)); };
 export function cloak() {
@@ -175,8 +175,8 @@ export function cloak() {
     r += k * (0.13 * bump1(a, -0.42, 0.2) - 0.22 * bump1(a, 0.34, 0.1) + 0.2 * bump1(a, 0.62, 0.2) - 0.17 * bump1(a, 1.02, 0.13)
       + 0.1 * Math.cos(a * 5 + 0.6) * (1 - bump1(a, 0, 0.9)) + 0.05 * Math.cos(a * 9) * (1 - bump1(a, 0, 1)));
     r += mix(0.07, -0.05, smooth(0, 0.1, u)) + mix(0, -0.09, smooth(1 - 0.12, 1, u)); // верхня пола лежить поверх нижньої
-    r += side * 0.055;
-    y += k * k * (0.1 * Math.cos(a * 2 + 0.4) + 0.07 * Math.cos(a * 5 + 0.6)) - lip * 0.055;
+    r += side * (0.055 + 0.035 * smooth(0.85, 1, t));
+    y += k * k * (0.1 * Math.cos(a * 2 + 0.4) + 0.07 * Math.cos(a * 5 + 0.6)) - lip * 0.055 + k * k * (0.24 * Math.cos(a) + 0.2 * Math.sin(a) - 0.06);
     const flare = 1 + 0.02 * lip;
     return [Math.sin(a) * r * flare, y, Math.cos(a) * r * 0.84 * flare];
   }, (u, t, side) => {
@@ -195,16 +195,16 @@ export function cloak() {
 
 export function collar() {
   return cloth(96, 10, false, (u, t, side, lip) => {
-    const a = mix(TAU - 0.13, 0.13, u) + 0.18, gap = Math.min(u, 1 - u);
-    const len = mix(0.42, 1, smooth(0, 0.09, gap));
-    const s = t * len, r = 0.8 + 0.72 * s + 0.12 * s * Math.cos(a * 4 + 0.5) + side * 0.05 + 0.06;
-    const y = 3.0 - 0.18 * s - 0.68 * s * s - lip * 0.05 + 0.03 * side;
+    const a = mix(TAU - 0.13, 0.13, u) + 0.1, gap = Math.min(u, 1 - u);
+    const len = mix(0.3, 1, Math.sqrt(clamp(gap / 0.1)));
+    const s = t * len, r = 0.86 + 0.86 * s + 0.1 * s * Math.cos(a * 4 + 0.5) + side * 0.055 + 0.06;
+    const y = 3.08 - 0.1 * s - 0.7 * s * s * (1 + 0.3 * bump1(a, -0.75, 0.6)) - lip * 0.05 + 0.03 * side;
     return [Math.sin(a) * r * 1.08, y, Math.cos(a) * r * 0.95];
   }, (u, t, side) => (side < 0 ? 0.35 : mix(0.45, 1, smooth(0, 0.5, t))));
 }
 
 // ---------- Рукав: уздовж -Y, +Z = бік ліктя ----------
-export function sleeve(L1, L2, flare, droop, fat = 0.62) {
+export function sleeve(L1, L2, flare, droop, fat = 0.62, cut = 0.22) { // cut: наскільки ліктьовий бік рукава довший за інший
   const L = L1 + L2, prof = spline([[0.3, 0.3], [0.02, 0.56], [-L * 0.2, fat * 0.97], [-L * 0.45, fat], [-L * 0.7, mix(fat, flare, 0.45)], [-L, flare]], 5);
   const at = (t) => { const f = t * (prof.length - 1), i = Math.min(Math.floor(f), prof.length - 2); return [mix(prof[i][0], prof[i + 1][0], f - i), mix(prof[i][1], prof[i + 1][1], f - i)]; };
   const g = cloth(48, 28, true, (u, t, side, lip) => {
@@ -212,7 +212,7 @@ export function sleeve(L1, L2, flare, droop, fat = 0.62) {
     const k = smooth(0.45, 1, t);
     if (side < 0) r *= mix(0.35, 1, smooth(0.55, 0.8, t)); // підкладка ховається всередину й не стирчить на згині
     r += 0.045 * Math.sin(y * 7 + c * 1.5) * smooth(0.95, 0.6, t) * smooth(0, 0.3, t) + k * 0.05 * Math.cos(a * 3 + 1) + side * 0.05;
-    y -= lip * 0.05 + k * droop * 0.22 * c;
+    y -= lip * 0.05 + k * droop * cut * c;
     return [s * r, y, c * r + k * droop * 0.42];
   }, (u, t, side) => (side < 0 ? mix(0.5, 0.05, smooth(1, 0.72, t)) : 1));
   return skin(g, (x, y) => { const w = smooth(-L1 + 0.4, -L1 - 0.4, y); return [[0, 1 - w], [1, w]]; });
@@ -223,7 +223,7 @@ export function openHand(cell) { // пальці = +Y, долоня = +Z, вел
   const F = [[-0.19, 0.64, 0.78], [0.04, 0.68, 0.86], [0.25, 0.6, 0.7]];
   const g = sculpt((x, y, z) => {
     let d = ellipsoid(x, y - 0.38, z, 0.36, 0.44, 0.23);
-    d = smin(d, cone(x, y, z, [0, -0.45, -0.02, 0.2], [0, 0.15, 0, 0.24]), 0.25);
+    d = smin(d, cone(x, y, z, [0, -0.24, 0, 0.19], [0, 0.15, 0, 0.24]), 0.25);
     let f = 1e9;
     for (const [fx, fy, l] of F) {
       const a = [fx, fy, 0.0, 0.16], b = [fx * 1.12, fy + l * 0.45, 0.07, 0.155], c = [fx * 1.15, fy + l * 0.78, 0.22, 0.14];
@@ -285,7 +285,7 @@ export function clasp(cell) {
 
 // ---------- Посох (0 = місце хвату; координати як на картинці) ----------
 const P = (x, y) => [(x - 378) / 100, (615 - y) / 100];
-const OUT = [P(205, 478), P(150, 442), P(98, 400), P(58, 330), P(45, 280), P(62, 195), P(118, 116), P(200, 65), P(290, 48), P(372, 63), P(447, 111)];
+const OUT = [P(205, 478), P(150, 442), P(96, 408), P(58, 350), P(44, 275), P(62, 195), P(118, 116), P(200, 65), P(290, 48), P(372, 63), P(447, 111)];
 const INN = [P(447, 111), P(385, 95), P(320, 109), P(268, 150), P(238, 207), P(232, 262), P(250, 312)];
 export const LENS = [...P(296, 322), 0.34];
 

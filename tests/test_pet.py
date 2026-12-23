@@ -12,8 +12,8 @@ def _read(*parts: str) -> str:
 
 
 def test_every_action_of_the_page_exists_in_the_shell():
-    page = _read("ui", "pet.html") + _read("ui", "skynet-pet.js")
-    actions = set(re.findall(r'"(pet_[a-z]+)"', page))
+    page = _read("ui", "pet.html") + _read("ui", "v2", "core", "pet.js")
+    actions = set(re.findall(r"""["'](pet_[a-z]+)["']""", page))
     shell = (RUST / "main.rs").read_text(encoding="utf-8") + (RUST / "pet.rs").read_text(encoding="utf-8")
     assert {"pet_show", "pet_hide", "pet_move", "pet_attach", "pet_hit"} <= actions
     assert not [a for a in actions if f'"{a}"' not in shell]
@@ -36,7 +36,18 @@ def test_shell_never_reads_titles_of_other_windows():
     assert "GetWindowText" not in (RUST / "pet.rs").read_text(encoding="utf-8")
 
 
-def test_page_is_wired_and_easy_to_turn_off():
-    index, opts = _read("ui", "index.html"), _read("ui", "skynet-opts.js")
-    assert 'src="skynet-pet.js"' in index and 'sw("pet"' in opts
+def test_app_starts_the_pet_and_settings_turn_it_off():
+    main, prefs, settings = (_read("ui", "v2", *p) for p in (("main.js",), ("core", "prefs.js"), ("tabs", "settings.js")))
+    assert "startPet()" in main and "pet: true" in prefs
+    for key in ("pet", "petTalk", "petStay"):
+        assert f"sw('{key}')" in settings
     assert 'data-m="hide"' in _read("ui", "pet.html")
+
+
+def test_app_and_pet_speak_the_same_words():
+    app, page = _read("ui", "v2", "core", "pet.js"), _read("ui", "pet.html")
+    sent = set(re.findall(r"send\(\{ type: '([a-z]+)'", app))
+    told = set(re.findall(r'tell\(\{ type: "([a-z]+)"', page))
+    assert sent >= {"say", "react", "conf", "mode", "hush"} and told >= {"hello", "press", "set", "today", "files"}
+    assert not [w for w in sent if f'm.type === "{w}"' not in page]
+    assert not [w for w in told if f"m.type === '{w}'" not in app]
