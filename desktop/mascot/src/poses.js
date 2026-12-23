@@ -13,7 +13,7 @@ export const REST = {
   ax: -1.5, ay: 0, az: 0.35, aYaw: -0.15, aPitch: 0,
   bx: 1.35, by: 0, bz: 0.05, bYaw: 0.85, bPitch: 0,
   sx: -1.9, sy: 5.68, sz: 2.1, sRoll: 0, sYaw: 0, sPitch: 0,
-  wx: 2.5, wy: 4.36, wz: 0.3, fx: 0.93, fy: 0.3, fz: 0.25, nx: -0.3, ny: 0.9, nz: 0.35, curl: 0,
+  wx: 2.42, wy: 4.42, wz: 0.32, fx: 0.98, fy: 0.02, fz: 0.2, nx: -0.3, ny: 0.9, nz: 0.35, curl: 0,
   ex: 0, ey: -1, ez: 0.1, // куди дивиться лікоть вільної руки
   lidA: 0.57, slopeA: 0.22, bendA: 0.5, lowA: -1, lidB: 0.21, slopeB: 0.34, bendB: 0, lowB: -1,
   gx: -1, gy: 0, mx: 0.32, mw: 0.2, mc: 0.09, mt: 0.1, mo: 0,

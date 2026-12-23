@@ -60,7 +60,8 @@ export function hood(cell) {
       if (c < 0.6) {
         const k = smooth(2.4, 3.4, y);
         c += k * 0.03 * Math.sin(x * 3.4 - y * 2.2 + z * 1.7) - 0.025 * Math.sin(y * 2.2 + x * 1.3 + 1);
-        c += 0.17 * Math.exp(-(((x - 1.95) * 0.85 + (y - 4.35) * 0.5) ** 2) * 26) * smooth(3.6, 4.1, y);
+        c += 0.13 * Math.exp(-(((x - 0.62) * 0.95 - (y - 2.9) * 0.32) ** 2) * 34) * smooth(2, 2.5, y) * smooth(3.7, 3.2, y) * smooth(-0.6, 0.3, z);
+        c += 0.22 * Math.exp(-(((x - 1.95) * 0.85 + (y - 4.35) * 0.5) ** 2) * 26) * smooth(3.6, 4.1, y);
         c += 0.1 * Math.exp(-(((x - 2.55) * 0.5 - (y - 3.75) * 0.8) ** 2) * 30) * smooth(1.9, 2.3, x);
       }
       d = smin(d, c, 0.55);
@@ -68,7 +69,7 @@ export function hood(cell) {
     if (z > 0 && y > 1 && y < 3.4 && x < 1.4) { // м'який залом над козирком
       let q = 1e9;
       for (let i = 1; i < FOLD.length; i++) q = Math.min(q, cone(x, y, 0, [...FOLD[i - 1], 0, 0], [...FOLD[i], 0, 0]));
-      d += 0.13 * Math.exp(-q * q * 22) * smooth(0, 0.6, z) * smooth(1.4, 0.6, x) * smooth(1, 1.6, y);
+      d += 0.2 * Math.exp(-q * q * 30) * smooth(0, 0.6, z) * smooth(1.4, 0.6, x) * smooth(1, 1.6, y);
     }
     const inside = ellipsoid(x + 0.03, y - 0.12, z + 0.05, 2.36, 1.98, 1.86);
     d = smax(d, -inside, 0.12);
@@ -161,7 +162,7 @@ function cloth(nu, nv, closed, point, shade, sew) {
 
 // ---------- Плащ (0 = рівень подолу, верх = шия) ----------
 export const HEMS = 8, WAIST = 1.75;
-const PROFILE = spline([[2.98, 0.72], [2.8, 0.98], [2.5, 1.22], [2.05, 1.4], [1.5, 1.7], [0.85, 2.14], [0.3, 2.46], [0, 2.5]], 8);
+const PROFILE = spline([[2.98, 0.72], [2.8, 0.98], [2.5, 1.22], [2.05, 1.4], [1.5, 1.7], [0.85, 2.14], [0.32, 2.5], [0, 2.46]], 8);
 const ring = (t) => { const f = t * (PROFILE.length - 1), i = Math.min(Math.floor(f), PROFILE.length - 2); return [mix(PROFILE[i][0], PROFILE[i + 1][0], f - i), mix(PROFILE[i][1], PROFILE[i + 1][1], f - i)]; };
 const bump1 = (a, c, w) => { let d = ((a - c + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.exp(-(d * d) / (w * w)); };
 export function cloak() {
@@ -172,11 +173,11 @@ export function cloak() {
     const a = angle(u); let [y, r] = ring(t);
     const k = smooth(0.12, 1, t);
     // зустрічні складки
-    r += k * (0.13 * bump1(a, -0.42, 0.2) - 0.22 * bump1(a, 0.34, 0.1) + 0.2 * bump1(a, 0.62, 0.2) - 0.17 * bump1(a, 1.02, 0.13)
+    r += k * (0.13 * bump1(a, -0.42, 0.2) - 0.3 * bump1(a, 0.34, 0.085) + 0.24 * bump1(a, 0.62, 0.2) - 0.17 * bump1(a, 1.02, 0.13)
       + 0.1 * Math.cos(a * 5 + 0.6) * (1 - bump1(a, 0, 0.9)) + 0.05 * Math.cos(a * 9) * (1 - bump1(a, 0, 1)));
     r += mix(0.07, -0.05, smooth(0, 0.1, u)) + mix(0, -0.09, smooth(1 - 0.12, 1, u)); // верхня пола лежить поверх нижньої
     r += side * (0.055 + 0.035 * smooth(0.85, 1, t));
-    y += k * k * (0.1 * Math.cos(a * 2 + 0.4) + 0.07 * Math.cos(a * 5 + 0.6)) - lip * 0.055 + k * k * (0.24 * Math.cos(a) + 0.2 * Math.sin(a) - 0.06);
+    y += k * k * (0.1 * Math.cos(a * 2 + 0.4) + 0.07 * Math.cos(a * 5 + 0.6)) - lip * 0.055 + k * k * (0.3 * Math.cos(a) + 0.12 * Math.sin(a) - 0.1);
     const flare = 1 + 0.02 * lip;
     return [Math.sin(a) * r * flare, y, Math.cos(a) * r * 0.84 * flare];
   }, (u, t, side) => {

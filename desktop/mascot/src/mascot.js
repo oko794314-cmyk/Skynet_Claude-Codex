@@ -89,7 +89,7 @@ export function buildMascot({ quality = 'high' } = {}) {
   furry(mesh(parts.collar(), M.cloak, torso), M.cloakFur);
   const cl = parts.clasp(0.045), clasp = mesh(cl.frame, M.stone, torso);
   clasp.position.set(0.12, 3.0, 2.1); clasp.rotation.set(-0.16, 0.05, 0.06);
-  const plate = mesh(new BoxGeometry(0.42, 0.42, 0.06), M.dark, clasp); plate.position.z = 0.03;
+  const plate = mesh(new BoxGeometry(0.42, 0.42, 0.06), M.plate, clasp); plate.position.z = 0.03;
 
   // руки: кістки ставить IK, тож вони лежать просто в body
   const arm = (side, L1, L2, flare, droop, fat, cut) => {

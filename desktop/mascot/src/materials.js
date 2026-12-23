@@ -228,8 +228,9 @@ export function createMaterials({ shells = 6 } = {}) {
     pole: textured(std('#aa95b8', { roughness: 0.75, vertexColors: false }), tex, { scale: 0.36, bump: 0.36, speckle: 0.22 }),
     blade: textured(std('#b9b2b4', { roughness: 0.46, metalness: 0.62 }), tex, { scale: 0.95, bump: 0.6, speckle: 0.6 }),
     dark: new MeshStandardMaterial({ color: '#33292d', roughness: 0.9 }),
+    plate: new MeshStandardMaterial({ color: '#6f5f61', roughness: 0.9 }),
     glow: new MeshBasicMaterial({ color: '#efdcff', toneMapped: false }),
-    lens: new MeshStandardMaterial({ color: '#8a55c0', emissive: '#9a55e0', emissiveIntensity: 0.9, roughness: 0.3 }),
+    lens: new MeshStandardMaterial({ color: '#a583c4', emissive: '#a878d8', emissiveIntensity: 0.55, roughness: 0.3 }),
     get list() { return Object.keys(this).filter((k) => k !== 'list').flatMap((k) => this[k]).filter((m) => m && m.isMaterial); },
     dispose() { tex.dispose(); this.list.forEach((m) => m.dispose()); },
   };
