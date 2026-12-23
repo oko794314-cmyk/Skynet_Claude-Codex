@@ -9,7 +9,7 @@
 .ridge.later .sun,.ridge.later .glow{display:none}
 .dawn>.ph{margin-bottom:0;align-items:flex-start}.dawn>.ph h1{font-size:clamp(36px,5.6cqi,68px);letter-spacing:-2.4px}.dawn>.ph p{font-size:17px;color:var(--soft);max-width:46ch}
 .ridge{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;flex:1;min-height:440px;max-height:640px}
-.ridge .inner{position:relative;flex:1 0 900px}
+.ridge .inner{position:relative;flex:1 0 900px;overflow-x:clip}
 .ridge svg{position:absolute;inset:0;width:100%;height:100%}
 .ridge .edge{animation:ridge-in 1.6s var(--ease) both}.dawn:not(.enter) .edge{animation:none}@keyframes ridge-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .ridge .glow{position:absolute;width:560px;height:560px;margin:-280px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--p) 42%,transparent),transparent);animation:breathe 7s ease-in-out infinite;pointer-events:none}
@@ -17,7 +17,7 @@
 .ridge .sun{position:absolute;width:18px;height:18px;margin:-9px;border-radius:9px;background:#fff6e6;box-shadow:0 0 0 8px #fff0d833,0 0 30px 14px color-mix(in srgb,var(--p) 55%,transparent);animation:breathe 3s ease-in-out infinite}
 .peak{position:absolute;width:14px;height:14px;margin:-7px;border-radius:7px;background:#fbe9d2;z-index:2;cursor:pointer}
 .peak::before{content:"";position:absolute;left:6px;bottom:12px;width:2px;height:calc(var(--up) - 8px);background:#c9b29a}
-.peak>span{position:absolute;bottom:var(--up);left:50%;translate:-50%;width:max-content;max-width:180px;text-align:left;padding:9px 15px;border-radius:15px;background:#1f1a16f2;border:1px solid var(--line);font-weight:600;font-size:14px;box-shadow:0 12px 28px #0008;transition:transform .25s var(--ease),border-color .2s}
+.peak>span{position:absolute;bottom:var(--up);left:50%;translate:var(--side,-50%);width:max-content;max-width:180px;text-align:left;padding:9px 15px;border-radius:15px;background:#1f1a16f2;border:1px solid var(--line);font-weight:600;font-size:14px;box-shadow:0 12px 28px #0008;transition:transform .25s var(--ease),border-color .2s}
 .peak small{display:block;color:var(--p);font-weight:600;font-size:12px}
 .peak:hover{z-index:3}.peak:hover>span{transform:translateY(-6px);border-color:var(--p)}
 .peak.done{background:#a9cf9a}.peak.done>span{opacity:.55;text-decoration:line-through}

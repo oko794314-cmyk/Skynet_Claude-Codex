@@ -42,7 +42,7 @@ export const morning = { mount(main) {
       const x = X(hourOf(t.time)), y = yAt(x);
       let up = 62; while (placed.some((p) => Math.abs(p.x - x) < 170 && Math.abs(p.top - (y - up)) < 66)) up += 68;
       up = Math.min(up, y - 66); placed.push({ x, top: y - up });
-      return `<button type="button" class="peak ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" style="left:${x / 14.4}%;top:${y / 5.2}%;--up:${up}px;--i:${placed.length}" title="Натисни, коли зроблено"><span><small>${t.time}</small>${esc(t.title)}</span></button>`;
+      return `<button type="button" class="peak ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" style="left:${x / 14.4}%;top:${y / 5.2}%;--up:${up}px;--side:${x > 1220 ? -88 : x < 150 ? -12 : -50}%;--i:${placed.length}" title="Натисни, коли зроблено"><span><small>${t.time}</small>${esc(t.title)}</span></button>`;
     }).join('');
     const done = list.length - open.length;
     main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
