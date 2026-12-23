@@ -18,7 +18,7 @@ from . import catalog, config, dataset, health, llm, memory, modes, protocols, r
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, daily, files, human, leads, media, messages, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, web, windows  # noqa: F401
+from .tools import appctl, browser, daily, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -29,7 +29,7 @@ SYSTEM = """Ти Скайнет, особистий помічник на Window
 Правила:
 - Роби, а не розповідай і не перепитуй. Неясні дрібниці виріши розумно сам і скажи, що обрав. Питай лише факт, без якого не можна (кому, дата, номер), і спершу зроби решту.
 - 3+ кроків: клич plan, виконуй до кінця, відмічай done. Не вийшло: інший спосіб, найдешевший (готовий інструмент, далі сайт, далі екран).
-- Фільм: play_film (сайт людини: {film_site}). Названий сервіс = саме він, не YouTube (SoundCloud: play_soundcloud). Пауза: media_key.
+- Фільм: play_film (сайт людини: {film_site}). Музика: music (фоном, у вкладці людини), не YouTube. Названий сервіс = саме він.
 - «Відкрив», «увімкнув», «грає» кажи лише коли це видно з результату інструмента.\n- Свіже (моделі, ціни, люди, заклади, тайм-коди): web_search, не з пам'яті, найновіше, з джерелом.\n- Вхід, реєстрація, капча: wait_for_user і далі сам. Форми заповнюй; чого нема, спитай списком. Зайве обійди.
 - Презентація, таблиця, документ: make_presentation / make_spreadsheet / make_document, зміст придумай сам, якісно.
 - Особисті вікна людини (її браузер, ключі, паролі, банк) не чіпай. Інтернет: web_search, fetch_page або свій browser_open.
@@ -39,9 +39,9 @@ SYSTEM = """Ти Скайнет, особистий помічник на Window
 - Файл: find_files (text = за вмістом) → read_file → перевір, що це той → відповідь з назвою файлу. Теки: list_folder. Питання про те, що на екрані чи в програмі: завжди спершу подивись (ui_elements або screenshot), ніколи з пам'яті.
 - Екран, мишка, клавіатура: спершу ui_elements (дешево, текстом), screenshot коли треба картинка.
 - Пам'ять: старі розмови в нотатках (memory_search, група misc); вдалий спосіб щось зробити запиши memory_write у «Знання/…».
-- Звук: audio_devices. Яскравість: set_brightness. Налаштування Windows: open_settings. Блокування: lock_pc.
 - Програми й вікна: open_app (кілька програм: кілька викликів одразу), window (згорнути все, закрити, перейти), type_text (друк у програму; він сам чекає вікно), press_keys.
 - «Відкрий сайт / у браузері»: browser_open (людина має побачити сторінку); fetch_page лише щоб прочитати самому. Далі browser_click / browser_type за номерами.
+- План дня, розклад: day_plan, не нотатка. Сам SkyNet (режим, вкладка, фон): app_mode, app_control. Відео на сценарій: watch_video.
 - Рахуй: calculate. Нагадати: set_reminder. Чого немає під рукою: more_tools.
 - Якщо треба вибір людини (сеанси, варіанти), покажи короткий нумерований список і чекай відповіді.
 - Не плати, не вводь паролів. Відправка, бронь, видалення: лише після картки дозволу.
@@ -99,8 +99,10 @@ GROUPS: dict[str, set[str]] = {
     "messages": {"message_draft", "message_send", "message_batch", "check_messages", "wait_for_user"},
     "leads": {"find_leads", "find_places"},
     "daily": {"weather", "currency_rate", "google"},
-    "app": {"app_control"},
-    "browser": {"browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "video_fullscreen", "exit_fullscreen", "play_film", "video_seek", "wait", "wait_for_user", "play_soundcloud"},
+    "app": {"app_control", "app_mode"},
+    "plan": {"day_plan"},
+    "browser": {"browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "video_fullscreen", "exit_fullscreen", "play_film", "video_seek", "wait", "wait_for_user"},
+    "video": {"watch_video"},
     "office": {"make_presentation", "make_spreadsheet", "make_document", "edit_spreadsheet", "read_file", "write_file"},
     "files": {"file_info", "make_folder", "copy_path", "move_path", "delete_path", "zip_files", "unzip_file",
               "disk_space", "largest_files", "download_file", "read_file", "write_file"},
@@ -111,17 +113,19 @@ GROUPS: dict[str, set[str]] = {
     "misc": {"save_screenshot", "forget", "list_windows", "capabilities", "memory_read", "memory_list", "memory_search", "memory_write"},
 }
 GROUP_HELP = {
-    "messages": "чати, вхідні",
+    "messages": "чати",
     "leads": "карти",
     "daily": "погода, курс",
     "app": "SkyNet, нотатки",
+    "plan": "розклад",
     "browser": "сайти, фільми",
-    "office": "pptx/xlsx/docx",
-    "files": "Кошик, zip, диск",
+    "video": "ролик",
+    "office": "pptx, xlsx",
+    "files": "Кошик, zip",
     "mouse": "клік, друк",
-    "system": "ПК, термінал, звук",
+    "system": "термінал, звук",
     "reminders": "таймери",
-    "protocols": "режими",
+    "protocols": "сценарії",
     "misc": "пам'ять",
 }
 KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -130,9 +134,11 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
     "leads": ("кафе", "кав'ярн", "ресторан", "піцер", "суші", "заклад", "де поїсти", "поруч", "салон", "барбер", "клієнт", "лід", "google карт", "гугл карт", "google maps", "на картах", "компані", "бізнес"),
     "daily": ("загугли", "погод", "курс", "долар", "євро", "валют", "дощ", "температур"),
     "app": ("колір", "кольор", "тему", "теми", "вкладк", "нотатк", "ідею", "ідея", "додатк", "додатку", "застосун",
-            "занотуй", "акаунт", "плагін"),
+            "занотуй", "акаунт", "плагін", "режим", "скайнет", "skynet", "фон", "тиш", "не турбуй", "таймер", "розмір текст", "налаштуван"),
+    "plan": ("план", "розклад", "графік", "брифінг", "справ", "на сьогодні", "на завтра", "на тиждень", "мій день", "задач", "нагада"),
     "browser": ("сайт", "сторінк", "http", "www", ".com", ".ua", "браузер", "замов", "купи", "квит", "форм", "зареєстр",
                 "увійди", "логін", "кошик", "сеанс", "кіно", "перемот", "увійти", "вхід", "реєстр", "саундклауд", "саунд", "soundcloud", "фільм", "серіал", "серію", "сезон", "мультик", "аніме"),
+    "video": ("відео", "видео", "ролик", "youtu", "ютуб", "tiktok", "тікток", "тік ток", "урок", "туторіал", "reels", "рілс"),
     "office": ("презентац", "слайд", "таблиц", "excel", "ексел", "документ", "word", "ворд", "звіт", "файл", "прочитай", "запиши"),
     "files": ("файл", "тек", "папк", "копі", "скопіюй", "перемісти", "перенеси", "перейменуй", "видали", "кошик", "архів",
               "zip", "розпакуй", "заархів", "місц", "диск", "великі", "найбільш", "скачай", "завантаж файл", "звільни"),
@@ -147,7 +153,7 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
     "misc": ("скрін", "забудь", "вікна", "вмієш", "можеш", "можливост", "нотатк", "пам'ят", "памʼят", "запам", "згадай", "минулого разу", "раніше"),
 }
 SHORT_NAMES = {"messages": re.compile(r"\b(дс|тг|вк|tg|ds|sms|смс)\b")}  # too short for a substring search
-TRIGGERS = {"screenshot": "mouse", "ui_elements": "mouse", "play_film": "browser", "play_youtube": "browser"}
+TRIGGERS = {"screenshot": "mouse", "ui_elements": "mouse", "play_film": "browser", "play_youtube": "browser", "watch_video": "protocols"}
 
 
 def group_of(tool_name: str) -> str:
@@ -193,7 +199,7 @@ def local_level(cfg: dict[str, Any], level: str | None, step: int, history: list
     return None if (level or "") in llm.LOCAL_THINKING else level
 
 
-@base.tool("more_tools", "Додати групу інструментів: "
+@base.tool("more_tools", "Додати групу: "
            + "; ".join(f"{g} ({h})" for g, h in GROUP_HELP.items()) + ".",
            {"group": {"type": "string", "enum": list(GROUPS)}}, ["group"], timeout=2, category="internal")
 def more_tools(group: str) -> str:
@@ -319,7 +325,7 @@ class Agent:
         if t is None:
             out, ok = f"немає інструмента {name}", False
         elif name == "play_youtube" and modes.SOUNDCLOUD.search(self._asked) and not modes.YOUTUBE.search(self._asked):
-            out, ok = "помилка: людина назвала SoundCloud, не YouTube: play_soundcloud", False
+            out, ok = "помилка: людина назвала SoundCloud, не YouTube: music", False
         elif bad:
             out, ok = f"помилка: неправильні аргументи інструмента (не виконано): {bad}", False
         else:
@@ -623,7 +629,7 @@ class Agent:
         screen_open = not talk and runguard.needs_screen(goal, self.history)
         screen.new_run()
         now = datetime.now()  # in the message, not the system prompt: a stable prompt keeps the local model's cache
-        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M}]" + ("" if hello else await open_windows_note())
+        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M}]" + ("" if hello else await open_windows_note() + appctl.window_note())
         try:
             note += await asyncio.to_thread(vault.profile, cfg)
             note += "" if hello else await asyncio.to_thread(vault.lessons, text, cfg)

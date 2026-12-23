@@ -1,9 +1,10 @@
 // Scenarios: first the list of what you already have, then the node editor of one of them.
 // Same node types, ports and saved format as the core. In a browser a small runner walks the graph here.
-import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on } from '../core/lib.js';
+import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on, emit } from '../core/lib.js';
 import { head, btn, mascot, ask, choose } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
 import { say } from '../core/shell.js';
+import { sendToChat } from './chat.js';
 import { run as runAct, speak } from '../core/actions.js';
 import { SCENES } from '../core/scene.js';
 import { log } from '../core/log.js';
@@ -52,7 +53,9 @@ export const flows = {
     return true;
   },
 };
-on('host', async () => { if (host.real) try { remote = await api('/scenarios'); } catch { /* the tab asks again */ } });
+const reload = async () => { if (host.real) try { remote = await api('/scenarios'); emit('flows'); } catch { /* the tab asks again */ } };
+on('host', reload);
+on('scenarios', reload); // the agent has saved one
 
 /** Runs a scenario the core has: its questions come on top of any tab, its messages into the island. */
 export async function runRemote(sc) {
@@ -202,7 +205,7 @@ export function mount(main) {
         <button type="button" class="round sc-more" data-l="more" aria-label="Ще дії з «${esc(s.name)}»">${icon('ellipsis', 20)}</button>
       </article>`;
     };
-    main.innerHTML = `<div class="page sclist ${anim ? 'enter' : ''}">${head('Сценарії', 'Твої готові набори дій. Натисни на картку, щоб відкрити й поміняти блоки.', btn('Новий', 'plus', 'data-l="new"', true))}
+    main.innerHTML = `<div class="page sclist ${anim ? 'enter' : ''}">${head('Сценарії', 'Твої готові набори дій. Натисни на картку, щоб відкрити й поміняти блоки.', btn('З відео', 'film', 'data-l="video"') + btn('Новий', 'plus', 'data-l="new"', true))}
       <div class="sc-all">${list.map(card).join('')}</div>${list.length ? '' : `<div class="empty-state">${mascot(150)}<p>Ще немає жодного сценарію.</p>${btn('Створити перший', 'plus', 'data-l="new"', true)}</div>`}</div>`;
   }
   function more(s) {
@@ -393,6 +396,11 @@ export function mount(main) {
 
   main.onclick = async (e) => {
     const l = e.target.closest('[data-l]')?.dataset.l;
+    if (l === 'video') {
+      const v = await ask('Сценарій з відео', '', 'Посилання на YouTube чи TikTok, і що саме повторити', 'Подивитись');
+      if (v) sendToChat(`Подивись відео і зроби з нього сценарій: ${v}`);
+      return;
+    }
     if (l) {
       const s = list.find((x) => x.id === e.target.closest('[data-s]')?.dataset.s);
       if (l === 'new') create(); else if (l === 'open') showEditor(s); else if (l === 'play') start(s); else more(s);
@@ -407,5 +415,6 @@ export function mount(main) {
 
   showList();
   if (host.real) Promise.all([api('/scenarios/nodes'), api('/scenarios')]).then(([c, l]) => { if (!alive) return; catalog = [...c.nodes, ...c.tools]; list = remote = l; showList(); }).catch((e) => toast(e.message));
-  return () => { alive = false; off(); halt(); main.onclick = null; };
+  const fresh = on('flows', () => { list = remote; if (!sc) showList(false); }); // made by the agent while the list is open
+  return () => { alive = false; fresh(); off(); halt(); main.onclick = null; };
 }

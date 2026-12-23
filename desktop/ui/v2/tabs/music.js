@@ -1,10 +1,9 @@
 // «Музика»: spin the record to wind the song; on the right, what you listen to most.
-import { $, $$, icon, esc, store, toast, clamp, pad, calm } from '../core/lib.js';
-import { head } from '../core/page.js';
+import { $, $$, icon, esc, store, toast, clamp, pad, calm, sheet } from '../core/lib.js';
+import { head, btn } from '../core/page.js';
 import { music } from '../core/music.js';
 import { levels } from '../core/sound.js';
-import { openUrl } from '../core/actions.js';
-import { host } from '../core/host.js';
+import { host, api } from '../core/host.js';
 
 const clock = (s) => `${pad(Math.floor(s / 60))}:${pad(Math.floor(s % 60))}`;
 const art = (inner, a, b) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><rect width="100" height="100" fill="url(#g)"/>${inner}</svg>`)}`;
@@ -31,6 +30,28 @@ async function remember(n) {
 }
 setInterval(() => remember(music.now), 4000); // the agent notices what you play, wherever you are in the app
 
+/** The person's own browser: with the small extension SkyNet plays in the SoundCloud tab they already have. */
+function connectSheet(done) {
+  sheet('Музика у твоїй вкладці SoundCloud', (b, close) => {
+    b.innerHTML = `<p>Скайнет вмикатиме пісні просто у відкритій вкладці, фоном. Один раз додай йому «руку» в браузер:</p>
+      <ol class="steps3"><li>Відкрий у браузері <b>chrome://extensions</b> ${btn('Скопіювати', 'copy', 'data-x="copy"')}</li><li>Угорі праворуч увімкни <b>Режим розробника</b></li><li>Перетягни туди теку <b>extension</b> ${btn('Показати теку', 'folder', 'data-x="folder"')}</li></ol>
+      <p class="muted">Розширення бачить лише soundcloud.com. У вкладці треба бути увійденим в акаунт SoundCloud, інакше сайт не дає слухати.</p><p class="joined" role="status"></p>`;
+    const show = async () => {
+      const s = await api('/music/link').catch(() => null); if (!s || !b.isConnected) return;
+      $('.joined', b).textContent = s.connected ? (s.tabs ? 'З’єднано, вкладку SoundCloud бачу.' : 'З’єднано. Відкрий soundcloud.com, і можна просити музику.') : s.problem || 'Чекаю на браузер…';
+      $('.joined', b).classList.toggle('ok', s.connected);
+      done(s);
+    };
+    b.onclick = (e) => {
+      const x = e.target.closest('[data-x]')?.dataset.x;
+      if (x === 'copy') navigator.clipboard.writeText('chrome://extensions').then(() => toast('Скопійовано, встав в адресний рядок')).catch(() => toast('Введи адресу вручну: chrome://extensions'));
+      if (x === 'folder') api('/music/folder', 'POST').catch((err) => toast(err.message));
+    };
+    show(); const t = setInterval(show, 1500);
+    b.closest('dialog').addEventListener('close', () => clearInterval(t));
+  });
+}
+
 export const musicTab = { mount(main) {
   const likes = () => store.get('likes', []);
   const R = 48, L = 2 * Math.PI * R;
@@ -38,9 +59,11 @@ export const musicTab = { mount(main) {
     <div class="player"><div class="turntable"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${R}" class="rail"/><circle cx="50" cy="50" r="${R}" class="prog"/><circle r="1.7" class="knob"/></svg><div class="vinyl" role="slider" tabindex="0" aria-label="Перемотати пісню"><div class="disc"></div><div class="label"><b></b><em></em><small></small></div></div><i class="pivot"></i><i class="arm"><i></i></i></div>
       <div class="pill-bar"><button type="button" class="round" data-m="prev" aria-label="Попередня">${icon('skip-back', 22)}</button><button type="button" class="go" data-m="toggle"></button><button type="button" class="round" data-m="next" aria-label="Наступна">${icon('skip-forward', 22)}</button><button type="button" class="round like" data-m="like" aria-label="Подобається">${icon('heart', 21)}</button></div>
       <label class="volrow">${icon('volume-2', 18)}<input type="range" class="vol" min="0" max="100" aria-label="Гучність"></label></div>
-    <aside><h2>Постав іншу</h2><div class="songs"></div><p class="muted"></p></aside></div></div>`;
+    <aside><h2>Постав іншу</h2><div class="songs"></div><p class="muted"></p>${host.real ? `<div class="link">${btn('Під’єднати браузер', 'link', 'data-m="link"')}</div>` : ''}</aside></div></div>`;
   const v = $('.vinyl', main), vol = $('.vol', main), knob = $('.knob', main);
   let angle = 0, last = performance.now(), raf, spinning = false, was = '';
+  const link = (s) => { const el = $('.link', main); if (el) el.innerHTML = s.connected ? `<button type="button" class="chip" data-m="link">${icon('check', 16)}<span>${s.tabs ? 'Граю у твоїй вкладці SoundCloud' : 'Браузер під’єднано'}</span></button>` : btn('Під’єднати браузер', 'link', 'data-m="link"'); };
+  if (host.real) api('/music/link').then(link).catch(() => {});
   const songs = () => {
     const l = often();
     $('.songs', main).innerHTML = l.map((s, i) => `<button type="button" data-song="${i}" style="--i:${i}" aria-pressed="${music.now?.title === s.title}"><i ${s.cover ? `style="background-image:url('${s.cover}')"` : ''}>${s.cover ? '' : icon('music', 30)}<em></em><em></em><em></em></i><span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>`).join('');
@@ -83,11 +106,12 @@ export const musicTab = { mount(main) {
     const s = e.target.closest('[data-song]');
     if (s) {
       const x = often()[s.dataset.song];
-      if (host.real) return openUrl(`https://open.spotify.com/search/${encodeURIComponent(`${x.title} ${x.artist}`)}`);
+      if (host.real) { toast(`Вмикаю «${x.title}»`); api('/music/play', 'POST', { query: `${x.artist} ${x.title}`.trim() }).then((r) => toast(r.message)).catch((e) => toast(e.message)); return; }
       for (let i = 0; i < DEMO.length && music.now?.title !== x.title; i++) music.next();
       music.play(); return;
     }
     const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
+    if (m === 'link') { connectSheet(link); return; }
     if (m === 'like') { const t = music.now?.title; if (!t) return; const l = likes(); store.set('likes', l.includes(t) ? l.filter((x) => x !== t) : [...l, t]); toast(l.includes(t) ? 'Прибрав із улюблених' : 'Додав в улюблені'); } else music[m]();
   };
   raf = requestAnimationFrame(frame);

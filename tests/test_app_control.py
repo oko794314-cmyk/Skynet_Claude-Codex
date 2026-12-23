@@ -1,0 +1,201 @@
+"""The agent drives the app: modes by phrase, the plan in the briefing, and the feed that shows its steps everywhere."""
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from skynet import protocols
+from skynet.tools import appctl, base, dayplan, reminders
+from skynet_core.dayplan import DayPlan, last_occurrence, occurs
+from skynet_core.memory import Store
+from skynet_core.scenarios.protocols import TEMPLATES, untouched
+from skynet_core.server import create_app
+
+MODES = [{"id": i, "name": n} for i, n in (("work", "Робота"), ("game", "Гра"), ("night", "Ніч"), ("study", "Навчання"), ("m1", "Малювання"))]
+
+
+@pytest.fixture
+def window():
+    appctl.ACTIVITY.clear(); appctl.take()
+    appctl.CONTEXT.clear()
+    appctl.CONTEXT.update(tab="Чат", mode="", music="", modes=MODES)
+    yield appctl
+    appctl.CONTEXT.clear(); appctl.ACTIVITY.clear()
+
+
+@pytest.fixture
+def plan(tmp_path, window):
+    dayplan.PLAN = DayPlan(Store(tmp_path / "m.db"))
+    yield dayplan.PLAN
+    dayplan.PLAN = None
+
+
+@pytest.mark.parametrize("said, name", [
+    ("включи режим гри", "Гра"), ("Скайнет, увімкни ігровий режим!", "Гра"), ("режим гри", "Гра"), ("йду грати", "Гра"),
+    ("увімкни мені режим навчання", "Навчання"), ("нічний режим", "Ніч"), ("режим малювання", "Малювання"),
+    ("включи робочий режим будь ласка", "Робота")])
+def test_mode_phrases(window, said, name):
+    assert appctl.mode_command(said) == {"action": "on", "name": name}
+    assert protocols.match(said) is None  # the ready-made example gives way
+    assert protocols.quick(said) == [("app_mode", {"action": "on", "name": name})]
+
+
+@pytest.mark.parametrize("said", ["що таке режим гри", "збери ігровий режим: стім, гучність 40", "режим інкогніто", "гра",
+                                  "запусти гру", "постав режим сну на ноутбуці через годину"])
+def test_not_a_mode(window, said):
+    assert appctl.mode_command(said) is None
+
+
+def test_mode_off_and_without_a_window(window):
+    window.CONTEXT["mode"] = "Гра"
+    assert appctl.mode_command("вимкни режим гри") == {"action": "off"} == appctl.mode_command("вимкни режим")
+    assert appctl.mode_command("вимкни нічний режим") is None  # another mode is on
+    window.CONTEXT.clear()
+    assert appctl.mode_command("режим гри") is None
+    assert protocols.match("режим гри")["name"] == "Гра"
+
+
+def test_only_a_changed_example_wins_over_the_mode():
+    raw = {**TEMPLATES[1][0], "id": "x"}
+    assert untouched(raw)
+    assert not untouched({**raw, "triggers": {"phrases": ["режим гри"]}})
+    nodes = [dict(n, params=dict(n["params"])) for n in raw["nodes"]]
+    nodes[1]["params"]["percent"] = 20
+    assert not untouched({**raw, "nodes": nodes})
+
+
+def call(name, **args):
+    t = base.REGISTRY[name]
+    return t.func(**base.check_args(t, args))
+
+
+def test_plan_goes_to_the_briefing(plan, window):
+    out = call("day_plan", action="add", items=[{"title": "Зал", "time": "18:30", "day": "завтра"}, {"title": "Хліб", "day": "завтра"}])
+    assert "додав 2" in out and "18:30 Зал" in out
+    day = date.today() + timedelta(days=1)
+    assert [i["title"] for i in plan.of(day)] == ["Зал", "Хліб"]
+    assert appctl.ACTIVITY[-1]["kind"] == "plan.changed" and appctl.ACTIVITY[-1]["data"]["day"] == day.isoformat()
+    assert "Вже були: 2" in call("day_plan", action="add", items=[{"title": "зал", "time": "18:30", "day": "завтра"}, {"title": "Хліб", "day": "завтра"}])
+    call("day_plan", action="move", what="зал", time="19:00")
+    assert plan.of(day)[0]["time"] == "19:00"
+    call("day_plan", action="move", what="хліб", time="9")  # an untimed task gets an hour
+    assert [i["time"] for i in plan.of(day)] == ["09:00", "19:00"]
+    call("day_plan", action="remove", what="зал")
+    assert "Зал" not in call("day_plan", action="list", day="завтра")
+
+
+def test_nothing_is_written_when_one_item_is_wrong(plan):
+    with pytest.raises(base.ToolError):
+        call("day_plan", action="add", items=[{"title": "А", "time": "10:00"}, {"title": "Б", "time": "27:00"}])
+    assert plan.all() == []
+
+
+def test_weekly_timetable_and_ticks_per_day(plan):
+    call("day_plan", action="add", items=[{"title": "Англійська", "time": "17:00", "day": "пн, ср, пт", "weekly": True}])
+    for n in range(14):
+        d = date.today() + timedelta(days=n)
+        assert bool(plan.of(d)) == (d.weekday() in (0, 2, 4)), d
+    d = next(date.today() + timedelta(days=n) for n in range(7) if (date.today() + timedelta(days=n)).weekday() == 0)
+    plan.done(plan.of(d)[0]["id"], True, d.isoformat())
+    assert plan.of(d)[0]["done"] and not plan.of(d + timedelta(days=7))[0]["done"]
+
+
+def test_reminders_live_in_the_plan_and_ring_once(plan):
+    out = call("set_reminder", text="вода", when="через 10 хвилин")
+    assert "нагадаю" in out and "вода" in call("list_reminders")
+    item = plan.all()[0]
+    assert reminders.take_due(datetime.now()) == []
+    fired = reminders.take_due(item["due"] + timedelta(minutes=1))
+    assert [f["text"] for f in fired] == ["вода"] and not fired[0]["missed"]
+    assert reminders.take_due(item["due"] + timedelta(hours=1)) == []  # not twice
+    assert plan.all()[0]["done"] is False  # only the person ticks it
+    call("day_plan", action="move", what="вода", day="завтра")
+    assert len(reminders.take_due(item["due"] + timedelta(days=1, minutes=1))) == 1  # moved: rings again
+
+
+def test_daily_rings_each_day_and_old_rows_stay_silent(tmp_path):
+    s = Store(tmp_path / "m.db")
+    from skynet_core.reminders import Reminders
+
+    r = Reminders(s)
+    r.add("старе", "2026-01-05 09:00")
+    r.add("зарядка", "2026-01-05 08:00", "daily")
+    s.execute("UPDATE reminders SET created = '2026-01-01 00:00'")
+    p = DayPlan(s, now=datetime(2026, 1, 10, 12))  # the first start of this version
+    assert p.take_due(datetime(2026, 1, 10, 13)) == []
+    due = p.take_due(datetime(2026, 1, 11, 9))
+    assert [(d["text"], d["missed"]) for d in due] == [("зарядка", True)]
+
+
+def test_old_file_moves_once(plan, tmp_path, monkeypatch):
+    monkeypatch.setattr(reminders, "_path", lambda: tmp_path / "reminders.json")
+    when = datetime.now() + timedelta(hours=3)
+    reminders._save([{"id": "a", "text": "подзвонити", "due": when.isoformat(timespec="seconds"), "repeat": "weekly",
+                      "created": datetime.now().isoformat(timespec="seconds")}, {"id": "b"}])
+    assert reminders.move_to_plan() == 1 and reminders.move_to_plan() == 0
+    assert (plan.all()[0]["title"], plan.all()[0]["repeat"]) == ("подзвонити", "weekly")
+
+
+def test_occurrences():
+    due = datetime(2026, 1, 31, 9, 0)  # Saturday
+    assert occurs(due, "monthly", date(2026, 2, 28)) and not occurs(due, "monthly", date(2026, 2, 27))
+    assert last_occurrence(due, "weekdays", datetime(2026, 2, 2, 8)) == due
+    assert last_occurrence(due, "hourly", datetime(2026, 1, 31, 11, 30)) == datetime(2026, 1, 31, 11, 0)
+    assert last_occurrence(due, "", datetime(2026, 1, 30)) is None
+
+
+def test_days_in_words():
+    wed = date(2026, 12, 23)
+    assert dayplan.parse_days("пт", today=wed) == [(date(2026, 12, 25), "")]
+    assert dayplan.parse_days("в понеділок і середу", True, wed) == [(date(2026, 12, 28), "weekly"), (wed, "weekly")]
+    assert dayplan.parse_days("1.02", today=wed) == [(date(2027, 2, 1), "")]
+    assert dayplan.parse_days("будні", today=date(2026, 12, 26)) == [(date(2026, 12, 28), "weekdays")]
+    with pytest.raises(base.ToolError):
+        dayplan.parse_days("колись", today=wed)
+
+
+async def test_feed_wakes_at_once_and_from_a_thread(window):
+    first = await appctl.feed(-1, 5)
+    assert first["activity"] == []
+    waiting = asyncio.create_task(appctl.feed(first["seq"], 5))
+    await asyncio.sleep(0.05)
+    await asyncio.to_thread(appctl.tell, "plan.changed", {"text": "x"})
+    got = await asyncio.wait_for(waiting, 1)
+    assert [a["kind"] for a in got["activity"]] == ["plan.changed"]
+    waiting = asyncio.create_task(appctl.feed(got["seq"], 5))
+    asked = asyncio.create_task(appctl.ask_window("app.state", {}))
+    cmd = (await asyncio.wait_for(waiting, 1))["commands"][0]
+    appctl.done(cmd["id"], {"ok": True, "message": "є"})
+    assert await asked == "є"
+
+
+async def test_a_reopened_window_sees_only_running_tasks(window):
+    for run, end in (("run1", True), ("run2", False)):
+        appctl.note_activity(run, "run.started", {"title": run})
+        if end:
+            appctl.note_activity(run, "run.status", {"status": "completed"})
+    assert [a["run"] for a in (await appctl.feed(-1, 5))["activity"]] == ["run2"]
+    assert [a["run"] for a in (await appctl.feed(10**9, 5))["activity"]] == ["run2"]  # the core was restarted
+
+
+def test_window_link_needs_the_token(cfg, window):
+    with TestClient(create_app(cfg, token="s3cret")) as c:
+        for method, path in (("get", "/ui/feed?after=-1"), ("post", "/ui/context"), ("get", "/ui/commands")):
+            assert getattr(c, method)(path).status_code == 401
+        h = {"Authorization": "Bearer s3cret"}
+        assert c.post("/ui/context", headers=h, json={"tab": "Режими", "mode": "Гра", "modes": MODES}).json() == {"ok": True}
+        assert "«Режими», режим «Гра»" in appctl.window_note()
+        assert c.get("/ui/feed?after=-1", headers=h).json()["commands"] == []
+
+
+def test_scenario_made_by_the_agent_reaches_the_window_started_by_the_exe(monkeypatch):
+    from skynet import winenv
+
+    monkeypatch.delenv("SKYNET_CORE_DIR", raising=False)
+    monkeypatch.setattr(winenv, "IS_WIN", True)
+    assert not winenv.in_window()
+    monkeypatch.setenv("SKYNET_EXIT_ON_STDIN_EOF", "1")  # what desktop/src-tauri sets for its core
+    assert winenv.in_window() and not winenv.isolated()

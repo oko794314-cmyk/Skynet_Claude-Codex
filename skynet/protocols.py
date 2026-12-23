@@ -26,7 +26,7 @@ DEFAULT_PROTOCOLS: list[dict[str, Any]] = [
      "say": "Режим навчання: Discord закрито, гучність 30%, лофі грає.",
      "steps": [{"tool": "close_app", "args": {"name": "discord"}},
                {"tool": "set_volume", "args": {"percent": 30}},
-               {"tool": "play_youtube", "args": {"query": "lofi hip hop radio beats to relax/study to"}}]},
+               {"tool": "music", "args": {"action": "play", "query": "lofi hip hop"}}]},
     {"name": "Гра", "phrases": ["ігровий режим", "режим гри", "протокол гра"],
      "say": "Ігровий режим: Steam відкрито, гучність 70%.",
      "steps": [{"tool": "open_app", "args": {"name": "steam"}},
@@ -63,7 +63,15 @@ def clean(text: str) -> str:
 
 
 def match(text: str, items: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """The person's protocol with this phrase. A ready-made example gives way to the window's mode of the same name."""
+    from .tools import appctl
+
     t = clean(text)
+    p = _match(t, items)
+    return None if p in DEFAULT_PROTOCOLS and items is None and appctl.mode_command(text) else p
+
+
+def _match(t: str, items: list[dict[str, Any]] | None) -> dict[str, Any] | None:
     for p in items if items is not None else load():
         names = [x.lower() for x in p.get("phrases", [])] + [p["name"].lower(),
                  "протокол " + p["name"].lower(), "режим " + p["name"].lower()]
@@ -110,7 +118,11 @@ KEEP_ME = re.compile(r",? ?(?:а |але )?(?:себе не (?:згортай|ч
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
     from . import modes
+    from .tools import appctl
 
+    mode = appctl.mode_command(text)
+    if mode:
+        return [("app_mode", mode)]
     t = modes.tidy(clean(text))
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay

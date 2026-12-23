@@ -1,4 +1,5 @@
-"""Reminders and timers (kept in reminders.json, fired by the server while Skynet runs) and quick notes.
+"""Reminders and timers (fired by the server while Skynet runs) and quick notes. In the app they are kept in the day plan
+the window shows (dayplan.PLAN); without the window, in reminders.json.
 
 A reminder that came due while Skynet was closed fires as soon as it starts again, marked «пропущено».
 """
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from . import dayplan
 from .base import FREE, ToolError, section, tool
 
 section(__name__, "time")
@@ -160,18 +162,29 @@ def _say(when: datetime, now: datetime | None = None) -> str:
       ["text", "when"], timeout=5)
 def set_reminder(text: str, when: str, repeat: str = "none") -> str:
     due = parse_when(when)
+    if dayplan.PLAN is not None and due.second:  # the plan counts in minutes: «через 1 хв» must not ring early
+        due = (due + timedelta(minutes=1)).replace(second=0)
+    rep = {"daily": ", щодня", "weekdays": ", у будні", "weekly": ", щотижня"}.get(repeat, "")
+    if dayplan.PLAN is not None:
+        i, _ = dayplan.PLAN.add(text, due.strftime("%Y-%m-%d"), due.strftime("%H:%M"), "" if repeat == "none" else repeat)
+        dayplan.changed(f"Нагадаю {_say(due)}: {i['title']}", due.date())
+        return f"нагадаю {_say(due)}{rep}: {i['title']} (№{i['id']})"
     item = {"id": uuid.uuid4().hex[:6], "text": text.strip(), "due": due.isoformat(timespec="seconds"),
             "repeat": repeat, "created": datetime.now().isoformat(timespec="seconds")}
     with _lock:
         items = load()
         items.append(item)
         _save(items)
-    rep = {"daily": ", щодня", "weekdays": ", у будні", "weekly": ", щотижня"}.get(repeat, "")
     return f"нагадаю {_say(due)}{rep}: {item['text']} (№{item['id']})"
 
 
 @tool("list_reminders", "Показати заплановані нагадування.", {}, [], timeout=5)
 def list_reminders() -> str:
+    if dayplan.PLAN is not None:
+        now = datetime.now()
+        rows = [i for i in dayplan.PLAN.all(include_done=False) if i["time"] and (i["repeat"] or i["due"] > now)]
+        return "\n".join(f"№{i['id']}: {_say(i['due']) if i['due'] > now else i['time']} — {i['title']}"
+                         + (f" ({dayplan.EVERY[i['repeat']]})" if i["repeat"] else "") for i in rows) or "нагадувань немає"
     items = sorted(load(), key=lambda x: x["due"])
     if not items:
         return "нагадувань немає"
@@ -182,6 +195,15 @@ def list_reminders() -> str:
 @tool("cancel_reminder", "Скасувати нагадування за номером або частиною тексту (all=true: всі).",
       {"what": {"type": "string", "description": "номер або частина тексту"}, "all": {"type": "boolean"}}, [], timeout=5)
 def cancel_reminder(what: str = "", all: bool = False) -> str:  # noqa: A002
+    if dayplan.PLAN is not None:
+        now = datetime.now()
+        rows = [i for i in dayplan.PLAN.all(include_done=False) if i["time"] and (i["repeat"] or i["due"] > now)] if all else []
+        if not all:
+            rows = [dayplan.find(what)]
+        for i in rows:
+            dayplan.PLAN.remove(i["id"])
+        dayplan.changed("Скасував: " + rows[0]["title"] if len(rows) == 1 else f"Скасував нагадувань: {len(rows)}")
+        return f"скасовано {len(rows)}"
     with _lock:
         items = load()
         if all:
@@ -211,6 +233,8 @@ def _next(due: datetime, repeat: str, now: datetime) -> datetime | None:
 def take_due(now: datetime | None = None) -> list[dict[str, Any]]:
     """Reminders due now: removed (or moved to the next repeat) and returned with a «missed» mark."""
     now = now or datetime.now()
+    if dayplan.PLAN is not None:
+        return dayplan.PLAN.take_due(now)
     fired = []
     with _lock:
         items = load()
@@ -232,6 +256,25 @@ def take_due(now: datetime | None = None) -> list[dict[str, Any]]:
         if fired or dropped:
             _save(keep)
     return fired
+
+
+def move_to_plan() -> int:
+    """Once: what the agent kept in reminders.json moves into the plan the window shows."""
+    if dayplan.PLAN is None or not _path().exists():
+        return 0
+    with _lock:
+        moved = 0
+        for i in load():
+            try:
+                due = datetime.fromisoformat(i["due"])
+                rep = i.get("repeat", "none")
+                dayplan.PLAN.add(str(i["text"]), due.strftime("%Y-%m-%d"), due.strftime("%H:%M"), "" if rep == "none" else rep,
+                                 created=min(str(i.get("created", "")).replace("T", " ")[:16] or "9", due.strftime("%Y-%m-%d %H:%M")))
+                moved += 1
+            except (KeyError, ValueError, TypeError):
+                continue  # a broken line stays in the old file
+        _path().replace(_path().with_suffix(".moved.json"))
+    return moved
 
 
 async def loop(fire: Callable[[dict[str, Any]], Awaitable[None]], every: float = 5.0) -> None:

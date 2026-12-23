@@ -48,7 +48,7 @@ export const WIDGETS = {
       };
       list.onclick = (e) => {
         const row = e.target.closest('.task'); if (!row) return;
-        if (e.target.closest('.del')) { const t = tasks.remove(row.dataset.id); if (t) toast('Справу видалено', { label: 'Повернути', run: () => tasks.add(t.title, t.time, t.day) }); } else tasks.done(row.dataset.id, !row.classList.contains('done'));
+        if (e.target.closest('.del')) { const t = tasks.remove(row.dataset.id); if (t) toast('Справу видалено', { label: 'Повернути', run: () => tasks.add(t.title, t.time, t.day) }); } else tasks.done(row.dataset.id, !row.classList.contains('done'), shownDay);
       };
       f.onsubmit = (e) => {
         e.preventDefault();

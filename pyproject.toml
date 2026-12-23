@@ -34,6 +34,7 @@ gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 agent = [
     "google-genai>=1.50", "psutil>=5.9", "pypdf>=4.0", "mss>=9.0", "pillow>=10.0", "playwright>=1.45",
     "python-pptx>=1.0", "openpyxl>=3.1", "python-docx>=1.1",
+    "websockets>=14.0", "yt-dlp>=2026.1",
     "screen-brightness-control>=0.23; sys_platform == 'win32'", "uiautomation>=2.0.20; sys_platform == 'win32'",
     "pycaw>=20240210; sys_platform == 'win32'", "comtypes>=1.4; sys_platform == 'win32'",
 ]
