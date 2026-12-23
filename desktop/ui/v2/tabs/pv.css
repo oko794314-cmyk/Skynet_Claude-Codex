@@ -170,3 +170,9 @@
 .model-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;margin-top:10px}.model-row i{grid-column:1/-1;height:4px;border-radius:2px;background:var(--p)}
 .nums .btn[aria-pressed=true]{background:var(--p);color:var(--on)}
 .err{color:var(--bad)}.err:empty{display:none}
+
+/* chat choices and the microphone */
+.composer [data-c=mic].live{color:var(--on);background:var(--p);animation:pulse 1.2s infinite}
+.chat .me-msg,.chat .ai p{font-size:var(--chat-size,15px)}
+.chat-wide .chat{max-width:none}
+.chat .when{display:block;font-size:11px;color:var(--dim);margin-top:4px}

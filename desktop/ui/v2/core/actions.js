@@ -1,4 +1,5 @@
 // One executor for everything a phrase, a mode, a «Я вдома» set or a recorded routine can do.
+import { say } from './voice.js';
 import { store, emit, dayKey, toast } from './lib.js';
 import { levels } from './sound.js';
 import { setScene, SCENES } from './scene.js';
@@ -30,14 +31,7 @@ export const quiet = {
   set(min) { store.set('quiet', min ? Date.now() + min * 60e3 : 0); emit('quiet'); },
 };
 
-export function speak(text) {
-  if (!window.speechSynthesis) { toast('Цей браузер не вміє говорити вголос'); return false; }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'uk-UA'; u.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('uk')) || null;
-  speechSynthesis.speak(u);
-  return true;
-}
+export const speak = (text) => say(text);
 
 export function openUrl(url) {
   if (host.real) return api('/system/open-url', 'POST', { url }).catch((e) => toast(e.message));

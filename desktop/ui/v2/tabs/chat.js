@@ -9,6 +9,8 @@ import { run as runAct } from '../core/actions.js';
 import { levels } from '../core/sound.js';
 import { tasks } from '../core/tasks.js';
 import { parse } from './home-commands.js';
+import { listen, say, hush } from '../core/voice.js';
+import { pref } from '../core/prefs.js';
 
 let chats = store.get('chats', []), current = chats[0]?.id || null, pending = null;
 let live = null; // the answer being produced: {chat, msg, runId, abort}
@@ -40,7 +42,7 @@ function demo(msg, text) {
 }
 
 async function answer(chat, text, attached) {
-  const msg = { id: uid(), role: 'assistant', text: '', steps: [], busy: true };
+  const msg = { id: uid(), role: 'assistant', text: '', steps: [], busy: true, at: Date.now() };
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
@@ -71,11 +73,13 @@ async function answer(chat, text, attached) {
       changed();
     });
     log.add('message-square', `Чат: ${text.slice(0, 60)}`);
+    if (pref('readAloud') && !msg.stopped && msg.text) say(msg.text);
   } catch (e) { if (!mine.abort.signal.aborted) msg.error = e.message; }
   finish();
 }
 
 function stop() {
+  hush();
   if (!live) return;
   const l = live; live = null;
   l.abort.abort();
@@ -91,7 +95,8 @@ async function send(text, files = []) {
   else chats = [chat, ...chats.filter((c) => c !== chat)];
   const paths = [], meta = files.map((f) => ({ name: f.name, size: f.size }));
   if (host.real) for (const f of files) { try { paths.push((await upload(f)).path); } catch (e) { toast(e.message); } }
-  chat.messages.push({ id: uid(), role: 'user', text, files: meta, paths });
+  chat.at = Date.now();
+  chat.messages.push({ id: uid(), role: 'user', text, files: meta, paths, at: chat.at });
   touch();
   await answer(chat, text || 'Подивись на файл', paths);
 }
@@ -101,10 +106,11 @@ export function mount(main) {
   main.innerHTML = `<div class="chat">
     <header><button type="button" class="chip" data-c="list">${icon('messages-square', 17)}<span></span>${icon('chevron-down', 15)}</button><span class="grow"></span><select class="field model" aria-label="Модель" hidden></select><button type="button" class="chip" data-c="new">${icon('plus', 17)}Новий чат</button></header>
     <div class="feed" aria-live="polite"></div>
-    <div class="foot"><div class="files" hidden></div><form class="composer"><button type="button" class="round" data-c="file" aria-label="Додати файл">${icon('paperclip', 20)}</button><textarea rows="1" aria-label="Повідомлення" placeholder="Напиши або перетягни файл"></textarea><input type="file" multiple hidden><button class="go" aria-label="Надіслати"></button></form></div></div>`;
+    <div class="foot"><div class="files" hidden></div><form class="composer"><button type="button" class="round" data-c="file" aria-label="Додати файл">${icon('paperclip', 20)}</button>${host.real ? `<button type="button" class="round" data-c="mic" aria-label="Сказати голосом">${icon('mic', 20)}</button>` : ''}<textarea rows="1" aria-label="Повідомлення" placeholder="Напиши або перетягни файл"></textarea><input type="file" multiple hidden><button class="go" aria-label="Надіслати"></button></form></div></div>`;
   const feed = $('.feed', main), inp = $('textarea', main), pick = $('[type=file]', main), go = $('.go', main), fbox = $('.files', main), title = $('[data-c=list] span', main);
   const down = () => { feed.scrollTop = feed.scrollHeight; };
 
+  const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date(m.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12') })}</small>` : '');
   const bubble = (m) => m.role === 'user'
     ? `<div class="me-msg" data-id="${m.id}">${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}</div>`
     : `<div class="ai" data-id="${m.id}">${m.steps?.length ? `<ul class="steps">${m.steps.map((s) => `<li class="${s.ok === undefined ? (m.busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad'}">${icon(s.ok === undefined ? (m.busy ? 'loader' : 'square') : s.ok ? 'check' : 'x', 15, 2.4)}<span>${esc(s.label)}</span></li>`).join('')}</ul>` : ''}
@@ -112,7 +118,7 @@ export function mount(main) {
       ${m.approval ? `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p><div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${btn('Ні', 'x', 'data-c="no"')}</div></div>` : ''}
       ${m.busy && !m.approval ? `<span class="typing"><i></i><i></i><i></i>${esc(m.status || 'Думаю')}</span>` : ''}
       ${m.stopped ? `<span class="stopped">${icon('square', 13)}Зупинено</span>` : ''}${m.error ? `<p class="err">${esc(m.error)}</p>` : ''}
-      ${!m.busy && m.text ? `<div class="tools"><button type="button" class="round" data-c="copy" aria-label="Копіювати">${icon('copy', 16)}</button><button type="button" class="round" data-c="again" aria-label="Відповісти ще раз">${icon('rotate-ccw', 16)}</button></div>` : ''}</div>`;
+      ${!m.busy && m.text ? `<div class="tools"><button type="button" class="round" data-c="copy" aria-label="Копіювати">${icon('copy', 16)}</button><button type="button" class="round" data-c="say" aria-label="Прочитати вголос">${icon('volume-2', 16)}</button><button type="button" class="round" data-c="again" aria-label="Відповісти ще раз">${icon('rotate-ccw', 16)}</button></div>` : ''}</div>`;
 
   function sendIcon() {
     const stopping = !!live && live.chat === current && !inp.value.trim() && !files.length;
@@ -121,7 +127,7 @@ export function mount(main) {
   function draw() {
     const chat = byId(current), bottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
     title.textContent = chat?.title || 'Новий чат';
-    feed.innerHTML = chat ? chat.messages.map(bubble).join('') : `<div class="hello"><h1>Дай мені файл, далі я сам</h1><div>${mascot(210)}<div class="ideas">${[['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']].map(([n, t]) => `<button type="button" data-say="${t}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
+    feed.innerHTML = chat ? chat.messages.map((m) => bubble(m).replace(/<\/div>$/, `${when(m)}</div>`)).join('') : `<div class="hello"><h1>Дай мені файл, далі я сам</h1><div>${mascot(210)}<div class="ideas">${[['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']].map(([n, t]) => `<button type="button" data-say="${t}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
     sendIcon();
     if (bottom) down();
   }
@@ -135,7 +141,7 @@ export function mount(main) {
     send(text, f); draw(); down();
   };
   $('form', main).onsubmit = (e) => { e.preventDefault(); submit(); };
-  inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } };
+  inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && (pref('enterSends') ? !e.shiftKey : e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } };
   inp.oninput = () => { grow(); sendIcon(); };
   pick.onchange = () => { files.push(...pick.files); pick.value = ''; drawFiles(); inp.focus(); };
   fbox.onclick = (e) => { const x = e.target.closest('[data-x]'); if (x) { files.splice(+x.dataset.x, 1); drawFiles(); } };
@@ -156,12 +162,26 @@ export function mount(main) {
       };
     });
   }
+  let rec = null;
+  function dictate(mic) {
+    if (rec) return rec.stop();
+    hush();
+    const before = inp.value, hint = inp.placeholder;
+    const over = () => { rec = null; mic.classList.remove('live'); inp.placeholder = hint; };
+    rec = listen({
+      state: (st) => { mic.classList.toggle('live', st === 'listening'); inp.placeholder = st === 'listening' ? 'Слухаю, говори' : 'Розбираю…'; },
+      done: (text) => { over(); if (text) inp.value = `${before} ${text}`.trim(); grow(); sendIcon(); inp.focus(); },
+      fail: (m) => { over(); toast(m); },
+    });
+  }
   main.onclick = async (e) => {
     const s = e.target.closest('[data-say]');
     if (s) { inp.value = s.dataset.say; grow(); sendIcon(); if (!files.length) pick.click(); else inp.focus(); return; }
     const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
     const chat = byId(current), id = e.target.closest('[data-id]')?.dataset.id, m = chat?.messages.find((x) => x.id === id);
     if (c === 'file') pick.click();
+    else if (c === 'mic') dictate(e.target.closest('button'));
+    else if (c === 'say') say(m.text);
     else if (c === 'new') { current = null; draw(); inp.focus(); }
     else if (c === 'list') list();
     else if (c === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
@@ -178,8 +198,8 @@ export function mount(main) {
     } catch { /* the picker stays hidden */ }
   };
   const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
-  const offs = [on('chat-changed', draw), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); down(); }), on('host', models)];
+  const offs = [on('chat-changed', draw), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); down(); }), on('host', models), on('prefs', draw)];
   models(); draw(); down();
   if (!takePending() && innerWidth > 760) inp.focus({ preventScroll: true });
-  return () => { offs.forEach((f) => f()); main.ondragover = main.ondrop = main.ondragleave = main.onclick = null; main.classList.remove('over'); };
+  return () => { rec?.cancel(); offs.forEach((f) => f()); main.ondragover = main.ondrop = main.ondragleave = main.onclick = null; main.classList.remove('over'); };
 }

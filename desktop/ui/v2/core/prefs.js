@@ -11,6 +11,7 @@ export const DEFAULTS = {
   start: 'last', // which tab opens first
   isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
   hotkeys: true,
+  voice: 'male', // the core's Ukrainian voice
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
   enterSends: true, chatSize: 15, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,

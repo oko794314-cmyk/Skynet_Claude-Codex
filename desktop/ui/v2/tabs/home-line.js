@@ -13,6 +13,7 @@ import { weather } from '../core/weather.js';
 import { tasks } from '../core/tasks.js';
 import { apps } from '../core/apps.js';
 import { host } from '../core/host.js';
+import { listen } from '../core/voice.js';
 import { parse } from './home-commands.js';
 
 const LEVEL = { volume: ['Гучність', 'volume-2'], warmth: ['Тепло екрана', 'sun'] };
@@ -126,6 +127,16 @@ export function mountLine(box, home) {
   const mic = $('[data-l=mic]', f);
   mic.onclick = () => {
     if (rec) { rec.stop(); return; }
+    if (host.real) {
+      const before = inp.value;
+      rec = listen({
+        state: (st) => { mic.classList.toggle('live', st === 'listening'); inp.placeholder = st === 'listening' ? 'Слухаю, говори' : 'Розбираю…'; },
+        done: (text) => { rec = null; mic.classList.remove('live'); inp.placeholder = 'Напиши, що зробити'; if (text) inp.value = `${before} ${text}`.trim(); drawChips(); inp.focus(); },
+        fail: (m) => { rec = null; mic.classList.remove('live'); inp.placeholder = 'Напиши, що зробити'; toast(m); },
+      });
+      rec.abort = rec.cancel;
+      return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast('Голос працюватиме в додатку, цей браузер його не вміє'); return; }
     rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true;
