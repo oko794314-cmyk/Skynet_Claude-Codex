@@ -74,14 +74,21 @@ input::placeholder,textarea::placeholder{color:var(--soft)}
 .count{padding:2px 16px 12px 50px;font-size:28px;font-weight:650;color:var(--p)}
 .allow{background:var(--deep);border-radius:14px;padding:12px 14px;margin-top:8px;overflow-wrap:anywhere}
 /* кільце */
-#ring{position:fixed;width:300px;height:300px;margin:-150px 0 0 -150px;animation:grow .16s cubic-bezier(.2,.9,.3,1.15)}
-@keyframes grow{from{opacity:0;scale:.7}}
-#ring>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 14px 30px #0008)}
-#ring>svg path{fill:var(--bg);stroke:#ffffff14;stroke-width:1;transition:fill .1s;cursor:pointer}
-#ring>svg path.on{fill:var(--p)}
-#ring>svg path.risk{fill:var(--bad)}
-#ring .slot{position:absolute;width:76px;margin:-24px 0 0 -38px;text-align:center;pointer-events:none;display:grid;justify-items:center;gap:3px;font-size:12px;line-height:1.15}
-#ring .slot span{max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ring .slot.on{color:var(--on-p);font-weight:650}
-#ring .mid{position:absolute;inset:101px;border-radius:50%;background:var(--deep);border:1px solid var(--line);display:grid;place-content:center;text-align:center;font-size:13px;line-height:1.2;padding:8px;pointer-events:none;overflow:hidden}
+#ring{position:fixed;width:348px;height:348px;margin:-174px 0 0 -174px;filter:drop-shadow(0 16px 34px #0008)}
+#ring>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#ring>svg>path{fill:var(--bg);stroke:#ffffff17;stroke-width:1;cursor:pointer;transform-origin:50% 50%;transition:fill .14s,transform .22s cubic-bezier(.2,.9,.3,1.5);animation:slice .3s cubic-bezier(.2,.9,.3,1.25) backwards;animation-delay:calc(var(--i)*18ms)}
+@keyframes slice{from{opacity:0;transform:scale(.55) rotate(-22deg)}}
+#ring>svg>path.on{fill:var(--p);transform:scale(1.045)}
+#ring>svg>path.live{fill:#4a3d5c}
+#ring>svg>path.live.on{fill:var(--l)}
+#ring>svg>path.risk{fill:var(--bad);transform:scale(1.045)}
+#ring .slot{position:absolute;width:84px;margin:-24px 0 0 -42px;text-align:center;pointer-events:none;display:grid;justify-items:center;gap:4px;font-size:12.5px;line-height:1.15;transition:scale .22s cubic-bezier(.2,.9,.3,1.5);animation:slot .24s backwards;animation-delay:calc(60ms + var(--i)*18ms)}
+@keyframes slot{from{opacity:0;scale:.6}}
+#ring .slot span{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ring .slot.live .ic{color:var(--l)}
+#ring .slot.on{color:var(--on-p);font-weight:650;scale:1.08}
+#ring .slot.on .ic{color:inherit}
+#ring .mid{position:absolute;inset:114px;border-radius:50%;background:var(--deep);border:1px solid var(--line);display:grid;place-content:center;justify-items:center;gap:3px;text-align:center;font-size:12.5px;line-height:1.2;padding:12px;pointer-events:none;overflow:hidden}
+#ring .mid b{font-weight:600;text-wrap:balance}
+#ring .mid small{font-size:11px;color:var(--soft)}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}

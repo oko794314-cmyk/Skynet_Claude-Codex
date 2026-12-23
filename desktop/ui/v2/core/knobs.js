@@ -25,6 +25,7 @@ const P = { clickVol: 'Гучність натискань', clicks: 'Звук �
   sideHidden: { name: 'Сховані розділи панелі', words: 'прибрати приховані розділ меню', type: 'sections' },
   start: { name: 'Що відкривати при запуску', words: 'старт перша вкладка', of: { last: 'де закрив', home: 'Головна', chat: 'Чат', notes: 'Нотатки', flows: 'Сценарії', morning: 'Ранок', music: 'Музика' } },
   deskIsle: { name: 'Острівець поверх усіх програм', words: 'робочий стіл' },
+  stay: { name: 'Працювати без вікна', words: 'трей закрити хрестик острівець' },
   isle: { name: 'Острівець', words: 'завжди показувати' },
   isleClock: { name: 'Годинник в острівці', words: 'час' }, isleSeconds: { name: 'Секунди в острівці', words: 'час' },
   isleWeather: { name: 'Погода в острівці', words: 'температура' }, isleBattery: { name: 'Батарея в острівці', words: 'заряд' },

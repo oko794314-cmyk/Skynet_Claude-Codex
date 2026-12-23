@@ -1,4 +1,4 @@
-//! Віконце поверх усіх програм біля курсора (desktop/ui/quick.html) і бокова кнопка миші, що відкриває кільце команд.
+//! Віконце поверх усіх програм біля курсора (desktop/ui/quick.html) і кнопки миші, яким людина призначила дії.
 //!
 //! Вікно прозоре, на весь монітор, де зараз курсор: сторінка сама малює картку поруч із ним, клік повз картку її закриває.
 //! Перед показом запам'ятовуємо програму, в якій людина працює, а після закриття повертаємо їй фокус: саме туди
@@ -74,10 +74,19 @@ pub fn hide(app: &tauri::AppHandle) {
 
 static HOOK: AtomicBool = AtomicBool::new(false);
 
-pub fn button(app: &tauri::AppHandle, which: i32) {
-    win::set_button(which);
-    if which > 0 && !HOOK.swap(true, Ordering::SeqCst) {
-        win::watch_button(app.clone());
+/// Таблиця кнопок від ядра (skynet_core/quick/binds.py): «hold=170;games=0;back:hold=ring;middle:click=fire».
+pub fn mouse(app: &tauri::AppHandle, map: &str) {
+    let some = win::set_map(map);
+    if some && !HOOK.swap(true, Ordering::SeqCst) {
+        win::watch(app.clone());
+    }
+}
+
+/// Дія не кільце: її знає ядро, сторінка лише передає, що натиснуто.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fire(app: &tauri::AppHandle, on: &str) {
+    if let Some(w) = app.get_webview_window("quick") {
+        let _ = w.eval(format!("window.SkQuick&&SkQuick.fire({on:?})"));
     }
 }
 
@@ -92,10 +101,10 @@ fn released(app: &tauri::AppHandle) {
 #[cfg(windows)]
 mod win {
     use std::ffi::c_void;
-    use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
-    use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+    use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
     use std::sync::OnceLock;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -152,15 +161,24 @@ mod win {
         fn GetModuleHandleW(name: *const u16) -> *const c_void;
     }
 
-    const XDOWN: usize = 0x020B;
-    const XUP: usize = 0x020C;
-    /// Коротше за це = звичайний клік «Назад/Вперед», його повертаємо програмі.
-    const HOLD: Duration = Duration::from_millis(170);
+    /// Кнопки за номером: 1 назад, 2 вперед, 3 коліщатко.
+    const NAMES: [&str; 4] = ["", "back", "forward", "middle"];
+    const NONE: u32 = 0;
+    const RING: u32 = 1;
+    const FIRE: u32 = 2;
 
-    static BUTTON: AtomicI32 = AtomicI32::new(0);
-    static HELD: AtomicBool = AtomicBool::new(false);
-    static WHICH: AtomicU32 = AtomicU32::new(0);
-    static TX: OnceLock<Sender<bool>> = OnceLock::new();
+    /// Що робить кнопка: по 2 біти на утримування й на клік, зсув 4 біти на кнопку.
+    static MAP: AtomicU32 = AtomicU32::new(0);
+    static GAMES: AtomicBool = AtomicBool::new(false);
+    /// Коротше за це = звичайний клік: якщо на клік нічого не призначено, повертаємо його програмі.
+    static HOLD_MS: AtomicU64 = AtomicU64::new(170);
+    /// Кнопки, натискання яких ми забрали собі (біт на кнопку): їхнє відпускання теж наше.
+    static TAKEN: AtomicU32 = AtomicU32::new(0);
+    static TX: OnceLock<Sender<(u32, bool)>> = OnceLock::new();
+
+    fn act(button: u32, hold: bool) -> u32 {
+        MAP.load(Ordering::SeqCst) >> (button * 4 + if hold { 0 } else { 2 }) & 3
+    }
 
     pub fn front() -> isize {
         unsafe { GetForegroundWindow() }
@@ -174,11 +192,27 @@ mod win {
         }
     }
 
-    pub fn set_button(which: i32) {
-        BUTTON.store(which, Ordering::SeqCst);
+    /// Повертає, чи призначено хоч щось.
+    pub fn set_map(text: &str) -> bool {
+        let mut map = 0;
+        for part in text.split(';') {
+            let Some((key, value)) = part.split_once('=') else { continue };
+            match key {
+                "hold" => HOLD_MS.store(value.parse().unwrap_or(170), Ordering::SeqCst),
+                "games" => GAMES.store(value == "1", Ordering::SeqCst),
+                _ => {
+                    let Some((name, how)) = key.split_once(':') else { continue };
+                    let Some(button) = NAMES.iter().skip(1).position(|n| *n == name) else { continue };
+                    let what = if value == "ring" { RING } else { FIRE };
+                    map |= what << ((button as u32 + 1) * 4 + if how == "hold" { 0 } else { 2 });
+                }
+            }
+        }
+        MAP.store(map, Ordering::SeqCst);
+        map != 0
     }
 
-    /// Гра чи відео на весь екран: там бокові кнопки зайняті своїм, не втручаємось.
+    /// Гра чи відео на весь екран: там кнопки зайняті своїм, без дозволу в налаштуваннях не втручаємось.
     fn fullscreen() -> bool {
         unsafe {
             let h = GetForegroundWindow();
@@ -200,62 +234,109 @@ mod win {
         }
     }
 
+    /// (кнопка, натиснуто) або None, якщо подія не про наші кнопки.
+    fn button(w: usize, data: u32) -> Option<(u32, bool)> {
+        match w {
+            0x020B => Some((data >> 16, true)),
+            0x020C => Some((data >> 16, false)),
+            0x0207 => Some((3, true)),
+            0x0208 => Some((3, false)),
+            _ => None,
+        }
+        .filter(|(b, _)| (1..=3).contains(b))
+    }
+
     unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
         // Windows чекає на відповідь із кожним рухом миші: тут лише перевірка й повідомлення іншому потоку
-        if code == 0 && (w == XDOWN || w == XUP) {
+        if code == 0 {
             let m = &*(l as *const MouseHook);
-            let which = m.data >> 16;
-            let ours = m.flags & 1 == 0 && which as i32 == BUTTON.load(Ordering::SeqCst); // flags & 1: клік надіслала програма, зокрема ми
-            if ours && w == XDOWN && !fullscreen() {
-                WHICH.store(which, Ordering::SeqCst);
-                HELD.store(true, Ordering::SeqCst);
-                if let Some(tx) = TX.get() {
-                    let _ = tx.send(true);
+            // flags & 1: клік надіслала програма, зокрема ми самі
+            if let Some((b, down)) = button(w, m.data).filter(|_| m.flags & 1 == 0) {
+                let bit = 1 << b;
+                let ours = if down {
+                    MAP.load(Ordering::SeqCst) >> (b * 4) & 15 != 0 && (GAMES.load(Ordering::SeqCst) || !fullscreen())
+                } else {
+                    TAKEN.load(Ordering::SeqCst) & bit != 0
+                };
+                if ours {
+                    if down { TAKEN.fetch_or(bit, Ordering::SeqCst) } else { TAKEN.fetch_and(!bit, Ordering::SeqCst) };
+                    if let Some(tx) = TX.get() {
+                        let _ = tx.send((b, down));
+                    }
+                    return 1;
                 }
-                return 1;
-            }
-            if w == XUP && which == WHICH.load(Ordering::SeqCst) && HELD.swap(false, Ordering::SeqCst) {
-                if let Some(tx) = TX.get() {
-                    let _ = tx.send(false);
-                }
-                return 1;
             }
         }
         CallNextHookEx(0, code, w, l)
     }
 
-    pub fn watch_button(app: tauri::AppHandle) {
-        let (tx, rx) = channel::<bool>();
+    /// Віддаємо програмі той самий клік, який забрали.
+    fn give_back(b: u32) {
+        let (down, up, data) = if b == 3 { (0x0020, 0x0040, 0) } else { (0x0080, 0x0100, b) };
+        unsafe {
+            mouse_event(down, 0, 0, data, 0);
+            mouse_event(up, 0, 0, data, 0);
+        }
+    }
+
+    /// Чекає, поки відпустять саме цю кнопку; Ok(false) = час вийшов, а її ще тримають.
+    fn let_go(rx: &Receiver<(u32, bool)>, b: u32, within: Option<Duration>) -> Result<bool, ()> {
+        let end = within.map(|d| Instant::now() + d);
+        loop {
+            let got = match end {
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(end) => rx.recv_timeout(end.saturating_duration_since(Instant::now())),
+            };
+            match got {
+                Ok((other, false)) if other == b => return Ok(true),
+                Ok(_) => {} // інша кнопка, поки тримають цю: не наша жестова пара
+                Err(RecvTimeoutError::Timeout) => return Ok(false),
+                Err(RecvTimeoutError::Disconnected) => return Err(()),
+            }
+        }
+    }
+
+    pub fn watch(app: tauri::AppHandle) {
+        let (tx, rx) = channel::<(u32, bool)>();
         if TX.set(tx).is_err() {
             return;
         }
         std::thread::spawn(move || unsafe {
             if SetWindowsHookExW(14, hook, GetModuleHandleW(std::ptr::null()), 0) == 0 {
-                return; // без хука бокова кнопка працює як завжди
+                return; // без хука кнопки працюють як завжди
             }
             let mut m: Msg = std::mem::zeroed();
             while GetMessageW(&mut m, 0, 0, 0) > 0 {}
         });
         std::thread::spawn(move || {
-            while let Ok(down) = rx.recv() {
+            while let Ok((b, down)) = rx.recv() {
                 if !down {
                     continue;
                 }
-                match rx.recv_timeout(HOLD) {
-                    Ok(_) => unsafe {
-                        // коротке натискання: віддаємо програмі той самий клік
-                        let b = WHICH.load(Ordering::SeqCst);
-                        mouse_event(0x0080, 0, 0, b, 0);
-                        mouse_event(0x0100, 0, 0, b, 0);
-                    },
-                    Err(RecvTimeoutError::Timeout) => {
-                        super::show(&app, "ring", true);
-                        if rx.recv().is_err() {
-                            return;
-                        }
-                        super::released(&app);
+                let (held, click) = (act(b, true), act(b, false));
+                let name = NAMES[b as usize];
+                let short = if held == NONE {
+                    true // на утримування нічого немає: клік діє одразу
+                } else {
+                    match let_go(&rx, b, Some(Duration::from_millis(HOLD_MS.load(Ordering::SeqCst)))) {
+                        Ok(up) => up,
+                        Err(()) => return,
                     }
-                    Err(RecvTimeoutError::Disconnected) => return,
+                };
+                if short {
+                    match click {
+                        RING => super::show(&app, "ring", false),
+                        FIRE => super::fire(&app, &format!("mouse:{name}:click")),
+                        _ => give_back(b),
+                    }
+                } else if held == RING {
+                    super::show(&app, "ring", true);
+                    if let_go(&rx, b, None).is_err() {
+                        return;
+                    }
+                    super::released(&app);
+                } else {
+                    super::fire(&app, &format!("mouse:{name}:hold"));
                 }
             }
         });
@@ -267,6 +348,8 @@ mod win {
     pub fn front() -> isize {
         0
     }
-    pub fn set_button(_: i32) {}
-    pub fn watch_button(_: tauri::AppHandle) {}
+    pub fn set_map(_: &str) -> bool {
+        false
+    }
+    pub fn watch(_: tauri::AppHandle) {}
 }

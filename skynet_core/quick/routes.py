@@ -136,6 +136,15 @@ def quick_router(q: Quick, runner: ScenarioRunner) -> APIRouter:
     async def press(body: DoIn) -> dict[str, Any]:
         return await off(q.press, body.do)
 
+    @r.post("/fire")
+    async def fire(body: DoIn) -> dict[str, Any]:
+        return await off(q.fire, body.do)
+
+    @r.post("/pause/{on}", status_code=204)
+    async def pause(on: bool) -> None:
+        """While a new button is being chosen the old ones stay quiet."""
+        await off(q.pause, on)
+
     @r.post("/count")
     async def count(body: PasteIn) -> dict[str, str]:
         """«230 × 7» while it is being typed: an answer without a model, or nothing."""

@@ -8,6 +8,7 @@ the indicator window's button, or the HTTP API (POST /stop). A new task from the
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import threading
 from contextlib import contextmanager
@@ -131,13 +132,16 @@ MODS = {"alt": 0x1, "ctrl": 0x2, "shift": 0x4, "win": 0x8}
 MOD_NOREPEAT = 0x4000
 NAMED_KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "backspace": 0x08, "delete": 0x2E, "insert": 0x2D,
               "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27,
-              "down": 0x28, "pause": 0x13}
+              "down": 0x28, "pause": 0x13, "scrolllock": 0x91, "printscreen": 0x2C, "multiply": 0x6A, "add": 0x6B, "subtract": 0x6D,
+              "decimal": 0x6E, "divide": 0x6F, "`": 0xC0, "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD, "\\": 0xDC, ";": 0xBA,
+              "'": 0xDE, ",": 0xBC, ".": 0xBE, "/": 0xBF, **{f"num{i}": 0x60 + i for i in range(10)}}
+SOLO = {"pause", "scrolllock", "insert"}  # nobody types with these or with F1-F24: they may stand without Ctrl or Alt
 
 
 def parse_hotkey(spec: str) -> tuple[int, int]:
-    """'ctrl+alt+s' -> (modifiers, virtual-key code). Letters, digits and F1-F24 are supported."""
+    """'ctrl+alt+s' -> (modifiers, virtual-key code). Letters, digits, F1-F24 and NAMED_KEYS; F-keys also alone."""
     parts = [p.strip().lower() for p in spec.split("+") if p.strip()]
-    if len(parts) < 2:
+    if not parts or len(parts) < 2 and parts[0] not in SOLO and not re.fullmatch(r"f\d+", parts[0]):
         raise ValueError("гаряча клавіша має містити модифікатор і клавішу, напр. ctrl+alt+s")
     *mods, key = parts
     mask = 0
@@ -236,7 +240,8 @@ def register_hotkey(spec: str, callback: Callable[[], None], hotkey_id: int) -> 
         finally:
             u.UnregisterHotKey(None, hotkey_id)
 
-    threading.Thread(target=loop, name=f"skynet-hotkey-{hotkey_id}", daemon=True).start()
+    thread = threading.Thread(target=loop, name=f"skynet-hotkey-{hotkey_id}", daemon=True)
+    thread.start()
     ready.wait(2)
     if not state.get("ok"):
         log.warning("hotkey %s is taken by another program", spec)
@@ -244,6 +249,8 @@ def register_hotkey(spec: str, callback: Callable[[], None], hotkey_id: int) -> 
 
     def remove() -> None:
         ctypes.windll.user32.PostThreadMessageW(int(state["tid"]), 0x0012, 0, 0)  # type: ignore[attr-defined]
+        if thread is not threading.current_thread():
+            thread.join(1)  # until then Windows still counts the combination as taken
 
     return remove
 

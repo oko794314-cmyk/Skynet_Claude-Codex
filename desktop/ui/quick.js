@@ -239,30 +239,36 @@ if (bc) bc.onmessage = ({ data }) => { if (data.state) { talk = data.state; if (
 
 /* ---------- 4. the ring ---------- */
 let slots = [], over = -1, sure = -1, late = 0, holding = false, early = null;
-const SIZE = 300, MID = SIZE / 2, R1 = 56, R2 = 142;
+const SIZE = 348, MID = SIZE / 2, R1 = 66, R2 = 168, ZOOM = { small: .82, normal: 1, big: 1.25 };
+let zoom = 1;
+const keyName = (k) => k.split('+').map((x) => x[0].toUpperCase() + x.slice(1)).join(' + ');
 const spot = (deg, r) => [MID + r * Math.sin(deg * Math.PI / 180), MID - r * Math.cos(deg * Math.PI / 180)].map((v) => v.toFixed(1));
 function openRing(d, held) {
-  slots = d.slots; over = sure = -1; holding = !!held;
-  at = [Math.max(MID + 6, Math.min(at[0], innerWidth - MID - 6)), Math.max(MID + 6, Math.min(at[1], innerHeight - MID - 6))];
-  const w = 360 / slots.length, gap = 1.6;
-  ring.style.left = `${at[0]}px`; ring.style.top = `${at[1]}px`;
-  ring.innerHTML = `<svg viewBox="0 0 ${SIZE} ${SIZE}">${slots.map((_, i) => {
+  slots = d.slots; over = sure = -1; holding = !!held; zoom = ZOOM[d.size] || 1;
+  const half = MID * zoom + 6;
+  at = [Math.max(half, Math.min(at[0], innerWidth - half)), Math.max(half, Math.min(at[1], innerHeight - half))];
+  const w = 360 / slots.length, gap = 1.4;
+  ring.style.left = `${at[0]}px`; ring.style.top = `${at[1]}px`; ring.style.transform = `scale(${zoom})`;
+  ring.innerHTML = `<svg viewBox="0 0 ${SIZE} ${SIZE}">${slots.map((s, i) => {
     const a = i * w - w / 2 + gap, b = i * w + w / 2 - gap, big = w - 2 * gap > 180 ? 1 : 0;
-    return `<path data-i="${i}" d="M${spot(a, R1)}L${spot(a, R2)}A${R2} ${R2} 0 ${big} 1 ${spot(b, R2)}L${spot(b, R1)}A${R1} ${R1} 0 ${big} 0 ${spot(a, R1)}Z"/>`;
-  }).join('')}</svg>${slots.map((s, i) => { const [x, y] = spot(i * w, (R1 + R2) / 2); return `<div class="slot" style="left:${x}px;top:${y}px">${icon(s.icon, 23)}<span>${esc(s.name)}</span></div>`; }).join('')}<div class="mid"></div>`;
+    return `<path data-i="${i}" class="${s.live ? 'live' : ''}" style="--i:${i}" d="M${spot(a, R1)}L${spot(a, R2)}A${R2} ${R2} 0 ${big} 1 ${spot(b, R2)}L${spot(b, R1)}A${R1} ${R1} 0 ${big} 0 ${spot(a, R1)}Z"/>`;
+  }).join('')}</svg>${slots.map((s, i) => { const [x, y] = spot(i * w, (R1 + R2) / 2 + 3); return `<div class="slot ${s.live ? 'live' : ''}" style="left:${x}px;top:${y}px;--i:${i}">${icon(s.live ? 'square' : s.icon, 24)}<span>${esc(s.live ? 'Стоп' : s.name)}</span></div>`; }).join('')}<div class="mid"></div>`;
   ring.hidden = false; aim(-1);
   if (early) { const p = early; early = null; release(...p); }
 }
 function aim(i) {
   over = i;
-  ring.querySelectorAll('path').forEach((p, n) => { p.classList.toggle('on', n === i && n !== sure); p.classList.toggle('risk', n === sure); });
+  ring.querySelectorAll('svg>path[data-i]').forEach((p, n) => { p.classList.toggle('on', n === i && n !== sure); p.classList.toggle('risk', n === sure); });
   ring.querySelectorAll('.slot').forEach((p, n) => p.classList.toggle('on', n === i || n === sure));
-  $('.mid', ring).textContent = sure >= 0 ? 'Точно? Натисни ще раз' : i >= 0 ? slots[i].name : 'Веди до потрібного';
+  const s = slots[i], live = slots.filter((x) => x.live).map((x) => x.name);
+  $('.mid', ring).innerHTML = sure >= 0 ? '<b>Точно?</b><small>Натисни ще раз</small>'
+    : s ? `<b>${esc(s.live ? `${s.name}: стоп` : s.long || s.name)}</b>${s.key ? `<small>${esc(keyName(s.key))}</small>` : ''}`
+      : live.length ? `<b>Працює</b><small>${esc(live.join(', ').toLowerCase())}</small>` : '<small>Веди до потрібного</small>';
 }
 /** Which slot lies in this direction; the middle is «nothing». */
 function slotAt(x, y) {
   const dx = x - at[0], dy = y - at[1];
-  if (Math.hypot(dx, dy) < 34) return -1;
+  if (Math.hypot(dx, dy) < 40 * zoom) return -1;
   return Math.round((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 / (360 / slots.length)) % slots.length;
 }
 async function choose(i) {
@@ -274,7 +280,6 @@ async function choose(i) {
     return;
   }
   await close();
-  if (s.id === 'do:chat') desk('focus_main');
   api('/quick/press', 'POST', { do: s.id }).catch((e) => note(e.message));
 }
 addEventListener('pointermove', (e) => { if (mode === 'ring' && !ring.hidden) { const i = slotAt(e.clientX, e.clientY); if (i !== over) aim(i); } });
@@ -288,5 +293,10 @@ function release(px, py) {
   choose(slotAt(px / k, py / k));
 }
 
-window.SkQuick = { open, release };
-api('/quick/settings').then((s) => desk('quick_button', { x: { back: 1, forward: 2 }[s.button] || 0 })).catch(() => {});
+/** A mouse button with an action of its own: the core knows which. */
+const fire = (on) => { api('/quick/fire', 'POST', { do: on }).catch(() => {}); };
+/** Digits pick a slot too. */
+addEventListener('keydown', (e) => { if (mode === 'ring' && !ring.hidden && +e.key >= 1 && +e.key <= slots.length) choose(+e.key - 1); });
+
+window.SkQuick = { open, release, fire };
+api('/quick/settings').then((s) => desk('quick_mouse', { name: s.mouse })).catch(() => {});
