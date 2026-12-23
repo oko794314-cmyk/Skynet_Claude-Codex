@@ -15,7 +15,6 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..control import register_hotkey
 from .engine import JOBS, Ears
 from .library import clock
 from .media import SOUND, VIDEO, is_link
@@ -24,7 +23,6 @@ from .notes import plain
 log = logging.getLogger(__name__)
 MAX_FILE = 3 * 2**30
 SPARE = 500 * 2**20
-HOTKEYS = {"captions": "ctrl+alt+c", "dictate": "ctrl+alt+d", "record": "ctrl+alt+r"}
 
 
 class LinkIn(BaseModel):
@@ -37,19 +35,6 @@ class RecordIn(BaseModel):
 
 def no(text: str, code: int = 400) -> HTTPException:
     return HTTPException(code, {"message": text[:1].upper() + text[1:]})
-
-
-def hotkeys(ears: Ears, loop: asyncio.AbstractEventLoop) -> list[Any]:
-    """Ctrl+Alt+C subtitles, D dictation, R recording, A a spoken conversation. Returns functions that remove them."""
-    out = []
-    talk = register_hotkey("ctrl+alt+a", lambda: loop.call_soon_threadsafe(ears.talk), 44)
-    if talk:
-        out.append(talk)
-    for i, (job, keys) in enumerate(HOTKEYS.items()):
-        remove = register_hotkey(keys, lambda j=job: asyncio.run_coroutine_threadsafe(ears.toggle(j), loop), 41 + i)
-        if remove:
-            out.append(remove)
-    return out
 
 
 def ears_router(ears: Ears, token: str = "") -> APIRouter:

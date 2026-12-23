@@ -149,7 +149,15 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from skynet.tools import ears as ears_tools
 
             ears_tools.EARS = ears
-            ears_keys = hotkeys(ears, asyncio.get_running_loop()) if llm is None else []
+            loop = asyncio.get_running_loop()
+
+            def listen(job: str) -> None:  # called on a hotkey's thread
+                if job == "talk":
+                    loop.call_soon_threadsafe(ears.talk)
+                else:
+                    asyncio.run_coroutine_threadsafe(ears.toggle(job), loop)
+
+            quick.ears = listen
             events_watch = None
             if llm is None:
                 await asyncio.to_thread(quick.start)
@@ -171,8 +179,6 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             finally:
                 plan_tools.PLAN = None
                 ears_tools.EARS = None
-                for remove in ears_keys:
-                    remove()
                 quick.stop()
                 if events_watch:
                     events_watch.cancel()
@@ -219,7 +225,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     voice = voice_router(lambda: app.state.agent, save_env, token)
     app.include_router(voice)
     from .ears.engine import Ears
-    from .ears.routes import ears_router, hotkeys
+    from .ears.routes import ears_router
 
     ears = Ears(cfg.data_dir)
     voice.recognizer.own = ears.local
@@ -249,7 +255,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     from skynet.tools import appctl
 
-    quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model)
+    quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model,
+                  running=lambda: set(ears.on), stop_key=cfg.stop_hotkey)
     app.state.quick = quick
     app.include_router(quick_router(quick, scenarios))
 
