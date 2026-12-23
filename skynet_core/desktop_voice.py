@@ -157,7 +157,7 @@ def decode_16k(data: bytes) -> Any:
 def voice_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None], token: str | None = None) -> APIRouter:
     router = APIRouter()
     token = token if token is not None else os.environ.get("SKYNET_API_TOKEN", "")
-    rec = Recognizer(os.environ.get("SKYNET_STT_WINDOW_MODEL") or os.environ.get("SKYNET_STT_CPU_MODEL") or "small")
+    rec = router.recognizer = Recognizer(os.environ.get("SKYNET_STT_WINDOW_MODEL") or os.environ.get("SKYNET_STT_CPU_MODEL") or "small")
 
     @router.post("/voice/speak")
     async def speak(body: SpeakIn) -> Response:

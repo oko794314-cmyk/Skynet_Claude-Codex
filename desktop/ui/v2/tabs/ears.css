@@ -1,0 +1,31 @@
+/* «Слух» */
+.ea-jobs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.ea-job{display:grid;gap:6px;align-content:start;transition:border-color .25s}
+.ea-job header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ea-job header i{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:var(--raise);color:var(--p)}
+.ears kbd{font:600 12px Onest,system-ui;color:var(--dim);padding:4px 9px;border-radius:9px;border:1px solid var(--line)}
+.ea-job h3{font-size:20px;margin:0}.ea-job p{color:var(--dim);font-size:14px}
+.ea-job .opt{display:flex;align-items:center;gap:6px;min-height:48px;margin:10px 0}.ea-job .opt select{font-size:15px}
+.ea-mic{display:flex;align-items:center;justify-content:space-between;flex:1;font-size:15px}
+.ea-job.on{border-color:var(--p)}.ea-job.on header i{background:var(--p);color:var(--on);animation:eahear 1.6s ease-in-out infinite}
+@keyframes eahear{50%{box-shadow:0 0 0 7px rgba(240,180,134,.18)}}
+.ea-job .btn time{font-variant-numeric:tabular-nums;color:var(--dim)}
+.ea-err{margin-top:14px;padding:12px 18px;border-radius:16px;background:var(--badbg);color:var(--bad)}
+.ea-live{margin-top:16px;max-height:260px;overflow:auto;display:grid;gap:10px;font-size:17px;line-height:1.45}
+.ea-live p{display:flex;gap:12px}.ea-live b{flex:none;width:44px;color:var(--p);font-size:14px;line-height:1.75}.ea-live small{display:block;font-size:14px;color:var(--dim)}.ea-live .guess{color:var(--soft)}
+.ea-drop{position:relative;overflow:hidden;margin-top:16px;display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:26px;border:1.5px dashed #57493d;background:#1c1714d9;transition:border-color .2s,background .2s}
+.ea-drop>*{position:relative}.ea-drop .big{color:var(--l)}.ea-drop div{flex:1.2}.ea-drop b{display:block;font-size:16px}.ea-drop small{color:var(--dim);font-size:14px}.ea-drop .field{flex:1}
+.ea-drop.over{border-color:var(--p);background:#2a211a}
+.ea-drop.busy{border-style:solid}.ea-drop.busy .field{display:none}.ea-drop.busy::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--part);background:rgba(187,160,220,.16);transition:width .5s}
+.ea-h{font-size:20px;font-weight:600;margin:32px 0 12px}
+.ea-list{display:grid;gap:8px}
+.ea-row{display:flex;align-items:center;gap:16px;width:100%;padding:14px 18px;border-radius:20px;text-align:left;background:#1f1a16e0;border:1px solid var(--line);transition:border-color .15s;animation:rise .35s var(--ease) calc(var(--i)*35ms) backwards}
+.ea-row:hover{border-color:var(--p)}.ea-row>i{color:var(--p)}.ea-row>span{flex:1}.ea-row b{display:block;font-weight:600}
+.ea-row small{display:block;color:var(--dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ea-row time{color:var(--dim);font-size:13px;text-align:right;flex:none}
+.ea-eng{display:flex;gap:14px;padding:14px 16px;border-radius:18px;border:1px solid var(--line);text-align:left;background:#1c1714}.ea-eng:hover,.ea-eng[aria-pressed=true]{border-color:var(--p)}
+.ea-eng>.ic{color:var(--p);margin-top:2px}.ea-eng b{display:flex;gap:9px;align-items:center;font-size:16px}.ea-eng em{font:600 12px Onest;color:var(--on);background:var(--p);padding:2px 9px;border-radius:9px}.ea-eng small{display:block;color:var(--soft);font-size:14px;margin-top:3px}.ea-eng small+small{color:var(--dim)}.ea-eng i{font-style:normal;color:var(--bad)}
+dialog.ea-rec{width:min(620px,94vw);max-height:86vh}.ea-rec .lead{font-size:17px;line-height:1.5}.ea-rec h3{font-size:15px;color:var(--p);margin:10px 0 0}
+.ea-rec ul{margin:0;padding:0 0 0 20px;display:grid;gap:7px}.ea-rec li.do{list-style:none;margin-left:-20px;display:flex;align-items:center;justify-content:space-between;gap:12px}.ea-rec li small{color:var(--dim)}.ea-rec .chip{height:34px;padding:0 12px}
+.ea-rec .chips-row{margin-top:12px}.ea-rec summary{cursor:pointer;color:var(--dim);padding:10px 0}.ea-text{display:grid;gap:9px}.ea-text p{display:flex;gap:12px;font-size:15px}.ea-text time{flex:none;width:52px;color:var(--dim);font-size:13px;line-height:1.7}.ea-text b{color:var(--l)}
+@media(max-width:1000px){.ea-jobs{grid-template-columns:1fr}.ea-drop{flex-wrap:wrap}.ea-drop div{flex:1 1 220px}.ea-drop .field{flex:1 1 200px}}
+@media(max-width:760px){.ears kbd{display:none}.ea-row time{display:none}}

@@ -27,8 +27,9 @@ import { capsule } from './tabs/capsule.js';
 import { memory, showonce } from './tabs/sky.js';
 import { account } from './tabs/me.js';
 import { settings } from './tabs/settings.js';
+import { earsTab } from './tabs/ears.js';
 
-const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, settings, account };
+const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, ears: earsTab, settings, account };
 
 startScene();
 apply();

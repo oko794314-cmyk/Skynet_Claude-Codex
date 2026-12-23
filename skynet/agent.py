@@ -18,7 +18,7 @@ from . import about, catalog, config, dataset, health, llm, memory, modes, proto
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, choice, daily, dayplan, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
+from .tools import appctl, browser, choice, daily, dayplan, ears, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -100,7 +100,8 @@ GROUPS: dict[str, set[str]] = {
     "app": {"app_control", "app_mode", "app_settings"},
     "plan": {"day_plan", "briefing"},
     "browser": {"browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "video_fullscreen", "exit_fullscreen", "play_film", "video_seek", "wait", "wait_for_user"},
-    "video": {"watch_video"},
+    "video": {"watch_video", "summarize_media"},
+    "ears": {"listen", "summarize_media", "recall_recording"},
     "office": {"make_presentation", "make_spreadsheet", "make_document", "edit_spreadsheet", "read_file", "write_file"},
     "files": {"file_info", "make_folder", "copy_path", "move_path", "delete_path", "zip_files", "unzip_file",
               "disk_space", "largest_files", "download_file", "read_file", "write_file"},
@@ -114,15 +115,16 @@ GROUPS: dict[str, set[str]] = {
 GROUP_HELP = {
     "messages": "чати",
     "leads": "карти",
-    "daily": "погода, курс",
+    "daily": "погода",
     "app": "SkyNet",
     "plan": "розклад",
-    "browser": "сайти, фільми",
+    "browser": "сайти, кіно",
     "video": "ролик",
+    "ears": "субтитри",
     "office": "pptx, xlsx",
     "files": "Кошик, zip",
-    "mouse": "клік, друк",
-    "system": "термінал, звук",
+    "mouse": "клік",
+    "system": "термінал",
     "reminders": "таймери",
     "protocols": "сценарії",
     "taste": "смаки",
@@ -139,6 +141,8 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
     "plan": ("план", "розклад", "графік", "брифінг", "справ", "на сьогодні", "на завтра", "на тиждень", "мій день", "мене сьогодні", "завтра", "щотиж", "щодня", "щопонеділ", "щовівт", "щосеред", "щочетвер", "щоп'ят", "щосубот", "щонеділ", "тренуван", "перенеси", "ранку", "ранок", "задач", "нагада"),
     "browser": ("сайт", "сторінк", "http", "www", ".com", ".ua", "браузер", "замов", "купи", "квит", "форм", "зареєстр",
                 "увійди", "логін", "кошик", "сеанс", "кіно", "перемот", "увійти", "вхід", "реєстр", "саундклауд", "саунд", "soundcloud", "фільм", "серіал", "серію", "сезон", "мультик", "аніме"),
+    "ears": ("субтитр", "титр", "созвон", "дзвін", "дзвонк", "зідзвон", "мітинг", "нарад", "зустріч", "лекці", "підсумок", "підсумуй", "перекажи", "коротко про",
+             "запиши розмов", "запис розмов", "диктув", "диктуй", "транскри", "розшифруй", "про що говорил", "домовил", "zoom", "зум", "meet", "подкаст"),
     "video": ("відео", "видео", "ролик", "youtu", "ютуб", "tiktok", "тікток", "тік ток", "урок", "туторіал", "reels", "рілс"),
     "office": ("презентац", "слайд", "таблиц", "excel", "ексел", "документ", "word", "ворд", "звіт", "файл", "прочитай", "запиши"),
     "files": ("файл", "тек", "папк", "копі", "скопіюй", "перемісти", "перенеси", "перейменуй", "видали", "кошик", "архів",
