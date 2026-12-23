@@ -9,7 +9,7 @@
 .ridge.later .sun,.ridge.later .glow{display:none}
 .dawn>.ph{margin-bottom:0;align-items:flex-start}.dawn>.ph h1{font-size:clamp(36px,5.6cqi,68px);letter-spacing:-2.4px}.dawn>.ph p{font-size:17px;color:var(--soft);max-width:46ch}
 .ridge{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;flex:1;min-height:440px;max-height:640px}
-.ridge .inner{position:relative;flex:1 0 900px;overflow-x:clip}
+.ridge .inner{position:relative;flex:1 0 900px;overflow-x:clip;-webkit-mask-image:linear-gradient(#000 84%,#0000);mask-image:linear-gradient(#000 84%,#0000)}
 .ridge svg{position:absolute;inset:0;width:100%;height:100%}
 .ridge .edge{animation:ridge-in 1.6s var(--ease) both}.dawn:not(.enter) .edge{animation:none}@keyframes ridge-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .ridge .glow{position:absolute;width:560px;height:560px;margin:-280px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--p) 42%,transparent),transparent);animation:breathe 7s ease-in-out infinite;pointer-events:none}

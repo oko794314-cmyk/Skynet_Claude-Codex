@@ -48,7 +48,7 @@ export const week = { mount(main) {
   const cards = [
     { k: 'late', small: 'Найпізніше', big: late ? fmtTime(late.d) : '—', text: late ? 'Тоді ти ще щось робив зі мною.' : 'Ще нічого не назбиралося.' },
     { k: 'main', small: 'Скайнет і ти за сім днів', big: String(all.length), text: plural(all.length, 'справа', 'справи', 'справ'), bars: true },
-    { k: 'top', small: top ? `${top[1]} ${plural(top[1], 'раз', 'рази', 'разів')}` : 'Програма тижня', big: top ? top[0] : '—', text: top ? 'Твоя програма тижня.' : 'Відкрий щось із Головної, і вона з’явиться.' },
+    { k: 'top', small: top ? `${top[1]} ${plural(top[1], 'раз', 'рази', 'разів')}` : 'Програма тижня', big: top ? top[0] : '?', text: top ? 'Твоя програма тижня.' : 'Відкрий щось із Головної, і вона з’явиться.' },
   ];
   main.innerHTML = `<div class="page day week">${head('Твій тиждень', 'Три картки про те, як минув тиждень. Натисни на картку, щоб підняти її вперед.', btn('Зробити картинку', 'image', 'data-d="png"', true))}<div class="stories">${cards.map((c) => `<button type="button" class="story ${c.k}" data-k="${c.k}">${c.k === 'late' ? '<i class="moon"></i>' : c.k === 'top' ? `<i class="badge">${icon('gamepad-2', 54, 1.4)}</i>` : ''}<small>${c.small}</small><b class="${c.big.length > 9 ? 'long' : ''}" style="--n:${c.big.length}">${esc(c.big)}</b><span>${c.text}</span>${c.bars ? `<div class="bars">${days.map((d) => `<i style="--h:${d.c / max * 100}%" title="${d.c}"><em>${d.n}</em></i>`).join('')}</div>` : ''}${c.k === 'main' ? mascot(96) : ''}</button>`).join('')}</div></div>`;
   let front = 'main';

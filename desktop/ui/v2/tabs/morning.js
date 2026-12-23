@@ -37,12 +37,9 @@ export const morning = { mount(main) {
     const week = Array.from({ length: 7 }, (_, n) => { const x = ahead(n), k = dayKey(x), c = tasks.of(k).filter((t) => !t.done).length; return `<button type="button" class="chip" data-day="${k}" aria-pressed="${k === key}">${dayName(n, x)}${c ? ` <small>${c}</small>` : ''}</button>`; }).join('');
     const text = `${open.length ? `${open.length} ${plural(open.length, 'справа', 'справи', 'справ')} ${forDay}${next ? `, далі «${next.title}» о ${next.time}` : ''}.` : list.length ? `Усе ${forDay} зроблено.` : `План ${forDay} порожній. Скажи в чаті «склади план», і він з’явиться тут.`}${today ? wx : ''}`;
     const now = clamp(h + d.getMinutes() / 60, 6, 22);
-    const placed = [];
-    const marks = timed.map((t) => {
+    const marks = timed.map((t, i) => {
       const x = X(hourOf(t.time)), y = yAt(x);
-      let up = 62; while (placed.some((p) => Math.abs(p.x - x) < 170 && Math.abs(p.top - (y - up)) < 66)) up += 68;
-      up = Math.min(up, y - 66); placed.push({ x, top: y - up });
-      return `<button type="button" class="peak ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" style="left:${x / 14.4}%;top:${y / 5.2}%;--up:${up}px;--side:${x > 1220 ? -88 : x < 150 ? -12 : -50}%;--i:${placed.length}" title="Натисни, коли зроблено"><span><small>${t.time}</small>${esc(t.title)}</span></button>`;
+      return `<button type="button" class="peak ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" data-x="${x}" data-y="${y}" style="left:${x / 14.4}%;top:${y / 5.2}%;--i:${i + 1}" title="Натисни, коли зроблено"><span><small>${t.time}</small>${esc(t.title)}</span></button>`;
     }).join('');
     const done = list.length - open.length;
     main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
@@ -62,8 +59,25 @@ export const morning = { mount(main) {
       const f = $('.quick-task', main); f.time.value = typed.time; f.title.value = typed.title; if (typed.on) f.title.focus();
     }
     main.dataset.tell = `${title}. ${text}`;
+    lift();
     const r = $('.ridge', main); r.scrollLeft = r.scrollWidth * X(now) / 1440 - r.clientWidth / 2;
   };
+  // the labels are measured on the page: none may cover another or stick out of the picture
+  const lift = () => {
+    const box = $('.ridge .inner', main); if (!box) return;
+    const W = box.clientWidth, H = box.clientHeight, placed = [];
+    for (const p of box.querySelectorAll('.peak')) {
+      const s = p.firstElementChild, w = s.offsetWidth, h = s.offsetHeight, cx = p.dataset.x / 1440 * W, cy = p.dataset.y / 520 * H;
+      const left = clamp(cx - w / 2, 6, Math.max(6, W - w - 6)), free = (top) => top >= 0 && top + h <= H && !placed.some((r) => left < r.x + r.w + 6 && r.x < left + w + 6 && top < r.y + r.h + 6 && r.y < top + h + 6);
+      const ups = [];
+      for (let k = 0; k < 8; k++) ups.push(62 + k * (h + 10)); // above the point first
+      for (let k = 0; k < 3; k++) ups.push(-(h + 14) - k * (h + 10)); // no room left above: below it
+      const up = ups.find((u) => free(cy + 7 - u - h)) ?? 62;
+      placed.push({ x: left, y: cy + 7 - up - h, w, h });
+      p.style.setProperty('--up', `${up}px`); p.style.setProperty('--side', `${left - cx}px`);
+    }
+  };
+  const resized = new ResizeObserver(() => lift()); resized.observe(main);
   main.onsubmit = (e) => {
     e.preventDefault();
     const f = e.target, raw = f.title.value.trim(); if (!raw) return f.title.focus();
@@ -87,5 +101,5 @@ export const morning = { mount(main) {
   };
   draw();
   const offs = [on('tasks', draw), on('weather', draw), on('morning-day', () => { drawn = false; draw(); })];
-  return () => { offs.forEach((f) => f()); main.onclick = null; main.onsubmit = null; delete main.dataset.tell; };
+  return () => { offs.forEach((f) => f()); resized.disconnect(); main.onclick = null; main.onsubmit = null; delete main.dataset.tell; };
 } };
