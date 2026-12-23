@@ -11,7 +11,7 @@ import { drawClock } from './home-clock.js';
 import { mountLine } from './home-line.js';
 
 const make = (type) => ({ id: uid(), type, h: WIDGETS[type].h, data: {} });
-export const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make('music')]], face: 'digits', apps: true, seconds: false });
+export const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make(WIDGETS.music ? 'music' : 'timer')]], face: 'digits', apps: true, seconds: false });
 const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами', horizon: 'Горизонт' };
 
 export function mount(main) {
@@ -91,7 +91,7 @@ export function mount(main) {
   function addApp() {
     sheet('Додати програму', async (b, close) => {
       if (host.real) {
-        b.innerHTML = '<input class="field" type="search" aria-label="Пошук програми" placeholder="Знайти програму"><div class="found">Шукаю програми на ноутбуці</div>';
+        b.innerHTML = '<input class="field" type="search" aria-label="Пошук програми" placeholder="Знайти програму"><div class="found">Шукаю програми</div>';
         try {
           const all = await apps.installed(), box = $('.found', b), inp = $('input', b);
           const draw = () => { const q = inp.value.toLowerCase(), hit = all.filter((x) => x.name.toLowerCase().includes(q)).slice(0, 40); box.innerHTML = hit.map((x) => `<button type="button" class="pick" data-id="${esc(x.id)}">${icon('app-window', 20)}<span>${esc(x.name)}</span></button>`).join('') || 'Такої програми немає'; };

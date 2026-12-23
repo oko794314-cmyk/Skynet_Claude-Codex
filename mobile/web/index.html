@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uk" class="phone">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<title>SkyNet</title>
+<link rel="stylesheet" href="core/base.css">
+<link rel="stylesheet" href="core/shell.css">
+<link rel="stylesheet" href="core/page.css">
+<link rel="stylesheet" href="tabs/home.css">
+<link rel="stylesheet" href="tabs/tabs.css">
+<link rel="stylesheet" href="tabs/pv.css">
+<link rel="stylesheet" href="core/fx.css">
+<link rel="stylesheet" href="tabs/chat.css">
+<link rel="stylesheet" href="tabs/ears.css">
+<link rel="stylesheet" href="phone/phone.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<div id="app">
+  <aside id="side" aria-label="Розділи"></aside>
+  <div id="veil"></div>
+  <main id="main"></main>
+</div>
+<div id="isle" role="status"></div>
+<div id="warm" aria-hidden="true"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="boot" hidden><img src="mascot.webp" width="96" height="96" alt=""><p></p><button type="button" class="btn main" hidden>Спробувати ще раз</button></div>
+<script type="module" src="phone/core.js"></script>
+<script type="module" src="boot.js"></script>
+</body>
+</html>

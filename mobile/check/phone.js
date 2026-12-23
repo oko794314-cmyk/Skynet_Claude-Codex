@@ -1,0 +1,66 @@
+// A phone made of a browser: serves the app the way Android does and answers the bridge (mobile/app/.../Bridge.kt) from Node.
+const http = require('http'), fs = require('fs'), path = require('path');
+const { execFileSync } = require('child_process');
+const { chromium, devices } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '../..'), UI = path.join(ROOT, 'desktop/ui/v2'), WEB = path.join(ROOT, 'mobile/web');
+const PY = fs.existsSync(path.join(ROOT, '.venv/bin/python')) ? path.join(ROOT, '.venv/bin/python') : 'python3';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+
+function serve() {
+  const s = http.createServer((q, r) => {
+    const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
+    const file = [WEB, UI].map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
+    if (!file) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
+  });
+  return new Promise((yes) => s.listen(0, '127.0.0.1', () => yes(s)));
+}
+
+/** Opens the app on a Pixel-sized screen. `phone` holds what Android would: secrets, alarms, and what the test wants to answer. */
+async function openPhone(browser, address, phone = {}) {
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], locale: 'uk-UA', timezoneId: 'Europe/Kyiv', ...(phone.context || {}) });
+  const page = await ctx.newPage(), streams = new Map();
+  Object.assign(phone, { secret: phone.secret || '', alarms: [], opened: [], said: [], errors: [], left: 0 });
+  page.on('pageerror', (e) => phone.errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/open-meteo|ERR_TUNNEL|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()); });
+  const ops = {
+    device: () => ({ name: phone.name || 'Pixel 7', version: '1.0' }),
+    'secret.get': () => phone.secret, 'secret.set': ({ value }) => { phone.secret = value; },
+    async http({ url, method, headers, body }) { const r = await fetch(url, { method, headers, body, redirect: 'manual' }); return { status: r.status, date: r.headers.get('date'), body: await r.text() }; },
+    async 'http.stream'({ url, method, headers, body, n }, part) {
+      const c = new AbortController(); streams.set(n, c);
+      try {
+        const r = await fetch(url, { method, headers, body, signal: c.signal });
+        if (!r.ok) return { status: r.status, body: await r.text() };
+        const d = new TextDecoder(); for await (const x of r.body) await part(d.decode(x, { stream: true }));
+        return { status: r.status };
+      } catch (e) { if (c.signal.aborted) return { status: 0 }; throw e; } finally { streams.delete(n); }
+    },
+    'http.stop': ({ id }) => { streams.get(id)?.abort(); },
+    scan: () => phone.scan?.() || null,
+    qr: ({ text }) => execFileSync(PY, ['-c', 'import sys;from skynet_core.accounts.server import qr_svg;print(qr_svg(sys.argv[1]))', text], { cwd: ROOT }).toString(),
+    bio: () => { phone.bio = (phone.bio || 0) + 1; if (phone.noBio) throw Object.assign(new Error('Скасовано'), { code: 'cancel' }); },
+    remind: ({ list }) => { phone.alarms = list; }, open: ({ url }) => { phone.opened.push(url); },
+    apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
+    volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
+    speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
+    copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {}, leave() { phone.left += 1; },
+  };
+  const tell = (m) => page.evaluate((t) => globalThis.skynetNative.onmessage({ data: t }), JSON.stringify(m)).catch(() => {});
+  phone.event = (event, value) => tell({ event, value });
+  await page.exposeBinding('toPhone', async (_, text) => {
+    const m = JSON.parse(text), op = ops[m.do];
+    if (!op) return tell({ n: m.n, error: `немає дії ${m.do}` });
+    try { await tell({ n: m.n, ok: true, value: (await op(m, (part) => tell({ n: m.n, part }))) ?? null }); } catch (e) { await tell({ n: m.n, error: e.message, code: e.code }); }
+  });
+  await page.addInitScript(() => {
+    globalThis.skynetTest = true;
+    globalThis.skynetNative = { postMessage: (t) => globalThis.toPhone(t), onmessage: null };
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--sat', '28px'); document.documentElement.style.setProperty('--sab', '16px'); });
+  });
+  await page.goto(address);
+  await page.waitForFunction(() => document.querySelector('#main')?.children.length && document.querySelector('#boot').hidden, null, { timeout: 15000 });
+  return { page, ctx, phone };
+}
+module.exports = { serve, openPhone, chromium, ROOT, PY };

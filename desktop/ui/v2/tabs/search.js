@@ -1,13 +1,13 @@
 // Ctrl+K: one field over everything.
 import { $, $$, icon, esc, store, sheet, dayKey } from '../core/lib.js';
-import { openTab } from '../core/shell.js';
+import { openTab, hasTab } from '../core/shell.js';
 import { apps } from '../core/apps.js';
 import { tasks } from '../core/tasks.js';
 import { run } from '../core/actions.js';
 import { notes } from './notes.js';
 import { sendToChat } from './chat.js';
 
-const TABS = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text'], ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], ['morning', 'Ранок', 'sun'], ['history', 'Історія дня', 'clock'], ['week', 'Твій тиждень', 'calendar-days'], ['apps', 'Програми', 'app-window'], ['modes', 'Режими', 'sliders-horizontal'], ['tidy', 'Прибрати стіл', 'wand-sparkles'], ['music', 'Музика', 'music'], ['capsule', 'Капсула часу', 'shovel'], ['memory', 'Пам’ять', 'brain'], ['showonce', 'Покажи раз', 'clapperboard'], ['ears', 'Слух: субтитри, запис, диктування', 'ear'], ['settings', 'Налаштування', 'settings'], ['account', 'Акаунт', 'user']];
+const TABS = [['defense', 'Захист', 'shield'], ['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text'], ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], ['morning', 'Ранок', 'sun'], ['history', 'Історія дня', 'clock'], ['week', 'Твій тиждень', 'calendar-days'], ['apps', 'Програми', 'app-window'], ['modes', 'Режими', 'sliders-horizontal'], ['tidy', 'Прибрати стіл', 'wand-sparkles'], ['music', 'Музика', 'music'], ['capsule', 'Капсула часу', 'shovel'], ['memory', 'Пам’ять', 'brain'], ['showonce', 'Покажи раз', 'clapperboard'], ['ears', 'Слух: субтитри, запис, диктування', 'ear'], ['settings', 'Налаштування', 'settings'], ['account', 'Акаунт', 'user']];
 let open = false;
 
 export function openSearch() {
@@ -20,7 +20,7 @@ export function openSearch() {
       const s = q.value.toLowerCase().trim(), has = (t) => t.toLowerCase().includes(s);
       rows = [
         ...(s ? [{ g: 'Зробити', i: 'sparkles', n: `Попросити агента: «${q.value.trim()}»`, go: () => sendToChat(q.value.trim()) }] : []),
-        ...TABS.filter((t) => has(t[1])).map(([id, n, i]) => ({ g: 'Розділи', i, n, go: () => openTab(id) })),
+        ...TABS.filter((t) => hasTab(t[0]) && has(t[1])).map(([id, n, i]) => ({ g: 'Розділи', i, n, go: () => openTab(id) })),
         ...apps.all().filter((a) => s && has(a.n)).map((a) => ({ g: 'Програми', i: a.i, n: `Відкрити ${a.n}`, go: () => run({ kind: 'app', value: a.id }) })),
         ...notes.all().filter((n) => s && has(`${n.title} ${n.text} ${n.tab}`)).map((n) => ({ g: 'Нотатки', i: 'notebook-text', n: n.title || n.tab, go: () => openTab('notes') })),
         ...store.get('chats', []).filter((c) => s && has(c.title + c.messages.map((m) => m.text).join(' '))).map((c) => ({ g: 'Чати', i: 'message-square', n: c.title, go: () => { openTab('chat'); import('../core/lib.js').then((l) => l.emit('open-chat', c.id)); } })),

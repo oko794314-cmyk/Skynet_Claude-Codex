@@ -4,10 +4,12 @@ import { toast } from './lib.js';
 import { host, post, api } from './host.js';
 import { pref } from './prefs.js';
 
+const phone = globalThis.skynetPhone; // Android speaks and listens by itself
 let playing = null, turn = 0, after = null;
 const ended = () => { const f = after; after = null; f?.(); };
 export function hush() {
   turn++; ended();
+  phone?.hush();
   window.speechSynthesis?.cancel();
   if (playing) { playing.pause(); URL.revokeObjectURL(playing.src); playing = null; }
 }
@@ -28,6 +30,7 @@ export function say(text, done) {
   after = done || null;
   if (!host.real) return native(clean) || (after = null, false);
   if (pref('voice') === 'off') { after = null; toast('Озвучку вимкнено в Налаштуваннях → Голос'); return false; }
+  if (phone) { const now = turn; phone.speak(clean).catch((e) => toast(e.message)).finally(() => { if (now === turn) ended(); }); return true; }
   const mine = turn;
   (async () => {
     try {
@@ -59,6 +62,7 @@ function wav(chunks, rate) {
 /** Records until the person stops talking (or calls stop), then gives the words.
     fn: {state('listening'|'thinking'), done(text), fail(message)}. Returns {stop, cancel}. */
 export function listen(fn) {
+  if (phone) return phone.listen(fn);
   let stream = null, ctx = null, over = false, heard = false, quietAt = 0;
   const chunks = [], started = Date.now();
   const release = () => { stream?.getTracks().forEach((t) => t.stop()); ctx?.close(); ctx = null; };

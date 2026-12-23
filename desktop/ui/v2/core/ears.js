@@ -64,7 +64,7 @@ ears.choose = async (what) => {
 };
 
 on('host', async () => {
-  if (!host.real) return;
+  if (!host.real || host.phone) return;
   ears.set.engine = '';
   for (;;) { // the line lives as long as the window
     try {

@@ -1,0 +1,58 @@
+/* What differs on the phone. --sat and --sab: the status bar and the gesture line, told by Android. */
+html.phone{--sat:0px;--sab:0px}
+html.phone,html.phone body{overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+.phone :is(input,textarea,.said,.me-msg p,.codes){user-select:text;-webkit-user-select:text}
+.phone #isle{top:var(--sat);border-radius:24px;border-top-width:1px;max-width:calc(100vw - 20px)}
+.phone #isle[data-kind=idle]{transform:translate(-50%,-220%);visibility:hidden}
+.phone .find kbd{display:none}.phone #fold{display:none}
+.phone #side{top:calc(var(--sat) + 8px);bottom:calc(var(--sab) + 8px)}
+.phone #side nav{overflow-y:auto}
+@media(max-width:760px){
+  .phone #main{padding-bottom:calc(84px + var(--sab))}.phone #main.t-chat{padding-bottom:calc(86px + var(--sab))}
+  .phone #bar{bottom:calc(10px + var(--sab))}.phone #bar button{font-size:12px}
+  .phone .page{padding-top:calc(var(--sat) + 26px)}
+  .phone .chat>header{margin-top:calc(var(--sat) + 6px)}
+  .phone .tune{top:calc(var(--sat) + 8px)}
+  .phone #toasts{bottom:calc(92px + var(--sab))}
+  .phone dialog.sheet{margin-bottom:calc(var(--sab) + 12px)}
+}
+.phone.keys #bar{display:none}.phone.keys #main,.phone.keys #main.t-chat{padding-bottom:8px}
+
+.df{max-width:520px;display:grid;gap:18px;justify-items:stretch}
+.df .err:empty{display:none}
+.df-hero{position:relative;height:230px;display:grid;place-items:center}
+.df-hero>i{position:absolute;width:210px;height:210px;border-radius:50%;border:1px solid color-mix(in srgb,var(--l) 45%,transparent);animation:df-wave 3.6s ease-out infinite}
+.df-hero>i+i{animation-delay:-1.8s}@keyframes df-wave{from{scale:.6;opacity:0}30%{opacity:1}to{scale:1.35;opacity:0}}
+.df-hero .mascot{width:150px;height:150px}
+.df-hero>span{position:absolute;left:calc(50% + 34px);bottom:22px;width:72px;height:72px;border-radius:26px;display:grid;place-items:center;color:var(--on);background:linear-gradient(180deg,var(--l1),var(--l2));box-shadow:0 14px 34px #0008;animation:df-in .7s var(--jelly) .2s backwards}
+@keyframes df-in{from{scale:0;rotate:-30deg}}
+.df-steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:12px}
+.df-steps li{counter-increment:s;display:block;position:relative;padding:4px 0 4px 44px;min-height:32px;color:var(--soft)}.df-steps b{color:var(--ink)}
+.df-steps li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:12px;display:grid;place-items:center;font-weight:700;background:var(--raise);color:var(--p)}
+.df-go{min-height:56px;border-radius:28px;font-size:17px}
+.df-wait{min-height:70dvh;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center}
+.df-big{font-size:132px;line-height:1;letter-spacing:-.04em;color:var(--p);animation:df-pop .7s var(--jelly)}@keyframes df-pop{from{scale:.4;opacity:0}}
+.df-ring{position:relative;width:min(290px,76vw);aspect-ratio:1;margin:2px auto 6px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--p) 13%,transparent),transparent)}
+.df-ring:active{scale:.97}.df-ring{transition:scale .3s var(--jelly)}
+.df-ring>svg{position:absolute;inset:0;rotate:-90deg}.df-ring>svg circle{fill:none;stroke:#2f2720;stroke-width:3.4}
+.df-ring .t{stroke:var(--p);stroke-linecap:round;stroke-dasharray:100;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--p) 55%,transparent))}
+@keyframes df-drain{to{stroke-dashoffset:100}}
+.df-ring>span{position:relative;display:grid;justify-items:center;gap:8px;color:var(--soft)}.df-ring small{color:var(--dim);font-size:13px;max-width:190px}
+.df-ring .code{font-size:min(48px,12.4vw);letter-spacing:.1em;margin-right:-.1em;color:var(--ink);font-variant-numeric:tabular-nums}.df-ring .code.new{animation:df-new .5s var(--ease)}
+@keyframes df-new{from{opacity:0;filter:blur(8px);translate:0 8px}}
+.df-ring.shut .t{stroke:var(--l);filter:none}
+.df .box .set{border:0;padding:0}.df-note{font-size:13px;text-align:center}
+.df-lost{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));display:grid;gap:10px}.df-lost b{display:flex;gap:9px;align-items:center;color:var(--bad)}
+dialog.df-ask .body{display:grid;gap:16px;text-align:center}
+.df-who{display:grid;justify-items:center;gap:8px;color:var(--l1)}.df-who b{font-size:20px;color:var(--ink);overflow-wrap:anywhere}
+.df-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.df-nums button{height:70px;border-radius:22px;border:1px solid var(--line);background:var(--raise);font-size:28px;font-weight:700;transition:scale .3s var(--jelly),background .2s}
+.df-nums [aria-pressed=true]{background:linear-gradient(180deg,var(--l1),var(--l2));color:var(--on);border-color:transparent;scale:1.05}
+.df-slide{position:relative;height:62px;border-radius:31px;background:#14110f;border:1px solid var(--line);overflow:hidden;touch-action:none;transition:opacity .25s}
+.df-slide.off{opacity:.45}.df-slide span{position:absolute;inset:0;padding-left:48px;display:grid;place-items:center;color:var(--dim);opacity:calc(1 - var(--gone,0) * 1.6)}
+.df-slide i{position:absolute;inset:0 auto 0 0;width:60px;border-radius:31px;background:color-mix(in srgb,var(--p) 26%,transparent)}
+.df-slide button{position:absolute;left:3px;top:3px;width:54px;height:54px;border-radius:27px;display:grid;place-items:center;color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2));touch-action:none}
+.df-slide.ease :is(button,i){transition:transform .3s var(--ease),width .3s var(--ease)}
+.df-no{min-height:44px;color:var(--bad);font-weight:600}
+@media(prefers-reduced-motion:reduce){.df-ring .t{animation-duration:30s!important}}
+.phone .chat>header{gap:8px}.phone .chat>header .chip{white-space:nowrap;padding:0 13px}.phone .chat>header [data-c=new]{font-size:0;gap:0}

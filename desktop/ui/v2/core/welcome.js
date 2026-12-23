@@ -2,9 +2,14 @@
 import { $, $$, esc, icon, store, sheet, emit } from './lib.js';
 import { SCENES, scene, setScene } from './scene.js';
 import { openTab } from './shell.js';
+import { host } from './host.js';
 import { pushProfile } from './session.js';
 
-const TRY = [
+const TRY = host.phone ? [
+  ['defense', 'shield', 'Зроби телефон ключем', 'Наведи камеру на QR з комп’ютера'],
+  ['chat', 'message-square', 'Напиши Скайнету', 'Звичайними словами: нагадай, запиши, порадь'],
+  ['morning', 'sun', 'Склади план дня', 'Я нагадаю, навіть коли додаток закритий'],
+] : [
   ['chat', 'message-square', 'Напиши Скайнету', 'Звичайними словами: відкрий, знайди, нагадай'],
   ['showonce', 'clapperboard', 'Покажи раз', 'Зроби щось сам, а він повторить'],
   ['modes', 'sliders-horizontal', 'Увімкни режим', 'Гра, кіно, навчання одним дотиком'],

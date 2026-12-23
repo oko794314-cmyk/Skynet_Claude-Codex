@@ -71,4 +71,4 @@ export const music = {
   setVolume(v) { vol = v / 100; if (out) out.gain.setTargetAtTime(vol, ctx.currentTime, 0.03); },
 };
 local();
-on('host', () => { if (playing) { playing = false; halt(); } music.now = null; poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000); });
+on('host', () => { if (playing) { playing = false; halt(); } music.now = null; if (host.phone) return emit('music'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000); });

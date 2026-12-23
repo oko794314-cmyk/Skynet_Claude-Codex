@@ -3,6 +3,7 @@
 import { emit } from './lib.js';
 
 const tauri = window.__TAURI__?.core;
+const phone = globalThis.skynetPhone; // the Android app carries its own small core inside the page (mobile/web/phone/core.js)
 let base = '', token = '';
 
 async function find() {
@@ -22,6 +23,7 @@ async function find() {
 }
 
 export async function api(path, method = 'GET', body) {
+  if (phone) return phone.api(path, method, body);
   const r = await fetch(base + path, {
     method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -33,14 +35,17 @@ export async function api(path, method = 'GET', body) {
   return r.status === 204 ? null : r.json();
 }
 export async function apiBlob(path) {
+  if (phone) return phone.blob(path);
   const r = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) throw new Error(String(r.status));
   return URL.createObjectURL(await r.blob());
 }
 
-export const host = { real: false };
+/** `real`: there is a core behind this window. `phone`: it is the Android app. */
+export const host = { real: false, phone: !!phone };
 /** True when this window has a core behind it. Inside the app a core that does not answer is an error. */
 export async function connect() {
+  if (phone) { await phone.start(); return (host.real = true); }
   const at = await find();
   if (!at) return false;
   [base, token] = at;
@@ -53,7 +58,7 @@ export async function connect() {
 /** Tells the tabs, once they exist, to fetch what lives in the core. */
 export const ready = () => { if (host.real) emit('host'); };
 /** A last write while the window is closing. */
-export const beacon = (path, method, body) => fetch(base + path, {
+export const beacon = (path, method, body) => phone ? phone.api(path, method, body) : fetch(base + path, {
   method, keepalive: true, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 export const coreUrl = (path) => base + path;
@@ -65,6 +70,7 @@ export async function post(path, body, type) { // raw bytes: sound for speech re
 
 /** Server-sent events of a run; calls fn(kind, data) until the run ends. */
 export async function stream(path, signal, fn) {
+  if (phone) return phone.stream(path, signal, fn);
   const r = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` }, signal });
   if (!r.ok) throw new Error(`Помилка ядра ${r.status}`);
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -82,6 +88,7 @@ export async function stream(path, signal, fn) {
   }
 }
 export async function upload(file) {
+  if (phone) return phone.upload(file);
   const r = await fetch(`${base}/attachments/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: file });
   if (!r.ok) throw new Error(`Файл «${file.name}» не завантажився`);
   return r.json();

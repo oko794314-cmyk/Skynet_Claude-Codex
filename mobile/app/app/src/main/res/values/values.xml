@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Skynet</string>
+    <string name="scan">Наведи камеру на QR на екрані комп’ютера</string>
+    <string name="old_webview">Онови «Android System WebView» у Google Play: ця версія застара для Скайнета</string>
+    <string name="channel">Нагадування</string>
+    <color name="night">#16110E</color>
+    <color name="peach">#F0B486</color>
+    <style name="Skynet" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">@color/peach</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>

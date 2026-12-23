@@ -1,6 +1,7 @@
 // Entry point: shell first, then the last open tab. A new tab = one mount() and one line in TABS.
 import './core/demo.js'; // must stay first: it fills the browser preview before anything reads the storage
 import { startShell, openTab } from './core/shell.js';
+import { host } from './core/host.js';
 import { startScene } from './core/scene.js';
 import { store } from './core/lib.js';
 import { apply, pref } from './core/prefs.js';
@@ -31,6 +32,7 @@ import { earsTab } from './tabs/ears.js';
 
 const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, ears: earsTab, settings, account };
 
+if (host.phone) await globalThis.skynetPhone.dress(TABS); // leaves what a phone can do and adds Defense
 startScene();
 apply();
 startShell(TABS);
@@ -38,5 +40,5 @@ startFx();
 startControls();
 const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start');
 openTab(TABS[first] ? first : 'home');
-startIsland();
+if (!host.phone) startIsland();
 welcome();
