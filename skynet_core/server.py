@@ -11,6 +11,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -449,8 +450,7 @@ def _exit_when_parent_closes() -> None:
     """The window keeps our stdin open; when it closes (even if it crashes), the core exits too."""
     def watch() -> None:
         try:
-            while sys.stdin.buffer.read(1024):
-                pass
+            _wait_for_stdin_eof()
         finally:
             from .accounts.share import stop_all
 
@@ -458,6 +458,28 @@ def _exit_when_parent_closes() -> None:
             os._exit(0)
 
     threading.Thread(target=watch, name="skynet-parent-watch", daemon=True).start()
+
+
+def _wait_for_stdin_eof() -> None:
+    if sys.platform != "win32":
+        while sys.stdin.buffer.read(1024):
+            pass
+        return
+    # On Windows a read that waits on the pipe holds its handle, and anything else that asks about stdin waits too:
+    # loading numpy's libraries does, so the core hung on start. Look into the pipe now and then instead of waiting in it.
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    fd = sys.stdin.fileno()
+    pipe = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+    peek = ctypes.windll.kernel32.PeekNamedPipe
+    waiting = wintypes.DWORD()
+    while peek(pipe, None, 0, None, ctypes.byref(waiting), None):  # fails once the other end is closed
+        if waiting.value:
+            os.read(fd, waiting.value)
+        else:
+            time.sleep(0.5)
 
 
 def main() -> None:
