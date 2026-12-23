@@ -32,9 +32,19 @@ from .share import Share
 from .store import AccountError, Accounts
 
 CALLBACK = "/account/google/callback"
-# Where accounts live in this release: the address of our Firebase Hosting (https://….web.app) or of an own server.
-# Empty: on the person's own computer until they enter an address.
-HOME_SERVER = os.environ.get("SKYNET_ACCOUNT_SERVER", "")
+
+
+def home_server() -> str:
+    """Where accounts live in this release: the address of our Firebase Hosting (`firebase.bat` writes it down) or of an own server.
+    Empty: on the person's own computer until they enter an address."""
+    try:
+        written = Path(__file__).with_name("home.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        written = ""
+    return os.environ.get("SKYNET_ACCOUNT_SERVER", written)
+
+
+HOME_SERVER = home_server()
 WITH_DEVICE = {"register", "login", "reset", "claim", "google/finish"}
 
 

@@ -104,7 +104,7 @@ class Fire:
         self.streaming = False
         self.judging = asyncio.Lock()
         self.pushing = asyncio.Lock()
-        self.google_on: bool | None = None
+        self.google_on: bool | None = True if test else None  # the emulator cannot be asked, see `info`
 
     # --- talking to Google ----------------------------------------------
     def now(self) -> float:
@@ -261,14 +261,14 @@ class Fire:
         raise AccountError(404, "route", "Немає такої дії")
 
     async def info(self) -> dict[str, Any]:
-        if self.google_on is None:
+        if self.google_on is None:  # Google is a switch in the Firebase console, so it is asked for
             try:
                 await self.auth("createAuthUri", {"providerId": "google.com", "continueUri": self.url})
                 self.google_on = True
             except AccountError as exc:
                 if exc.code == "offline":
                     raise
-                self.google_on = False
+                self.google_on = False if exc.code == "setup" else None
         return {"skynet": "accounts", "firebase": True, "mail": True, "letter": True, "google": "firebase" if self.google_on else "", "public_url": self.url}
 
     async def letter(self, email: str) -> dict[str, Any]:

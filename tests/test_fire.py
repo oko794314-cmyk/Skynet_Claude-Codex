@@ -1,6 +1,6 @@
 """Accounts on Firebase. The rules and the sign-in are checked against Google's own emulator when it is running:
 
-    firebase emulators:start --only auth,database --project demo-skynet     (see docs/accounts.md)
+    npx firebase-tools emulators:start --only auth,database --project demo-skynet     (see docs/accounts.md)
 """
 
 from __future__ import annotations
@@ -98,9 +98,17 @@ async def newcomer(name: str = "ПК") -> tuple[Pc, str, dict]:
     return pc, email, await pc.go("POST", "wait", held)
 
 
+async def asked(owner: Pc) -> dict:
+    for _ in range(30):  # the window asks again and again too
+        if found := (await owner.go("GET", "defense"))["requests"]:
+            return found[0]
+        await asyncio.sleep(.1)
+    raise AssertionError("no request")
+
+
 async def let_in(owner: Pc, other: Pc, email: str) -> dict:
     held = await other.go("POST", "login", {"email": email, "password": PASSWORD})
-    ask = (await owner.go("GET", "defense"))["requests"][0]
+    ask = await asked(owner)
     assert ask["device"] == other.dev["name"] and held["number"] in ask["choices"]
     assert (await owner.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]}))["status"] == "approved"
     await asyncio.sleep(2.1)  # the rules allow one request in two seconds
@@ -187,7 +195,7 @@ def test_recovery_code_password_and_wrong_number() -> None:
         third = Pc("Чужий")
         assert (await third.go("POST", "login", {**body, "recovery": me["recovery"][0]}, ok=False))["code"] == "bad_code"
         held = await third.go("POST", "login", body)
-        ask = (await pc.go("GET", "defense"))["requests"][0]
+        ask = await asked(pc)
         assert (await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": 5}))["wrong_number"]
         assert (await third.go("POST", "wait", held))["status"] == "denied"
         assert (await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]}, ok=False))["code"] == "login"
@@ -214,7 +222,7 @@ def test_invite_by_qr() -> None:
         assert (await phone.go("POST", "claim", {"code": "ZZZZ-ZZZZ"}, ok=False))["code"] == "invite"
         held = await phone.go("POST", "claim", {"code": qr["code"]})
         assert (await thief.go("POST", "claim", {"code": qr["code"]}, ok=False))["code"] == "invite"
-        ask = (await pc.go("GET", "defense"))["requests"][0]
+        ask = await asked(pc)
         assert ask["why"] == "invite"
         await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]})
         await pc.go("DELETE", "invite")
@@ -326,5 +334,20 @@ def test_rules_stop_a_stranger() -> None:
     run(go())
 
 
-def test_codes_agree_with_the_phone_page() -> None:
-    assert rolling("a" * 40, 59934393) == rolling("a" * 40, 59934393) and len(rolling("a" * 40, 1)) == 5
+@emulator
+def test_full_account_is_told_so() -> None:
+    async def go() -> None:
+        pc, _, _ = await newcomer()
+        item = {"kind": "note", "id": "a", "data": {"t": secrets.token_hex(500)}, "base": 0}
+        await pc.go("POST", "sync", {"items": [item]})
+        async with httpx.AsyncClient(trust_env=False, headers={"Authorization": "Bearer owner"}) as http:
+            await http.put(f"{BASE}/a/{pc.state['fire']['acc']}/info/limit.json", params={"ns": NS}, json=1500)
+        assert (await pc.go("POST", "sync", {"items": [{**item, "id": "b"}]}, ok=False))["code"] == "full"
+        assert (await pc.go("POST", "sync", {"items": [{**item, "data": None, "base": 1}]}))["revs"] == {"note/a": 2}
+        assert (await pc.go("POST", "sync", {"items": [{**item, "id": "b"}]}))["saved"] == ["b"]
+    run(go())
+
+
+def test_code_is_the_same_as_on_the_phone_page() -> None:
+    """The value is made by `rolling` in web/fire.js; a change on one side only would lock people out."""
+    assert rolling("a" * 40, 59934393) == "7QCJ4"
