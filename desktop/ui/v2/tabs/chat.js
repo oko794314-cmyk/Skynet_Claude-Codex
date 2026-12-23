@@ -3,7 +3,7 @@
 import { $, icon, esc, store, emit, on, uid, toast, sheet } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream, upload } from '../core/host.js';
-import { openTab } from '../core/shell.js';
+import { openTab, hasTab } from '../core/shell.js';
 import { log } from '../core/log.js';
 import { run as runAct } from '../core/actions.js';
 import { levels } from '../core/sound.js';
@@ -18,7 +18,9 @@ const byId = (id) => chats.find((c) => c.id === id);
 const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
 
 /** Other places hand work over to the chat through this. */
-export function sendToChat(text, files = []) { current = null; pending = { text, files }; openTab('chat'); emit('chat-pending'); }
+export function sendToChat(text, files = []) { 
+  if (!hasTab('chat')) return toast(`У цілому додатку це піде в Чат: «${text.slice(0, 60)}»`); // a tab shown on its own page
+  current = null; pending = { text, files }; openTab('chat'); emit('chat-pending'); }
 
 /* ---------- producing an answer (keeps going while another tab is open) ---------- */
 const changed = () => { save(); emit('chat-changed'); };

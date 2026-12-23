@@ -122,6 +122,7 @@ function wireGroups() {
   $$('#side [data-go]').forEach((b) => { if (b.dataset.go === current && !b.dataset.chat) b.setAttribute('aria-current', 'page'); });
 }
 
+export const hasTab = (id) => !!tabs?.[id];
 export function startShell(list) {
   tabs = list;
   drawSide();
