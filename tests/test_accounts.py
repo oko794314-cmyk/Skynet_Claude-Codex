@@ -258,6 +258,20 @@ def test_sync_newest_wins_and_accounts_are_separate(base):
     refused("item", base.push, account, [{"kind": "evil", "id": "a", "data": 1}])
 
 
+def test_sync_by_revision_does_not_trust_clocks(base):
+    _, account, _ = start(base)
+    first = base.push(account, [{"kind": "note", "id": "n", "data": {"text": "1"}, "updated": base.now(), "base": 0}])
+    seen = first["revs"]["note/n"]
+    assert base.defense(account)["rev"] == seen and base.pull(account, 0)["items"][0]["rev"] == seen
+    # the second device has a clock that is an hour late: its newer edit must still be taken
+    second = base.push(account, [{"kind": "note", "id": "n", "data": {"text": "2"}, "updated": base.now() - 3600, "base": seen}])
+    assert second["stale"] == [] and second["revs"]["note/n"] > seen
+    # and an edit made on top of the old copy is given back instead of silently winning or vanishing
+    late = base.push(account, [{"kind": "note", "id": "n", "data": {"text": "3"}, "updated": base.now(), "base": seen}])
+    assert late["stale"] == ["note/n"] and late["saved"] == []
+    assert base.pull(account, 0)["items"][0]["data"] == {"text": "2"}
+
+
 def test_frozen_and_deleted_accounts(base):
     r, account, _ = start(base)
     base.freeze(MAIL, True)

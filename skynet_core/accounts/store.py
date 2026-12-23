@@ -26,7 +26,7 @@ MAIL_TTL = 600
 RECOVERY_CODES = 8
 FREE = "Безкоштовний"
 KINDS = {"pc", "laptop", "phone", "web"}
-SYNC_KINDS = {"chat", "notes"}
+SYNC_KINDS = {"chat", "notes", "note", "capsule", "setting"}
 MAX_ITEM, MAX_ACCOUNT = 4_000_000, 100_000_000
 MAX_PICTURE = 1_500_000
 
@@ -492,13 +492,13 @@ class Accounts:
         return None
 
     def defense(self, account: str) -> dict[str, Any]:
-        row, now = self.one("select id, defense from accounts where id=?", account), self.now()
+        row, now = self.one("select id, defense, rev from accounts where id=?", account), self.now()
         step = int(now // CODE_STEP)
         with self.tx() as db:
             db.execute("delete from codes_used where account=? and step<?", (account, step - 5))
         asks = self.all("select * from logins where account=? and status='pending' and expires>? order by created", account, now)
         return {"code": self.vault.rolling(self.vault.open(row["defense"], account), step), "left": round((step + 1) * CODE_STEP - now, 1),
-                "step": CODE_STEP,
+                "step": CODE_STEP, "rev": row["rev"],  # other devices see from it that there is something new to pull
                 "requests": [{"id": r["id"], "why": r["kind"], "device": self.vault.open(r["name"], account), "kind": r["device"],
                               "choices": json.loads(r["choices"]), "left": round(r["expires"] - now)} for r in asks]}
 
@@ -552,22 +552,31 @@ class Accounts:
 
     # --- synced data ----------------------------------------------------
     def push(self, account: str, items: list[dict[str, Any]]) -> dict[str, Any]:
-        """The newest edit wins. `data` null means the item was deleted."""
-        taken = []
+        """`data` null means the item was deleted. With `base` (the item's `rev` this device last saw) an edit made on top
+        of an older copy is refused and listed in `stale`: the device pulls, joins the two and sends again. Clocks are not
+        trusted for that. Without `base`, for older clients, the newest `updated` wins."""
+        taken, stale = [], []
         with self.tx() as db:
             rev = db.execute("select rev from accounts where id=?", (account,)).fetchone()[0]
+            revs: dict[str, int] = {}
             used = db.execute("select coalesce(sum(size),0) from items where account=?", (account,)).fetchone()[0]
             for it in items[:200]:
                 kind, iid, data = it.get("kind"), str(it.get("id") or "")[:80], it.get("data")
                 if kind not in SYNC_KINDS or not iid:
                     raise AccountError(400, "item", "Невідомий запис")
-                text = "" if data is None else json.dumps(data, ensure_ascii=False)
+                text = "" if data is None else json.dumps(data, ensure_ascii=False).encode(errors="replace").decode()  # half an emoji is not UTF-8
                 size = len(text.encode())
                 if size > MAX_ITEM:
                     raise AccountError(413, "too_big", "Розмова завелика для збереження в акаунті")
                 updated = min(float(it.get("updated") or 0), self.now() + 60)
-                old = db.execute("select updated, size from items where account=? and kind=? and id=?", (account, kind, iid)).fetchone()
-                if old and old["updated"] >= updated:
+                old = db.execute("select updated, size, rev from items where account=? and kind=? and id=?", (account, kind, iid)).fetchone()
+                base = it.get("base")
+                if isinstance(base, int):
+                    if old and old["rev"] > base:
+                        stale.append(f"{kind}/{iid}")
+                        continue
+                    updated = max(updated, old["updated"] if old else 0)
+                elif old and old["updated"] >= updated:
                     continue
                 used += size - (old["size"] if old else 0)
                 if used > MAX_ACCOUNT:
@@ -576,8 +585,9 @@ class Accounts:
                 db.execute("insert or replace into items values(?,?,?,?,?,?,?)",
                            (account, kind, iid, None if data is None else self.vault.seal(text, f"{account}/{kind}/{iid}"), size, updated, rev))
                 taken.append(iid)
+                revs[f"{kind}/{iid}"] = rev
             db.execute("update accounts set rev=? where id=?", (rev, account))
-        return {"rev": rev, "saved": taken}
+        return {"rev": rev, "saved": taken, "revs": revs, "stale": stale}
 
     def pull(self, account: str, since: int) -> dict[str, Any]:
         rows = self.all("select * from items where account=? and rev>? order by rev limit 101", account, since)
@@ -587,7 +597,7 @@ class Accounts:
                 break
             size += r["size"]
             page.append(r)
-        return {"items": [{"kind": r["kind"], "id": r["id"], "updated": r["updated"],
+        return {"items": [{"kind": r["kind"], "id": r["id"], "updated": r["updated"], "rev": r["rev"],
                            "data": None if r["data"] is None else json.loads(self.vault.open(r["data"], f"{account}/{r['kind']}/{r['id']}"))}
                           for r in page],
                 "rev": page[-1]["rev"] if page else since, "more": len(rows) > len(page)}

@@ -209,7 +209,11 @@ export function startShell(list) {
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 
   wireGroups();
-  on('chats', redraw); on('profile', redraw); on('side', () => slide(redraw));
+  on('chats', redraw); on('profile', redraw);
+  on('home-remote', () => { // widgets were arranged on another device
+    if (current !== 'home' || $('#main').contains(document.activeElement)) return;
+    current = ''; openTab('home');
+  }); on('side', () => slide(redraw));
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grp')) closeFly(); });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeFly(); document.body.classList.remove('drawer'); }

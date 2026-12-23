@@ -42,7 +42,7 @@ export function mount(main) {
     const ta = $('.text', card); ta.style.height = `${Math.max(70, ta.scrollHeight)}px`;
   }
   const draw = (anim) => { drawSpines(); drawCard(anim); };
-  const offNotes = on('notes', () => { list = notes.all(); if (!cur()) at = list[0]?.id; draw(); });
+  const offNotes = on('notes', () => { list = notes.all(); const typing = !!cur() && card.contains(document.activeElement); if (!cur()) at = list[0]?.id; if (typing) drawSpines(); else draw(); });
   spines.onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { at = b.dataset.id; draw(true); } };
   find.oninput = drawSpines;
   find.onkeydown = (e) => { if (e.key === 'Enter') $('[data-id]', spines)?.click(); };

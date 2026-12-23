@@ -74,6 +74,6 @@ export const capsule = { mount(main) {
     });
   };
   draw(); fresh = 'none';
-  const off = on('log', () => setTimeout(() => alive && draw(), 0));
-  return () => { alive = false; off(); rec?.stop(); main.onclick = null; };
+  const offs = [on('log', () => setTimeout(() => alive && draw(), 0)), on('capsules', draw)];
+  return () => { alive = false; offs.forEach((f) => f()); rec?.stop(); main.onclick = null; };
 } };

@@ -4,6 +4,7 @@ import { $, $$, icon, esc, on, toast, sheet, plural, dayKey } from '../core/lib.
 import { btn } from '../core/page.js';
 import { api } from '../core/host.js';
 import { session, call, v1, refresh, entered, watch } from '../core/session.js';
+import { cloud, syncNow, takeAll } from '../core/cloud-sync.js';
 
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
 const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', bad_password: 'Невірний пароль', denied: 'Відхилено вхід', password: 'Змінено пароль', recovery: 'Вхід запасним кодом' };
@@ -171,9 +172,18 @@ export function mountCloud(box, localName) {
     return `<div class="box"><h3>Акаунт</h3><div class="row">${icon('user-round', 22)}<span>${esc(me.email)}<small>${esc(me.plan.title)}, ${until}</small></span></div>
         <div class="chips-row">${btn('Змінити пароль', 'key-round', 'data-acc="password"')}${btn('Запасні коди', 'shield', 'data-acc="codes"')}${btn('Події', 'history', 'data-acc="events"')}</div>
         <p class="muted">Запасних кодів лишилось: ${me.recovery_left}</p></div>
+      <div class="box saved"><h3>Збережено в акаунті</h3><div class="saved-in"></div></div>
       <div class="box defense"><h3>Skynet Defense</h3><div class="df"><b class="bignum code">······</b><i><u></u></i></div><p class="muted">Код для входу на новому пристрої. Діє один раз і оновлюється сам.</p>${btn('Додати пристрій', 'qr-code', 'data-acc="add"', true)}</div>
       <div class="box devices"><h3>Пристрої: ${me.devices.length} з ${me.max_devices}</h3>${me.devices.map((d) => `<div class="row">${icon(KIND[d.kind] || 'monitor', 22)}<span>${esc(d.name)}<small>${d.current ? 'цей пристрій' : `був ${new Date(d.seen * 1000).toLocaleDateString('uk')}`}</small></span>${d.current ? '' : `<button type="button" class="round" data-rm="${esc(d.id)}" aria-label="Прибрати ${esc(d.name)}">${icon('x', 17)}</button>`}</div>`).join('')}</div>
       <div class="chips-row">${btn('Вийти з акаунта', 'log-out', 'data-acc="out"')}${btn('Видалити акаунт', 'trash-2', 'data-acc="del"')}</div>`;
+  }
+  function saved() {
+    const out = $('.saved-in', box); if (!out) return;
+    const n = (k, ...w) => `${k} ${plural(k, ...w)}`;
+    const text = cloud.error ? `Не вийшло: ${cloud.error}. Спробую ще раз сам` : !cloud.at ? 'Зберігаю…' : `${n(cloud.chats, 'чат', 'чати', 'чатів')}, ${n(cloud.notes, 'нотатка', 'нотатки', 'нотаток')}, вигляд і налаштування`;
+    out.innerHTML = `<div class="row">${icon(cloud.error ? 'cloud-sun' : 'check', 22)}<span>${esc(text)}<small>${cloud.at ? `востаннє о ${new Date(cloud.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}</small></span></div>
+      ${cloud.big ? `<p class="muted">Завеликі для акаунта, лишились тільки тут: ${cloud.big}</p>` : ''}
+      <div class="chips-row">${btn('Зберегти зараз', 'rotate-ccw', 'data-acc="sync"')}${cloud.skipped ? btn(`Додати з попереднього акаунта: ${cloud.skipped}`, 'plus', 'data-acc="take"') : ''}</div>`;
   }
   function ring() {
     const d = session.defense, c = $('.code', box), bar = $('.df u', box);
@@ -191,7 +201,7 @@ export function mountCloud(box, localName) {
       $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate"></div>';
       if (session.ready && !session.signed) gate(session.problem);
     }
-    ring();
+    ring(); saved();
   }
   async function costs() {
     const out = $('.costs', box);
@@ -216,6 +226,8 @@ export function mountCloud(box, localName) {
     else if (d.acc === 'spare') { turn++; hold = { spare: true, body: hold.body }; gate(); }
     else if (d.acc === 'google') google();
     else if (d.acc === 'server') server();
+    else if (d.acc === 'sync') syncNow();
+    else if (d.acc === 'take') takeAll();
     else if (d.acc === 'add') addDevice();
     else if (d.acc === 'events') events();
     else if (d.acc === 'codes') again('Нові запасні коди', 'Старі коди перестануть діяти.', 'Створити', async (v) => { codes((await v1('recovery', v)).recovery); await refresh(); });
@@ -227,9 +239,9 @@ export function mountCloud(box, localName) {
       s.innerHTML = `<p>Розмови на цьому комп’ютері лишаться.</p>${btn('Вийти', 'log-out', 'data-x', true)}`;
       $('[data-x]', s).onclick = async () => { try { await v1('logout', {}); } catch (x) { toast(x.message); } close(); shown = ''; await refresh(); };
     });
-    else if (d.acc === 'del') again('Видалити акаунт назавжди?', 'Зникнуть пристрої, тариф і все, що збережено в акаунті.', 'Видалити', async (v) => { await v1('delete', v); await refresh(); });
+    else if (d.acc === 'del') again('Видалити акаунт назавжди?', 'Зникнуть пристрої, тариф і все, що збережено в акаунті. Те, що є на цьому комп’ютері, лишиться.', 'Видалити', async (v) => { await v1('delete', v); await refresh(); });
   };
-  const offs = [on('session', draw), on('defense', () => { if (alive) ring(); })];
+  const offs = [on('session', draw), on('defense', () => { if (alive) ring(); }), on('synced', () => { if (alive) saved(); })];
   watch(true);
   draw(); costs(); refresh();
   return () => { alive = false; turn++; watch(false); offs.forEach((f) => f()); box.onclick = null; };
