@@ -155,3 +155,18 @@
 @container (min-width:761px){.lanyard .pass{width:300px;height:450px}.lanyard .pass .art{height:260px}}
 .pass .qr{position:absolute;right:18px;bottom:18px;color:var(--ink);opacity:.9}
 .strap{width:180px;height:110px;clip-path:polygon(0 0,17% 0,50% 74%,83% 0,100% 0,59% 100%,41% 100%)}
+
+/* account */
+.cloud{display:flex;flex-direction:column;gap:14px}.cloud .who-box{display:flex;flex-direction:column;gap:14px}
+.gate form,.sheet form{display:flex;flex-direction:column;gap:10px}
+.lab .field{display:block;width:100%;margin-top:6px}
+.bignum{display:block;font-size:40px;letter-spacing:.08em;color:var(--p);font-variant-numeric:tabular-nums}
+.df i{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.df u{display:block;height:100%;background:var(--p);transform-origin:left}
+@keyframes drain{to{transform:scaleX(0)}}
+.codes{margin:0;padding:12px;border-radius:12px;background:var(--field);white-space:pre-wrap;word-break:break-all;font:15px/1.7 ui-monospace,monospace;user-select:all}
+.qr{width:220px;height:220px;align-self:center;background:#fff;border-radius:14px;padding:10px}
+.link{font-size:13px;color:var(--dim);text-align:left;text-decoration:underline;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats b{display:block;font-size:22px}.stats small{color:var(--dim)}
+.model-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;margin-top:10px}.model-row i{grid-column:1/-1;height:4px;border-radius:2px;background:var(--p)}
+.nums .btn[aria-pressed=true]{background:var(--p);color:var(--on)}
+.err{color:var(--bad)}.err:empty{display:none}

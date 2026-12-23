@@ -4,6 +4,7 @@ import { startShell, openTab } from './core/shell.js';
 import { startScene } from './core/scene.js';
 import { store } from './core/lib.js';
 import { apply, pref } from './core/prefs.js';
+import './core/session.js';
 import * as home from './tabs/home.js';
 import * as chat from './tabs/chat.js';
 import * as notes from './tabs/notes.js';

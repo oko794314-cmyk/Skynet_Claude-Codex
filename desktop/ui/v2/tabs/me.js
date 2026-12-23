@@ -7,22 +7,27 @@ import { log } from '../core/log.js';
 import { speak } from '../core/actions.js';
 import { levels, evening } from '../core/sound.js';
 import { emit } from '../core/lib.js';
+import { pushProfile } from '../core/session.js';
+import { mountCloud } from './cloud.js';
 
 export const profile = {
-  get: () => ({ name: 'Svat', nick: 'svat', bio: 'Роблю свого Скайнета', colour: '#bba0dc', photo: '', back: 'dyuny', ...store.get('profile', {}) }),
-  set(p) { const ok = store.set('profile', { ...this.get(), ...p }); emit('profile'); return ok; },
+  get: () => ({ name: host.real ? 'Я' : 'Svat', nick: host.real ? '' : 'svat', bio: host.real ? '' : 'Роблю свого Скайнета', colour: '#bba0dc', photo: '', back: 'dyuny', ...store.get('profile', {}) }),
+  set(p) { const ok = store.set('profile', { ...this.get(), ...p }); emit('profile'); if ('name' in p || 'photo' in p) pushProfile(); return ok; },
 };
 const RIBBON = ['#bba0dc', '#f0b486', '#a9cf9a', '#a9cbea', '#f0a3b8'];
 
 export const account = { mount(main) {
+  let stopCloud = null;
   function draw() {
     const p = profile.get(), week = Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return { n: d.toLocaleDateString('uk', { weekday: 'short' }), c: log.all().filter((e) => dayKey(new Date(e.at)) === dayKey(d)).length }; }), total = week.reduce((s, x) => s + x.c, 0), max = Math.max(1, ...week.map((x) => x.c));
     main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2><p>@${esc(p.nick)}</p><small>${esc(p.bio)}</small><span class="qr">${icon('qr-code', 40, 1.5)}</span></div><div class="rear"><b>Усе твоє лишається тут</b><p>Нотатки, чати й налаштування зберігаються на цьому пристрої.</p></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає.</p></div>
       <div class="right">${head('Акаунт')}
       <div class="box"><h3>Вигляд перепустки</h3><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></div>
       <div class="box"><h3>Справи за тиждень: ${total}</h3><div class="week-bars">${week.map((d) => `<div><i style="height:${d.c / max * 100}%"></i><span>${d.n}</span></div>`).join('')}</div></div>
-      <div class="box devices"><h3>Пристрої</h3><div class="row">${icon(innerWidth < 760 ? 'smartphone' : 'laptop', 22)}<span>Цей пристрій<small>зараз у мережі</small></span></div><p class="muted">Вхід з телефона й Skynet Defense ще в окремій гілці, підключу після з’єднання.</p></div></div></div>`;
+      <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Вхід, пристрої та Skynet Defense працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div></div></div>`;
     swing();
+    stopCloud?.(); stopCloud = null;
+    if (host.real) stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
   }
   function swing() {
     const s = $('.swing', main), pass = $('.pass', main);
@@ -44,7 +49,8 @@ export const account = { mount(main) {
     else if (d.a) { const v = await ask({ name: 'Ім’я', nick: 'Нік', bio: 'Про себе' }[d.a], profile.get()[d.a]); if (v) { profile.set({ [d.a]: v.slice(0, d.a === 'bio' ? 60 : 20).replace(d.a === 'nick' ? /[^\w.]/g : /$^/, '') }); draw(); } }
   };
   draw();
-  return () => { main.onclick = null; };
+  const off = on('profile', draw);
+  return () => { off(); stopCloud?.(); main.onclick = null; };
 } };
 
 /* ---------- Налаштування ---------- */
