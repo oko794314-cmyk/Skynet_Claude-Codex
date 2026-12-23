@@ -126,7 +126,7 @@ def count(n: int) -> str:
 
 
 @tool("day_plan", "План дня й розклад, вкладка «Ранок» у SkyNet; справи з часом самі нагадують. «Склади план»: одразу add "
-      "з усіма items, реалістичні години з перервами, не в минулому. Ще list, done, undo, move, remove, clear (за день).",
+      "з усіма items, регулярні заняття (weekly), реалістичні години з перервами, не в минулому. Ще list, done, undo, move, remove, clear (за день).",
       {"action": {"type": "string", "enum": ["add", "list", "done", "undo", "move", "remove", "clear"]},
        "items": {"type": "array", "items": ITEM}, "what": {"type": "string", "description": "назва справи або [id]"},
        "day": {"type": "string"}, "time": {"type": "string"}}, ["action"], level=FREE, timeout=10)

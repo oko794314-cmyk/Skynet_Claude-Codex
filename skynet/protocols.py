@@ -119,6 +119,22 @@ BRIEF = re.compile(r"(?:дай |зроби |покажи |розкажи )?(?:м
                    r"(?:що|які)(?: там)? (?:в|у) мене (?:сьогодні|на сьогодні)|(?:що|які)(?: в мене| у мене)? (?:плани )?на сьогодні")
 
 
+TOMORROW = re.compile(r"(?:що|які)(?: там)?(?: в мене| у мене)?(?: плани| справи)?(?: на)? завтра(?: в мене| у мене)?|план на завтра")
+SIT_DOWN = re.compile(r"(?:я )?(?:сідаю|сів|сіла|йду|іду|починаю) (вчитис[ья]|працювати|грати)(?: на (пів ?години|годину|(\d{1,3}) (хв\w*|год\w*)))?")
+
+
+def _sit_down(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """«я сідаю вчитися на годину»: the mode and the timer, nothing else."""
+    from .tools import appctl
+
+    m = SIT_DOWN.fullmatch(t)
+    mode = m and appctl.find_mode({"в": "навчання", "п": "робота", "г": "гра"}[m[1][0]])
+    if not mode:
+        return None
+    n = 0 if not m[2] else 30 if m[2].startswith("пів") else 60 if m[2] == "годину" else int(m[3]) * (60 if m[4].startswith("год") else 1)
+    return [("app_mode", {"action": "on", "name": mode["name"]}), *([("app_control", {"action": "timer", "value": str(n)})] if 0 < n <= 600 else [])]
+
+
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
     from . import modes
@@ -131,6 +147,11 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
         return [("app_settings", {"action": "undo"})]
     if BRIEF.fullmatch(" ".join(clean(text).split())):
         return [("briefing", {})]
+    plain = " ".join(clean(text).split())
+    if TOMORROW.fullmatch(plain):
+        return [("day_plan", {"action": "list", "day": "завтра"})]
+    if sit := _sit_down(plain):
+        return sit
     t = modes.tidy(clean(text))
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay

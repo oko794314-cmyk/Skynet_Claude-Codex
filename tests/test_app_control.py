@@ -296,3 +296,17 @@ def test_own_day_is_not_searched_on_the_internet():
     assert not needs_fresh("Склади мені план на сьогодні: спитай, що важливо")
     assert not needs_fresh("які справи на сьогодні")
     assert needs_fresh("курс долара на сьогодні") and needs_fresh("яка погода, склади план на сьогодні")
+
+
+def test_sitting_down_is_a_mode_and_a_timer(window):
+    assert protocols.quick("я сідаю вчитися на годину") == [("app_mode", {"action": "on", "name": "Навчання"}), ("app_control", {"action": "timer", "value": "60"})]
+    assert protocols.quick("що в мене завтра?") == [("day_plan", {"action": "list", "day": "завтра"})]
+    appctl.CONTEXT["modes"] = MODES[:1]
+    assert protocols._sit_down("я сідаю вчитися") is None  # no such mode in this window
+
+
+def test_programs_are_closed_only_when_asked():
+    from skynet.runguard import may_close
+
+    assert not may_close("close_app", "я сідаю вчитися на годину")
+    assert may_close("close_app", "закрий діскорд") and may_close("kill_process", "хром завис") and may_close("open_app", "я сідаю вчитися")

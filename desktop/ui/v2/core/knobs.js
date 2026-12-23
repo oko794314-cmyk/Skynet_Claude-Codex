@@ -133,6 +133,10 @@ export const knobs = {
   },
   async put(items) {
     const l = all(), before = [], said = [], failed = [];
+    items = items.flatMap((i) => { // «тихі години»: «23-8» sets both ends
+      const m = /^(тихі години|quiet.*)$/i.test(String(i.key).trim()) && String(i.value).match(/(\d{1,2}(?::\d{2})?)\D+(\d{1,2}(?::\d{2})?)/);
+      return m ? [{ key: 'quietFrom', value: m[1] }, { key: 'quietTo', value: m[2] }] : [i];
+    });
     for (const { key, value } of items) {
       const hit = pick(key);
       if (hit.length !== 1) { failed.push(hit.length ? `«${key}»: уточни, є ${hit.map((k) => l[k].name).join(', ')}` : `«${key}»: такого налаштування немає`); continue; }

@@ -155,7 +155,7 @@ def _say(when: datetime, now: datetime | None = None) -> str:
 
 
 @tool("set_reminder", "Нагадування або таймер: when = «через 10 хвилин», «о 18:30», «завтра о 9», «в пʼятницю о 10». "
-      "repeat: daily/weekly для повторів.",
+      "repeat: daily/weekly для повторів. Заняття й справи з часом: day_plan.",
       {"text": {"type": "string", "maxLength": 300, "description": "про що нагадати"},
        "when": {"type": "string"},
        "repeat": {"type": "string", "enum": ["none", "daily", "weekdays", "weekly"]}},
