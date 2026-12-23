@@ -82,7 +82,7 @@ export function mount(main) {
       d.classList.add('out');
       d.animate([{ transform: 'none', opacity: 1 }, { transform: offset(), opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = end;
     };
-    d.close_ = close;
+    d.note = n;
     paint(); d.showModal();
     if (!calm() && from) d.animate([{ transform: offset(), opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: JELLY() });
     (focus ? $(focus, d) : null)?.focus();
@@ -136,7 +136,14 @@ export function mount(main) {
     open(card.dataset.id);
   };
   wall.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('.nt')) open(e.target.dataset.id, '.title'); };
-  const offNotes = on('notes', () => { list = notes.all(); if (!editing) draw(); });
+  const offNotes = on('notes', () => {
+    list = notes.all();
+    const n = editing?.note;
+    if (!n) return draw();
+    // the person is writing: their open card wins over what came from another device
+    const i = list.findIndex((x) => x.id === n.id);
+    if (i < 0) list.unshift(n); else list[i] = n;
+  });
   draw();
   return () => { offNotes(); editing?.remove(); editing = null; main.onclick = null; };
 }

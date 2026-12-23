@@ -64,7 +64,7 @@ class ChatStore:
         with closing(self._db()) as db, db:
             for chat in changed:
                 key = str(chat.get("id") or "")
-                raw = json.dumps(chat, ensure_ascii=False).encode()
+                raw = json.dumps(chat, ensure_ascii=False).encode(errors="replace")  # a title cut in the middle of an emoji
                 if key and len(raw) <= MAX_CHAT:
                     db.execute("INSERT OR REPLACE INTO chats(id, at, body) VALUES (?, ?, ?)",
                                (key, int(chat.get("at") or 0), _dpapi(raw, False)))

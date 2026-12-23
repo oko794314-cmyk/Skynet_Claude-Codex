@@ -15,13 +15,19 @@ import { pref } from '../core/prefs.js';
 
 let chats = store.get('chats', []), current = chats[0]?.id || null, pending = null;
 let live = null; // the answer being produced: {chat, msg, runId, abort}
-const save = () => { if (!store.set('chats', chats.slice(0, 40))) toast('Сховище заповнене, старі чати можуть не зберегтися'); };
+const save = () => { if (!store.set('chats', chats)) toast('Сховище заповнене, старі чати можуть не зберегтися'); };
 // A reload loses the stream. Stop such answers and tell the core to drop them, or it keeps waiting and the next message hangs.
 // (`run` is what survives: sync.js drops `busy` when it loads chats.)
 chats.forEach((c) => c.messages.forEach((m) => { if (!m.busy && !m.run) return; if (m.run && host.real) api(`/runs/${m.run}/cancel`, 'POST').catch(() => {}); m.busy = false; m.stopped = true; delete m.approval; delete m.run; }));
 const touch = () => { save(); emit('chats'); };
 const byId = (id) => chats.find((c) => c.id === id);
 const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
+
+on('chats-remote', () => { // another device added something; the answer being written now stays the same object
+  chats = store.get('chats', []).map((c) => (live?.chat === c.id && byId(c.id)) || c);
+  if (current && !byId(current)) current = null;
+  emit('chats'); emit('chat-changed');
+});
 
 /** Other places hand work over to the chat through this. */
 export function sendToChat(text, files = []) { 

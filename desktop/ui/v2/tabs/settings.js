@@ -248,7 +248,7 @@ export const settings = { mount(main) {
       catch (e) { toast(e.message); }
     },
     export: () => {
-      const all = Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('sk2.')).map((k) => [k.slice(4), localStorage[k]]));
+      const all = store.dump(); delete all.sync;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' }));
       a.download = `skynet-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       toast('Копію збережено в «Завантаженнях»');

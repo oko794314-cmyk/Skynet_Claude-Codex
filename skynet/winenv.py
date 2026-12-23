@@ -27,6 +27,12 @@ def isolated() -> bool:
     return IS_WIN and bool(os.environ.get("SKYNET_CORE_DIR"))
 
 
+def in_window() -> bool:
+    """This core belongs to the SkyNet window on the person's PC, with a private profile or not (Skynet.exe started
+    directly sets no SKYNET_CORE_DIR, only this)."""
+    return isolated() or IS_WIN and os.environ.get("SKYNET_EXIT_ON_STDIN_EOF") == "1"
+
+
 @lru_cache(maxsize=1)
 def _real_home() -> Path | None:
     import ctypes

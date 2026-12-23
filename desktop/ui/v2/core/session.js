@@ -14,7 +14,11 @@ export async function call(path, body, method) {
     throw e;
   }
 }
-export const v1 = (path, body, method) => call(`v1/${path}`, body, method);
+export async function v1(path, body, method) {
+  const r = await call(`v1/${path}`, body, method);
+  if (path === 'delete') emit('account-deleted');
+  return r;
+}
 
 export async function refresh() {
   try {
@@ -88,5 +92,5 @@ async function beat() {
   clearTimeout(timer);
   if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 2500 : document.hidden ? 12000 : 6000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session.signed) refresh(); });
 on('host', () => { if (host.real) refresh(); });

@@ -97,6 +97,16 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             from . import full_engine
 
             full_engine.PERSON = getattr(agent, "all_tools", None) or agent.tools
+            from skynet.tools import dayplan as plan_tools
+
+            if agent.memory is not None:  # the agent plans in the same list the window shows
+                from .dayplan import DayPlan
+
+                plan_tools.PLAN = DayPlan(agent.memory)
+                if llm is None:
+                    from skynet.tools import reminders as agent_reminders
+
+                    agent_reminders.move_to_plan()
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
             from .scenarios.protocols import protocol_tools, reseed_missing, seed_protocols
 
@@ -144,6 +154,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             try:
                 yield
             finally:
+                plan_tools.PLAN = None
                 for t in core_bg:
                     t.cancel()
                 clock.cancel()
@@ -156,9 +167,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     if token:  # started by the window: every API call must carry its launch token; the pages under /ui do not
         @app.middleware("http")
         async def require_token(request: Request, call_next: Any) -> Any:
-            path = request.url.path  # /ui/commands is the agent's control of the window, not a page: it needs the token
+            path = request.url.path  # /ui/commands, feed and context are the agent's link with the window, not pages: they need the token
             # Google's sign-in returns through the ordinary browser, which has no launch token; it is checked by `state`
-            if (path.startswith("/ui/") and not path.startswith("/ui/commands")) or path == GOOGLE_CALLBACK or request.method == "OPTIONS":
+            if (path.startswith("/ui/") and not path.startswith(("/ui/commands", "/ui/feed", "/ui/context"))) or path == GOOGLE_CALLBACK or request.method == "OPTIONS":
                 return await call_next(request)
             scheme, _, value = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):

@@ -97,8 +97,13 @@ export function say(n) {
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
 export function pin(n) { pinned = n; shown = ''; drawIsle(); }
 /** What the agent is doing right now, seen on every tab:
-    null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}]}. */
-export function work(w) { doing = w; if (!w) unfolded = false; emit('work', w); drawIsle(); }
+    null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}], fresh}.
+    `fresh` (a new task or a question) takes the place of a message that would leave by itself anyway. */
+export function work(w) {
+  doing = w; if (!w) unfolded = false;
+  if (w?.fresh && notice && !notice.keep) { clearTimeout(noticeAt); notice = null; }
+  emit('work', w); drawIsle();
+}
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
 
 const bubble = (inner, cls = '') => `<i class="ib ${cls}">${inner}</i>`;
@@ -245,7 +250,11 @@ export function startShell(list) {
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 
   wireGroups();
-  on('chats', redraw); on('profile', redraw); on('side', () => slide(redraw));
+  on('chats', redraw); on('profile', redraw);
+  on('home-remote', () => { // widgets were arranged on another device
+    if (current !== 'home' || $('#main').contains(document.activeElement)) return;
+    current = ''; openTab('home');
+  }); on('side', () => slide(redraw));
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grp')) closeFly(); });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeFly(); document.body.classList.remove('drawer'); }

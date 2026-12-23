@@ -26,6 +26,13 @@ export function setPref(k, v) {
   emit('prefs', k);
   if (k === 'sideOrder' || k === 'sideHidden' || k === 'sideRight') emit('side');
 }
+/** The choices came from the person's account. */
+export function reloadPrefs() {
+  all = { ...DEFAULTS, ...store.get('prefs', {}) };
+  apply();
+  emit('prefs', '*');
+  emit('side');
+}
 export function resetPrefs() {
   all = { ...DEFAULTS };
   store.set('prefs', all);

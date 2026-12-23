@@ -14,6 +14,7 @@ import itertools
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
@@ -155,6 +156,39 @@ async def fetch_models(p: Provider, key: str, base_url: str = "") -> list[str]:
     return [p.default_model]
 
 
+SHOWN = {"run.started", "run.status", "agent.status", "tool.started", "tool.finished", "approval.requested",
+         "approval.resolved", "scenario.node", "error"}
+
+
+ACTION_WORDS = {"on": "увімкнути", "off": "вимкнути", "list": "переглянути", "save": "зберегти", "add": "додати", "done": "готово", "undo": "повернути",
+                "move": "перенести", "remove": "прибрати", "clear": "очистити", "play": "увімкнути", "pause": "пауза", "next": "далі", "prev": "назад",
+                "now": "що грає", "state": "що відкрито", "open_tab": "відкрити", "color": "колір", "scene": "фон", "timer": "таймер", "quiet": "тиша",
+                "run_scenario": "сценарій", "setting": "налаштування", "note_write": "нотатка", "note_read": "нотатка", "note_list": "нотатки"}
+
+
+def step_detail(args: dict[str, Any]) -> str:
+    """What the step works on, in the person's words: values only, long ones cut."""
+    vals = [ACTION_WORDS.get(v, "") if k == "action" else v for k, v in args.items() if isinstance(v, (str, int, float))]
+    if isinstance(args.get("items"), list):  # a plan: what is being put into it
+        vals += [i.get("title", "") for i in args["items"] if isinstance(i, dict)]
+    return ", ".join(str(v)[:200] for v in vals if v not in ("", True, False))[:300]
+
+
+def tell_window(run: str, kind: str, data: Any) -> None:
+    """The same step the chat shows, shortened, for the island: visible whatever tab is open."""
+    if kind not in SHOWN or not isinstance(data, dict):
+        return
+    from skynet.tools import appctl
+
+    keep = {k: data[k] for k in ("title", "label", "icon", "ok", "status", "id", "message", "always_confirm", "steps", "name", "tool") if k in data}
+    args = data.get("args")
+    if isinstance(args, dict) and args:
+        keep["detail"] = step_detail(args)
+    if kind == "tool.finished":
+        keep["summary"] = str(data.get("summary", ""))[:160]
+    appctl.note_activity(run, kind, keep)
+
+
 @dataclass
 class Run:
     id: str
@@ -168,10 +202,14 @@ class Run:
     engine: str = "classic"  # "full": the new core (skynet package) answers this run
     on_answer: Callable[[str, bool, bool], None] | None = None  # the new core takes approvals itself
     on_cancel: Callable[[], None] | None = None
+    title: str = ""  # what the person asked, for the island on every tab
 
     def emit(self, kind: str, data: Any) -> None:
+        if not self.events:
+            tell_window(self.id, "run.started", {"title": self.title[:120]})
         self.events.append((len(self.events) + 1, kind, data))
         self.changed.set()
+        tell_window(self.id, kind, data)
 
     def out(self) -> dict[str, Any]:
         return {"id": self.id, "model": self.model, "status": self.status, "engine": self.engine}
@@ -347,7 +385,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         hit = run_state.get("scenario_hook") and run_state["scenario_hook"](user.content)
         if hit is not None and hit:
             return (await hit).out()  # a scenario's chat phrase: it runs without the model
-        run = Run(id=f"run{next(ids)}", model=body.model)
+        run = Run(id=f"run{next(ids)}", model=body.model, title=" ".join(user.content.split()))
         runs[run.id] = run
         persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())
         engine, overrides = new_core(body.model) if run_state.get("new_core", True) else (None, {})
@@ -451,6 +489,44 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     @router.post("/ui/commands/{cid}/result")
     async def ui_result(cid: str, body: dict[str, Any]) -> dict[str, bool]:
         return {"ok": appctl.done(cid, body)}
+
+    @router.get("/ui/feed")
+    async def ui_feed(after: int = -1, wait: float = 25) -> dict[str, Any]:
+        """One long request instead of a timer: it works in a hidden window too, where timers sleep."""
+        return await appctl.feed(after, min(max(wait, 0), 50))
+
+    @router.post("/ui/context")
+    async def ui_context(body: dict[str, Any]) -> dict[str, bool]:
+        modes = [{"id": str(m.get("id", ""))[:30], "name": str(m.get("name", ""))[:30]}
+                 for m in (body.get("modes") or [])[:40] if isinstance(m, dict)]
+        appctl.CONTEXT.clear()
+        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music")}, modes=modes)
+        return {"ok": True}
+
+    @router.get("/music/link")
+    async def music_link() -> dict[str, Any]:
+        """Is the person's own browser connected (extension/), for the Music tab."""
+        from skynet import webbridge
+
+        return webbridge.state()
+
+    @router.post("/music/play")
+    async def music_play(body: dict[str, Any]) -> dict[str, str]:
+        from skynet.tools import music
+        from skynet.tools.base import ToolError
+
+        try:
+            return {"message": await music.play(str(body.get("query") or "")[:120])}
+        except ToolError as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+
+    @router.post("/music/folder", status_code=204)
+    async def music_folder() -> None:
+        """Opens the extension's folder: the person drags it into the browser."""
+        from skynet import webbridge
+
+        if sys.platform == "win32":
+            os.startfile(webbridge.FOLDER)
 
     add_media_routes(router)
 

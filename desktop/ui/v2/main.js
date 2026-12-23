@@ -5,6 +5,7 @@ import { startScene } from './core/scene.js';
 import { store } from './core/lib.js';
 import { apply, pref } from './core/prefs.js';
 import './core/session.js';
+import './core/cloud-sync.js';
 import { startIsland } from './core/island.js';
 import { startFx } from './core/fx.js';
 import { startControls } from './core/controls.js';

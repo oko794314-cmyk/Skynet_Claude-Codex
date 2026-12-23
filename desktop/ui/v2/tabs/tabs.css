@@ -163,3 +163,5 @@ dialog.sheet.nt-edit{width:min(560px,94vw);padding:20px 24px 24px;max-height:88v
 .nt-edit .add{height:36px;color:var(--soft)}
 .nt-edit figure{position:relative;margin:0}.nt-edit figure img{width:100%;max-height:220px;object-fit:cover;border-radius:16px}.nt-edit figure .x{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:14px;background:#000a;display:grid;place-items:center}
 .nt-edit>.btn{align-self:flex-start}
+
+.steps3{display:grid;gap:12px;margin:14px 0;padding-left:22px}.steps3 li{line-height:1.6}.steps3 .btn{margin-left:8px;vertical-align:middle}.joined{font-weight:600}.joined.ok{color:var(--p)}.link{margin-top:14px}

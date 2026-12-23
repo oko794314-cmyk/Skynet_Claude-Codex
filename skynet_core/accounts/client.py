@@ -88,8 +88,9 @@ class AccountClient:
                 app = await run_in_threadpool(self.local)
                 client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1", timeout=40)
             async with client:
-                r = await client.request(method, f"/v1/{path}" + (f"?{query}" if query else ""), json=body,
-                                         headers={"Authorization": "Bearer " + token} if token else {})
+                r = await client.request(method, f"/v1/{path}" + (f"?{query}" if query else ""),
+                                         content=None if body is None else json.dumps(body, ensure_ascii=False).encode(errors="replace"),
+                                         headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
             data = r.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise AccountError(502, "offline", "Сервер акаунтів не відповідає") from exc

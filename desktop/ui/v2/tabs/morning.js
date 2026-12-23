@@ -1,6 +1,6 @@
 // «Ранок»: the day as a mountain ridge. Every task with a time stands on its own point of the ridge.
 import { host } from '../core/host.js';
-import { $, icon, esc, store, toast, on, dayKey, pad, plural, clamp, calm } from '../core/lib.js';
+import { $, icon, esc, store, toast, on, emit, dayKey, pad, plural, clamp, calm } from '../core/lib.js';
 import { head, btn, ask } from '../core/page.js';
 import { tasks } from '../core/tasks.js';
 import { weather } from '../core/weather.js';
@@ -17,14 +17,24 @@ let line = `M0,${P[0][1]}`;
 for (let x = 12; x <= 1440; x += 12) line += `L${x},${(ridgeY(x) + Math.sin(x * .19) * 2.4 + Math.sin(x * .071) * 3).toFixed(1)}`;
 const yAt = (x) => ridgeY(x) + Math.sin(x * .19) * 2.4 + Math.sin(x * .071) * 3;
 
+let day = ''; // which day is shown; '' = today, also after midnight
+/** The agent planned another day: show that one. */
+export const showDay = (d) => { day = d > dayKey() ? d : ''; emit('morning-day'); };
+const ahead = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+const dayName = (n, d) => ['Сьогодні', 'Завтра'][n] || d.toLocaleDateString('uk', { weekday: 'short', day: 'numeric' });
+
 export const morning = { mount(main) {
   let drawn = false;
   const draw = () => {
-    const list = tasks.of(dayKey()), open = list.filter((t) => !t.done), timed = list.filter((t) => t.time), free = list.filter((t) => !t.time);
+    if (day && day <= dayKey()) day = '';
+    const key = day || dayKey(), today = !day, list = tasks.of(key), open = list.filter((t) => !t.done), timed = list.filter((t) => t.time), free = list.filter((t) => !t.time);
     const d = new Date(), h = d.getHours(), hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
     const w = weather.now, wx = w.sample ? '' : ` За вікном ${w.t}°.${w.t < 0 ? ' Вдягни теплу куртку.' : w.icon === 'cloud-rain' ? ' Візьми парасолю.' : ''}`;
-    const next = open.find((t) => t.time && hourOf(t.time) >= h + d.getMinutes() / 60);
-    const text = `${open.length ? `${open.length} ${plural(open.length, 'справа', 'справи', 'справ')} на сьогодні${next ? `, далі «${next.title}» о ${next.time}` : ''}.` : 'Усе на сьогодні зроблено, або план ще порожній.'}${wx}`;
+    const next = open.find((t) => t.time && (!today || hourOf(t.time) >= h + d.getMinutes() / 60));
+    const when = new Date(`${key}T12:00`), title = today ? hello : when.toLocaleDateString('uk', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase());
+    const forDay = today ? 'на сьогодні' : `на ${when.toLocaleDateString('uk', { day: 'numeric', month: 'long' })}`;
+    const week = Array.from({ length: 7 }, (_, n) => { const x = ahead(n), k = dayKey(x), c = tasks.of(k).filter((t) => !t.done).length; return `<button type="button" class="chip" data-day="${k}" aria-pressed="${k === key}">${dayName(n, x)}${c ? ` <small>${c}</small>` : ''}</button>`; }).join('');
+    const text = `${open.length ? `${open.length} ${plural(open.length, 'справа', 'справи', 'справ')} ${forDay}${next ? `, далі «${next.title}» о ${next.time}` : ''}.` : list.length ? `Усе ${forDay} зроблено.` : `План ${forDay} порожній. Скажи в чаті «склади план», і він з’явиться тут.`}${today ? wx : ''}`;
     const now = clamp(h + d.getMinutes() / 60, 6, 22);
     const placed = [];
     const marks = timed.map((t) => {
@@ -34,8 +44,9 @@ export const morning = { mount(main) {
       return `<button type="button" class="peak ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" style="left:${x / 14.4}%;top:${y / 5.2}%;--up:${up}px;--i:${placed.length}" title="Натисни, коли зроблено"><span><small>${t.time}</small>${esc(t.title)}</span></button>`;
     }).join('');
     const done = list.length - open.length;
-    main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(hello, esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
-      <div class="ridge"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
+    main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
+      <div class="chips-row days" role="group" aria-label="День">${week}</div>
+      <div class="ridge ${today ? '' : 'later'}"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
       <svg viewBox="0 0 1440 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4a38"/><stop offset=".6" stop-color="#3a2a22" stop-opacity=".9"/><stop offset="1" stop-color="#14110f" stop-opacity="0"/></linearGradient></defs><path d="${line}L1440,520L0,520Z" fill="url(#rg)"/><path class="edge" d="${line}" pathLength="1" fill="none" stroke="var(--p)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
       <i class="sun" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%" title="Зараз"></i>${marks}</div></div>
       ${free.length ? `<div class="chips-row free">${free.map((t) => `<button type="button" class="chip" data-id="${esc(t.id)}" aria-pressed="${t.done}">${esc(t.title)}</button>`).join('')}</div>` : ''}
@@ -45,7 +56,7 @@ export const morning = { mount(main) {
         ${host.real ? '' : `<button type="button" class="note l" data-d="mail">${icon('mail', 22)}<span>Пошту розберу, коли під’єднаєш її в Плагінах</span></button>`}
       </div></div>`;
     drawn = true;
-    main.dataset.tell = `${hello}. ${text}`;
+    main.dataset.tell = `${title}. ${text}`;
     const r = $('.ridge', main); r.scrollLeft = r.scrollWidth * X(now) / 1440 - r.clientWidth / 2;
   };
   main.onclick = async (e) => {
@@ -54,16 +65,17 @@ export const morning = { mount(main) {
     if (d === 'tell') speak(main.dataset.tell);
     else if (d === 'mail') openTab('plugins');
     else if (d === 'history') openTab('history');
+    else if (b.dataset.day) { day = b.dataset.day === dayKey() ? '' : b.dataset.day; drawn = false; draw(); }
     else if (d === 'add') {
       const v = await ask('Нова справа', '', '18:30 Подзвонити мамі', 'Додати'); if (!v) return;
       const m = v.match(/^(\d{1,2})[:.](\d{2})\s+(.+)/);
-      if (m && m[1] < 24 && m[2] < 60) tasks.add(m[3], `${pad(m[1])}:${m[2]}`); else tasks.add(v);
+      if (m && m[1] < 24 && m[2] < 60) tasks.add(m[3], `${pad(m[1])}:${m[2]}`, day || dayKey()); else tasks.add(v, '', day || dayKey());
     } else if (b.dataset.id) {
-      const t = tasks.of(dayKey()).find((x) => x.id === b.dataset.id); if (!t) return;
-      const was = t.done; tasks.done(t.id, !was); if (!was) log.add('check', `Зроблено: ${t.title}`);
+      const t = tasks.of(day || dayKey()).find((x) => x.id === b.dataset.id); if (!t) return;
+      const was = t.done; tasks.done(t.id, !was, day || dayKey()); if (!was) log.add('check', `Зроблено: ${t.title}`);
     }
   };
   draw();
-  const offs = [on('tasks', draw), on('weather', draw)];
+  const offs = [on('tasks', draw), on('weather', draw), on('morning-day', () => { drawn = false; draw(); })];
   return () => { offs.forEach((f) => f()); main.onclick = null; delete main.dataset.tell; };
 } };
