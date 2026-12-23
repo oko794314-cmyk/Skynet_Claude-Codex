@@ -46,6 +46,8 @@
   .folded .grp{position:relative}
   .folded .sub{position:absolute;left:54px;top:-8px;width:210px;display:block;opacity:0;transform:translateX(-8px);transition:opacity .18s var(--ease),transform .18s var(--ease),visibility .18s;padding:10px;border-radius:20px;background:linear-gradient(180deg,#2e2520,#1d1714);border:1px solid #57493d;box-shadow:0 30px 70px #000b;visibility:hidden}
   .folded .sub>div{border:0;margin:0}.folded .sub b{display:block;padding:6px 12px 8px;font-size:14px;font-weight:400;color:var(--dim)}
+  /* a section left open in the wide panel must not stay as an invisible list beside the narrow one */
+  .folded .grp:not(.fly) .sub{visibility:hidden;pointer-events:none}
   .folded .sub button{padding:0 12px;border-radius:12px;font-size:15px;color:var(--ink);height:42px}
   .folded .grp.fly .sub{opacity:1;transform:none;visibility:visible}
 }

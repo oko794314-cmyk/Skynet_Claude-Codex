@@ -1,6 +1,6 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
-import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet } from '../core/lib.js';
+import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, calm } from '../core/lib.js';
 import { head, btn, ask, choose } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
@@ -185,17 +185,40 @@ export const settings = { mount(main) {
     if (!boxes().length) return;
     try { const html = await FILL[name](); if (alive) boxes().forEach((b) => { b.innerHTML = html; }); }
     catch (e) { if (alive) boxes().forEach((b) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }); }
-    filter();
+    filter(); glide();
+  }
+  /* The highlight under the chosen option slides there from where it was, also across a redraw. */
+  const spots = new Map();
+  function glide() {
+    $$('.settings nav,.seg', main).forEach((g) => {
+      const on = $(':scope>[aria-pressed=true]', g), first = $(':scope>button', g);
+      if (!first) return;
+      const key = g.matches('nav') ? 'nav' : Object.keys(first.dataset).join() + (first.dataset.pref || '');
+      let pill = $(':scope>.glide', g);
+      if (!pill) {
+        pill = document.createElement('i'); pill.className = 'glide'; g.prepend(pill); g.classList.add('glides');
+        const was = spots.get(key); if (was) { Object.assign(pill.style, was); pill.getBoundingClientRect(); }
+      }
+      const to = on ? { left: `${on.offsetLeft}px`, top: `${on.offsetTop}px`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px`, opacity: '1' } : { opacity: '0' };
+      Object.assign(pill.style, to); if (on) spots.set(key, to);
+    });
+  }
+  /** Rows of a freshly opened page float up one after another. */
+  function enter() {
+    if (calm()) return;
+    const jelly = getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
+    $$('.view .sec>*', main).forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: Math.min(i, 14) * 35, easing: jelly, fill: 'backwards' }));
   }
   function body(keepScroll) {
     const top = main.scrollTop, open = query.trim() ? PAGES : PAGES.filter((p) => p[0] === page);
     view().innerHTML = open.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
     $$('[data-page]', main).forEach((b) => b.setAttribute('aria-pressed', !query.trim() && b.dataset.page === page));
     $$('[data-slot]', view()).forEach((s) => fill(s.dataset.slot));
-    filter();
-    if (keepScroll) main.scrollTop = top;
+    filter(); glide();
+    if (keepScroll) main.scrollTop = top; else enter();
   }
   const redraw = () => body(true);
+  const sized = new ResizeObserver(() => glide());
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
   main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<nav>${PAGES.map(([k, n, c]) => `<button type="button" data-page="${k}">${icon(c, 18)}<span>${n}</span></button>`).join('')}</nav><div class="view"></div></div>`;
@@ -304,6 +327,7 @@ export const settings = { mount(main) {
     else if (t.hasAttribute('data-accent-pick')) redraw();
   };
   body();
+  sized.observe(view());
   const off = on('host', redraw);
-  return () => { alive = false; off(); main.onclick = main.oninput = main.onchange = null; };
+  return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = null; };
 } };

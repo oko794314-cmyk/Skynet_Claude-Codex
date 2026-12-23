@@ -61,10 +61,10 @@ export const account = { mount(main) {
     let a = 0, v = 0, raf = 0, drag = null;
     const tick = () => { v += -a * .012; v *= .985; a += v; s.style.rotate = `${a}deg`; raf = Math.abs(a) > .05 || Math.abs(v) > .05 ? requestAnimationFrame(tick) : 0; };
     pass.onpointerdown = (e) => { pass.setPointerCapture(e.pointerId); drag = { x: e.clientX, a, moved: false }; cancelAnimationFrame(raf); raf = 0; };
-    pass.onpointermove = (e) => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 5) drag.moved = true; const n = Math.max(-28, Math.min(28, drag.a - d / 6)); v = (n - a) * .3; a = n; s.style.rotate = `${a}deg`; };
+    pass.onpointermove = (e) => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 5) drag.moved = true; const n = Math.max(-7, Math.min(7, drag.a - d / 16)); v = (n - a) * .3; a = n; s.style.rotate = `${a}deg`; };
     pass.onpointerup = pass.onpointercancel = () => { if (!drag) return; if (drag.moved) pass.dataset.drag = 1; drag = null; if (!raf) tick(); };
     pass.onclick = () => { if (pass.dataset.drag) { delete pass.dataset.drag; return; } pass.classList.toggle('flip'); };
-    if (!matchMedia('(prefers-reduced-motion:reduce)').matches) { v = .5; tick(); }
+    if (!matchMedia('(prefers-reduced-motion:reduce)').matches) { v = .28; tick(); }
   }
   const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/*';
   file.onchange = async () => { try { if (!profile.set({ photo: await shrinkImage(file.files[0], 400) })) toast('Фото завелике'); draw(); } catch { toast('Це фото не відкрилося'); } file.value = ''; };

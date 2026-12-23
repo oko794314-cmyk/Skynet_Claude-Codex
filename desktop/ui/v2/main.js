@@ -20,13 +20,12 @@ import { history, week } from './tabs/day.js';
 import { appsTab, tidy } from './tabs/pc.js';
 import { modesTab } from './tabs/modes.js';
 import { musicTab } from './tabs/music.js';
-import { candle } from './tabs/candle.js';
 import { capsule } from './tabs/capsule.js';
 import { memory, showonce } from './tabs/sky.js';
 import { account } from './tabs/me.js';
 import { settings } from './tabs/settings.js';
 
-const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, candle, capsule, memory, showonce, settings, account };
+const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, settings, account };
 
 startScene();
 apply();

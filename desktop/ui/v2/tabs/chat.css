@@ -82,16 +82,5 @@
 @keyframes spin{to{rotate:360deg}}
 
 /* ---------- the box of notes ---------- */
-.tray{position:sticky;top:0;text-align:center;min-width:0}.tray p{min-height:22px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.riffle{display:block;width:100%;max-height:min(62dvh,520px);touch-action:manipulation;outline:0;cursor:pointer;overflow:visible}
-.riffle polygon,.riffle path{stroke:#8d7a69;stroke-width:1;stroke-linejoin:round;fill:none;vector-effect:non-scaling-stroke}
-.riffle .floor,.riffle .wall{fill:#171310}.riffle .front{fill:#221c17}.riffle .side{fill:#1b1613}.riffle .slot{stroke:var(--p)}
-.riffle .c polygon{fill:#241e1a;transition:fill .25s,stroke .25s}
-.riffle .c.sel polygon{fill:color-mix(in srgb,var(--p) 30%,#241e1a);stroke:var(--p)}
-.riffle .c:hover polygon,.riffle:focus-visible .c.sel polygon{stroke:var(--p)}
-.riffle .c.dim{opacity:.3}
-.riffle text{fill:var(--ink);font:600 15px Onest,sans-serif}.riffle text.tab{fill:var(--p);font-size:12px}
-.riffle .c path{opacity:.35}
-@container (max-width:760px){.drawer-box{grid-template-columns:minmax(0,1fr)}.tray{position:static}.riffle{max-height:300px}}
 
 .pi-chip[data-pi=perm]{min-width:84px;justify-content:center}

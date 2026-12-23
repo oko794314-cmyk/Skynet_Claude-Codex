@@ -7,7 +7,7 @@ import { run } from '../core/actions.js';
 import { notes } from './notes.js';
 import { sendToChat } from './chat.js';
 
-const TABS = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text'], ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], ['morning', 'Ранок', 'sun'], ['history', 'Історія дня', 'clock'], ['week', 'Твій тиждень', 'calendar-days'], ['apps', 'Програми', 'app-window'], ['modes', 'Режими', 'sliders-horizontal'], ['tidy', 'Прибрати стіл', 'wand-sparkles'], ['music', 'Музика', 'music'], ['candle', 'Свічка', 'flame'], ['capsule', 'Капсула часу', 'shovel'], ['memory', 'Пам’ять', 'brain'], ['showonce', 'Покажи раз', 'clapperboard'], ['settings', 'Налаштування', 'settings'], ['account', 'Акаунт', 'user']];
+const TABS = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text'], ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], ['morning', 'Ранок', 'sun'], ['history', 'Історія дня', 'clock'], ['week', 'Твій тиждень', 'calendar-days'], ['apps', 'Програми', 'app-window'], ['modes', 'Режими', 'sliders-horizontal'], ['tidy', 'Прибрати стіл', 'wand-sparkles'], ['music', 'Музика', 'music'], ['capsule', 'Капсула часу', 'shovel'], ['memory', 'Пам’ять', 'brain'], ['showonce', 'Покажи раз', 'clapperboard'], ['settings', 'Налаштування', 'settings'], ['account', 'Акаунт', 'user']];
 let open = false;
 
 export function openSearch() {

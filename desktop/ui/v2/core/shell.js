@@ -15,7 +15,7 @@ const MENU = [
   ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], null,
   ['day', 'Мій день', 'sun', [['morning', 'Ранок'], ['history', 'Історія дня'], ['week', 'Твій тиждень']]],
   ['pc', 'Комп’ютер', 'monitor', [['apps', 'Програми'], ['modes', 'Режими'], ['tidy', 'Прибрати стіл']]],
-  ['soul', 'Для душі', 'sparkles', [['music', 'Музика'], ['candle', 'Свічка'], ['capsule', 'Капсула часу']]],
+  ['soul', 'Для душі', 'sparkles', [['music', 'Музика'], ['capsule', 'Капсула часу']]],
   ['sky', 'Скайнет', 'brain', [['memory', 'Пам’ять'], ['showonce', 'Покажи раз']]],
 ];
 const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1]], ...(m[3] || []).map((x) => [x[0], x[1]])]));
