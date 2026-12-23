@@ -26,9 +26,10 @@
 
 /* modes */
 .dialpage{display:flex;flex-direction:column;gap:30px;overflow:hidden;padding-bottom:0;height:100%;min-height:620px}
-.mh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 40px}
-.mh h1{font-size:clamp(84px,14cqi,170px);line-height:.95;letter-spacing:-7px;font-weight:800}
-.mh>div{display:grid;gap:16px;padding-top:18px;max-width:420px}.mh p{color:var(--dim);font-size:17px}
+.mh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);align-items:start;gap:12px 32px}
+.mh .round.edge{border:1px solid var(--line);background:#1c1714e6}.mh .btn{min-width:140px;justify-content:center}
+.mh h1{font-size:clamp(56px,9cqi,132px);line-height:1.2;letter-spacing:-.04em;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh>div{display:grid;grid-template-rows:52px 44px;gap:14px;padding-top:6px;align-content:start}.mh p{color:var(--dim);font-size:17px;line-height:26px;overflow:hidden}
 .dialpage .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .facts div{display:grid;gap:4px;align-content:start}.facts .ic{color:var(--p);margin-bottom:6px}.facts b{font-size:17px}.facts small{color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dial{position:relative;flex:1;min-height:270px;width:100%;max-width:1060px;margin:0 auto;outline:0;touch-action:pan-y;cursor:grab;user-select:none}
@@ -43,7 +44,7 @@
 .dial .mascot{position:absolute;left:50%;bottom:0;margin-left:-95px;width:190px;height:190px}
 .dialpage.night{--p:#bba0dc;--p1:#cfb8ec;--p2:#a98bd0}
 .dialpage.night::before{content:"";position:absolute;right:36%;top:96px;width:70px;height:70px;border-radius:50%;box-shadow:-18px 12px 0 0 #e8ddf8;rotate:-10deg;animation:up 1s var(--ease);opacity:.85}
-@container (max-width:700px){.dialpage{gap:18px}.mh>div{padding-top:0}.dialpage .facts{grid-template-columns:repeat(2,minmax(0,1fr))}.dial{min-height:230px;width:170%;margin-left:-35%}.dial .mascot{width:130px;height:130px;margin-left:-65px}.dialpage.night::before{right:24px}}
+@container (max-width:700px){.dialpage{gap:18px}.mh{grid-template-columns:minmax(0,1fr)}.mh>div{padding-top:0;grid-template-rows:78px 44px}.dialpage .facts{grid-template-columns:repeat(2,minmax(0,1fr))}.dial{min-height:230px;width:170%;margin-left:-35%}.dial .mascot{width:130px;height:130px;margin-left:-65px}.dialpage.night::before{right:24px}}
 
 /* music */
 .vinyl-page .deck{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:40px;align-items:start}

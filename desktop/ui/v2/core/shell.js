@@ -32,6 +32,8 @@ function menu() {
   return MENU.filter((m) => m && !hidden.has(m[0])).sort((a, b) => at(a) - at(b));
 }
 
+export const tabName = (id = current) => NAMES[id];
+export const tabIds = () => Object.keys(NAMES);
 export function openTab(id) {
   document.body.classList.remove('drawer');
   if (!tabs[id] || id === current) return;
@@ -46,6 +48,7 @@ export function openTab(id) {
   document.title = `SkyNet: ${NAMES[id]}`;
   leave = tabs[id].mount(main) || null;
   $$('[data-go]').forEach((b) => b.dataset.go === id && !b.dataset.chat ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  emit('tab', id);
 }
 
 /** A tab can ask for more room (editing Home); the person's own choice comes back afterwards. */
@@ -82,7 +85,7 @@ function drawSide() {
 }
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
-let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null;
+let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null, doing = null, unfolded = false;
 /** Message in the island: {icon, text, actions:[{label, run or href}]}. It leaves by itself unless `keep`. */
 export function say(n) {
   if ((quiet.on || sleeping()) && !n.always && !n.actions) return;
@@ -93,36 +96,69 @@ export function say(n) {
 }
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
 export function pin(n) { pinned = n; shown = ''; drawIsle(); }
+/** What the agent is doing right now, seen on every tab:
+    null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}]}. */
+export function work(w) { doing = w; if (!w) unfolded = false; drawIsle(); }
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
+
+const bubble = (inner, cls = '') => `<i class="ib ${cls}">${inner}</i>`;
+const lines = (top, under) => `<span class="tx"><b>${top}</b>${under ? `<small>${under}</small>` : ''}</span>`;
+const pillOf = (a, i) => `<button type="button" class="pill ${a.bad ? 'bad' : a.main ?? !i ? 'main' : ''}" data-a="${i}">${esc(a.label)}</button>`;
+
+/** The working layer is patched in place: its text changes every second or two and must not make the island jump. */
+function drawWork(box) {
+  if (box.dataset.kind !== 'work') {
+    box.dataset.kind = 'work';
+    box.innerHTML = `<div class="wk"><div class="wk-top">${bubble('', 'spin')}${lines('', ' ')}<span class="wk-acts"></span></div><ol class="wk-steps"></ol></div>`;
+  }
+  shown = 'work';
+  const w = doing, put = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
+  put($('.ib', box), icon(w.icon || 'sparkles', 17));
+  put($('.tx b', box), esc(w.text || 'Працюю'));
+  const steps = w.steps || [];
+  put($('.tx small', box), esc(w.detail || (steps.length ? `крок ${steps.length}` : '')));
+  put($('.wk-acts', box), (w.actions || []).map(pillOf).join(''));
+  put($('.wk-steps', box), steps.slice(-8).map((s) => `<li class="${s.ok === undefined ? 'run' : s.ok ? 'ok' : 'bad'}">${icon(s.ok === undefined ? 'loader' : s.ok ? 'check' : 'x', 14, 2.4)}<span>${esc(s.label)}</span></li>`).join(''));
+  const open_ = unfolded && steps.length > 0;
+  box.classList.toggle('unfolded', open_);
+  box.style.width = `${Math.min(460, innerWidth - 24)}px`;
+  box.style.height = `${$('.wk-top', box).offsetHeight + (open_ ? $('.wk-steps', box).offsetHeight : 0) + 2}px`;
+}
 
 function drawIsle() {
   const box = $('#isle'), now = new Date(), hm = now.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12'), ...(pref('isleSeconds') ? { second: '2-digit' } : {}) });
   let kind, html;
+  if (!notice && doing) return drawWork(box);
+  if (box.classList.contains('unfolded')) box.classList.remove('unfolded');
+  box.style.height = '';
   const n = notice || pinned;
   if (n) {
     kind = 'say' + n.text;
-    html = `${icon(n.icon || 'bell', 19)}<span class="grow">${esc(n.text)}</span>${(n.actions || []).map((a, i) => a.href ? `<a class="pill main" href="${esc(a.href)}" target="_blank" rel="noopener" data-a="${i}">${esc(a.label)}</a>` : `<button type="button" class="pill ${i ? '' : 'main'}" data-a="${i}">${esc(a.label)}</button>`).join('')}${n.actions ? '' : `<button type="button" class="pill" data-a="x">Гаразд</button>`}`;
+    html = `${bubble(icon(n.icon || 'bell', 17))}<span class="grow">${esc(n.text)}</span>${(n.actions || []).map((a, i) => a.href ? `<a class="pill main" href="${esc(a.href)}" target="_blank" rel="noopener" data-a="${i}">${esc(a.label)}</a>` : pillOf(a, i)).join('')}${n.actions ? '' : `<button type="button" class="pill" data-a="x">Гаразд</button>`}`;
   } else if (timer.on) {
     kind = 'timer' + timer.paused;
-    html = `${icon('timer', 18)}<span>${timer.paused ? 'Таймер на паузі' : 'Таймер'}</span><b class="big" data-left>${timer.text()}</b><button type="button" class="pill bad" data-a="stop">Стоп</button>`;
+    html = `${bubble(icon(timer.paused ? 'pause' : 'timer', 15), 'cd')}<b class="big" data-left>${timer.text()}</b><button type="button" class="pill bad" data-a="stop">Стоп</button>`;
   } else if (music.now?.playing) {
-    kind = 'music' + music.now.title;
-    html = `<i class="eq"><i></i><i></i><i></i></i><span class="grow">${esc(music.now.title)}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 18, 2.2)}</button>`;
+    const m = music.now;
+    kind = 'music' + m.title + (m.cover || '');
+    html = `${m.cover ? bubble(`<img src="${esc(m.cover)}" alt="">`) : bubble('<i class="eq"><i></i><i></i><i></i></i>')}<span class="grow">${lines(esc(m.title), esc(m.artist || ''))}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 17, 2.2)}</button>`;
   } else {
     const w = weather.now;
     kind = `idle${hm}${w?.t}${battery?.level}${battery?.charging}`;
     kind += `${pref('isleWeather')}${pref('isleBattery')}${pref('isleClock')}`;
-    html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span>${Math.round(battery.level * 100)}%</span>` : ''}${pref('isleClock') ? `<b>${hm}</b>` : ''}` || '<b>SkyNet</b>';
+    html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span class="bat${battery.charging ? ' on' : ''}"><i style="--v:${Math.round(battery.level * 100)}%"></i>${Math.round(battery.level * 100)}</span>` : ''}${pref('isleClock') ? `<b class="clock">${hm}</b>` : ''}` || '<b>SkyNet</b>';
   }
   if (kind !== shown) {
+    const was = shown.replace(/[^a-z].*$/s, ''), is = kind.replace(/[^a-z].*$/s, '');
     shown = kind;
-    box.innerHTML = `<div>${html}</div>`;
-    box.dataset.kind = kind.replace(/[^a-z].*$/s, '');
+    box.innerHTML = `<div class="${was === is ? 'same' : ''}">${html}</div>`;
+    box.dataset.kind = is;
     const line = $('div', box);
     line.style.minWidth = 0; // its natural width, not the one stretched to the old island
     box.style.width = `${Math.min(Math.max(150, line.offsetWidth + 2), innerWidth - 24)}px`;
     line.style.minWidth = '';
   } else if (timer.on && !n) $('[data-left]', box).textContent = timer.text();
+  if (timer.on && !n) $('.ib', box)?.style.setProperty('--q', `${(timer.left / (timer.total || 1)) * 100}%`);
 }
 
 /* Fly-out lists of the folded panel. Moving the pointer toward an open list must not swap it for a neighbour's. */
@@ -226,6 +262,11 @@ export function startShell(list) {
 
   $('#isle').onclick = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
+    if (shown === 'work') {
+      if (a) doing?.actions?.[a]?.run?.();
+      else { unfolded = !unfolded; drawIsle(); }
+      return;
+    }
     if (!a) return;
     if (a === 'stop') timer.stop();
     else if (a === 'pause') music.toggle();

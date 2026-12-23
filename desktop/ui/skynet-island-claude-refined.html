@@ -1308,4 +1308,23 @@ body.liquid .island{box-shadow:none!important}
  paint();
 })();
 </script>
+<style id="sk-v2-look">
+/* The same look as the app: Onest, warm dark, peach; bigger text and calmer spacing. */
+@font-face{font-family:Onest;font-style:normal;font-weight:100 900;font-display:swap;src:url(v2/core/onest-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Onest;font-style:normal;font-weight:100 900;font-display:swap;src:url(v2/core/onest-latin-wght-normal.woff2) format("woff2")}
+:root{--font:Onest,"Segoe UI",system-ui,sans-serif;--glass:#1c1714;--glass-2:#231d19;--glass-3:#2e2620;--glass-4:#3a3029;--cream:#f4ebdd;--cream-2:#d8cabb;--cream-3:#a2948a;--line:rgba(255,230,205,.1);--sk-acc:#f0b486;--island-top:#15110f;--island-bot:#1c1613;--spring:cubic-bezier(.2,1.35,.36,1)}
+.island{border:1px solid #6a503c;border-top:0}
+.ev{font-size:14px}.weather-mini{font-size:12.5px}.meta-r{font-size:12.5px}.meta-r time{background:rgba(255,230,205,.08);font-weight:700}
+.panel{padding:10px 14px 14px;gap:10px}
+.seg{padding:3px;border-radius:999px;background:#0006;border:0}
+.seg .ind{top:3px;bottom:3px;border-radius:999px;background:linear-gradient(180deg,#f7c49b,#e9a676);box-shadow:none}
+.seg button{height:36px;font-size:13px;font-weight:600;gap:7px;border-radius:999px}.seg button svg{width:16px;height:16px}
+.seg.small button{height:30px;font-size:12px}
+.card,.hm-card{background:#ffe6cd09;border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+.hm-h{font-size:12px;font-weight:600}
+.hm-acts{gap:8px}
+.hm-act{flex-direction:row;justify-content:center;gap:8px;height:42px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;background:#ffe6cd0d;transition:transform .45s var(--spring),background .2s}
+.hm-act:hover{background:#ffe6cd1c;transform:translateY(-2px)}.hm-act:active,.hm-act.hit{transform:scale(.93)}
+.hm-acts{grid-template-columns:repeat(3,1fr)}
+</style>
 </body></html>

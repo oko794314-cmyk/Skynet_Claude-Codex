@@ -95,6 +95,8 @@ function stop() {
   touch(); emit('chat-changed');
 }
 
+on('chat-stop', stop);
+
 async function send(text, files = []) {
   if (live) stop();
   let chat = byId(current);
