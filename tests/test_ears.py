@@ -182,18 +182,19 @@ async def test_the_model_is_fetched_once_and_checked(tmp_path, monkeypatch):
 
     real = httpx.Client
     monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(local, "ARCHIVE_BYTES", len(buf.getvalue()))
     monkeypatch.setattr(local, "VAD", (local.VAD[0], hashlib.sha256(b"vad").hexdigest()))
     monkeypatch.setattr(local.LocalModel, "_load", lambda self, language: object())
     m = local.LocalModel(tmp_path / "models")
     with pytest.raises(RuntimeError, match="помилкою"):  # not the files we know
         await m.get()
-    assert not m.here() and m.part is None and not any((tmp_path / "models").iterdir())
+    assert not m.here() and m.part is None and not list(m.folder.glob("*.onnx")) and not (m.folder / "download.part").exists()
     monkeypatch.setattr(local, "FILES", {n: hashlib.sha256(d).hexdigest() for n, d in files.items()})
     parts = []
     m.on_part = lambda: parts.append(m.part)
     await m.get()
     assert m.here() and m.loaded and parts[0] == 0.0 and parts[-1] is None
-    assert sorted(p.name for p in m.folder.iterdir()) == sorted([*files, local.VAD[0]])
+    assert sorted(p.name for p in m.folder.iterdir() if p.name != "download.lock") == sorted([*files, local.VAD[0]])
     n = len(asked)
     await m.close()
     await m.get()

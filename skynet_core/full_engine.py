@@ -83,7 +83,7 @@ LABELS = {
     "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
     "listen": ("Слухаю комп'ютер", "volume"), "summarize_media": ("Слухаю запис", "volume"), "recall_recording": ("Шукаю в записах", "memory"),
-    "calculate": ("Рахую", "tool"), "choose": ("Пропоную на вибір", "brain"), "my_taste": ("Згадую, що ти любиш", "memory"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
+    "calculate": ("Рахую", "tool"), "choose": ("Пропоную на вибір", "brain"), "my_taste": ("Згадую, що ти любиш", "memory"), "my_games": ("Дивлюсь твої ігри", "play"), "pay": ("Оплата", "card"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
     "memory_search": ("Згадую", "memory"), "memory_read": ("Читаю пам'ять", "memory"),
     "memory_write": ("Записую в пам'ять", "memory"), "memory_list": ("Пам'ять", "memory"),
     "save_protocol": ("Зберігаю протокол", "plan"), "list_protocols": ("Протоколи", "plan"),

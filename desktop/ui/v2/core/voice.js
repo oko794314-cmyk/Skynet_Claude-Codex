@@ -3,6 +3,7 @@
 import { toast } from './lib.js';
 import { host, post, socket } from './host.js';
 import { pref } from './prefs.js';
+import { ears } from './ears.js';
 
 const phone = globalThis.skynetPhone; // Android speaks and listens by itself
 const plain = (t) => String(t).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'посилання').replace(/[*_#>|`~]+/g, ' ');
@@ -132,7 +133,7 @@ export function listen(fn, o = {}) {
     if (over || stopped) return;
     stopped = Date.now(); release(); fn.state('thinking');
     if (ready) ws.send('{"type":"end"}');
-    setTimeout(() => finish(all() ? '' : 'Розпізнавання не відповіло'), 20000);
+    setTimeout(() => finish(all() ? '' : ears.model.part != null ? `Модель мови ще завантажується, ${Math.round(ears.model.part * 100)}%. Спробуй трохи згодом` : 'Розпізнавання не відповіло'), 20000);
   };
   const send = (x) => { if (ready) ws.send(x); else waiting.push(x); };
   (async () => {
@@ -164,7 +165,7 @@ export function listen(fn, o = {}) {
       for (let i = 0; i < data.length; i++) { const x = Math.max(-1, Math.min(1, data[i])); pcm[i] = x * 32767; sum += x * x; }
       const rms = Math.sqrt(sum / data.length), now = Date.now();
       send(pcm.buffer); fn.level?.(rms);
-      if (o.with?.on) quietAt = now;
+      if (o.with?.on || ears.model.part != null) quietAt = now; // the model is still on its way: that is not silence
       if (rms > LOUD) { voiceAt ||= now; quietAt = now; }
       if (now - quietAt > (o.turn && !seen ? 9000 : 30000)) stop();
     };
