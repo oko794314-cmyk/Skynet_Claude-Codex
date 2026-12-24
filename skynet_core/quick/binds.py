@@ -1,7 +1,7 @@
 """What a key or a mouse button does: one table for every quick action.
 
 A bind is {"on": where it is pressed, "do": what happens}. "on" is a hotkey («ctrl+alt+w», «f8») or a mouse button with
-the way it is pressed («mouse:back:hold», «mouse:middle:click»). "do" is one of ACTIONS or «sc:<scenario id>»."""
+the way it is pressed («mouse:back:hold», «mouse:middle:click»). "do" is one of ACTIONS, «sc:<scenario id>» or «my:<own action id>»."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ ACTIONS: dict[str, tuple[str, str, str]] = {
     "silent": ("Тиша", "volume-x", "Вимкнути звук"),
     "lock": ("Замок", "lock", "Заблокувати комп’ютер"),
 }
-RING = ["zone", "captions", "dictate", "ask", "text", "clips", "record"]  # the eighth is the person's scenario
+RING = ["zone", "captions", "dictate", "ask", "text", "clips", "record", "silent"]
 # the line has two: Ctrl+Alt+Space is often taken by other assistants
 DEFAULT = [("mouse:forward:hold", "ring"), ("mouse:back:hold", "zone"), ("ctrl+alt+q", "ring"), ("ctrl+alt+z", "zone"),
            ("ctrl+alt+c", "captions"), ("ctrl+alt+d", "dictate"), ("ctrl+alt+r", "record"), ("ctrl+alt+a", "talk"),
@@ -74,7 +74,7 @@ def clean(binds: Any, stop_key: str = "") -> list[dict[str, str]]:
         if not isinstance(b, dict):
             raise ValueError("Незрозуміла кнопка")
         do = str(b.get("do") or "")[:80]
-        if do not in ACTIONS and not do.startswith("sc:"):
+        if do not in ACTIONS and not do.startswith(("sc:", "my:")):
             raise ValueError("Такої дії немає")
         on = clean_on(b.get("on"), stop_key)
         if any(x["on"] == on for x in out):

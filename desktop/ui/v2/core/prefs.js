@@ -18,7 +18,8 @@ export const DEFAULTS = {
   learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
-  pet: true, petTalk: true, petStay: false, petSize: 'm', // the mascot on the desktop
+  pet: true, petTalk: true, petStay: false, petSize: 'm', petMenu: true, petName: 'Скай', // the mascot on the desktop
+  petRules: [['flow', 'celebrate'], ['music', 'dance'], ['think', 'work'], ['idle', 'sleep']], // what happens -> its move (core/pet.js)
   lockAfter: 5, privacyBlur: false, tabAnim: 'rise',
   clicks: 'soft', clickVol: 100, autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };

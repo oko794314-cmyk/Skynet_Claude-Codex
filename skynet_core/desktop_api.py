@@ -180,7 +180,7 @@ def tell_window(run: str, kind: str, data: Any) -> None:
         return
     from skynet.tools import appctl
 
-    keep = {k: data[k] for k in ("title", "label", "icon", "ok", "status", "id", "message", "always_confirm", "steps", "name", "tool") if k in data}
+    keep = {k: data[k] for k in ("title", "label", "icon", "ok", "status", "id", "message", "always_confirm", "steps", "name", "tool", "type", "at", "total", "quiet") if k in data}
     args = data.get("args")
     if isinstance(args, dict) and args:
         keep["detail"] = step_detail(args)
@@ -203,10 +203,11 @@ class Run:
     on_answer: Callable[[str, bool, bool], None] | None = None  # the new core takes approvals itself
     on_cancel: Callable[[], None] | None = None
     title: str = ""  # what the person asked, for the island on every tab
+    quiet: bool = False  # a scenario whose steps the person does not want in the island; its questions still come
 
     def emit(self, kind: str, data: Any) -> None:
         if not self.events:
-            tell_window(self.id, "run.started", {"title": self.title[:120]})
+            tell_window(self.id, "run.started", {"title": self.title[:120], "quiet": self.quiet})
         self.events.append((len(self.events) + 1, kind, data))
         self.changed.set()
         tell_window(self.id, kind, data)

@@ -1,6 +1,8 @@
 // The window over all programs: one press, one small card at the cursor, Enter. What it shows comes from the core
 // (skynet_core/quick); a question typed here goes to the main window's chat, so the conversation is the same.
 import { ICONS } from './v2/core/icons.js';
+import { plain } from './v2/core/blocks.js';
+import { slice, spot } from './ring.js';
 
 const $ = (q, r = document) => r.querySelector(q);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -238,43 +240,73 @@ function paintAsk() {
 if (bc) bc.onmessage = ({ data }) => { if (data.state) { talk = data.state; if (data.state.msg?.busy) asked = true; if (mode === 'ask') paintAsk(); } };
 
 /* ---------- 4. the ring ---------- */
-let slots = [], over = -1, sure = -1, late = 0, holding = false, early = null;
-const SIZE = 348, MID = SIZE / 2, R1 = 66, R2 = 168, ZOOM = { small: .82, normal: 1, big: 1.25 };
+let pages = [], page = 0, slots = [], over = -1, sure = -1, late = 0, holding = false, early = null, live = null, asking = 0, turned = 0, lean = 0;
+const SIZE = 392, MID = SIZE / 2, R1 = 79, R2 = 186, ARC = 2 * Math.PI * 65, ZOOM = { small: .82, normal: 1, big: 1.22 };
+const EMPTY = { sc: ['workflow', 'Сценаріїв тут немає', 'Обрати, які показувати'], my: ['plus', 'Своїх дій ще немає', 'Зробити першу'] };
+const MOUSE = { 'mouse:forward': 'Бокова вперед', 'mouse:back': 'Бокова назад', 'mouse:middle': 'Коліщатко' };
 let zoom = 1;
-const keyName = (k) => k.split('+').map((x) => x[0].toUpperCase() + x.slice(1)).join(' + ');
-const spot = (deg, r) => [MID + r * Math.sin(deg * Math.PI / 180), MID - r * Math.cos(deg * Math.PI / 180)].map((v) => v.toFixed(1));
+const keyName = (k) => MOUSE[k.replace(/:[a-z]+$/, '')] || k.split('+').map((x) => x[0].toUpperCase() + x.slice(1)).join(' + ');
+const stepName = (l) => (!l.at ? 'Чекаю черги' : l.name || plain({ type: l.type, label: 'Виконую крок', category: '' }).label);
+
 function openRing(d, held) {
-  slots = d.slots; over = sure = -1; holding = !!held; zoom = ZOOM[d.size] || 1;
-  const half = MID * zoom + 6;
-  at = [Math.max(half, Math.min(at[0], innerWidth - half)), Math.max(half, Math.min(at[1], innerHeight - half))];
-  const w = 360 / slots.length, gap = 1.4;
+  pages = d.pages; live = d.live; holding = !!held; zoom = ZOOM[d.size] || 1;
+  const half = MID * zoom + 8;
+  at = [Math.max(half, Math.min(at[0], innerWidth - half)), Math.max(half, Math.min(at[1], innerHeight - half - 58 * zoom))];
   ring.style.left = `${at[0]}px`; ring.style.top = `${at[1]}px`; ring.style.transform = `scale(${zoom})`;
-  ring.innerHTML = `<svg viewBox="0 0 ${SIZE} ${SIZE}">${slots.map((s, i) => {
-    const a = i * w - w / 2 + gap, b = i * w + w / 2 - gap, big = w - 2 * gap > 180 ? 1 : 0;
-    return `<path data-i="${i}" class="${s.live ? 'live' : ''}" style="--i:${i}" d="M${spot(a, R1)}L${spot(a, R2)}A${R2} ${R2} 0 ${big} 1 ${spot(b, R2)}L${spot(b, R1)}A${R1} ${R1} 0 ${big} 0 ${spot(a, R1)}Z"/>`;
-  }).join('')}</svg>${slots.map((s, i) => { const [x, y] = spot(i * w, (R1 + R2) / 2 + 3); return `<div class="slot ${s.live ? 'live' : ''}" style="left:${x}px;top:${y}px;--i:${i}">${icon(s.live ? 'square' : s.icon, 24)}<span>${esc(s.live ? 'Стоп' : s.name)}</span></div>`; }).join('')}<div class="mid"></div>`;
-  ring.hidden = false; aim(-1);
+  ring.innerHTML = `<div class="wheel"></div><div class="mid" aria-live="polite"></div>
+    <div class="pages">${pages.map((p, i) => `<button type="button" data-page="${i}">${esc(p.name)}</button>`).join('')}</div>`;
+  ring.hidden = false;
+  turnTo(live ? 1 : 0); // something runs: its page first, so that one press stops it
+  clearInterval(asking);
+  if (live) { const mine = turn; asking = setInterval(() => watchLive(mine), 500); }
   if (early) { const p = early; early = null; release(...p); }
+}
+/** The step of the scenario that runs, while the menu is open. */
+async function watchLive(mine) {
+  const d = await api('/quick/live').catch(() => null);
+  if (mine !== turn || mode !== 'ring') return clearInterval(asking);
+  if (!d) return;
+  live = d.live;
+  if (!live) { clearInterval(asking); slots.forEach((s) => { if (s.id.startsWith('sc:')) s.live = false; }); drawWheel(); }
+  aim(over);
+}
+function turnTo(n, way = 0) {
+  page = (n + pages.length) % pages.length; slots = pages[page].slots; sure = -1;
+  ring.querySelectorAll('[data-page]').forEach((b, i) => b.setAttribute('aria-pressed', i === page));
+  drawWheel(way); aim(-1);
+}
+function drawWheel(way = 0) {
+  const w = $('.wheel', ring), n = slots.length;
+  w.innerHTML = n ? `<svg viewBox="0 0 ${SIZE} ${SIZE}">${slots.map((s, i) => `<path data-i="${i}" class="${s.live ? 'live' : ''}" style="--i:${i};--c:${esc(s.color || 'var(--p)')}" d="${slice(MID, i, n, R1, R2, 15)}"/>`).join('')}</svg>${slots.map((s, i) => {
+    const [x, y] = spot(MID, i, n, (R1 + R2) / 2 + 2);
+    return `<div class="slot ${s.live ? 'live' : ''}" style="left:${x}px;top:${y}px;--i:${i};--c:${esc(s.color || 'var(--p)')}">${icon(s.live ? 'square' : s.icon, 26)}<span>${esc(s.live ? 'Стоп' : s.name)}</span></div>`;
+  }).join('')}` : `<svg viewBox="0 0 ${SIZE} ${SIZE}"><path class="none" d="${slice(MID, 0, 1, R1, R2, 0)}" fill-rule="evenodd"/></svg>`;
+  if (way && !matchMedia('(prefers-reduced-motion: reduce)').matches) w.animate([{ transform: `rotate(${way * 26}deg) scale(.94)`, opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
 }
 function aim(i) {
   over = i;
-  ring.querySelectorAll('svg>path[data-i]').forEach((p, n) => { p.classList.toggle('on', n === i && n !== sure); p.classList.toggle('risk', n === sure); });
+  ring.querySelectorAll('path[data-i]').forEach((p, n) => { p.classList.toggle('on', n === i && n !== sure); p.classList.toggle('risk', n === sure); });
   ring.querySelectorAll('.slot').forEach((p, n) => p.classList.toggle('on', n === i || n === sure));
-  const s = slots[i], live = slots.filter((x) => x.live).map((x) => x.name);
-  $('.mid', ring).innerHTML = sure >= 0 ? '<b>Точно?</b><small>Натисни ще раз</small>'
-    : s ? `<b>${esc(s.live ? `${s.name}: стоп` : s.long || s.name)}</b>${s.key ? `<small>${esc(keyName(s.key))}</small>` : ''}`
-      : live.length ? `<b>Працює</b><small>${esc(live.join(', ').toLowerCase())}</small>` : '<small>Веди до потрібного</small>';
+  const s = slots[i], ears = slots.filter((x) => x.live && x.id.startsWith('do:')).map((x) => x.name), hint = !slots.length && EMPTY[pages[page].id], mid = $('.mid', ring);
+  const steps = live && (!s || s.id === live.id), share = steps ? Math.max(.03, Math.min(1, live.at / (live.total || 1))) : 0;
+  mid.style.setProperty('--c', (steps ? live.color : s?.color) || 'var(--p)');
+  mid.innerHTML = `${steps ? `<svg viewBox="0 0 138 138"><circle cx="69" cy="69" r="65"/><circle class="v" cx="69" cy="69" r="65" stroke-dasharray="${(ARC * share).toFixed(1)} ${ARC.toFixed(1)}"/></svg>` : ''}${
+    sure >= 0 ? '<b>Точно?</b><small>Натисни ще раз</small>'
+      : steps ? `<b>${esc(stepName(live))}</b><small>${live.at ? `${live.at} з ${live.total}` : esc(live.name)}</small>`
+        : s ? `<b>${esc(s.live ? `${s.name}: стоп` : s.long || s.name)}</b>${s.key ? `<small>${esc(keyName(s.key))}</small>` : s.steps ? `<small>${s.steps} ${s.steps % 10 === 1 && s.steps % 100 !== 11 ? 'крок' : s.steps % 10 > 1 && s.steps % 10 < 5 && (s.steps % 100 < 10 || s.steps % 100 > 20) ? 'кроки' : 'кроків'}</small>` : ''}`
+          : hint ? `<button type="button" data-setup="${pages[page].id}">${icon(hint[0], 22)}<b>${hint[1]}</b><small>${hint[2]}</small></button>`
+            : ears.length ? `<b>Працює</b><small>${esc(ears.join(', ').toLowerCase())}</small>` : `<b>${esc(pages[page].name)}</b><small>Коліщатко гортає</small>`}`;
 }
-/** Which slot lies in this direction; the middle is «nothing». */
+/** Which slot lies in this direction; the middle and the page buttons are «nothing». */
 function slotAt(x, y) {
-  const dx = x - at[0], dy = y - at[1];
-  if (Math.hypot(dx, dy) < 40 * zoom) return -1;
+  const dx = x - at[0], dy = y - at[1], far = Math.hypot(dx, dy);
+  if (!slots.length || far < 46 * zoom || (dy > R2 * zoom && far > (R2 + 10) * zoom && Math.abs(dx) < 150 * zoom)) return -1;
   return Math.round((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 / (360 / slots.length)) % slots.length;
 }
 async function choose(i) {
   if (i < 0) return close();
   const s = slots[i];
-  if (s.risky && sure !== i) { // deleting, sending, switching off: one press by mistake must not be enough
+  if (s.risky && !s.live && sure !== i) { // deleting, sending, switching off: one press by mistake must not be enough
     sure = i; aim(i); clearTimeout(late);
     const mine = turn; late = setTimeout(() => { if (mine === turn) close(); }, 30000);
     return;
@@ -282,21 +314,42 @@ async function choose(i) {
   await close();
   api('/quick/press', 'POST', { do: s.id }).catch((e) => note(e.message));
 }
-addEventListener('pointermove', (e) => { if (mode === 'ring' && !ring.hidden) { const i = slotAt(e.clientX, e.clientY); if (i !== over) aim(i); } });
-ring.addEventListener('click', (e) => { if (mode === 'ring' && !holding) choose(slotAt(e.clientX, e.clientY)); });
+const pageAt = (x, y) => document.elementFromPoint(x, y)?.closest('#ring [data-page]');
+addEventListener('pointermove', (e) => {
+  if (mode !== 'ring' || ring.hidden) return;
+  const i = slotAt(e.clientX, e.clientY); if (i !== over) aim(i);
+  const tab = pageAt(e.clientX, e.clientY)?.dataset.page; // with the button held nothing can be clicked: resting on a name turns the page
+  if (tab == null || +tab === page || !holding) { clearTimeout(lean); lean = 0; } else lean ||= setTimeout(() => { lean = 0; if (mode === 'ring') turnTo(+tab, +tab > page ? 1 : -1); }, 160);
+});
+addEventListener('wheel', (e) => {
+  if (mode !== 'ring' || ring.hidden || pages.length < 2 || performance.now() - turned < 180) return;
+  turned = performance.now(); const way = e.deltaY > 0 ? 1 : -1; turnTo(page + way, way);
+}, { passive: true });
+ring.addEventListener('click', (e) => {
+  if (mode !== 'ring' || holding) return;
+  const b = e.target.closest('button');
+  if (b?.dataset.page) return turnTo(+b.dataset.page, +b.dataset.page > page ? 1 : -1);
+  if (b?.dataset.setup) { bc?.postMessage({ setup: b.dataset.setup }); return close().then(() => desk('focus_main')); }
+  if (Math.hypot(e.clientX - at[0], e.clientY - at[1]) <= (R2 + 6) * zoom) choose(slotAt(e.clientX, e.clientY)); else close();
+});
 /** The side button was let go: do what the cursor points at. */
 function release(px, py) {
   if (mode !== 'ring') return;
   if (ring.hidden) { early = [px, py]; return; } // let go before the ring was drawn
-  holding = false;
-  const k = devicePixelRatio || 1;
-  choose(slotAt(px / k, py / k));
+  holding = false; clearTimeout(lean); lean = 0;
+  const k = devicePixelRatio || 1, x = px / k, y = py / k;
+  if (pageAt(x, y) || (!slots.length && Math.hypot(x - at[0], y - at[1]) < R1 * zoom)) return; // it stays open: now everything can be clicked
+  choose(slotAt(x, y));
 }
 
 /** A mouse button with an action of its own: the core knows which. */
 const fire = (on) => { api('/quick/fire', 'POST', { do: on }).catch(() => {}); };
-/** Digits pick a slot too. */
-addEventListener('keydown', (e) => { if (mode === 'ring' && !ring.hidden && +e.key >= 1 && +e.key <= slots.length) choose(+e.key - 1); });
+/** Digits pick a slot, arrows and Tab turn the pages. */
+addEventListener('keydown', (e) => {
+  if (mode !== 'ring' || ring.hidden) return;
+  const way = { ArrowRight: 1, ArrowLeft: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
+  if (way) { e.preventDefault(); turnTo(page + way, way); } else if (+e.key >= 1 && +e.key <= slots.length) choose(+e.key - 1);
+});
 
 window.SkQuick = { open, release, fire };
 api('/quick/settings').then((s) => desk('quick_mouse', { name: s.mouse })).catch(() => {});

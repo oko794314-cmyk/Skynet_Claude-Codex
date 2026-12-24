@@ -6,12 +6,13 @@ import asyncio
 import re
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..scenarios.runner import ScenarioRunner
 from ..scenarios.types import AppError
-from . import text, win
+from . import mine, text, win
 from .recipe import RECIPES, short
 from .service import MODES, Quick
 from .win import QuickError
@@ -135,6 +136,30 @@ def quick_router(q: Quick, runner: ScenarioRunner) -> APIRouter:
     @r.post("/press")
     async def press(body: DoIn) -> dict[str, Any]:
         return await off(q.press, body.do)
+
+    @r.get("/live")
+    async def live() -> dict[str, Any]:
+        """The open menu asks again and again while a scenario runs."""
+        return {"live": q.live()}
+
+    @r.post("/sounds")
+    async def add_sound(request: Request, name: str = "") -> dict[str, str]:
+        """The file itself is the body."""
+        if q.sounds is None:
+            raise no(QuickError("Немає куди зберегти"))
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > mine.SOUND_BYTES:
+                raise no(QuickError("Файл має бути до 10 МБ"))
+        return {"sound": await off(mine.save_sound, q.sounds, name[:200], bytes(data))}
+
+    @r.get("/sounds/{name}")
+    async def sound(name: str) -> FileResponse:
+        if q.sounds is None:
+            raise no(QuickError("Цього звуку вже немає"), 404)
+        p = await off(mine.sound_file, q.sounds, name)
+        return FileResponse(p, media_type=mine.AUDIO[p.suffix])
 
     @r.post("/fire")
     async def fire(body: DoIn) -> dict[str, Any]:

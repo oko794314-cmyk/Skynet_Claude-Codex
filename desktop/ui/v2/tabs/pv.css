@@ -283,6 +283,7 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 .key b{font-size:13px}.key.on{background:color-mix(in srgb,var(--p) 20%,#201a16);border-color:color-mix(in srgb,var(--p) 60%,transparent);color:var(--ink);transition:translate .2s,background .2s}.key.on:hover{background:color-mix(in srgb,var(--p) 34%,#201a16)}.key.on:active{translate:0 3px;box-shadow:none}
 .key small{font-size:10.5px;line-height:1.15;color:var(--p);overflow:hidden;overflow-wrap:anywhere}
 .kb-say{margin:12px 0 0;color:var(--soft);font-weight:600}
+.a-quick svg{width:82px;height:82px;transition:rotate .8s var(--jelly)}.a-quick path{fill:#ffe6cd24;stroke:#ffe6cd00;transition:fill .3s;transition-delay:calc(var(--i)*40ms)}.stile:hover .a-quick svg{rotate:60deg}.stile:hover .a-quick path:nth-child(odd),.a-quick path:first-child{fill:var(--p)}.a-pet img{height:88px;align-self:end;transition:translate .5s var(--jelly)}.stile:hover .a-pet img{translate:0 -5px}
 .a-keys{display:grid!important;grid-template-columns:repeat(4,18px);gap:5px;place-content:center}.a-keys i{display:block;width:18px;height:18px;border-radius:5px;background:#ffe6cd24;transition:translate .2s}.stile:hover .a-keys i:nth-child(odd){translate:0 3px;background:var(--p)}
 .a-safety i{position:absolute;right:30%;top:30%;width:12px;height:12px;border-radius:50%;background:var(--p)}
 /* a nicer scroll thumb */

@@ -74,22 +74,29 @@ if IS_WIN:
 # ---------------- windows and keys ----------------
 
 def front() -> dict[str, Any]:
-    """The window in front: {"hwnd", "title", "app"} (app: the program without .exe, lower case)."""
+    """The window in front: {"hwnd", "title", "app", "path"} (app: the program without .exe, lower case)."""
     if not IS_WIN:
-        return {"hwnd": 0, "title": "", "app": ""}
+        return {"hwnd": 0, "title": "", "app": "", "path": ""}
     h = u32.GetForegroundWindow() or 0
     title = ctypes.create_unicode_buffer(512)
     u32.GetWindowTextW(h, title, 512)
     pid = w.DWORD()
     u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
-    app = ""
+    app = where = ""
     proc = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
     if proc:
         path, n = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
         if k32.QueryFullProcessImageNameW(proc, 0, path, ctypes.byref(n)):
-            app = path.value.replace("/", "\\").rsplit("\\", 1)[-1].lower().removesuffix(".exe")
+            where = path.value.replace("/", "\\").lower()
+            app = where.rsplit("\\", 1)[-1].removesuffix(".exe")
         k32.CloseHandle(proc)
-    return {"hwnd": int(h), "title": title.value, "app": app}
+    return {"hwnd": int(h), "title": title.value, "app": app, "path": where}
+
+
+def is_game(path: str) -> bool:
+    """Games lie in the folders of their shops; the shops' own programs do not count."""
+    return bool(re.search(r"\\(steamapps\\common|epic games|riot games|xboxgames|gog galaxy\\games|ubisoft game launcher\\games|\.minecraft|roblox)\\", path)
+                and not re.search(r"\\(epic games\\launcher|riot games\\riot client)\\|wallpaper", path))
 
 
 def private(win: dict[str, Any]) -> bool:

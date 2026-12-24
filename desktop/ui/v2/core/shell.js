@@ -302,6 +302,7 @@ export function startShell(list) {
     const d = new Date(), due = tasks.due(`${pad(d.getHours())}:${pad(d.getMinutes())}`, dayKey(d));
     if (!due.length || !pref('reminders')) return;
     if (!quiet.on && !sleeping()) beep();
+    emit('due');
     say({ icon: 'bell', text: due.map((t) => t.title).join(', '), keep: true, actions: [
       { label: 'Готово', run: () => due.forEach((t) => tasks.done(t.id, true)) }, { label: 'Ще 10 хв', run: () => due.forEach((t) => tasks.snooze(t)) }] });
   }, 5000);

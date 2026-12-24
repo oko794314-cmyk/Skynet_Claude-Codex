@@ -138,6 +138,7 @@ if (line) line.onmessage = async ({ data: d }) => {
   else if (d.stop) stop();
   else if (d.fresh) { current = null; emit('chat-changed'); }
   else if (d.open) openTab('chat');
+  else if (d.setup) { sessionStorage.setItem('sk-settings', 'quick'); sessionStorage.setItem('sk-quick', d.setup === 'my' ? 'mine' : 'flows'); openTab('settings'); emit('settings-page'); }
   else if (d.allow !== undefined) decide(byId(current)?.messages.at(-1), d.allow);
   else if (d.note) say2island({ icon: 'zap', text: d.note, always: true });
 };

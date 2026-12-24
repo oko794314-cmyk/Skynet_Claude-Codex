@@ -20,6 +20,8 @@
   #menu { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: none; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(94vw, 226px); padding: 7px; box-sizing: border-box;
     border-radius: 16px; background: rgba(35, 27, 24, .96); border: 1px solid rgba(255, 236, 214, .14); font: 600 12px "Onest", "Segoe UI", system-ui, sans-serif; }
   #menu.on { display: flex; }
+  #menu b { flex: 1 1 100%; text-align: center; color: #c9b6a4; font-weight: 600; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #menu b:empty { display: none; }
   #menu button { flex: 1 1 46%; min-height: 32px; border: 0; border-radius: 10px; padding: 0 8px; background: rgba(255, 236, 214, .08); color: #f3e6d8; font: inherit; cursor: pointer; }
   #menu button:hover, #menu button:focus-visible { background: rgba(187, 160, 220, .34); outline: none; }
 </style>
@@ -28,6 +30,7 @@
 <div id="pet" aria-hidden="true"></div>
 <div id="say" role="status"><p></p><div></div></div>
 <div id="menu" role="menu">
+  <b></b>
   <button data-m="ask" role="menuitem">Спитати</button>
   <button data-m="today" role="menuitem">Що сьогодні</button>
   <button data-m="stay" role="menuitem">Сиди тут</button>
@@ -74,6 +77,7 @@ const hits = () => {
 };
 
 /* ---------- миша ---------- */
+let clickT = 0, onClick = false; // чи відкриває клік швидке меню
 let down = null, lastX = 0, lastT = 0;
 host.addEventListener("pointerdown", (e) => { closeMenu(); if (e.button || !pet) return; host.setPointerCapture(e.pointerId); down = { x: e.screenX, y: e.screenY }; lastX = e.screenX; lastT = performance.now(); });
 host.addEventListener("pointermove", (e) => {
@@ -84,13 +88,13 @@ host.addEventListener("pointermove", (e) => {
 });
 const up = () => {
   if (!down) return; down = null;
-  if (!grab) { pet.hand.poke(); return; }
+  if (!grab) { pet.hand.poke(); clearTimeout(clickT); if (onClick) clickT = setTimeout(() => desk("quick_show", { name: "ring" }), 260); return; } // подвійний клік скасує
   grab = false; host.classList.remove("held"); const w = waiting && waiting.pet;
   // точка під ногами з останнього положення, яке повідомила оболонка
   pet.hand.drop(w ? w.x / k() + (BOX.w / 2) * unit : pet.pos.x, w ? w.y / k() + (BOX.h - BOX.foot) * unit : pet.pos.y);
 };
 host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);
-host.addEventListener("dblclick", () => desk("quick_show", { name: "ask" })); // рядок «спитай», відповідь прийде в чат
+host.addEventListener("dblclick", () => { clearTimeout(clickT); return desk("quick_show", { name: "ask" }); }); // рядок «спитай», відповідь прийде в чат
 // файл, кинутий на маскота, іде в чат
 host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); if (view && view.model.emotion !== "surprised") view.model.emote("surprised", 1); } });
 host.addEventListener("drop", (e) => { e.preventDefault(); const files = [...e.dataTransfer.files]; if (!files.length) return; tell({ type: "files", files }); if (pet) pet.react("message"); });
@@ -129,17 +133,22 @@ function say(m) {
 talk.addEventListener("click", hush);
 
 /* ---------- життя застосунку ---------- */
-let agent = false, music = false, voice = "";
+let agent = false, music = false, voice = "", rules = { music: "dance", think: "work", idle: "sleep" };
 const mood = () => {
   if (!pet) return;
-  pet.setMode(voice ? "listen" : agent ? "work" : music ? "dance" : null, { think: voice === "Розбираю" });
+  const move = agent && rules.think || music && rules.music || ""; // що робити, обирає людина в налаштуваннях
+  if (voice) pet.setMode("listen", { think: voice === "Розбираю" });
+  else if (move === (agent ? "work" : "dance")) pet.setMode(move); // у цих двох є свій неспішний розклад
+  else pet.setMode(move ? "loop" : null, move ? { move } : undefined);
   desk("pet_shy", { taskbar: agent }); desk("pet_ears", { taskbar: music });
 };
 if (bc) bc.onmessage = ({ data: m }) => {
   if (!pet) return;
-  if (m.type === "conf") { if (SIZES[m.size] && m.size !== size) setSize(m.size); if (!!m.stay !== stay) { stay = !!m.stay; pet.stay = stay; } }
+  if (m.type === "conf") { if (SIZES[m.size] && m.size !== size) setSize(m.size); if (!!m.stay !== stay) { stay = !!m.stay; pet.stay = stay; }
+    onClick = !!m.menu; menu.firstElementChild.textContent = m.name || ""; if (m.rules) { rules = m.rules; pet.nap = rules.idle; mood(); } }
   else if (m.type === "mode") { agent = m.work; voice = m.voice; mood(); }
   else if (m.type === "react") pet.react(m.kind);
+  else if (m.type === "move") pet.show(m.move);
   else if (m.type === "say") say(m);
   else if (m.type === "hush") hush();
 };

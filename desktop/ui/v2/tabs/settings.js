@@ -4,9 +4,11 @@ import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
 import { fresh } from './home.js';
 import { flows } from './flows.js';
-import { quickBoard } from './quick-set.js';
+import { quickBoard, loadBinds } from './quick-set.js';
+import { petBoard } from './pet-set.js';
 import { click } from '../core/click.js';
 import { $, $$, icon, esc, store, toast, on, emit, shrinkImage, sheet, calm } from '../core/lib.js';
+import { slice } from '../../ring.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
@@ -20,11 +22,11 @@ import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
 
-const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
+const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Панель і острівець', 'panel-right'], ['quick', 'Швидкий доступ', 'zap'], ['pet', 'Пет', 'bot'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
-  .filter(([k]) => !host.phone || !['panel', 'access', 'keys', 'safety', 'links'].includes(k));
+  .filter(([k]) => !host.phone || !['panel', 'quick', 'pet', 'access', 'keys', 'safety', 'links'].includes(k));
 // rows about the computer itself; the phone app leaves them out
-const PC_ROWS = new Set(host.phone ? ['Гучність ноутбука', 'Тепло екрана', 'Щовечора о 19:00', 'Скайнет сам підказує', 'Скайнет вивчає мене', 'Enter надсилає', 'Ширина розмови', 'Фон рухається', 'Щільність бічної панелі', 'Попередній інтерфейс', 'Живе на робочому столі', 'Підказує', 'Сидить на місці', 'Розмір маскота'] : []);
+const PC_ROWS = new Set(host.phone ? ['Гучність ноутбука', 'Тепло екрана', 'Щовечора о 19:00', 'Скайнет сам підказує', 'Скайнет вивчає мене', 'Enter надсилає', 'Ширина розмови', 'Фон рухається', 'Щільність бічної панелі', 'Попередній інтерфейс'] : []);
 const pcOnly = (html) => (host.phone ? '' : html);
 const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'];
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
@@ -34,7 +36,6 @@ const NEED = '<p class="muted need">Це працює в додатку на н�
 const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
   'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
-  'Живе на робочому столі': 'monitor', 'Підказує': 'message-square', 'Сидить на місці': 'house', 'Розмір маскота': 'maximize-2',
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
   'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
@@ -89,13 +90,7 @@ const VIEW = {
     ${row('Годинник', '', sw('isleClock'), 'острівець час')}
     ${row('Секунди', '', sw('isleSeconds'), 'острівець час')}
     ${row('Погода', '', sw('isleWeather'), 'острівець температура')}
-    ${row('Батарея', '', sw('isleBattery'), 'острівець заряд')}
-    <h3>Маскот</h3>
-    ${row('Живе на робочому столі', 'Ходить порталами, сидить на вікнах, танцює під музику. Права кнопка миші на ньому: меню', sw('pet'), 'маскот пет персонаж робочий стіл')}
-    ${row('Підказує', 'Каже про справи й результат, питає дозволу, приймає файли', sw('petTalk'), 'маскот бульбашка помагає')}
-    ${row('Сидить на місці', 'Не ходить по екрану сам', sw('petStay'), 'маскот не гуляти')}
-    ${row('Розмір маскота', '', seg('petSize', [['s', 'Малий'], ['m', 'Звичний'], ['l', 'Великий']]), 'маскот масштаб')}
-`,
+    ${row('Батарея', '', sw('isleBattery'), 'острівець заряд')}`,
   chat: () => `${row('Enter надсилає', 'Інакше надсилає Ctrl+Enter, а Enter переносить рядок', sw('enterSends'), 'клавіша відправити')}
     ${row('Розмір тексту в чаті', '', range('data-num="chatSize"', pref('chatSize'), 13, 22, 1, ''), 'шрифт')}
     ${row('Ширина розмови', '', seg('chatWidth', [['normal', 'Звична'], ['wide', 'На все вікно']]), 'широкий')}
@@ -130,8 +125,9 @@ const VIEW = {
     ${pcOnly(`<h3>Коли питати дозволу</h3>${slot('perm')}
     <h3>Що може, а що ні</h3><div data-board="tools" data-words="інструменти дії дозволи заборонити"></div>`)}`,
   access: () => `<h3>Куди йому можна заходити</h3><div data-board="folders" data-words="теки папки доступ заборонені дозволені"></div>${slot('access')}<h3>Де шукати документи</h3>${slot('folders')}`,
-  keys: () => `<h3>Кнопки миші й клавіші</h3><div data-board="quick" data-words="призначити бінд меню швидких дій зона субтитри диктування запис виділений текст переписати файли конвертер кільце миша бокова кнопка буфер історія копіювань рядок"></div>
-    <h3>Уся клавіатура</h3><div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
+  quick: () => `<div data-board="quick" data-words="кнопки миші клавіші свої дії сценарії на кнопку приколи звук призначити бінд меню швидких дій зона субтитри диктування запис виділений текст переписати файли конвертер кільце миша бокова кнопка буфер історія копіювань рядок"></div>`,
+  pet: () => '<div data-board="pet" data-words="маскот пет персонаж ім’я звати робочий стіл гуляє сидить бульбашка підказує розмір танець реакція рух"></div>',
+  keys: () => `<h3>Уся клавіатура</h3><div data-board="keys" data-words="клавіатура комбінації хоткеї"></div>
     ${row('Швидкі клавіші', 'Ctrl+B панель, Ctrl+1…9 розділи, Ctrl+кома налаштування', sw('hotkeys'), 'клавіатура комбінації')}
     ${row('Пошук усюди', 'Працює завжди', '<kbd>Ctrl K</kbd>', 'клавіатура пошук')}`,
   safety: () => `<h3>Замок на вікні</h3>
@@ -155,10 +151,10 @@ const VIEW = {
 };
 
 /* The first screen: every section shows itself with a small moving picture. */
-const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
+const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', quick: 'кнопки, сценарії, своє', pet: 'ім’я, рухи, реакції', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
   agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', safety: 'замок і дозволи', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
 const ART = {
-  look: () => '', panel: () => '<i></i><i></i>', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
+  look: () => '', panel: () => '<i></i><i></i>', quick: () => `<svg viewBox="0 0 260 260">${[0, 1, 2, 3, 4, 5].map((i) => `<path style="--i:${i}" d="${slice(130, i, 6, 52, 122, 14)}"/>`).join('')}</svg>`, pet: () => '<img src="mascot.webp" alt="">', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   keys: () => '<i></i>'.repeat(8), safety: () => `${icon('shield', 42, 1.6)}<i></i>`,
   models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
@@ -316,12 +312,14 @@ export const settings = { mount(main) {
   function boards() {
     $$('[data-board]', view()).forEach((b) => {
       const k = b.dataset.board;
-      const made = k === 'folders' ? folderBoard(b, { pickFolder, changed: () => fill('access') }) : k === 'tools' ? toolBoard(b) : k === 'quick' ? quickBoard(b, { flows: flows.all }) : keyBoard(b, { flows: flows.all() });
+      const made = k === 'folders' ? folderBoard(b, { pickFolder, changed: () => fill('access') }) : k === 'tools' ? toolBoard(b) : k === 'quick' ? quickBoard(b, { flows: flows.all }) : k === 'pet' ? petBoard(b) : keyBoard(b, { flows: flows.all() });
+      if (k === 'keys') loadBinds(flows.all);
       made?.catch?.((e) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     });
   }
   const sized = new ResizeObserver(() => glide());
-  setTimeout(() => { const want = sessionStorage.getItem('sk-settings'); sessionStorage.removeItem('sk-settings'); if (alive && want && !page) open(want); }, 60);
+  const wanted = () => { const want = sessionStorage.getItem('sk-settings'); sessionStorage.removeItem('sk-settings'); if (alive && want) open(want); };
+  setTimeout(wanted, 60);
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
   main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;
@@ -457,6 +455,6 @@ export const settings = { mount(main) {
   };
   body();
   sized.observe(view());
-  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), off = () => { offHost(); offEars(); offVoice(); };
+  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), offPage = on('settings-page', wanted), off = () => { offPage(); offHost(); offEars(); offVoice(); };
   return () => { alive = false; sized.disconnect(); off(); main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };

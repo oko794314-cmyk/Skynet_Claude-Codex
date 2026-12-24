@@ -14,6 +14,8 @@ import { music } from './music.js';
 import { apps } from './apps.js';
 import { log } from './log.js';
 import { live } from './agent-live.js';
+import { playSound } from './jingle.js';
+import { petMove, petEvent } from './pet.js';
 import { notes } from '../tabs/notes.js';
 import * as modesTab from '../tabs/modes.js';
 import { fresh as homeStart } from '../tabs/home.js';
@@ -177,6 +179,10 @@ const NEWS = {
 NEWS['quick.note'] = ({ text }) => say({ icon: 'zap', text, always: true });
 NEWS['quick.chat'] = () => openTab('chat');
 NEWS['quick.run'] = ({ id }) => { const s = flows.all().find((x) => x.id === id); if (s) runRemote(s); };
+NEWS['quick.say'] = ({ text }) => { say({ icon: 'sparkles', text: `Передав агенту: ${text}`.slice(0, 120), always: true }); sendToChat(text); };
+NEWS['quick.sound'] = ({ sound }) => playSound(sound);
+NEWS['quick.pet'] = ({ move }) => petMove(move);
+NEWS['quick.event'] = ({ on: what }) => petEvent(what);
 
 /** Skynet speaks first. It only offers: nothing happens until the person presses the button. */
 NEWS.suggest = ({ id, icon, text, act, yes, brief }) => {

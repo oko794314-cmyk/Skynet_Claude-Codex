@@ -350,3 +350,91 @@ def test_exact_and_events_survive_saving():
            "triggers": {"phrases": ["гра"], "exact": True, "events": [{"on": "app_open", "app": "CS2"}]}}
     t = clean_scenario(raw)["triggers"]
     assert t["exact"] is True and t["events"] == [{"on": "app_open", "app": "CS2"}]
+
+
+# ---- own actions, scenarios on buttons ----
+
+OWN = {"id": "m1", "name": "Мут", "icon": "mic", "color": "#8fc1e3", "kind": "keys", "value": "Ctrl + Shift + M", "menu": True, "pet": True}
+
+
+def told(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
+    from skynet.tools import appctl
+
+    out: list[tuple[str, dict]] = []
+    monkeypatch.setattr(appctl, "tell", lambda kind, data: out.append((kind, data)))
+    return out
+
+
+def test_own_actions_are_checked_saved_and_done(client, monkeypatch):
+    q, news, pressed = client.app.state.quick, told(monkeypatch), []
+    bad = [{"value": ""}, {"kind": "keys", "value": "ctrl+ї"}, {"kind": "pet", "value": "fly"}, {"kind": "sound", "value": "file:../x.mp3"}, {"kind": "run"}, {"id": "../x"}]
+    for change in bad:
+        assert client.put("/quick/settings", json={"mine": [{**OWN, **change}]}).status_code == 400
+    s = client.put("/quick/settings", json={"mine": [OWN, {**OWN, "id": "m2", "name": "Танець", "kind": "pet", "value": "dance", "color": "red;}", "icon": "<b>"}],
+                                            "binds": [{"on": "f9", "do": "my:m1"}, {"on": "f8", "do": "ring"}]}).json()
+    assert s["mine"][0]["value"] == "ctrl+shift+m" and s["mine"][1]["icon"] == "star" and s["mine"][1]["color"].startswith("#")
+    pages = client.get("/quick/now/ring").json()["pages"]
+    assert [p["name"] for p in pages] == ["Дії", "Сценарії", "Моє"] and [x["id"] for x in pages[2]["slots"]] == ["my:m1", "my:m2"]
+    assert pages[2]["slots"][0]["key"] == "f9"
+    monkeypatch.setattr(service.mine, "press_keys", pressed.append)
+    q.fire("f9")
+    assert client.post("/quick/press", json={"do": "my:m2"}).json() == {"ok": True}
+    assert pressed == ["ctrl+shift+m"] and news == [("quick.pet", {"move": "celebrate"}), ("quick.pet", {"move": "dance"})]
+    assert service.Quick(q.path.parent, list, print).set["mine"] == q.set["mine"]  # after a restart
+    s = client.put("/quick/settings", json={"mine": s["mine"][1:]}).json()  # its button goes with it
+    assert [b["do"] for b in s["binds"]] == ["ring"]
+    assert client.post("/quick/press", json={"do": "my:m1"}).status_code == 400
+
+
+def test_open_knows_a_site_a_folder_and_a_program():
+    from skynet_core.quick.mine import keys_vk, target
+
+    assert [target(v)[0] for v in ("discord.com", "https://a.b/c?d=1", "steam://run/730", "C:\\Games\\x.exe", "завантаження", "Discord", "setup.exe", "Counter-Strike 2")] == \
+        ["link", "link", "link", "path", "path", "app", "app", "app"]
+    assert target("youtube.com/feed")[1] == "https://youtube.com/feed"
+    assert target("javascript:alert(1)")[0] == "app" and target("file:///c:/x")[0] == "app"
+    assert keys_vk("ctrl+shift+f12") == [0x11, 0x10, 0x7B]
+
+
+def test_own_sound_is_kept_and_served(client):
+    assert client.post("/quick/sounds?name=a.exe", content=b"x").status_code == 400
+    value = client.post("/quick/sounds?name=Бум.MP3", content=b"ID3abc").json()["sound"]
+    assert client.put("/quick/settings", json={"mine": [{**OWN, "kind": "sound", "value": value}]}).status_code == 200
+    r = client.get(f"/quick/sounds/{value[5:]}")
+    assert r.content == b"ID3abc" and r.headers["content-type"] == "audio/mpeg"
+    assert client.get("/quick/sounds/..%2Fquick.json").status_code in (400, 404)
+
+
+def test_scenario_button_asks_shows_its_step_and_stops(client, monkeypatch):
+    q, news, notes = client.app.state.quick, told(monkeypatch), []
+    monkeypatch.setattr(service.CONTROL, "signal", lambda s: notes.append(s.get("text")))
+    raw = {"name": "Мій старт", "nodes": [{"id": "a", "type": "start"}, {"id": "b", "type": "wait", "name": "Чекаю", "params": {"seconds": 30}}, {"id": "c", "type": "wait", "params": {"seconds": 1}}],
+           "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}]}
+    sid = client.post("/scenarios", json=raw).json()["id"]
+    s = client.put("/quick/settings", json={"flows": {sid: {"icon": "briefcase", "sure": True}, "gone": {"menu": False}}, "binds": [{"on": "f8", "do": f"sc:{sid}"}]}).json()
+    f = next(x for x in s["flows"] if x["id"] == sid)
+    assert (f["icon"], f["sure"], f["menu"], f["live"], len(f["steps"])) == ("briefcase", True, True, False, 2) and "gone" not in q.set["flows"]
+    q.fire("f8")
+    assert news == [] and "Натисни ще раз" in notes[-1]
+    q.fire("f8")
+    assert news == [("quick.run", {"id": sid})]
+    run = client.post(f"/scenarios/{sid}/run", json={"text": ""}).json()["run_id"]
+    for _ in range(100):
+        live = client.get("/quick/live").json()["live"]
+        if live and live["at"]:
+            break
+        time.sleep(0.02)
+    assert (live["id"], live["name"], live["at"], live["total"]) == (f"sc:{sid}", "Чекаю", 1, 2)
+    slot = next(x for x in q.pages()[1]["slots"] if x["id"] == f"sc:{sid}")
+    assert slot["live"] and slot["risky"]
+    client.put("/quick/settings", json={"flows": {sid: {"twice": False}}})
+    q.fire("f8")
+    assert "уже виконується" in notes[-1] and q.set["flows"][sid]["icon"] == "briefcase"  # the rest of its look stays
+    client.put("/quick/settings", json={"flows": {sid: {"twice": True}}})
+    q.fire("f8")
+    for _ in range(100):
+        if client.get(f"/runs/{run}").json()["status"] != "running":
+            break
+        time.sleep(0.02)
+    assert client.get(f"/runs/{run}").json()["status"] == "cancelled" and client.get("/quick/live").json()["live"] is None
+    assert news == [("quick.run", {"id": sid})]

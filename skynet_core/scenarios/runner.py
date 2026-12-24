@@ -77,6 +77,9 @@ class ScenarioRunner:
         self._hotkeys: dict[str, tuple[str, Callable[[], None]]] = {}  # spec -> (scenario id, remove)
         self._hk_ids = itertools.count(100)  # ids 1 and 2 are Stop and the agent zone
         self.loop: asyncio.AbstractEventLoop | None = None
+        self.progress: dict[str, dict[str, Any]] = {}  # running scenario id -> its step: {name, type, at, total}
+        self._runs: dict[str, Any] = {}
+        self.silent: Callable[[str], bool] = lambda sid: False  # the person does not want its steps in the island
         self.service.on_change = self.sync_hotkeys
         self._core: Any = None
 
@@ -172,7 +175,16 @@ class ScenarioRunner:
 
             return await ask_in_window(run, question)
 
+        steps = {n["id"]: n for n in scenario.get("nodes", []) if n["type"] not in ("start", "hotkey", "comment")}
+        seen: set[str] = set()
+
         async def event(kind: str, payload: dict[str, Any]) -> None:
+            n = steps.get(str(payload.get("node"))) if kind == "scenario.node" else None
+            if n is not None and payload.get("status") == "running":  # «step 2 of 5», for the island and the quick menu
+                seen.add(n["id"])
+                now = {"name": str(n.get("name") or ""), "type": str(n["type"]), "at": len(seen), "total": len(steps)}
+                self.progress[str(scenario.get("id") or run.id)] = now
+                payload = {**payload, **now}
             run.emit(kind, payload)
 
         async def sleep(sec: float) -> None:
@@ -213,7 +225,8 @@ class ScenarioRunner:
         from ..desktop_api import Run
 
         inputs = {"text": "", "rest": "", "trigger": trigger, **(inputs or {})}
-        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}", title=f"Сценарій «{scenario['name']}»")
+        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}", title=f"Сценарій «{scenario['name']}»",
+                  quiet=self.silent(str(scenario.get("id") or "")))
         self.state["runs"][run.id] = run
         sid = str(scenario.get("id") or run.id)
         core = self.core()
@@ -227,6 +240,8 @@ class ScenarioRunner:
 
         async def go() -> None:
             self._active.add(sid)
+            self._runs[sid] = run
+            self.progress[sid] = {"name": "", "type": "", "at": 0, "total": 0}
             text = ""
             try:
                 async with self.lock:  # one thing drives the PC at a time, the agent or a scenario
@@ -255,6 +270,8 @@ class ScenarioRunner:
                 run.emit("error", {"message": f"{type(e).__name__}: {str(e)[:300]}"})
             finally:
                 self._active.discard(sid)
+                self._runs.pop(sid, None)
+                self.progress.pop(sid, None)
                 for fut in run.approvals.values():
                     if not fut.done():
                         fut.set_result(False)
@@ -265,6 +282,23 @@ class ScenarioRunner:
 
     def is_running(self, sid: str) -> bool:
         return sid in self._active
+
+    def stop(self, sid: str) -> bool:
+        """The same as «Стоп» in the window, from any thread. Another task that drives the PC meanwhile goes on."""
+        run, loop = self._runs.get(sid), self.loop
+        if run is None or loop is None:
+            return False
+
+        def now() -> None:
+            if self.state.get("run") is run:
+                CONTROL.stop()
+                if run.on_cancel:
+                    run.on_cancel()
+            if run.task is not None:
+                run.task.cancel()
+
+        loop.call_soon_threadsafe(now)
+        return True
 
     def chat_hook(self, text: str) -> Any:
         """A chat message that matches a scenario's phrase starts that scenario instead of the model. «збери ігровий

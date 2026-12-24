@@ -37,10 +37,11 @@ def test_shell_never_reads_titles_of_other_windows():
 
 
 def test_app_starts_the_pet_and_settings_turn_it_off():
-    main, prefs, settings = (_read("ui", "v2", *p) for p in (("main.js",), ("core", "prefs.js"), ("tabs", "settings.js")))
+    main, prefs, settings = (_read("ui", "v2", *p) for p in (("main.js",), ("core", "prefs.js"), ("tabs", "pet-set.js")))
     assert "startPet()" in main and "pet: true" in prefs
     for key in ("pet", "petTalk", "petStay"):
-        assert f"sw('{key}')" in settings
+        assert f"pref('{key}')" in settings and key in settings
+    assert "petBoard(b)" in _read("ui", "v2", "tabs", "settings.js")
     assert 'data-m="hide"' in _read("ui", "pet.html")
 
 

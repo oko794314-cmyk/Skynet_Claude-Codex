@@ -260,7 +260,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from skynet.tools import appctl
 
     quick = Quick(cfg.data_dir, scenarios.service.list, lambda sid: appctl.tell("quick.run", {"id": sid}), chat_model,
-                  running=lambda: set(ears.on), stop_key=cfg.stop_hotkey)
+                  running=lambda: set(ears.on), stop_key=cfg.stop_hotkey, flow_state=lambda: dict(scenarios.progress), stop_flow=scenarios.stop)
+    scenarios.silent = lambda sid: not quick.flow(sid)["show"]
     app.state.quick = quick
     app.include_router(quick_router(quick, scenarios))
 
