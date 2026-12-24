@@ -1,5 +1,6 @@
 // Scenarios: first the list of what you already have, then the node editor of one of them.
 // Same node types, ports and saved format as the core. In a browser a small runner walks the graph here.
+import { forget } from '../core/cloud-sync.js';
 import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on, emit } from '../core/lib.js';
 import { head, btn, mascot, ask, choose } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
@@ -136,7 +137,7 @@ export function mount(main) {
   function removeScenario(s) {
     const i = list.indexOf(s); list.splice(i, 1);
     if (running?.sc === s) halt();
-    if (host.real && !/^ex/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').catch((e) => toast(e.message)); else flows.save(list);
+    if (host.real && !/^ex/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').then(() => forget('scenario', s.id)).catch((e) => toast(e.message)); else flows.save(list);
     showList();
     toast(`«${s.name}» видалено`, { label: 'Повернути', run: () => { if (host.real) s.id = `new${uid()}`; list.splice(i, 0, s); save(s); if (!sc) showList(); } });
   }
