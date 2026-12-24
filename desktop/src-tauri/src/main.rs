@@ -568,7 +568,8 @@ fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
             .build();
         if let Ok(w) = built {
             let _ = w.set_position(*monitor.position());
-            let _ = w.set_size(*monitor.size());
+            // one pixel short of the screen: a window over all of it makes Windows push an auto-hidden taskbar underneath
+            let _ = w.set_size(tauri::PhysicalSize::new(monitor.size().width, monitor.size().height.saturating_sub(1)));
             let _ = w.set_ignore_cursor_events(true);
             exclude_from_capture(&w);
         }

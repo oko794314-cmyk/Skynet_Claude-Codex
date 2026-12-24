@@ -103,3 +103,15 @@ def test_a_store_program_is_known_by_its_window_title():
     steps = rec.stop()
     assert [(s["kind"], s["value"]) for s in steps[:1]] == [("app", "Калькулятор")]
     assert json.loads(steps[1]["value"])["app"] == "store:калькулятор"
+
+
+def test_a_recorded_show_can_be_saved_as_a_scenario(tmp_path):
+    from skynet_core.scenarios.runner import JsonList
+    from skynet_core.scenarios.service import ScenarioService
+
+    service = ScenarioService(JsonList(tmp_path / "s.json"), JsonList(tmp_path / "h.json"))
+    nodes = [{"id": "n0", "type": "start"}, {"id": "n1", "type": "act:app", "params": {"value": "Калькулятор"}},
+             {"id": "n2", "type": "wait", "params": {"seconds": 3}},
+             {"id": "n3", "type": "act:click", "params": {"value": json.dumps({"app": "store:калькулятор", "x": 1, "y": 2})}}]
+    saved = service.save({"name": "Показав", "nodes": nodes, "edges": []})
+    assert [n["type"] for n in saved["nodes"]] == ["start", "act:app", "wait", "act:click"]

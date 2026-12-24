@@ -111,7 +111,11 @@ export const showonce = { mount(main) {
       return wait ? [{ type: 'wait', params: { seconds: wait } }, one] : [one];
     });
     const nodes = [{ id: 'n0', type: 'start', name: '', x: 40, y: 120, params: {} }, ...acts.map((x, i) => ({ id: `n${i + 1}`, name: '', x: 40 + 250 * (i + 1), y: 120 + (i % 2) * 90, ...x }))];
-    flows.save([{ id: `new${uid()}`, name, nodes, edges: nodes.slice(1).map((n, i) => ({ id: uid(), from: nodes[i].id, port: 'out', to: n.id })), triggers: { phrases: [name.toLowerCase()] } }, ...flows.all()]);
+    const made = { id: `new${uid()}`, name, nodes, edges: nodes.slice(1).map((n, i) => ({ id: uid(), from: nodes[i].id, port: 'out', to: n.id })), triggers: { phrases: [name.toLowerCase()] } };
+    if (host.real) { // the recording is kept until the core has really taken it
+      try { await api('/scenarios', 'POST', made); } catch (e) { toast(e.message); return; }
+      emit('scenarios');
+    } else flows.save([made, ...flows.all()]);
     store.set('rec-done', null); log.add('clapperboard', `Навчив сценарію «${name}»`); openTab('flows'); toast('Готово. Ось твій сценарій');
   }
   main.onclick = async (e) => {

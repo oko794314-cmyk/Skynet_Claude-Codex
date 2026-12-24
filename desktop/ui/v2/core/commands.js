@@ -9,7 +9,7 @@ import { knobs } from './knobs.js';
 import { weather } from './weather.js';
 import { openTab, say, tabName, tabIds } from './shell.js';
 import { timer } from './timer.js';
-import { quiet } from './actions.js';
+import { quiet, run as runAct } from './actions.js';
 import { music } from './music.js';
 import { apps } from './apps.js';
 import { log } from './log.js';
@@ -178,6 +178,8 @@ const NEWS = {
 /* the small window over all programs: a slot of the ring, a finished conversion */
 NEWS['quick.note'] = ({ text }) => say({ icon: 'zap', text, always: true });
 NEWS['quick.chat'] = () => openTab('chat');
+// a block of a running scenario that the window does itself
+NEWS.act = ({ kind, value }) => runAct({ kind, value: ['volume', 'warmth', 'timer'].includes(kind) ? +value || 0 : value });
 NEWS['quick.run'] = ({ id }) => { const s = flows.all().find((x) => x.id === id); if (s) runRemote(s); };
 NEWS['quick.say'] = ({ text }) => { say({ icon: 'sparkles', text: `Передав агенту: ${text}`.slice(0, 120), always: true }); sendToChat(text); };
 NEWS['quick.sound'] = ({ sound }) => playSound(sound);

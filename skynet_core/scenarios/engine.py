@@ -314,6 +314,8 @@ class ScenarioEngine:
         nid = str(node["id"])
         if t.startswith("tool:"):
             return await self._tool(t[5:], p, nid, ctx)
+        if t.startswith("act:"):
+            return await self._act(t[4:], p, ctx)
         if t in ("start", "hotkey", "comment", "merge"):
             return NodeResult(None)
         if t == "result":
@@ -444,6 +446,27 @@ class ScenarioEngine:
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 raise NodeError(f"{exc}") from exc
         raise NodeError(f"Невідомий тип вузла «{t}»")
+
+    async def _act(self, kind: str, p: dict[str, Any], ctx: Ctx) -> NodeResult:
+        """What the window does (volume, a program from «Головна») is sent to it; the mouse and keys are pressed here."""
+        value = p.get("value")
+        if kind in ("click", "drag", "keys"):
+            if ctx.scenario.get("author") != "user":  # the agent must not write itself clicks that skip its questions
+                raise NodeError("Мишку й клавіші виконує лише сценарій, який записав або зберіг ти сам")
+            from .. import recorder
+
+            try:
+                if kind == "keys":
+                    await asyncio.to_thread(recorder.press, to_text(value))
+                else:
+                    await asyncio.to_thread(recorder.replay, json.loads(to_text(value)))
+            except (ValueError, KeyError, TypeError, RuntimeError) as e:
+                raise NodeError(str(e)) from None
+        else:
+            from skynet.tools import appctl
+
+            appctl.tell("act", {"kind": kind, "value": value})
+        return NodeResult(None)
 
     async def _tool(self, name: str, p: dict[str, Any], nid: str, ctx: Ctx) -> NodeResult:
         args = {k: v for k, v in p.items() if k != "onError" and v != "" and v is not None}
