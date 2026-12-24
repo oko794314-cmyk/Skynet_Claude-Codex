@@ -77,3 +77,10 @@ def test_snow_never_takes_the_mouse_or_reads_other_windows():
     assert "set_ignore_cursor_events(true)" in shell and "set_ignore_cursor_events(false)" not in shell
     assert "focusable(false)" in shell and "GetWindowText" not in shell
     assert "snow" not in json.loads(_read("src-tauri", "capabilities", "popout.json"))["windows"]  # сторінці снігу команди не потрібні
+
+
+def test_maximized_window_does_not_count_as_a_game():
+    """З панеллю завдань, що ховається сама, розгорнуте вікно накриває весь екран: сніг і маскот мають лишатися."""
+    pet = _read("src-tauri", "src", "pet.rs")
+    body = pet[pet.index("pub fn fullscreen(m: Rect"):]
+    assert "!maximized(h)" in body[:body.index("\n    }")]

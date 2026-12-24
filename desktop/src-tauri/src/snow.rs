@@ -147,8 +147,10 @@ fn live(window: tauri::WebviewWindow, me: u64) {
         }
         if raised.elapsed() > Duration::from_secs(4) {
             raised = Instant::now();
-            // сніг — під острівцем, маскотом і сповіщеннями, але над програмами
-            match app.get_webview_window("island").and_then(|i| os::id(&i)) {
+            // сніг — під острівцем, маскотом, сповіщеннями й панеллю завдань (вона може виїжджати знизу), але над програмами
+            let mut ours = pet::helpers(&app);
+            ours.retain(|h| Some(*h) != os::id(&window));
+            match os::lowest(&ours) {
                 Some(above) => os::under(&window, above),
                 None => {
                     let _ = window.set_always_on_top(true);
