@@ -241,6 +241,12 @@ fn world(app: &tauri::AppHandle, window: &tauri::WebviewWindow, pet: (i32, i32))
     ))
 }
 
+/// Чи має вікно звичайну рамку: заголовок або край, за який тягнуть (програми з власним заголовком лишають хоча б його).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn framed(style: i32, caption: i32, thick: i32) -> bool {
+    style & caption == caption || style & thick != 0
+}
+
 pub type Rect = (i32, i32, i32, i32); // x, y, ширина, висота
 
 #[cfg(windows)]
@@ -279,6 +285,10 @@ pub mod os {
         fn DwmGetWindowAttribute(h: isize, attr: u32, out: *mut core::ffi::c_void, size: u32) -> i32;
     }
     const GWL_EXSTYLE: i32 = -20;
+    const GWL_STYLE: i32 = -16;
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_THICKFRAME: i32 = 0x0004_0000;
+    const WS_EX_TOPMOST: i32 = 0x8;
     const WS_EX_TOOLWINDOW: i32 = 0x80;
     const WS_EX_TRANSPARENT: i32 = 0x20;
     const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
@@ -408,10 +418,30 @@ pub mod os {
             .collect()
     }
 
+    /// Розгорнуте звичайне вікно. Коли панель завдань ховається сама, воно теж накриває весь екран, але це не гра:
+    /// ігри й відео на весь екран рамки не мають (браузер на F11 її знімає).
+    fn maximized(h: isize) -> bool {
+        let style = unsafe { GetWindowLongW(h, GWL_STYLE) };
+        super::framed(style, WS_CAPTION, WS_THICKFRAME) && unsafe { IsZoomed(h) } != 0
+    }
+
+    /// Найнижче з вікон, що лежать поверх програм: наші службові та панель завдань. Під ним і місце снігу.
+    pub fn lowest(ours: &[isize]) -> Option<isize> {
+        let mut all: Vec<isize> = Vec::with_capacity(256);
+        unsafe { EnumWindows(collect, &mut all as *mut Vec<isize> as isize) };
+        all.into_iter().rfind(|h| (ours.contains(h) || taskbar(*h)) && unsafe { GetWindowLongW(*h, GWL_EXSTYLE) } & WS_EX_TOPMOST != 0)
+    }
+
+    fn taskbar(h: isize) -> bool {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(h, buf.as_mut_ptr(), 64) }.max(0) as usize;
+        String::from_utf16_lossy(&buf[..n]) == "Shell_TrayWnd"
+    }
+
     /// Активне вікно займає весь екран разом із панеллю завдань: гра, відео, презентація.
     pub fn fullscreen(m: Rect, skip: &[isize]) -> bool {
         let h = unsafe { GetForegroundWindow() };
-        h != 0 && !skip.contains(&h) && !shell(h) && frame(h).is_some_and(|r| r.0 <= m.0 && r.1 <= m.1 && r.0 + r.2 >= m.0 + m.2 && r.1 + r.3 >= m.1 + m.3)
+        h != 0 && !skip.contains(&h) && !shell(h) && !maximized(h) && frame(h).is_some_and(|r| r.0 <= m.0 && r.1 <= m.1 && r.0 + r.2 >= m.0 + m.2 && r.1 + r.3 >= m.1 + m.3)
     }
 }
 
@@ -425,6 +455,9 @@ pub mod os {
         let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
     pub fn under(_w: &tauri::WebviewWindow, _above: isize) {}
+    pub fn lowest(_ours: &[isize]) -> Option<isize> {
+        None
+    }
     pub fn cursor() -> Option<(i32, i32)> {
         None
     }
@@ -451,7 +484,16 @@ pub mod os {
 
 #[cfg(test)]
 mod tests {
-    use super::Beat;
+    use super::{framed, Beat};
+
+    #[test]
+    fn a_maximized_program_is_not_a_game() {
+        let framed = |style: u32| framed(style as i32, 0x00C0_0000, 0x0004_0000);
+        assert!(framed(0x15CF_0000)); // розгорнутий Блокнот
+        assert!(framed(0x1507_0000)); // програма з власним заголовком
+        assert!(!framed(0x9400_0000)); // гра без рамки
+        assert!(!framed(0x1500_0000)); // розгорнуте вікно, з якого браузер зняв рамку для F11
+    }
 
     #[test]
     fn hears_every_drum_and_not_the_hum() {
