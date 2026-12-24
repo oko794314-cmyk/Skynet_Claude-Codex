@@ -115,3 +115,15 @@ def test_a_recorded_show_can_be_saved_as_a_scenario(tmp_path):
              {"id": "n3", "type": "act:click", "params": {"value": json.dumps({"app": "store:калькулятор", "x": 1, "y": 2})}}]
     saved = service.save({"name": "Показав", "nodes": nodes, "edges": []})
     assert [n["type"] for n in saved["nodes"]] == ["start", "act:app", "wait", "act:click"]
+
+
+def test_the_window_draft_id_is_not_kept(tmp_path):
+    from skynet_core.scenarios.runner import JsonList
+    from skynet_core.scenarios.service import ScenarioService
+
+    store = JsonList(tmp_path / "s.json")
+    service = ScenarioService(store, JsonList(tmp_path / "h.json"))
+    saved = service.save({"id": "newabc", "name": "Показав", "nodes": [{"id": "n0", "type": "start"}], "edges": []})
+    assert not saved["id"].startswith("new")
+    store.save([{**saved, "id": "newold"}])
+    assert not ScenarioService(store, JsonList(tmp_path / "h.json")).list()[0]["id"].startswith("new")

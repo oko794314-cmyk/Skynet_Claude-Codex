@@ -136,7 +136,7 @@ export function mount(main) {
   function removeScenario(s) {
     const i = list.indexOf(s); list.splice(i, 1);
     if (running?.sc === s) halt();
-    if (host.real && !/^(new|ex)/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').catch((e) => toast(e.message)); else flows.save(list);
+    if (host.real && !/^ex/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').catch((e) => toast(e.message)); else flows.save(list);
     showList();
     toast(`«${s.name}» видалено`, { label: 'Повернути', run: () => { if (host.real) s.id = `new${uid()}`; list.splice(i, 0, s); save(s); if (!sc) showList(); } });
   }
