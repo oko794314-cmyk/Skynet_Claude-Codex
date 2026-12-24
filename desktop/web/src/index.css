@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #0b0b10;
+  --color-border: #26262f;
+  --animate-rise: rise .45s ease both;
+  @keyframes rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+}
+
+html, body, #root { min-height: 100%; }
+body { margin: 0; background: var(--color-background); color: #ececf1; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

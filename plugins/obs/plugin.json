@@ -1,0 +1,59 @@
+{
+ "id": "obs",
+ "name": "OBS",
+ "description": "Запис, сцени й звук в OBS Studio",
+ "version": "2",
+ "letter": "O",
+ "apps": [
+  "obs",
+  "обс",
+  "трансляція",
+  "запис екрана"
+ ],
+ "permissions": [
+  "media",
+  "screen"
+ ],
+ "category": "Ігри й розваги",
+ "icon": "clapperboard",
+ "color": "#b5bcc6",
+ "secrets": [
+  {
+   "name": "OBS_WEBSOCKET_PASSWORD",
+   "label": "Пароль WebSocket з OBS"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "obs-mcp"
+  ],
+  "env": {
+   "OBS_WEBSOCKET_PASSWORD": "${OBS_WEBSOCKET_PASSWORD}"
+  },
+  "prefer": [
+   "obs-get-scene-list",
+   "obs-get-current-scene",
+   "obs-set-current-scene",
+   "obs-get-record-status",
+   "obs-start-record",
+   "obs-stop-record",
+   "obs-get-stream-status",
+   "obs-start-stream",
+   "obs-stop-stream",
+   "obs-get-input-list",
+   "obs-toggle-input-mute",
+   "obs-set-input-volume"
+  ],
+  "closed": "OBS закритий або в ньому не увімкнено WebSocket. Відкрий OBS і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "В OBS: Інструменти → Налаштування WebSocket-сервера → увімкни",
+  "Там же «Показати дані підключення»: скопіюй пароль сюди"
+ ],
+ "ideas": [
+  "Почни запис",
+  "Перемкни на сцену з грою"
+ ]
+}

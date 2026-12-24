@@ -1,0 +1,9 @@
+{
+  "name": "skynet-mascot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/mascot.js --bundle --minify --format=esm --charset=utf8 --legal-comments=inline --outfile=../ui/mascot/mascot.js"
+  },
+  "devDependencies": { "esbuild": "0.28.2", "three": "0.188.0" }
+}

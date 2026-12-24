@@ -1,0 +1,28 @@
+{
+ "id": "git",
+ "name": "Git",
+ "description": "Історія, зміни й коміти в проєктах на цьому ПК",
+ "version": "2",
+ "letter": "G",
+ "apps": [
+  "git",
+  "гіт",
+  "коміт",
+  "коміти"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "category": "Для розробки",
+ "icon": "git-branch",
+ "color": "#f0b486",
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "mcp-server-git"
+  ]
+ },
+ "ideas": [
+  "Що я змінив у проєкті сьогодні?"
+ ]
+}

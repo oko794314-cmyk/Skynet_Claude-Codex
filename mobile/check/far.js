@@ -1,0 +1,52 @@
+// The whole way on Google's emulator: an account made on the phone, a computer added by a code, and the computer run from the phone.
+//   npx firebase-tools emulators:exec --only auth,database --project demo-skynet "node mobile/check/far.js [folder for pictures] [two JPEGs of a screen]"
+const P = require('./phone.js'), { spawn } = require('child_process'), path = require('path'), shots = process.argv[2];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));let bad=0;const ok=(n,y,m='')=>{if(!y)bad++;console.log(y?'  ok':'FAIL',n,y?'':m)};
+const until=async(f,ms=15000)=>{for(const t=Date.now();Date.now()-t<ms;await wait(150)){const x=await f().catch(()=>0);if(x)return x}return null};
+(async()=>{
+const site=await P.serve({url:'http://127.0.0.1:5005',apiKey:'k',databaseURL:'http://127.0.0.1:9000?ns=demo-skynet-default-rtdb',emulator:'http://127.0.0.1:9099'}),b=await P.chromium.launch(),phone={};
+const {page}=await P.openPhone(b,`http://127.0.0.1:${site.address().port}/`,phone);
+const tab=id=>page.evaluate(async t=>(await import('/core/shell.js')).openTab(t),id),shot=async n=>{await page.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));if(shots)await page.screenshot({path:path.join(shots,`f-${n}.png`)})},text=q=>page.textContent(q);
+await wait(600);await shot('0-welcome');
+await page.fill('.welcome [name=n]','Світ');await page.click('.welcome .btn.main');
+await tab('pc');await wait(800);await shot('1-out');
+await tab('defense');await wait(600);await shot('2-defense');
+await tab('account');await wait(1500);await shot('3-account');
+console.log('   account text:',(await text('.gate')).replace(/\s+/g,' '));
+const mail=`x${Date.now()}@example.com`;await page.fill('.gate [name=email]',mail);await page.fill('.gate [name=password]','довга фраза для входу 7');await page.click('.gate .btn.main');
+await until(()=>text('.gate').then(t=>/надіслав лист/.test(t)));
+const codes=(await(await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-skynet/oobCodes')).json()).oobCodes;await fetch(codes.filter(c=>c.email===mail).at(-1).oobLink);
+ok('registered on the phone',await until(()=>text('dialog[open]').then(t=>/запасні коди/i.test(t)),20000));await page.click('dialog[open] [data-x=ok]');
+await wait(800);await shot('4-inside');
+await tab('pc');await until(()=>text('.pc-wall h2').then(t=>/ще не в акаунті/.test(t)));await shot('5-nopc');
+// the PC joins by the code from the phone
+const pc=spawn(P.PY,[path.join(__dirname,'far_pc.py'),...process.argv.slice(3,5)],{cwd:P.ROOT,stdio:['pipe','pipe','inherit']});let got=[],buf='';pc.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){got.push(JSON.parse(buf.slice(0,i)));buf=buf.slice(i+1)}});
+const tell=o=>pc.stdin.write(JSON.stringify(o)+'\n'),heard=k=>until(async()=>{const i=got.findIndex(x=>k in x);return i>=0&&got.splice(i,1)[0]},30000);
+await tab('account');await page.click('[data-acc=add]');const code=await until(()=>text('dialog[open] .codes'));await shot('6-invite');ok('a code, not a link',/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code),code);
+tell({do:'claim',code});const {number}=await heard('number');
+await until(()=>page.$('.df-nums'),20000);await page.click(`.df-nums [data-n="${number}"]`);await page.focus('.df-slide button');await page.keyboard.press('Enter');
+ok('the PC is in',(await heard('status'))?.status==='approved');await wait(500);
+for(const d of await page.$$('dialog[open]'))await page.keyboard.press('Escape');
+await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>text('.pc-wall h2').then(t=>/ще не дозволив/.test(t))),await text('.pcs'));await shot('7-how');
+tell({do:'switch',on:true});ok('switch on',(await heard('on')).on);
+ok('the PC is on the line',await until(()=>text('.pc-hello h2').then(t=>/на зв/.test(t))));await wait(500);await shot('8-ready');
+await page.click('[data-f=idea][data-n="0"]');await wait(400);
+ok('the screen came',await until(()=>page.$('.pc-pic img')));await wait(500);await shot('9-screen');
+await page.fill('.pcs input','Підготуй ПК до роботи й напиши Олегу, що буду о 18:30');await page.click('.pcs .go');
+await until(()=>page.$('.pcs .steps'));await wait(1300);await shot('a-working');
+ok('asks before sending',await until(()=>page.$('.pcs .allow')));await wait(400);await shot('b-ask');
+await page.click('.pcs [data-f=yes]');
+ok('done',await until(()=>text('.pcs .feed').then(t=>/можна сідати/.test(t))));await wait(900);await shot('c-done');
+tell({do:'say'});ok('the yes reached the agent',JSON.stringify((await heard('answers')).answers)==='[["a1",true]]');
+await page.click('.pc-pic >> nth=-1');await wait(400);await shot('d-zoom');await phone.event('back');await wait(200);ok('back closes the picture',!await page.$('dialog.pc-big'));
+await page.fill('.pcs input','Відкрий усе ще раз');await page.click('.pcs .go');await until(()=>page.$('.pcs .steps li.run'));await tab('home');
+ok('told on another tab',await until(()=>text('#toasts').then(t=>/ПК усе зробив/.test(t)),20000));
+await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
+tell({do:'switch',on:false});await heard('on');ok('switched off is seen',await until(()=>text('.pcs').then(t=>/ще не дозволив/.test(t)),25000));
+// update
+await page.evaluate(async()=>{const {update}=await import('/phone/update.js');update.next={version:'v1.0.1',url:'u',sum:'s',size:9e6};(await import('/core/lib.js')).emit('update')});
+await tab('home');await wait(700);await shot('e-update');await page.click('.up');await wait(200);ok('update asked',phone.updated?.url==='u');
+await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');
+ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await import('/phone/update.js');return newer('v1.0.1','1.0.0')&&newer('v1.10.0','1.9.9')&&!newer('v1.0.0','1.0.0')&&nice('v1.0.0')==='1.0'}));
+ok('no errors',!phone.errors.length,phone.errors);console.log(bad?`${bad} bad`:'all good');pc.kill();process.exit(bad?1:0)
+})().catch(e=>{console.error(e);process.exit(1)});

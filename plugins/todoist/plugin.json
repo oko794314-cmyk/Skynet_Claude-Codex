@@ -1,0 +1,27 @@
+{
+ "id": "todoist",
+ "name": "Todoist",
+ "letter": "T",
+ "category": "Робота й навчання",
+ "icon": "list-checks",
+ "color": "#f09a8a",
+ "description": "Задачі й проєкти Todoist",
+ "apps": [
+  "todoist",
+  "тудуіст"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://ai.todoist.net/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення увійди в Todoist у браузері"
+ ],
+ "ideas": [
+  "Що в Todoist на сьогодні?"
+ ],
+ "version": "1"
+}

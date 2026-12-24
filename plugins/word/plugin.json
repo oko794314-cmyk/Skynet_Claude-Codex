@@ -1,0 +1,23 @@
+{
+ "id": "word",
+ "name": "Word",
+ "description": "Документи Word: створює, читає, відкриває",
+ "version": "2",
+ "letter": "W",
+ "apps": [
+  "word",
+  "ворд",
+  "ворді"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "category": "Робота й навчання",
+ "icon": "file-text",
+ "color": "#8fb0ea",
+ "ideas": [
+  "Зроби реферат про космос у Word"
+ ]
+}

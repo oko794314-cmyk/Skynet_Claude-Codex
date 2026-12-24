@@ -1,0 +1,49 @@
+{
+ "id": "figma",
+ "name": "Figma",
+ "description": "Читає макети: розміри, кольори, тексти, картинки",
+ "version": "2",
+ "letter": "F",
+ "apps": [
+  "figma",
+  "фігма",
+  "фігмі",
+  "фігму",
+  "макет"
+ ],
+ "permissions": [
+  "web",
+  "files"
+ ],
+ "category": "Робота й навчання",
+ "icon": "pencil",
+ "color": "#f2b0d0",
+ "secrets": [
+  {
+   "name": "FIGMA_API_KEY",
+   "label": "Токен Figma (права: читати вміст файлів)",
+   "url": "https://www.figma.com/settings"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "figma-developer-mcp",
+   "--stdio",
+   "--no-telemetry",
+   "--image-dir",
+   "${DOWNLOADS}"
+  ],
+  "env": {
+   "FIGMA_API_KEY": "${FIGMA_API_KEY}"
+  }
+ },
+ "steps": [
+  "У Figma: Settings → Security → Personal access tokens → створи токен"
+ ],
+ "ideas": [
+  "Які кольори в цьому макеті?",
+  "Збережи іконки з макета"
+ ]
+}

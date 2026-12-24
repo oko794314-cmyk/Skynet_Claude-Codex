@@ -1,0 +1,41 @@
+/* сценарій одним реченням */
+.sn{margin:0 0 16px;padding:18px 20px 16px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.sn-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.sn-top h3{margin:0;font-size:12.5px;font-weight:600;color:var(--acc)}
+.sn-ex{display:flex;gap:6px;flex-wrap:wrap}
+.sn-ex button{height:27px;padding:0 11px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;transition:color .15s,border-color .15s,transform .16s cubic-bezier(.23,1,.32,1)}
+.sn-ex button:hover{color:var(--ink);border-color:var(--acc)}
+.sn-ex button:active{transform:scale(.95)}
+.sn-line{margin:14px 0 16px;font-size:clamp(19px,2.2vw,28px);font-weight:700;letter-spacing:-.02em;line-height:1.75;color:var(--ink)}
+.sn-word{position:relative;display:inline-block}
+.sn .sn-verb{padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;border-bottom:2px dashed color-mix(in srgb,var(--ink) 28%,transparent);line-height:1.2;transition:border-color .15s,color .15s}
+.sn .sn-verb:hover,.sn .sn-verb[aria-expanded=true]{color:var(--acc);border-color:var(--acc)}
+.sn .sn-in{display:inline-block;width:auto;max-width:min(100%,14em);padding:0 2px;border:0!important;border-bottom:2px solid var(--acc)!important;border-radius:0;background:none!important;box-shadow:none!important;color:var(--acc);font:inherit;letter-spacing:inherit;outline:0;transition:background .15s}
+.sn .sn-in:focus{background:color-mix(in srgb,var(--acc) 14%,transparent)!important}
+.sn .sn-in::placeholder{color:color-mix(in srgb,var(--acc) 45%,transparent)}
+.sn .sn-in[type=time]{color-scheme:dark}
+.sn-add{width:30px;height:30px;margin-left:10px;padding:0;border:1px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:50%;background:none;color:var(--mut);font:inherit;font-size:18px;line-height:1;vertical-align:middle;cursor:pointer;transition:color .15s,border-color .15s,transform .16s cubic-bezier(.23,1,.32,1)}
+.sn-add:hover{color:var(--acc);border-color:var(--acc)}
+.sn-add:active{transform:scale(.9)}
+.sn-menu{position:absolute;left:0;top:calc(100% + 8px);z-index:20;display:grid;gap:2px;min-width:210px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surf);box-shadow:0 18px 40px -16px #000;font-size:13px;font-weight:600;letter-spacing:0;line-height:1.3;transform-origin:top left;animation:snPop .16s cubic-bezier(.23,1,.32,1)}
+@keyframes snPop{from{opacity:0;transform:scale(.96) translateY(-4px)}}
+.sn-menu button{padding:8px 11px;border:0;border-radius:9px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sn-menu button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.sn-menu button[aria-current=true]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.sn-menu button.del{color:#ec937c}
+.sn-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sn-b{height:34px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background .15s}
+.sn-b.main{background:var(--acc);border-color:transparent;color:#1b140f;font-weight:700}
+.sn-b:active{transform:scale(.97)}
+.sn-b:disabled{opacity:.55}
+.sn-note{font-size:12.5px;color:var(--mut)}
+.sn-note.ok{color:var(--acc)}
+.sn-note.err{color:#ec937c}
+@media(prefers-reduced-motion:reduce){.sn-menu{animation:none}}
+.sn .sn-in{field-sizing:content;width:auto!important;min-width:2ch!important;height:auto!important}
+.sn .sn-in::-webkit-inner-spin-button{display:none}
+
+@media (min-width:1100px){.sn-line{font-size:calc(var(--u,.9px)*44);line-height:1.65}}
+.sn .sn-line{font-size:clamp(24px,2.6vw,44px)!important;line-height:1.65!important;max-width:calc(100% - 250px);min-height:5em}
+.sn .sn-rules{margin-top:48px}
+.sn-rules+*,.sn~.skl-h{margin-top:200px!important}

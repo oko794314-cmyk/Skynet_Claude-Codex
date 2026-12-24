@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Чіл-зона</title>
+<style>
+/* Чіл-зона: затишна піксель-кімната без кнопок. Усе робиться руками: лійка, вода, платівки, голка, корм, кіт.
+   Намальовано кодом на canvas 320x180; вид з вікна залежить від пори року й часу доби. */
+html,body{margin:0;height:100%;background:#17121c;color:#ffd7a8;font:14px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;box-sizing:border-box}
+canvas{image-rendering:pixelated;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5);touch-action:none;cursor:default;max-width:100%}
+#say{min-height:20px;font-size:13px;text-align:center}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="320" height="180"></canvas>
+  <div id="say"></div>
+  <input id="file" type="file" accept="audio/*" multiple>
+</div>
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const cv = $("c"), g = cv.getContext("2d");
+g.imageSmoothingEnabled = false;
+function fit() { const k = Math.max(1, Math.min((innerWidth - 16) / 320, (innerHeight - 44) / 180)); cv.style.width = Math.floor(320 * k) + "px"; cv.style.height = Math.floor(180 * k) + "px"; }
+addEventListener("resize", fit); fit();
+
+/* ---------- стан ---------- */
+const KEY = "skynet.chill";
+let S = { food: 80, joy: 70, water: 60, t: Date.now() };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
+const clamp = (v) => Math.max(0, Math.min(100, v));
+function decay() { const now = Date.now(), h = Math.max(0, (now - S.t) / 36e5); S.food = clamp(S.food - h * 5); S.joy = clamp(S.joy - h * 3); S.water = clamp(S.water - h * 2); S.t = now; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} }
+if (S.can === undefined) S.can = 0;
+decay(); save(); setInterval(() => { decay(); save(); }, 60000);
+
+/* ---------- пора року й час ---------- */
+const qs = new URLSearchParams(location.search);
+const season = () => qs.get("season") || ["winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer", "autumn", "autumn", "autumn", "winter"][new Date().getMonth()];
+const hour = () => qs.has("hour") ? +qs.get("hour") : new Date().getHours();
+const daytime = () => { const h = hour(); return h >= 7 && h < 17 ? "day" : (h >= 17 && h < 21) || (h >= 5 && h < 7) ? "dusk" : "night"; };
+const SKY = { day: ["#7fc4ee", "#c9ebf7"], dusk: ["#6a4c8c", "#f29a6b"], night: ["#0f1530", "#26305a"] };
+const LAND = {
+  winter: { ground: "#e8eef6", far: "#b9c6da", tree: "#3d5a54", crown: "#f4f8fd", fall: "#ffffff" },
+  spring: { ground: "#86bd5f", far: "#a9cf8a", tree: "#6b4a34", crown: "#f2b8cf", fall: "#ffd3e2" },
+  summer: { ground: "#5f9e45", far: "#83b866", tree: "#6b4a34", crown: "#3f8a3c", fall: null },
+  autumn: { ground: "#b5893f", far: "#c9a35c", tree: "#5a3b2a", crown: "#d9652b", fall: "#e88a2e" },
+};
+
+const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, w | 0, h | 0); };
+function disc(cx, cy, r, c) { g.fillStyle = c; for (let y = -r; y <= r; y++) { const w = Math.floor(Math.sqrt(r * r - y * y)); g.fillRect(cx - w, cy + y, w * 2 + 1, 1); } }
+
+const flakes = Array.from({ length: 34 }, (_, i) => ({ x: (i * 37) % 96, y: (i * 53) % 64, v: 6 + (i % 5) * 2, p: i }));
+function windowView(t) {
+  const X = 24, Y = 22, W = 96, H = 64, sn = season(), d = daytime(), L = LAND[sn];
+  g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
+  for (let i = 0; i < H; i++) R(X, Y + i, W, 1, i < H / 2 ? SKY[d][0] : SKY[d][1]);
+  if (d === "night") { for (let i = 0; i < 18; i++) if ((t / 700 + i) % 7 > 1) R(X + (i * 29) % W, Y + (i * 11) % 30, 1, 1, "#fff6d8"); disc(X + 76, Y + 12, 6, "#f4ecc6"); disc(X + 79, Y + 10, 5, SKY.night[0]); }
+  else disc(X + 76, Y + (d === "day" ? 12 : 30), 7, d === "day" ? "#fff2a8" : "#ffd27a");
+  disc(X + 18, Y + 66, 26, L.far); disc(X + 70, Y + 72, 32, L.far);
+  R(X, Y + 46, W, 18, L.ground);
+  R(X + 62, Y + 28, 5, 26, L.tree); R(X + 56, Y + 34, 8, 2, L.tree);
+  if (sn === "winter") { R(X + 55, Y + 32, 10, 2, L.crown); R(X + 60, Y + 26, 9, 2, L.crown); R(X + 67, Y + 38, 8, 2, L.tree); R(X + 20, Y + 40, 2, 10, L.tree); disc(X + 21, Y + 38, 5, L.tree); disc(X + 21, Y + 34, 3, L.crown); }
+  else { disc(X + 64, Y + 24, 12, L.crown); disc(X + 55, Y + 30, 8, L.crown); disc(X + 73, Y + 31, 8, L.crown); R(X + 20, Y + 42, 2, 8, L.tree); disc(X + 21, Y + 40, 5, L.crown); }
+  if (sn === "spring" || sn === "summer") for (let i = 0; i < 14; i++) R(X + (i * 23) % W, Y + 50 + (i * 7) % 12, 1, 1, ["#fff", "#ffd84d", "#ff8fb0"][i % 3]);
+  if (L.fall) for (const f of flakes) { const y = (f.y + (t / 1000) * f.v) % H, x = (f.x + Math.sin(t / 900 + f.p) * 3 + W) % W; R(X + x, Y + y, sn === "winter" ? 1 : 2, 1, L.fall); }
+  if (d === "night") { g.fillStyle = "rgba(10,14,40,.35)"; g.fillRect(X, Y + 30, W, H); }
+  g.restore();
+  // рама, штори, підвіконня
+  const F = "#7a4f37";
+  R(X - 3, Y - 3, W + 6, 3, F); R(X - 3, Y + H, W + 6, 3, F); R(X - 3, Y, 3, H, F); R(X + W, Y, 3, H, F);
+  R(X + W / 2 - 1, Y, 2, H, F); R(X, Y + H / 2 - 1, W, 2, F);
+  R(X - 12, Y - 8, W + 24, 3, "#4b2f22");
+  for (const sx of [X - 11, X + W + 2]) { R(sx, Y - 5, 9, H + 14, "#a8455a"); R(sx + 2, Y - 5, 2, H + 14, "#8e3548"); R(sx + 6, Y - 5, 1, H + 14, "#c05a6e"); R(sx, Y + 40, 9, 3, "#e9a15b"); }
+  R(X - 8, Y + H + 3, W + 16, 4, "#8d5c40");
+}
+
+function flowers(t) {
+  const wet = S.water, droop = wet < 25 ? 4 : wet < 50 ? 2 : 0;
+  [[34, "#ff7a9c"], [62, "#ffd05a"], [96, "#b49cff"]].forEach(([x, petal], i) => {
+    const base = 89, sway = Math.round(Math.sin(t / 900 + i) * (droop ? 0 : 1));
+    R(x - 5, base - 8, 11, 8, "#c8643f"); R(x - 6, base - 10, 13, 3, "#d9774f"); R(x - 4, base - 7, 9, 1, wet > 50 ? "#4a2e20" : "#8a6a4a");
+    const stem = wet < 25 ? "#8a8a45" : "#4f8f45", hx = x + sway + droop, hy = base - 22 + droop * 2;
+    R(x, base - 18, 1, 8, stem); R(x + Math.round(droop / 2), base - 21 + droop, 1, 4, stem); R(x - 3, base - 15, 3, 2, stem); R(x + 1, base - 13, 3, 2, stem);
+    const c = wet < 25 ? "#a08a6a" : petal;
+    R(hx - 3, hy - 1, 7, 3, c); R(hx - 1, hy - 3, 3, 7, c); R(hx - 1, hy - 1, 3, 3, "#fff1b0");
+  });
+}
+
+/* ---------- кіт ---------- */
+const cat = { x: 168, y: 150, tx: 168, mood: "sit", until: 0, hearts: [] };
+function drawCat(t) {
+  const x = Math.round(cat.x), y = cat.y, walking = Math.abs(cat.tx - cat.x) > 1;
+  const sleeping = !walking && (daytime() === "night" || S.joy < 20) && t > cat.until;
+  const body = "#e08a3c", dark = "#b8652a", light = "#f6d3a6", ink = "#2a1b14";
+  g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x - 13, y + 1, 28, 2);
+  if (sleeping) {
+    const br = Math.floor(t / 800) % 2;
+    disc(x, y - 6 - br, 8, body); R(x - 12, y - 7, 24, 7, body); disc(x - 9, y - 6, 6, body);
+    R(x - 14, y - 15, 3, 4, dark); R(x - 6, y - 15, 3, 4, dark); R(x - 12, y - 6, 3, 1, ink); R(x - 7, y - 6, 3, 1, ink); R(x + 4, y - 3, 12, 3, dark);
+    g.fillStyle = "#cfd8ff"; g.font = "6px monospace"; g.fillText("z", x + 2 + br * 2, y - 18 - br * 3); g.fillText("Z", x + 8, y - 24 + br * 2);
+    return;
+  }
+  const dir = cat.tx >= cat.x ? 1 : -1, step = walking ? Math.floor(t / 130) % 2 : 0;
+  const wag = Math.round(Math.sin(t / (cat.mood === "happy" ? 120 : 500)) * 3);
+  const tail = x - dir * 10;
+  R(tail - 1, y - 12, 3, 9, dark); R(tail - 1 - dir * 2 + wag, y - 17, 3, 6, dark);
+  R(x - 9, y - 12, 18, 10, body); R(x - 7, y - 13, 14, 2, body); R(x - 3, y - 12, 2, 4, dark); R(x + 3, y - 12, 2, 4, dark);
+  R(x - 8 + step, y - 3, 3, 4, dark); R(x - 3 - step, y - 3, 3, 4, body); R(x + 2 + step, y - 3, 3, 4, dark); R(x + 6 - step, y - 3, 3, 4, body);
+  const hx = x + dir * 8, hy = y - 18;
+  R(hx - 7, hy - 4, 14, 11, body); R(hx - 7, hy - 8, 4, 4, body); R(hx + 3, hy - 8, 4, 4, body); R(hx - 6, hy - 7, 2, 3, "#f09aa0"); R(hx + 4, hy - 7, 2, 3, "#f09aa0");
+  R(hx - 4, hy + 2, 8, 5, light);
+  const blink = (t % 3800) < 130 || cat.mood === "happy";
+  if (blink) { R(hx - 5, hy, 3, 1, ink); R(hx + 2, hy, 3, 1, ink); } else { R(hx - 4, hy - 1, 2, 3, ink); R(hx + 2, hy - 1, 2, 3, ink); R(hx - 4, hy - 1, 1, 1, "#fff"); R(hx + 2, hy - 1, 1, 1, "#fff"); }
+  R(hx - 1, hy + 2, 2, 1, "#d9606a"); R(hx - 11, hy + 3, 4, 1, light); R(hx + 7, hy + 3, 4, 1, light);
+}
+
+/* ---------- програвач ---------- */
+let playing = -1, onDisc = -1;
+const LABELS = ["#e9a15b", "#6f9fd8", "#8fcf7a", "#f3e9dc"];
+const SLEEVE = (i) => ({ x: 224 + i * 15, y: 118 });
+function vinyl(cx, cy, rx, ry, label, spin) {
+  g.fillStyle = "#111015"; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill();
+  g.strokeStyle = "#34313d"; g.beginPath(); g.ellipse(cx, cy, rx * 0.66, ry * 0.66, 0, 0, 7); g.stroke();
+  g.fillStyle = label; g.beginPath(); g.ellipse(cx, cy, rx * 0.3, ry * 0.34, 0, 0, 7); g.fill();
+  if (spin !== null) R(cx + Math.cos(spin) * rx * 0.5, cy + Math.sin(spin) * ry * 0.5, 2, 1, "#fff");
+}
+function player(t) {
+  R(214, 108, 74, 8, "#8d5c40"); R(218, 116, 4, 40, "#5f3c29"); R(280, 116, 4, 40, "#5f3c29"); R(222, 134, 58, 3, "#7a4f37");
+  R(224, 90, 54, 18, "#4a3040"); R(224, 90, 54, 3, "#654459");
+  g.fillStyle = "#2a2431"; g.beginPath(); g.ellipse(246, 98, 19, 9, 0, 0, 7); g.fill();
+  if (onDisc >= 0) vinyl(246, 98, 18, 8, LABELS[onDisc], playing >= 0 ? t / 300 : null); else R(245, 97, 3, 2, "#cfc6bd");
+  const down = playing >= 0 ? 1 : 0; R(270, 91, 4, 4, "#cfc6bd");
+  for (let i = 0; i < 12; i++) R(272 - i * (down ? 1 : 0.1), 93 + i * (down ? 0.45 : 1), 2, 1, "#cfc6bd");
+  RECORDS.forEach((r, i) => { const p = SLEEVE(i); R(p.x, p.y, 13, 16, LABELS[i]); R(p.x + 1, p.y + 1, 11, 14, "#2b2233");
+    if (onDisc !== i && !(held && held.kind === "record" && held.rec === i)) vinyl(p.x + 6, p.y + 8, 5, 5, LABELS[i], null); });
+  if (playing >= 0) for (let i = 0; i < 3; i++) { const k = ((t / 1400) + i / 3) % 1, nx = 252 + i * 9 + Math.sin(k * 6) * 4, ny = 86 - k * 36; R(nx, ny, 3, 2, "#ffd7a8"); R(nx + 2, ny - 5, 1, 5, "#ffd7a8"); R(nx + 2, ny - 5, 3, 1, "#ffd7a8"); }
+}
+
+/* ---------- речі, які беруть у руки ---------- */
+const HOME = { can: { x: 44, y: 150 }, bag: { x: 96, y: 150 }, ball: { x: 196, y: 166 } };
+const ball = { x: 196, y: 166, vx: 0 };
+let held = null;
+function drawCan(x, y, tilt, level) {
+  R(x - 8, y - 6, 15, 12, "#5a86b8"); R(x - 8, y - 6, 15, 2, "#7fa8d6");
+  R(x - 12, y - 4, 4, 2, "#5a86b8"); R(x - 12, y - 4, 2, 7, "#5a86b8");
+  R(x + 7, y - 2 - (tilt ? 0 : 4), 6, 3, "#5a86b8"); R(x + 12, y - 4 + (tilt ? 4 : -4), 3, 5, "#7fa8d6");
+  const h = Math.round(level / 100 * 8); R(x - 5, y + 4 - h, 3, h, "#bfe6ff");
+}
+function drawBag(x, y, tilt) { R(x - 7, y - 9, 14, 17, "#d8a642"); R(x - 7, y - 9, 14, 3, "#b8862c"); R(x - 4, y - 3, 8, 6, "#f3e9dc"); R(x - 2, y - 1, 4, 2, "#e08a3c"); R(x + 2, y - 2, 2, 4, "#e08a3c"); if (tilt) R(x + 7, y - 9, 3, 3, "#d8a642"); }
+function barrel(t) { R(8, 134, 20, 26, "#7a4f37"); R(8, 140, 20, 2, "#3c2a1c"); R(8, 152, 20, 2, "#3c2a1c"); R(10, 133, 16, 3, "#6fb7e8"); R(12 + Math.floor(t / 600) % 8, 133, 4, 1, "#cdeeff"); }
+function musicBox() { R(292, 158, 22, 14, "#6c4a78"); R(292, 156, 22, 3, "#8d6a99"); R(301, 161, 1, 7, "#ffd7a8"); R(298, 167, 4, 2, "#ffd7a8"); R(302, 161, 4, 2, "#ffd7a8"); }
+function items(t) {
+  barrel(t); musicBox();
+  if (!(held && held.kind === "can")) drawCan(HOME.can.x, HOME.can.y, false, S.can);
+  if (!(held && held.kind === "bag")) drawBag(HOME.bag.x, HOME.bag.y, false);
+  if (!(held && held.kind === "ball")) { disc(Math.round(ball.x), Math.round(ball.y), 4, "#d95f7a"); R(ball.x - 3, ball.y - 1, 7, 1, "#f59ab0"); R(ball.x - 1, ball.y - 3, 1, 7, "#f59ab0"); }
+}
+function heldThing(t) {
+  if (!held) return;
+  const { x, y } = held;
+  if (held.kind === "can") drawCan(x, y, held.pouring, S.can);
+  if (held.kind === "bag") drawBag(x, y, held.pouring);
+  if (held.kind === "ball") disc(Math.round(x), Math.round(y), 4, "#d95f7a");
+  if (held.kind === "record") vinyl(x, y, 11, 11, LABELS[held.rec], null);
+}
+
+const drops = [];
+function room(t) {
+  const night = daytime() === "night";
+  R(0, 0, 320, 124, "#5b4468"); for (let x = 6; x < 320; x += 18) R(x, 0, 2, 124, "#624a70");
+  R(0, 120, 320, 4, "#3c2a46"); R(0, 124, 320, 56, "#9b6a48");
+  for (let y = 134; y < 180; y += 12) R(0, y, 320, 1, "#7f5338");
+  for (let i = 0; i < 20; i++) R((i * 67) % 320, 124 + 10 * (i % 5), 1, 11, "#7f5338");
+  g.fillStyle = "#b4505f"; g.beginPath(); g.ellipse(160, 156, 74, 17, 0, 0, 7); g.fill();
+  g.fillStyle = "#d9776a"; g.beginPath(); g.ellipse(160, 156, 56, 12, 0, 0, 7); g.fill();
+  // полиця, картина, лампа
+  R(150, 40, 54, 3, "#8d5c40"); for (let i = 0; i < 7; i++) R(154 + i * 5, 28 + (i % 2) * 2, 4, 12 - (i % 2) * 2, ["#d8a642", "#6c9c63", "#c0555f", "#5a86b8"][i % 4]); R(192, 33, 7, 7, "#6c9c63"); R(193, 38, 5, 3, "#c8643f");
+  R(232, 24, 40, 30, "#e0b878"); R(235, 27, 34, 24, "#33486a"); disc(260, 35, 4, "#ffe9a0"); R(235, 44, 34, 7, "#2f6b57");
+  R(300, 70, 2, 70, "#2a1f30"); R(292, 62, 18, 10, "#f0c06a"); R(295, 58, 12, 4, "#f0c06a"); R(294, 138, 14, 3, "#2a1f30");
+  windowView(t); flowers(t); player(t); items(t);
+  // миска
+  R(126, 160, 18, 5, "#5a86b8"); R(128, 158, 14, 2, S.food > 40 ? "#a8652f" : "#33486a");
+  drawCat(t);
+  if (S.food < 35) { R(cat.x - 9, cat.y - 44, 19, 11, "#f3e9dc"); R(cat.x - 5, cat.y - 40, 8, 4, "#5a86b8"); R(cat.x + 3, cat.y - 41, 3, 6, "#5a86b8"); R(cat.x - 3, cat.y - 39, 1, 1, "#17121c"); }
+  for (let i = drops.length - 1; i >= 0; i--) { const p = drops[i]; p.y += 1.4; R(p.x, p.y, 1, p.c ? 2 : 3, p.c || "#8fd0ff"); if (p.y > p.end) drops.splice(i, 1); }
+  for (let i = cat.hearts.length - 1; i >= 0; i--) { const h = cat.hearts[i]; h.y -= 0.4; h.life -= 1; R(h.x, h.y, 2, 2, "#ff6f91"); R(h.x + 3, h.y, 2, 2, "#ff6f91"); R(h.x, h.y + 2, 5, 1, "#ff6f91"); R(h.x + 1, h.y + 3, 3, 1, "#ff6f91"); R(h.x + 2, h.y + 4, 1, 1, "#ff6f91"); if (h.life <= 0) cat.hearts.splice(i, 1); }
+  heldThing(t);
+  if (night) { g.fillStyle = "rgba(14,10,38,.38)"; g.fillRect(0, 0, 320, 180); const gr = g.createRadialGradient(301, 72, 4, 301, 72, 120); gr.addColorStop(0, "rgba(255,200,110,.45)"); gr.addColorStop(1, "rgba(255,200,110,0)"); g.fillStyle = gr; g.fillRect(0, 0, 320, 180); }
+}
+
+function frame(t) {
+  const d = cat.tx - cat.x; if (Math.abs(d) > 1) cat.x += Math.sign(d) * 0.6;
+  if (Math.abs(ball.vx) > 0.05) { ball.x += ball.vx; ball.vx *= 0.97; if (ball.x < 60 || ball.x > 208) { ball.vx *= -0.8; ball.x = Math.max(60, Math.min(208, ball.x)); } cat.tx = ball.x; }
+  hands(t);
+  if (t > cat.until) { cat.mood = "sit"; if (Math.random() < 0.003 && daytime() !== "night") cat.tx = 80 + Math.random() * 120; }
+  room(t); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- дії руками ---------- */
+const say = (text) => { $("say").textContent = text; clearTimeout(say.t); say.t = setTimeout(() => ($("say").textContent = ""), 4000); };
+const love = (n) => { for (let i = 0; i < n; i++) cat.hearts.push({ x: cat.x - 8 + i * 7, y: cat.y - 32 - (i % 2) * 5, life: 80 + i * 10 }); cat.mood = "happy"; cat.until = performance.now() + 4000; };
+const inside = (p, x0, y0, x1, y1) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+const onCat = (p) => inside(p, cat.x - 17, cat.y - 28, cat.x + 17, cat.y + 4);
+let stroke = null, lastPour = 0;
+
+function hands(t) {  // щокадру: те, що відбувається, поки річ тримають над чимось
+  if (!held) return;
+  held.pouring = false;
+  if (held.kind === "can") {
+    if (inside(held, 0, 118, 36, 150)) { if (S.can < 100) { S.can = Math.min(100, S.can + 1.2); say(S.can >= 100 ? "Лійка повна." : "Набираю воду…"); } }
+    else if (inside(held, 14, 40, 112, 84)) {
+      if (S.can <= 0) say("Лійка порожня. Набери води з бочки.");
+      else { held.pouring = true; S.can = Math.max(0, S.can - 0.6); S.water = clamp(S.water + 0.45); if (t - lastPour > 60) { lastPour = t; drops.push({ x: held.x + 13 + Math.random() * 4, y: held.y + 4, end: 84 }); } say(S.water >= 100 ? "Квіти напились." : "Поливаю…"); }
+    }
+  }
+  if (held.kind === "bag" && inside(held, 104, 128, 150, 162)) {
+    held.pouring = true;
+    if (S.food >= 100) say("Миска повна.");
+    else { S.food = clamp(S.food + 0.5); cat.tx = 152; if (t - lastPour > 70) { lastPour = t; drops.push({ x: 130 + Math.random() * 10, y: held.y + 2, end: 158, c: "#a8652f" }); } say("Хрум-хрум…"); }
+  }
+}
+
+function point(e) { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * 320 / b.width, y: (e.clientY - b.top) * 180 / b.height }; }
+cv.addEventListener("pointerdown", (e) => {
+  const p = point(e); cv.setPointerCapture(e.pointerId);
+  if (ac) ac.resume();
+  const take = (kind, extra) => { held = { kind, x: p.x, y: p.y, vx: 0, ...(extra || {}) }; cv.style.cursor = "grabbing"; };
+  if (inside(p, HOME.can.x - 14, HOME.can.y - 10, HOME.can.x + 16, HOME.can.y + 9)) return take("can");
+  if (inside(p, HOME.bag.x - 9, HOME.bag.y - 11, HOME.bag.x + 10, HOME.bag.y + 10)) return take("bag");
+  if (inside(p, ball.x - 7, ball.y - 7, ball.x + 7, ball.y + 7)) { ball.vx = 0; return take("ball"); }
+  for (let i = 0; i < RECORDS.length; i++) { const q = SLEEVE(i); if (onDisc !== i && inside(p, q.x, q.y, q.x + 13, q.y + 16)) { say("Платівка «" + RECORDS[i].name + "». Поклади її на програвач."); return take("record", { rec: i }); } }
+  if (inside(p, 262, 86, 280, 108)) {                                   // голка
+    if (onDisc < 0) return say("Спершу поклади платівку.");
+    return playing >= 0 ? liftNeedle() : dropNeedle();
+  }
+  if (onDisc >= 0 && inside(p, 227, 88, 262, 108)) { const rec = onDisc; liftNeedle(); onDisc = -1; return take("record", { rec }); }
+  if (inside(p, 290, 154, 316, 174)) return $("file").click();
+  if (onCat(p)) { stroke = { x: p.x, y: p.y, d: 0 }; return; }
+  if (p.y > 124) cat.tx = Math.max(60, Math.min(210, p.x));
+});
+cv.addEventListener("pointermove", (e) => {
+  const p = point(e);
+  if (held) { held.vx = p.x - held.x; held.x = p.x; held.y = p.y; return; }
+  if (stroke) {
+    if (onCat(p)) { stroke.d += Math.hypot(p.x - stroke.x, p.y - stroke.y); cat.tx = cat.x; cat.mood = "happy"; cat.until = performance.now() + 1500;
+      if (stroke.d > 22) { stroke.d = 0; S.joy = clamp(S.joy + 4); love(1); say("Мррр…"); save(); } }
+    stroke.x = p.x; stroke.y = p.y; return;
+  }
+  const hot = [[30, 140, 60, 160], [86, 138, 107, 160], [224, 88, 282, 136], [290, 154, 316, 174], [ball.x - 7, ball.y - 7, ball.x + 7, ball.y + 7]].some((r) => inside(p, ...r));
+  cv.style.cursor = hot || onCat(p) ? "grab" : "default";
+});
+function release() {
+  stroke = null; cv.style.cursor = "default";
+  if (!held) return;
+  const h = held; held = null;
+  if (h.kind === "record") {
+    if (inside(h, 220, 78, 272, 112)) { liftNeedle(); onDisc = h.rec; say("Тепер торкнись голки, щоб заграло."); }
+    else say("Платівка повернулась на полицю.");
+  }
+  if (h.kind === "ball") { ball.x = Math.max(60, Math.min(208, h.x)); ball.y = 166; ball.vx = Math.max(-5, Math.min(5, h.vx || 0)); S.joy = clamp(S.joy + 8); love(1); say("Котик ганяє клубок!"); }
+  save();
+}
+cv.addEventListener("pointerup", release);
+cv.addEventListener("pointercancel", release);
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); useFiles([...e.dataTransfer.files].filter((f) => f.type.startsWith("audio/"))); });
+
+/* ---------- музика: три власні «платівки», згенеровані на льоту, або файли користувача ---------- */
+let ac = null, timer = 0, bus = null, audio = null, own = [];
+const RECORDS = [
+  { name: "Вечір", bpm: 66, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 59, 64], [55, 59, 62, 65]], wave: "triangle" },
+  { name: "Дощ", bpm: 56, chords: [[50, 53, 57, 60], [55, 58, 62, 65], [48, 52, 55, 59], [45, 52, 55, 60]], wave: "sine" },
+  { name: "Ранок", bpm: 84, chords: [[48, 52, 55, 59], [45, 48, 52, 55], [53, 57, 60, 64], [55, 59, 62, 67]], wave: "triangle" },
+];
+const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
+function note(n, at, len, vol, wave) { const o = ac.createOscillator(), a = ac.createGain(); o.type = wave; o.frequency.value = hz(n); a.gain.setValueAtTime(0, at); a.gain.linearRampToValueAtTime(vol, at + 0.04); a.gain.exponentialRampToValueAtTime(0.001, at + len); o.connect(a); a.connect(bus); o.start(at); o.stop(at + len + 0.05); }
+function stopMusic() { clearInterval(timer); timer = 0; if (bus) { bus.disconnect(); bus = null; } if (audio) { audio.pause(); audio = null; } playing = -1; }
+function liftNeedle() { if (playing >= 0) say("Тиша."); stopMusic(); }
+function dropNeedle() { if (onDisc === 3) return playOwn(0); playRecord(onDisc); }
+function playRecord(i) {
+  stopMusic(); ac = ac || new AudioContext(); ac.resume();
+  const r = RECORDS[i]; bus = ac.createGain(); bus.gain.value = 0.5; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1800; bus.connect(lp); lp.connect(ac.destination);
+  const beat = 60 / r.bpm; let step = 0, next = ac.currentTime + 0.05;
+  timer = setInterval(() => { while (next < ac.currentTime + 0.4) {
+    const c = r.chords[Math.floor(step / 8) % r.chords.length];
+    if (step % 8 === 0) { c.forEach((n, k) => note(n, next + k * 0.03, beat * 3.6, 0.09, r.wave)); note(c[0] - 12, next, beat * 3, 0.16, "sine"); }
+    if ([2, 3, 5, 6].includes(step % 8) && Math.random() < 0.65) note(c[(Math.random() * c.length) | 0] + 12, next, beat * 0.9, 0.07, "sine");
+    step++; next += beat / 2; } }, 100);
+  playing = i; say("Грає платівка «" + r.name + "»");
+}
+function useFiles(files) { if (!files.length) return; liftNeedle(); own = files; onDisc = 3; say("Твоя платівка вже на програвачі. Торкнись голки."); }
+$("file").onchange = (e) => useFiles([...e.target.files]);
+function playOwn(i) { stopMusic(); const f = own[i % own.length]; audio = new Audio(URL.createObjectURL(f)); audio.onended = () => playOwn(i + 1); playing = 3; audio.play().then(() => say("Грає: " + f.name)).catch(() => { playing = -1; say("Цей файл не вдалося відтворити."); }); }
+say("Бери речі мишею: лійку, корм, клубок, платівки. Кота можна погладити.");
+// для перевірки: стан кімнати
+window.chillState = () => ({ ...S, onDisc, playing, held: held && held.kind, catX: cat.x, catY: cat.y });
+})();
+</script>
+</body>
+</html>

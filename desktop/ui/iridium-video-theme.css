@@ -1,0 +1,44 @@
+/* Загальна тема Skynet за мотивами відео-референсу: тільки візуальний шар. */
+:root{
+  --acc:#efb486!important;--bgt:#11100e!important;--bgb:#211a15!important;
+  --m1:#2c231d!important;--m2:#1d1814!important;--m3:#100e0c!important;
+  --surf:#181512!important;--ink:#f5ebdc!important;--mut:#a89b8a!important;
+  --line:rgba(255,238,214,.12)!important;--r:21px!important;
+  --f:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif!important;
+}
+body{font-family:var(--f)!important;background:radial-gradient(circle at 50% -20%,#34261c 0,#181310 43%,#0f0d0b 100%)!important;letter-spacing:-.012em}
+.scene{opacity:.72;filter:saturate(.72) sepia(.12)}
+.clock{font-family:"Segoe UI Variable Display","Arial Black",sans-serif!important;font-weight:780!important;letter-spacing:-.075em!important}
+.mark,.mlabel,.sub,.set-page .sub{letter-spacing:.025em}
+.mark{font-size:10px!important;font-weight:750!important;letter-spacing:.18em!important}
+.win:not(.main),.win.main .body,.side,.dock,#notch,.hw .wcard,.dmodal{
+  background:color-mix(in srgb,#181512 94%,transparent)!important;
+  border:1px solid rgba(255,238,214,.115)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 30px 70px -25px rgba(0,0,0,.78)!important;
+  backdrop-filter:blur(22px) saturate(112%)!important;
+}
+.win:not(.main),.side,.dmodal{border-radius:22px!important}
+.win .tbar{background:linear-gradient(180deg,rgba(255,255,255,.035),transparent)!important;border-bottom:1px solid rgba(255,238,214,.08)!important}
+.win.main .tbar{border-bottom:0!important}
+.tab,.htab,.ctab{font-weight:650!important}
+.tab.on,.tab.cur,.htab.on,.ctab.on{background:var(--acc)!important;color:#261a12!important;border-color:transparent!important}
+.dock{padding:7px!important;gap:5px!important;border-radius:20px!important}
+.dock .ico{border-radius:14px!important;background:rgba(255,255,255,.045)!important}
+.dock .ico:hover,.dock .ico.on{background:var(--acc)!important;color:#251810!important}
+.start,.cin,.prompt-input{background:rgba(255,255,255,.045)!important;border-color:rgba(255,238,214,.12)!important;box-shadow:inset 0 1px rgba(255,255,255,.035)!important}
+.start .go,.cin .send,.prompt-input button[type=submit]{background:var(--acc)!important;color:#251810!important}
+.sg,.pcard,.side section,.daily-history,.smart-card,.smart-overview .slot{
+  background:linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.015))!important;
+  border:1px solid rgba(255,238,214,.1)!important;border-radius:18px!important;
+}
+.sg h4,.set-page h2,.side h2,.chead b{font-weight:760!important;letter-spacing:-.035em!important}
+.btn,.btnS,button{--video-ease:cubic-bezier(.18,.9,.22,1.15)}
+.btn,.btnS{border-radius:12px!important}
+.btn:hover,.btnS:hover{transform:translateY(-1px)}
+input,textarea,select{background:rgba(255,255,255,.045)!important;border-color:rgba(255,238,214,.11)!important}
+.set-page #setSeg{background:rgba(0,0,0,.16)!important;border:1px solid rgba(255,238,214,.07)!important}
+.set-page #setSeg button.cur{background:var(--acc)!important;color:#251810!important}
+.set-page #setSeg button:not(.cur):hover{background:rgba(255,255,255,.055)!important}
+.wprog,.mprog,.prog{overflow:visible!important;background:rgba(255,255,255,.075)!important}
+.wprog>i,.mprog>i,.prog>i{background:var(--acc)!important;border-radius:65% 35% 58% 42%/55% 42% 58% 45%!important}
+::selection{background:color-mix(in srgb,var(--acc) 65%,transparent);color:#21150e}

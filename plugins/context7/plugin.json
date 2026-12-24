@@ -1,0 +1,40 @@
+{
+ "id": "context7",
+ "name": "Context7",
+ "letter": "7",
+ "category": "Для розробки",
+ "icon": "library",
+ "color": "#9ad0c2",
+ "description": "Свіжа документація бібліотек для коду",
+ "apps": [
+  "context7",
+  "бібліотека",
+  "документація",
+  "фреймворк"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "CONTEXT7_API_KEY",
+   "label": "Ключ Context7 (можна без нього)",
+   "url": "https://context7.com/dashboard",
+   "optional": true
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@upstash/context7-mcp"
+  ],
+  "env": {
+   "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}"
+  }
+ },
+ "ideas": [
+  "Як зробити анімацію в GSAP?"
+ ],
+ "version": "1"
+}

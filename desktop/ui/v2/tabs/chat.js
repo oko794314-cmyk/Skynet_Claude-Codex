@@ -1,0 +1,347 @@
+// Chat with the agent. In the app a message starts a real run of the Skynet core (steps, approvals, Stop);
+// in a browser there is no model, so only things Home can do itself are done, and it says so.
+import { $, icon, esc, store, emit, on, uid, toast, sheet, calm, plural } from '../core/lib.js';
+import { btn, mascot, ask } from '../core/page.js';
+import { host, api, stream, upload } from '../core/host.js';
+import { openTab, hasTab, pin, say as say2island } from '../core/shell.js';
+import { ears } from '../core/ears.js';
+import { log } from '../core/log.js';
+import { run as runAct } from '../core/actions.js';
+import { levels } from '../core/sound.js';
+import { tasks } from '../core/tasks.js';
+import { parse } from './home-commands.js';
+import { say, hush, listen, reader } from '../core/voice.js';
+import { composer } from './composer.js';
+import { pref } from '../core/prefs.js';
+
+let chats = store.get('chats', []), current = chats[0]?.id || null, pending = null;
+let live = null; // the answer being produced: {chat, msg, runId, abort}
+const save = () => { if (!store.set('chats', chats)) toast('Сховище заповнене, старі чати можуть не зберегтися'); };
+// A reload loses the stream. Stop such answers and tell the core to drop them, or it keeps waiting and the next message hangs.
+// (`run` is what survives: sync.js drops `busy` when it loads chats.)
+chats.forEach((c) => c.messages.forEach((m) => { if (!m.busy && !m.run) return; if (m.run && host.real) api(`/runs/${m.run}/cancel`, 'POST').catch(() => {}); m.busy = false; m.stopped = true; delete m.approval; delete m.run; }));
+const touch = () => { save(); emit('chats'); };
+const byId = (id) => chats.find((c) => c.id === id);
+const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
+
+on('chats-remote', () => { // another device added something; the answer being written now stays the same object
+  chats = store.get('chats', []).map((c) => (live?.chat === c.id && byId(c.id)) || c);
+  if (current && !byId(current)) current = null;
+  emit('chats'); emit('chat-changed');
+});
+
+/** Other places hand work over to the chat through this. */
+export function sendToChat(text, files = []) { 
+  if (!hasTab('chat')) return toast(`У цілому додатку це піде в Чат: «${text.slice(0, 60)}»`); // a tab shown on its own page
+  current = null; pending = { text, files }; openTab('chat'); emit('chat-pending'); }
+
+/* ---------- producing an answer (keeps going while another tab is open) ---------- */
+const changed = () => { save(); emit('chat-changed'); tell(); toLine(); };
+/** The island shows what the answer in progress is doing. */
+function tell() {
+  const m = live?.msg;
+  emit('agent', m ? { label: m.approval ? 'Чекаю твого дозволу' : [...m.steps].reverse().find((s) => s.ok === undefined)?.label || (m.text ? 'Пишу відповідь' : m.status || 'Думаю') } : null);
+}
+function demo(msg, text) {
+  const { acts } = parse(text, levels);
+  const lines = acts.map((a) => {
+    if (a.type === 'task') { tasks.add(a.rest, a.time, a.day); return `Додав справу «${a.rest}»${a.time ? ` на ${a.time}` : ''}`; }
+    if (a.type === 'level') return runAct({ kind: a.key, value: a.to });
+    if (a.type === 'timer') return runAct({ kind: 'timer', value: Math.round(a.sec / 6) / 10 });
+    if (a.type === 'scene') return runAct({ kind: 'scene', value: a.id });
+    if (a.type === 'music') return runAct({ kind: 'music', value: a.do });
+    if (a.type === 'app') return runAct({ kind: 'app', value: a.app.id });
+    return '';
+  }).filter(Boolean);
+  msg.steps = lines.map((t) => ({ label: t, ok: true }));
+  return lines.length ? 'Готово.' : 'Тут, у браузері, немає моделі, тому відповісти на це я не можу. У додатку на ноутбуці це повідомлення піде справжньому агенту. Прості речі роблю й тут: «таймер 10 хв», «нагадай о 19:00 подзвонити», «зроби тихіше».';
+}
+
+async function answer(chat, text, attached) {
+  const msg = { id: uid(), role: 'assistant', text: '', steps: [], busy: true, at: Date.now() };
+  chat.messages.push(msg);
+  const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
+  changed();
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); };
+  if (!host.real) {
+    await new Promise((r) => setTimeout(r, 500));
+    if (mine.abort.signal.aborted) return;
+    msg.text = demo(msg, text); log.add('message-square', `Чат: ${text.slice(0, 60)}`); return finish();
+  }
+  let loud = null;
+  try {
+    loud = talk.on || pref('readAloud') ? reader({ start: () => talk.on && talkTo('Кажу'), done: () => { if (talk.on && talk.rec) talkTo('Слухаю'); } }) : null;
+    talk.loud = loud;
+    const model = store.get('model', '') || (await api('/models'))[0]?.id;
+    if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
+    const persona = store.get('persona', '');
+    const history = chat.messages.filter((m) => m !== msg && m.text).map((m) => ({ role: m.role, content: m.text + (m.paths?.length ? `\nФайли: ${m.paths.join('; ')}` : '') }));
+    const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...(history.length ? history : [{ role: 'user', content: `${text}\nФайли: ${attached.join('; ')}` }])] });
+    mine.runId = msg.run = r.id;
+    if (mine.abort.signal.aborted) { await api(`/runs/${r.id}/cancel`, 'POST'); return; }
+    await stream(`/runs/${r.id}/events`, mine.abort.signal, (kind, d) => {
+      if (kind === 'message.delta') { msg.text += d.text; loud?.feed(msg.text); }
+      else if (kind === 'message.completed') msg.text = d.text;
+      else if (kind === 'tool.started') msg.steps.push({ label: d.label });
+      else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
+      else if (kind === 'agent.status') msg.status = d.label;
+      else if (kind === 'recipe') msg.recipe = { run: r.id, steps: d.steps, keep: d.keep };
+      else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
+      else if (kind === 'approval.requested') {
+        if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
+        else { msg.approval = d; if (talk.on) loud?.note(`Потрібен твій дозвіл: ${d.label}.`); }
+      }
+      else if (kind === 'approval.resolved') delete msg.approval;
+      else if (kind === 'error') msg.error = d.message;
+      else if (kind === 'run.status' && d.status === 'cancelled') msg.stopped = true;
+      changed();
+    });
+    log.add('message-square', `Чат: ${text.slice(0, 60)}`);
+    if (msg.stopped || !(msg.text || msg.error)) loud?.drop(); else loud?.end(msg.text || (talk.on ? `Не вийшло. ${msg.error}` : ''));
+  } catch (e) { if (talk.on && live === mine) loud?.end(`Не вийшло. ${e.message}`); else loud?.drop(); if (!mine.abort.signal.aborted) msg.error = e.message; }
+  finish();
+}
+
+function stop() {
+  hush();
+  if (!live) return;
+  const l = live; live = null;
+  l.abort.abort();
+  l.msg.stopped = true; l.msg.busy = false; delete l.msg.run; delete l.msg.approval; delete l.msg.allowRest; // stopping is not an error
+  tell();
+  if (l.runId) api(`/runs/${l.runId}/cancel`, 'POST').catch((e) => toast(e.message));
+  touch(); emit('chat-changed'); toLine();
+}
+
+on('chat-stop', stop);
+
+/** The person's yes or no to what the agent asks right now. */
+async function decide(m, yes, rest = false) {
+  const a = m?.approval; if (!a || !live?.runId) return;
+  if (rest) m.allowRest = true;
+  delete m.approval; changed();
+  try { await api(`/runs/${live.runId}/approvals/${a.id}`, 'POST', { approved: yes }); } catch (err) { toast(err.message); }
+}
+
+/* ---------- the line over all programs (ui/quick.html) talks in the same conversation ---------- */
+const line = 'BroadcastChannel' in window ? new BroadcastChannel('skynet-quick') : null;
+function toLine() {
+  if (!line) return;
+  const list = byId(current)?.messages || [], m = list.at(-1);
+  if (m?.role !== 'assistant') return;
+  const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
+  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : m.text, steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined } } });
+}
+if (line) line.onmessage = async ({ data: d }) => {
+  if (d.ask) { await send(d.ask); }
+  else if (d.hello) toLine();
+  else if (d.stop) stop();
+  else if (d.fresh) { current = null; emit('chat-changed'); }
+  else if (d.open) openTab('chat');
+  else if (d.setup) { sessionStorage.setItem('sk-settings', 'quick'); sessionStorage.setItem('sk-quick', d.setup === 'my' ? 'mine' : 'flows'); openTab('settings'); emit('settings-page'); }
+  else if (d.allow !== undefined) decide(byId(current)?.messages.at(-1), d.allow);
+  else if (d.note) say2island({ icon: 'zap', text: d.note, always: true });
+};
+
+/* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
+const talk = { on: false, state: '', rec: null, loud: null };
+const talkTo = (state) => {
+  talk.state = state; emit('talk', state);
+  if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
+};
+on('talk-key', () => { if (talk.on) { stop(); endTalk(); } else converse(); });
+/** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
+const hear = (loud) => new Promise((res) => {
+  let broke = false;
+  const over = (x) => { talk.rec = null; emit('talk-words', ''); res(x); };
+  talk.rec = listen({ state: (s) => talkTo(s !== 'listening' ? 'Розбираю' : loud?.on ? 'Кажу' : 'Слухаю'),
+    words: (text) => { if (text && loud?.on) { broke = true; loud.drop(); talkTo('Слухаю'); } emit('talk-words', text); },
+    done: (text) => over({ text, broke }), fail: (m) => { toast(m); over(null); } }, { turn: true, with: loud });
+});
+function endTalk() { talk.on = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
+async function converse() {
+  if (!host.real) { toast('Розмова працює в додатку на комп’ютері'); return; }
+  hush(); talk.on = true; talk.loud = null;
+  for (let silent = 0; talk.on && silent < 2;) { // nobody speaks twice in a row: the talk is over
+    const said = await hear(talk.loud), words = said?.text;
+    if (!talk.on || !said) break;
+    if (!words) { silent += 1; continue; }
+    silent = 0;
+    if (said.broke && /^(стоп|досить|зачекай|чекай|тихо|помовч)[.!]?$/i.test(words)) continue; // only to be silent
+    if (/^(стоп|досить|бувай|кінець розмови|до побачення)[.!]?$/i.test(words)) break;
+    talkTo('Думаю');
+    await send(words); // it speaks while it writes
+  }
+  endTalk();
+}
+
+async function send(text, files = []) {
+  if (live) stop();
+  let chat = byId(current);
+  if (!chat) { chat = { id: uid(), title: (text || files[0]?.name || 'Новий чат').slice(0, 34), messages: [] }; chats.unshift(chat); current = chat.id; }
+  else chats = [chat, ...chats.filter((c) => c !== chat)];
+  const paths = [], meta = files.map((f) => ({ name: f.name, size: f.size }));
+  if (host.real) for (const f of files) { try { paths.push((await upload(f)).path); } catch (e) { toast(e.message); } }
+  chat.at = Date.now();
+  chat.messages.push({ id: uid(), role: 'user', text, files: meta, paths, at: chat.at });
+  touch();
+  await answer(chat, text || 'Подивись на файл', paths);
+}
+
+/* ---------- the view: messages are patched in place, so nothing jumps while the agent writes ---------- */
+const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date(m.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12') })}</small>` : '');
+const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad', ic: s.ok === undefined ? (busy ? 'loader' : 'square') : s.ok ? 'check' : 'x' });
+/** What exactly will be done: a letter or a list is shown whole, so «Дозволити» is never blind. */
+const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(JSON.stringify(a)).slice(0, 600)}</small>` : '');
+const paying = (a) => `<div class="allow box pay"><b>Оплатити?</b><p>${esc(a.args?.what || a.label)}</p><strong>${esc(a.args?.sum || '')}</strong><div class="slide"><span>Потягни, щоб оплатити →</span><input type="range" min="0" max="100" value="0" data-pay aria-label="Оплатити ${esc(a.args?.sum || '')}"></div><div class="chips-row">${btn('Відміна', 'x', 'data-c="no"')}</div><small>Без твого повзунка нічого не плачу. Дані картки вводиш тільки ти.</small></div>`;
+const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
+
+/** A part of an answer is redrawn only when what it shows has changed. */
+function part(el, key, html) {
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.innerHTML = html;
+}
+function paint(el, m) {
+  if (m.role === 'user') {
+    part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
+    return;
+  }
+  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
+  const [steps, said, pickEl, allow, wait, end, kept, tools, time] = el.children;
+  const list = m.steps || [];
+  steps.hidden = !list.length;
+  list.forEach((s, i) => {
+    const li = steps.children[i] || steps.appendChild(document.createElement('li')), x = step(s, m.busy);
+    li.className = x.cls;
+    part(li, `${x.ic}${s.label}`, `${icon(x.ic, 15, 2.4)}<span>${esc(s.label)}</span>`);
+  });
+  while (steps.children.length > list.length) steps.lastChild.remove();
+  said.hidden = !m.text;
+  said.classList.toggle('writing', !!m.busy);
+  const words = m.choice ? m.choice.question : m.text; // the options are buttons, not a second list
+  if (said.dataset.k !== words) { said.dataset.k = words; said.innerHTML = rich(words); }
+  const open = m.choice && !m.busy && m === byId(current)?.messages.at(-1);
+  part(pickEl, m.choice ? `c${open}` : '', m.choice && open ? `<div class="options">${m.choice.options.map((o, i) => `<button type="button" data-c="pick" data-i="${i}"><i>${i + 1}</i><span>${esc(o)}</span></button>`).join('')}</div>` : '');
+  part(allow, m.approval ? m.approval.id : '', m.approval ? asking(m) : '');
+  const thinking = m.busy && !m.approval;
+  part(wait, thinking ? `w${m.status || ''}` : '', thinking ? `<span class="typing"><i></i><i></i><i></i>${esc(m.status || 'Думаю')}${m.allowRest ? ' · дозволено до кінця задачі' : ''}</span>` : '');
+  part(end, `${!!m.stopped}${m.error || ''}`, `${m.stopped ? `<span class="stopped">${icon('square', 13)}Зупинено</span>` : ''}${m.error ? `<p class="err">${esc(m.error)}</p>` : ''}`);
+  const r = !m.busy && !m.stopped && m.recipe;
+  part(kept, r ? `r${r.phrase || ''}` : '', r ? `<div class="kept"><b>${icon('check', 16, 2.4)}Готово за ${r.steps} ${plural(r.steps, 'крок', 'кроки', 'кроків')}</b>${r.phrase ? `<span>Тепер це команда: скажи «${esc(r.phrase)}»</span>${btn('Показати', 'workflow', 'data-c="flows"')}` : btn('Зберегти як команду', 'zap', 'data-c="keep"')}</div>` : '');
+  const ready = !m.busy && !!m.text;
+  part(tools, ready ? 'y' : '', ready ? `<div class="tools"><button type="button" class="round" data-c="copy" aria-label="Копіювати">${icon('copy', 16)}</button><button type="button" class="round" data-c="say" aria-label="Прочитати вголос">${icon('volume-2', 16)}</button><button type="button" class="round" data-c="again" aria-label="Відповісти ще раз">${icon('rotate-ccw', 16)}</button></div>` : '');
+  part(time, ready ? `t${pref('chatTimes')}${pref('hour12')}` : '', ready ? when(m) : '');
+}
+
+/** The same steps, next time without a model: only the phrase is asked for. */
+function keep(m) {
+  const i = byId(current).messages.indexOf(m), words = byId(current).messages[i - 1]?.text || '', r = m.recipe;
+  sheet('Зберегти як команду', (b, close) => {
+    b.innerHTML = `<form><label class="lab">Коли скажу<input class="field" name="p" maxlength="100" value="${esc(words.replace(/[.!?]+$/, '').slice(0, 100))}"></label><p class="muted">Зроблю одразу, без моделі:</p><ol class="keepsteps">${r.keep.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><button class="btn main">Зберегти</button></form>`;
+    const f = $('form', b);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const phrase = f.p.value.trim(); if (!phrase) return;
+      try { r.phrase = (await api(`/quick/recipes/${r.run}`, 'POST', { phrase })).phrase; save(); emit('chat-changed'); close(); } catch (err) { toast(err.message); }
+    };
+    setTimeout(() => f.p.select());
+  });
+}
+
+const HELLO = host.phone ? [['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити'], ['Нагадай', 'Нагадай мені завтра о 9:00 '], ['Запиши думку', 'Запиши в нотатки: '], ['Переказати фото чи текст', 'Перекажи мені коротко цей файл']] : [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
+
+export function mount(main) {
+  main.innerHTML = `<div class="chat">
+    <header><button type="button" class="chip" data-c="list">${icon('messages-square', 17)}<span></span>${icon('chevron-down', 15)}</button><span class="grow"></span><button type="button" class="chip" data-c="talk"></button><button type="button" class="chip" data-c="new">${icon('plus', 17)}Новий чат</button></header>
+    <div class="feed" aria-live="polite"></div><button type="button" class="round down" data-c="down" aria-label="Униз">${icon('arrow-down', 19)}</button><div class="foot"></div></div>`;
+  const feed = $('.feed', main), title = $('[data-c=list] span', main), jump = $('.down', main);
+  const input = composer($('.foot', main), { send: (text, files) => { send(text, files); draw(); down(); }, stop, running: () => !!live && live.chat === current });
+  let shown = null, stick = true, frame = 0;
+  const down = () => { stick = true; feed.scrollTop = feed.scrollHeight; jump.classList.remove('on'); };
+  // the feed follows the answer only while the person is at the bottom
+  feed.onscroll = () => { stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60; jump.classList.toggle('on', !stick && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 240); };
+  const follow = () => { if (stick) feed.scrollTop = feed.scrollHeight; };
+  const watch = new ResizeObserver(follow);
+  watch.observe(feed);
+
+  function draw() {
+    const chat = byId(current), msgs = chat?.messages || [];
+    title.textContent = chat?.title || 'Новий чат';
+    if (!msgs.length) {
+      if (shown !== '') feed.innerHTML = `<div class="hello"><h1>${host.phone ? 'Скажи, далі я сам' : 'Дай мені файл, далі я сам'}</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
+      shown = '';
+    } else {
+      const fresh = shown !== chat.id;
+      if (fresh) feed.innerHTML = '';
+      shown = chat.id;
+      const have = new Map([...feed.children].map((el) => [el.dataset.id, el]));
+      msgs.forEach((m, i) => {
+        let el = have.get(m.id);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = m.role === 'user' ? 'me-msg' : 'ai';
+          el.dataset.id = m.id;
+          if (fresh) el.classList.add('old'); // a chat that is opened does not bounce in message by message
+        }
+        have.delete(m.id);
+        if (feed.children[i] !== el) feed.insertBefore(el, feed.children[i] || null);
+        paint(el, m);
+      });
+      have.forEach((el) => el.remove());
+      if (fresh) down(); else follow();
+    }
+    input.refresh();
+  }
+  // many words arrive at once: draw them together, once a frame
+  const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
+
+  function list() {
+    sheet('Чати', (b, close) => {
+      const paintList = () => { b.innerHTML = chats.length ? chats.map((c) => `<div class="chat-row"><button type="button" class="pick" data-o="${c.id}" aria-pressed="${c.id === current}">${icon('message-square', 18)}<span>${esc(c.title)}</span></button><button type="button" class="round" data-r="${c.id}" aria-label="Перейменувати">${icon('pencil', 17)}</button><button type="button" class="round" data-d="${c.id}" aria-label="Видалити">${icon('trash-2', 17)}</button></div>`).join('') : '<p class="muted">Ще немає жодного чату</p>'; };
+      paintList();
+      b.onclick = async (e) => {
+        const x = e.target.closest('button'); if (!x) return;
+        const { o, r, d } = x.dataset;
+        if (o) { current = o; close(); draw(); }
+        else if (r) { const c = byId(r), n = await ask('Назва чату', c.title); if (n) { c.title = n.slice(0, 34); touch(); paintList(); draw(); } }
+        else if (d) { if (live?.chat === d) stop(); const i = chats.findIndex((c) => c.id === d), [c] = chats.splice(i, 1); if (current === d) current = null; touch(); close(); draw(); toast('Чат видалено', { label: 'Повернути', run: () => { chats.splice(i, 0, c); touch(); draw(); } }); }
+      };
+    });
+  }
+  main.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); main.classList.add('over'); } };
+  main.ondragleave = (e) => { if (!main.contains(e.relatedTarget)) main.classList.remove('over'); };
+  main.ondrop = (e) => { e.preventDefault(); main.classList.remove('over'); input.add(e.dataTransfer.files); };
+  main.onclick = async (e) => {
+    const s = e.target.closest('[data-say]');
+    if (s) { input.set(s.dataset.say); return; }
+    const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+    const chat = byId(current), id = e.target.closest('[data-id]')?.dataset.id, m = chat?.messages.find((x) => x.id === id);
+    if (c === 'say') say(m.text);
+    else if (c === 'talk') { if (talk.on) { stop(); endTalk(); } else converse(); }
+    else if (c === 'new') { current = null; draw(); input.focus(); }
+    else if (c === 'list') list();
+    else if (c === 'down') feed.scrollTo({ top: feed.scrollHeight, behavior: calm() ? 'auto' : 'smooth' });
+    else if (c === 'pick') { const o = m?.choice?.options[+e.target.closest('[data-i]').dataset.i]; if (o && !live) { send(o); draw(); down(); } }
+    else if (c === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
+    else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл', q.paths || []); } }
+    else if (c === 'keep') keep(m);
+    else if (c === 'flows') openTab('flows');
+    else if (c === 'yes' || c === 'no' || c === 'all') decide(m, c !== 'no', c === 'all');
+  };
+  // money goes only when the slider is pulled to the end; let go earlier and it springs back
+  main.oninput = (e) => {
+    const s = e.target.closest('[data-pay]'); if (!s || +s.value < 96) return;
+    s.disabled = true;
+    decide(byId(current)?.messages.find((x) => x.id === s.closest('[data-id]')?.dataset.id), true);
+  };
+  main.onchange = (e) => { const s = e.target.closest('[data-pay]'); if (s && !s.disabled) s.value = 0; };
+  const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
+  const drawTalk = () => { const b = $('[data-c=talk]', main); b.setAttribute('aria-pressed', talk.on); b.innerHTML = `${icon(talk.on ? 'square' : 'headphones', 17)}${talk.on ? talk.state || 'Слухаю' : 'Розмова'}`; };
+  drawTalk();
+  const offs = [on('talk', drawTalk), on('talk-words', (t) => input.hear(t)), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
+  draw(); down();
+  if (!takePending() && innerWidth > 760) input.focus();
+  return () => { offs.forEach((f) => f()); cancelAnimationFrame(frame); watch.disconnect(); input.destroy(); main.ondragover = main.ondrop = main.ondragleave = main.onclick = main.oninput = main.onchange = null; main.classList.remove('over'); };
+}

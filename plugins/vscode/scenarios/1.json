@@ -1,0 +1,37 @@
+{
+ "name": "Відкрити VS Code",
+ "description": "Плагін VS Code",
+ "nodes": [
+  {
+   "id": "n1",
+   "type": "start",
+   "x": 80,
+   "y": 120,
+   "params": {}
+  },
+  {
+   "id": "n2",
+   "type": "tool:open_app",
+   "x": 320,
+   "y": 120,
+   "params": {
+    "query": "Visual Studio Code"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e2",
+   "from": "n1",
+   "port": "out",
+   "to": "n2"
+  }
+ ],
+ "triggers": {
+  "phrases": [
+   "відкрий вс код",
+   "відкрий vs code"
+  ],
+  "schedule": []
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "id": "vscode",
+ "name": "VS Code",
+ "description": "Відкриває проєкти, файли й термінал",
+ "version": "2",
+ "letter": "{}",
+ "apps": [
+  "vs code",
+  "vscode",
+  "visual studio code",
+  "вскод"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "category": "Для розробки",
+ "icon": "code",
+ "color": "#86b8ec",
+ "ideas": [
+  "Відкрий проєкт SkyNet у VS Code"
+ ]
+}
