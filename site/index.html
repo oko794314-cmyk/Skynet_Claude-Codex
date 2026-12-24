@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Сайт SkyNet</title>
-<meta name="claude:search" content="Сайт-лендинг асистента SkyNet для Windows: живий 3D-маскот, екрани додатка, вибір фону, приклад дозволів і робоча демоверсія просто на сторінці. Темний теплий вигляд з намальованими горами. Сторінка продукту, промосайт.">
+<meta name="claude:search" content="Сайт-лендинг асистента SkyNet для Windows: живий 3D-маскот, екрани додатка, вибір фону, приклад дозволів, три тарифи і робоча демоверсія просто на сторінці. Темний теплий вигляд з намальованими горами. Сторінка продукту, промосайт.">
 <meta name="description" content="Помічник, який сам працює за твоїм комп’ютером. Windows 11, українською.">
 <link rel="preload" href="app/core/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -22,9 +22,9 @@
   <div class="say">
     <h1>Помічник, який сам працює за твоїм комп’ютером</h1>
     <p>Скажи або напиши, що треба. SkyNet відкриє програми, знайде файл, прибере стіл і перепитає перед важливим.</p>
-    <div class="row"><a class="btn main big" href="#demo" data-open="home">Спробувати зараз</a><a class="btn big" href="#features">Що він уміє</a></div>
+    <div class="row"><a class="btn main big" href="#demo" data-open="home">Спробувати зараз</a><a class="btn big" data-download></a></div>
     <div class="scenes"><b>Обери фон</b><div class="scroll" id="scenes" role="group" aria-label="Фон"></div></div>
-    <small>Для Windows 11, українською. Готуємо до випуску.</small>
+    <small>Для Windows 11, українською. Від $5 на місяць.</small>
   </div>
   <div class="window">
     <button type="button" class="pet" id="pet" aria-label="Погладити маскота"><img src="img/mascot.webp" width="560" height="560" alt="Маскот SkyNet: маленький чаклун у капюшоні з місяцем на посоху"></button>
@@ -70,8 +70,8 @@
     <img loading="lazy" src="img/music.webp" width="1626" height="1275" alt="Музика: платівка на тлі нічного міста">
   </section>
   <div class="trio two">
-    <a class="tile" href="#demo" data-open="candle"><h3>Свічка замість таймера</h3><p>Поки горить, ніщо не відволікає. Задув, і перерва.</p><img loading="lazy" src="img/candle.webp" width="1626" height="1275" alt="Свічка-таймер на двадцять хвилин"></a>
-    <a class="tile" href="#demo" data-open="capsule"><h3>Капсула часу</h3><p>Чим глибше закопав лист, тим пізніше він відкриється.</p><img loading="lazy" src="img/capsule.webp" width="1626" height="1275" alt="Капсули часу, закопані на різну глибину"></a>
+    <a class="tile" href="#demo" data-open="plugins"><h3>Плагіни</h3><p>Discord, пошта, Telegram, OBS, ігри. Ставиш, і він уміє більше.</p><img loading="lazy" src="img/plugins.webp" width="1626" height="1275" alt="Список плагінів"></a>
+    <a class="tile" href="#demo" data-open="capsule"><h3>Капсула часу</h3><p>Він сам закопує твої моменти, а ти колись їх знаходиш.</p><img loading="lazy" src="img/capsule.webp" width="1626" height="1275" alt="Капсули часу, закопані на різну глибину"></a>
   </div>
   <p class="fine">На знімках приклади даних. Натисни будь-який екран, і він відкриється наживо.</p>
 </div>
@@ -99,16 +99,15 @@
   <div class="stage" id="stage"><img loading="lazy" src="img/home-hory.webp" width="2040" height="1275" alt=""><button type="button" class="btn main big" id="run">Увімкнути SkyNet</button></div>
 </section>
 
-<section class="price wrap" id="price">
-  <div class="offer">
-    <h2>Ціну скажемо перед випуском</h2>
-    <p>Тарифи ще готуємо, тому купити поки не можна. Зате спробувати можна вже зараз.</p>
-    <a class="btn big dark" href="#demo" data-open="home">Відкрити демо</a>
-  </div>
-  <div class="soon">
-    <h3>Над чим працюємо</h3>
-    <ul><li>Оплата й тарифи</li><li>Додаток на телефон</li><li>Пошта, Discord і GitHub</li><li>«Покажи раз» у будь-якій програмі</li></ul>
-  </div>
+<section class="price" id="price">
+  <div class="wrap head"><h2>Обери свою перепустку</h2><p>Оплата щомісяця, скасувати можна будь-коли. Вигляд, нотатки, музика, режими й сценарії є в кожному тарифі.</p></div>
+  <div class="passes" id="passes"></div>
+  <p class="fine">Оплату ще не підключено. Ціни в доларах, списання буде у гривні за курсом.</p>
+</section>
+
+<section class="get wrap" id="get">
+  <img src="img/mascot.webp" width="300" height="300" alt="" loading="lazy">
+  <div><h2>Постав SkyNet на свій комп’ютер</h2><p>Windows 11. Оновлюється сам, а важливе завжди питає.</p><a class="btn big dark" data-download></a></div>
 </section>
 
 <section class="faq wrap">
@@ -118,6 +117,8 @@
     <details><summary>Чи можна без хмари?</summary><p>Так, SkyNet уміє працювати з моделлю на твоєму комп’ютері. Для цього потрібне потужніше залізо, і відповіді будуть повільніші.</p></details>
     <details><summary>Він може щось купити чи надіслати без мене?</summary><p>Ні. Оплата, надсилання й видалення завжди чекають твого дозволу.</p></details>
     <details><summary>Можна змінити вигляд?</summary><p>Так: вісім фонів або своє фото, колір кнопок, віджети, порядок меню, розмір тексту й рух.</p></details>
+    <details><summary>Що таке «завдання»?</summary><p>Одне прохання до ШІ, скільки б кроків він не зробив. Сценарії, режими, музика й нотатки завдань не витрачають.</p></details>
+    <details><summary>Як скасувати підписку?</summary><p>В акаунті. Тариф працює до кінця оплаченого місяця.</p></details>
   </div>
 </section>
 </main>
