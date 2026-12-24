@@ -16,6 +16,7 @@ import test_fire as base
 ROOT = base.ROOT
 pytestmark = pytest.mark.skipif(not shutil.which("node") or not base.up(), reason="needs Node and the Firebase emulator")
 Computer = base.Pc
+PAY = ""  # the pay desk, see test_pay.py
 
 
 class Phone:
@@ -27,7 +28,7 @@ class Phone:
         self.waiting: dict[int, asyncio.Future] = {}
 
     async def _start(self) -> None:
-        config = {"apiKey": "k", "databaseURL": f"{base.BASE}?ns={base.NS}", "emulator": base.AUTH}
+        config = {"apiKey": "k", "databaseURL": f"{base.BASE}?ns={base.NS}", "emulator": base.AUTH, "pay": PAY}
         self.node = await asyncio.create_subprocess_exec("node", str(ROOT / "mobile/check/device.mjs"), "http://127.0.0.1:5005", json.dumps(config),
                                                          stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=2**24)
         self.reader = asyncio.create_task(self._read())
