@@ -229,6 +229,10 @@ class ScenarioService:
     def __init__(self, store: ListStore, history: ListStore, known_tools: Callable[[], set[str]] | None = None, now: Callable[[], datetime] = datetime.now) -> None:
         self._store, self._history, self._known, self._now = store, history, known_tools, now
         self._items: list[dict[str, Any]] = store.load()
+        for s in self._items:  # an older window left its own draft id («new…») on what it saved, and then could not delete it
+            if str(s.get("id", "")).startswith("new"):
+                s["id"] = "s" + uuid.uuid4().hex[:8]
+                store.save(self._items)
         self._runs: list[dict[str, Any]] = history.load()
         self.on_change: Callable[[], None] | None = None  # the runner re-registers hotkeys after every change
 
@@ -264,6 +268,8 @@ class ScenarioService:
         now = self._now().isoformat(timespec="seconds")
         if sid is None and raw.get("id"):
             sid = str(raw["id"])
+            if sid.startswith(("new", "ex")):  # the window's own mark for «not saved yet»
+                sid = None
         existing = next((s for s in self._items if s["id"] == sid), None) if sid else None
         for hk in data["triggers"]["hotkeys"]:
             other = next((s for s in self._items if s["id"] != sid and hk in s.get("triggers", {}).get("hotkeys", [])), None)

@@ -83,6 +83,20 @@ function noteGone(now = here()) {
   return now;
 }
 
+/** The person deleted it: written down at once, so that closing the window right after does not bring it back. */
+export function forget(kind, lid) {
+  M ||= store.get('sync', null);
+  if (!M?.ids) return;
+  for (const [x, id] of Object.entries(M.ids)) {
+    if (kindOf(x) !== kind || x.slice(kind.length + 1).split('@')[0] !== lid) continue;
+    const k = `${kind}/${id}`;
+    if (M.seen[k]?.[0]) { M.gone[k] = M.seen[k][1]; M.seen[k] = ['', M.seen[k][1]]; }
+    alive.delete(k);
+  }
+  keep();
+  clearTimeout(timer); timer = setTimeout(syncNow, 1500);
+}
+
 /* ---------- what came from the account ---------- */
 const FREE = new Set(['title', 'text', 'tab', 'name', 'nick', 'bio', 'note', 'persona', 'label', 'error', 'items', 'likes']); // shown escaped
 const LINK = new Set(['src', 'photo', 'cover', 'url']);
@@ -301,7 +315,7 @@ export function takeAll() { if (M) { M.skip = {}; keep(); syncNow(); } }
 
 const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
 on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
-for (const e of ['tasks', 'flows', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
+for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
 setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
 on('session', () => { if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });

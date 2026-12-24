@@ -94,6 +94,7 @@ _TOKEN = re.compile(r"\{\{\s*(.+?)\s*\}\}")
 
 class Ctx:
     def __init__(self, scenario: dict[str, Any], env: Env, inputs: dict[str, Any], depth: int) -> None:
+        self.scenario = scenario
         self.env = env
         self.depth = depth
         self.nodes: dict[str, dict[str, Any]] = {n["id"]: n for n in scenario.get("nodes", [])}

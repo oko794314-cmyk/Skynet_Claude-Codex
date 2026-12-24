@@ -154,6 +154,7 @@ fn live(window: tauri::WebviewWindow, me: u64) {
     let app = window.app_handle().clone();
     let (mut placed, mut told, mut last, mut raised) = ((i32::MIN, 0), Instant::now() - Duration::from_secs(9), String::new(), Instant::now());
     let (mut meter, mut beat, mut heard) = (None, Beat::default(), Instant::now());
+    let mut bar = None;
     loop {
         if GENERATION.load(Ordering::SeqCst) != me || app.get_webview_window(LABEL).is_none() {
             return;
@@ -191,6 +192,11 @@ fn live(window: tauri::WebviewWindow, me: u64) {
         }
         if told.elapsed() > Duration::from_millis(if held { 40 } else { 85 }) {
             told = Instant::now();
+            // панель завдань, що ховається сама, виїхала: пет стає під неї, а не лишається поверх
+            bar = hidden_bar(&app);
+            if let Some(b) = bar {
+                os::under(&window, b);
+            }
             if ANEW.swap(false, Ordering::SeqCst) {
                 last.clear();
             }
@@ -212,12 +218,19 @@ fn live(window: tauri::WebviewWindow, me: u64) {
                 let _ = window.eval("window.__beat&&window.__beat()");
             }
         }
-        if raised.elapsed() > Duration::from_secs(4) {
+        if bar.is_none() && raised.elapsed() > Duration::from_secs(4) {
             raised = Instant::now();
             let _ = window.set_always_on_top(true); // Windows іноді опускає «поверх усіх» вікно
         }
         std::thread::sleep(Duration::from_millis(if moving { 8 } else { 25 }));
     }
+}
+
+/// Висунута панель завдань, яка ховається сама (тоді робоча область — увесь екран).
+fn hidden_bar(app: &tauri::AppHandle) -> Option<isize> {
+    let mon = app.primary_monitor().ok().flatten()?;
+    let (a, p, s) = (mon.work_area(), mon.position(), mon.size());
+    (a.size.height >= s.height).then(|| os::bar_out(p.y + s.height as i32)).flatten()
 }
 
 /// Власні службові вікна (острівець, сповіщення, оверлеї, сніг, сам маскот) — не меблі.
@@ -276,6 +289,7 @@ pub mod os {
         fn GetWindowLongW(h: isize, index: i32) -> i32;
         fn GetClassNameW(h: isize, buf: *mut u16, len: i32) -> i32;
         fn GetForegroundWindow() -> isize;
+        fn FindWindowW(class: *const u16, title: *const u16) -> isize;
         fn GetCursorPos(p: *mut POINT) -> i32;
         fn SetWindowPos(h: isize, after: isize, x: i32, y: i32, w: i32, hh: i32, flags: u32) -> i32;
         fn SetWindowDisplayAffinity(h: isize, affinity: u32) -> i32;
@@ -310,6 +324,13 @@ pub mod os {
         if let Some(h) = id(w) {
             unsafe { SetWindowPos(h, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x4000) }; // NOSIZE | NOMOVE | NOACTIVATE | ASYNCWINDOWPOS
         }
+    }
+
+    /// Панель завдань, якщо вона зараз на екрані (схована лишає внизу смужку в пару пікселів).
+    pub fn bar_out(bottom: i32) -> Option<isize> {
+        let class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+        let h = unsafe { FindWindowW(class.as_ptr(), core::ptr::null()) };
+        frame(h).filter(|r| h != 0 && r.1 < bottom - 8).map(|_| h)
     }
 
     pub fn cursor() -> Option<(i32, i32)> {
@@ -455,6 +476,9 @@ pub mod os {
         let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
     pub fn under(_w: &tauri::WebviewWindow, _above: isize) {}
+    pub fn bar_out(_bottom: i32) -> Option<isize> {
+        None
+    }
     pub fn lowest(_ours: &[isize]) -> Option<isize> {
         None
     }
