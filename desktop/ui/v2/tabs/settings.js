@@ -64,7 +64,7 @@ function panelRows() {
 const VIEW = {
   look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
-    <h3>Годинник на Головній</h3><div class="faces" data-words="годинник стрілки цифри словами горизонт">${[['digits', 'Цифри'], ['arrows', 'Стрілки'], ['words', 'Словами'], ['horizon', 'Горизонт']].map(([k, n]) => `<button type="button" data-clock="${k}" aria-pressed="${(store.get('home', null)?.face || 'digits') === k}"><span class="clock ${k}" data-mini="${k}" aria-hidden="true"></span><b>${n}</b></button>`).join('')}</div>
+    ${pcOnly(`<h3>Годинник на Головній</h3><div class="faces" data-words="годинник стрілки цифри словами горизонт">${[['digits', 'Цифри'], ['arrows', 'Стрілки'], ['words', 'Словами'], ['horizon', 'Горизонт']].map(([k, n]) => `<button type="button" data-clock="${k}" aria-pressed="${(store.get('home', null)?.face || 'digits') === k}"><span class="clock ${k}" data-mini="${k}" aria-hidden="true"></span><b>${n}</b></button>`).join('')}</div>`)}
     <h3>Колір і фон</h3>
     ${row('Фон за часом доби', 'Зранку гори, вдень море, увечері дюни, вночі ніч', sw('autoScene'), 'ранок день вечір ніч авто')}
     ${scene.photo ? row('Інше фото', '', btn('Вибрати', 'image', 'data-a="photo"'), 'фон фото') : ''}
@@ -161,7 +161,7 @@ const ART = {
   look: () => '', panel: () => '<i></i><i></i>', quick: () => `<svg viewBox="0 0 260 260">${[0, 1, 2, 3, 4, 5].map((i) => `<path style="--i:${i}" d="${slice(130, i, 6, 52, 122, 14)}"/>`).join('')}</svg>`, pet: () => '<img src="mascot.webp" alt="">', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   keys: () => '<i></i>'.repeat(8), safety: () => `${icon('shield', 42, 1.6)}<i></i>`,
-  models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<i></i><i></i><i></i>',
+  models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<svg viewBox="0 0 64 60"><g><rect x="15" y="5" width="34" height="40" rx="6"/><path d="M23 15h18M23 23h11"/></g><path class="front" d="M5 30a5 5 0 0 1 5-5h11a5 5 0 0 1 4 2l3 4h26a5 5 0 0 1 5 5v14a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6Z"/></svg>',
 };
 const tiles = () => `<div class="stiles">${PAGES.map(([k, n], i) => `<button type="button" class="stile" data-page="${k}" style="--i:${i}"><span class="sart a-${k}" aria-hidden="true">${ART[k]()}</span><b>${n}</b><small>${HINT[k]}</small></button>`).join('')}</div>`;
 

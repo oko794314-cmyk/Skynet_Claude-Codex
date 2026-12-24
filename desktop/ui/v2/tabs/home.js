@@ -11,7 +11,7 @@ import { drawClock } from './home-clock.js';
 import { mountLine } from './home-line.js';
 
 const make = (type) => ({ id: uid(), type, h: WIDGETS[type].h, data: {} });
-export const fresh = () => host.phone ? { cols: [[make('plan')], [make('weather')]], face: 'digits', apps: false, seconds: false } : ({ cols: [[make('zones'), make('plan')], [make('weather'), make(WIDGETS.music ? 'music' : 'timer')]], face: 'digits', apps: true, seconds: false });
+export const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make(WIDGETS.music ? 'music' : 'timer')]], face: 'digits', apps: true, seconds: false });
 const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами', horizon: 'Горизонт' };
 
 export function mount(main) {
@@ -21,8 +21,7 @@ export function mount(main) {
   const live = new Map(); // id -> {w, el, off}
   const save = () => store.set('home', st);
 
-  const me = store.get('profile', {}), top = host.phone ? `<div class="hi"><button type="button" class="face" data-go="account" aria-label="Акаунт" ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...(me.name || 'Я')][0].toUpperCase())}</button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings-2', 20)}</button></div>` : '';
-  main.innerHTML = `${top}<div class="grid"><section class="col" data-col="0" aria-label="Ліві віджети"></section>
+  main.innerHTML = `<div class="grid"><section class="col" data-col="0" aria-label="Ліві віджети"></section>
     <section class="mid"><button type="button" class="clock"></button><p class="date"></p><div class="cmd"></div><div class="apps"></div></section>
     <section class="col" data-col="1" aria-label="Праві віджети"></section></div>
     <button type="button" class="tune" aria-label="Налаштувати Головну">${icon('sliders-horizontal', 18)}<span>Налаштувати</span></button>`;

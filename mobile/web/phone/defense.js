@@ -1,6 +1,6 @@
 // «Захист»: Skynet Defense in the hand. The phone joins the account by the QR on the computer, shows the code that changes
 // every 30 seconds, and answers «це ти?» with a number and a slider.
-import { $, $$, esc, icon, on, emit, toast, sheet, plural } from '../core/lib.js';
+import { $, $$, esc, icon, on, emit, toast, sheet } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { session, refresh, entered, watch, asking, decide } from '../core/session.js';
 import { native } from './native.js';
@@ -72,11 +72,11 @@ export const defense = { mount(main) {
   const lost = () => `<div class="box df-lost"><b>${icon('triangle-alert', 19)}Акаунт не відповідає</b><p class="muted">${esc(session.problem)}. Якщо Скайнет на комп’ютері запускали заново, його адреса змінилась: натисни там «Додати пристрій» і наведи камеру на новий QR.</p>${btn('Сканувати новий QR', 'camera', 'data-df="scan"')}</div>`;
   const inside = () => {
     const devices = session.me?.devices || [], shut = secret.lock && !open;
-    return `<header class="ph"><div><h1>Skynet Defense</h1><p>${esc(session.me?.email || '')}</p></div></header>${session.problem ? lost() : ''}
+    return `<header class="ph"><div><h1>Захист</h1><p>${esc(session.me?.email || '')}</p></div></header>${session.problem ? lost() : ''}
       <button type="button" class="df-ring ${shut ? 'shut' : ''}" data-df="${shut ? 'unlock' : 'copy'}" aria-label="${shut ? 'Показати код' : 'Скопіювати код'}"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><circle class="t" cx="50" cy="50" r="46" pathLength="100"/></svg>${shut ? `<span>${icon('lock', 40, 1.6)}<small>Торкнись, щоб побачити код</small></span>` : '<span><b class="code">·····</b><small>код для входу, діє один раз</small></span>'}</button>
-      <div class="box"><h3>${devices.length} з ${session.me?.max_devices || 3} ${plural(session.me?.max_devices || 3, 'пристрою', 'пристроїв', 'пристроїв')}</h3>${devices.map((d) => `<div class="row">${icon(KIND[d.kind] || 'monitor', 22)}<span>${esc(d.name)}<small>${d.current ? 'цей телефон' : `був ${new Date(d.seen * 1000).toLocaleDateString('uk', { day: 'numeric', month: 'long' })}`}</small></span></div>`).join('')}<div class="chips-row">${btn('Акаунт і пристрої', 'user-round', 'data-go="account"')}</div></div>
-      <div class="box"><div class="set"><span><b>Замок на палець або обличчя</b><small>Щоб побачити код і впустити когось</small></span><div class="ctl"><label class="sw"><input type="checkbox" data-lock ${secret.lock ? 'checked' : ''}><i></i></label></div></div></div>
-      <p class="muted df-note">Запит на вхід приходить, поки Скайнет відкритий. Коли входиш на новому пристрої, тримай його на екрані.</p>`;
+      <div class="box df-list"><button type="button" class="df-row" data-go="account">${icon('smartphone', 21)}<span>Пристрої</span><em>${devices.length} з ${session.me?.max_devices || 3}</em>${icon('chevron-right', 18)}</button>
+        <div class="df-row">${icon('lock', 21)}<span>Замок на палець</span><label class="sw"><input type="checkbox" data-lock aria-label="Замок на палець або обличчя" ${secret.lock ? 'checked' : ''}><i></i></label></div></div>
+      <p class="muted df-note">Коли хтось входитиме, запит з’явиться тут. Тримай Скайнет відкритим.</p>`;
   };
   function ring() {
     const d = session.defense, c = $('.code', page), t = $('.df-ring .t', page); if (!d || !t) return;

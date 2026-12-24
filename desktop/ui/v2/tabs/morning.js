@@ -32,9 +32,9 @@ export const morning = { mount(main) {
     const d = new Date(), h = d.getHours(), hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
     const w = weather.now, wx = w.sample ? '' : ` За вікном ${w.t}°.${w.t < 0 ? ' Вдягни теплу куртку.' : w.icon === 'cloud-rain' ? ' Візьми парасолю.' : ''}`;
     const next = open.find((t) => t.time && (!today || hourOf(t.time) >= h + d.getMinutes() / 60));
-    const when = new Date(`${key}T12:00`), title = today ? hello : when.toLocaleDateString('uk', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase());
+    const when = new Date(`${key}T12:00`), title = today ? (host.phone ? 'Сьогодні' : hello) : when.toLocaleDateString('uk', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase());
     const forDay = today ? 'на сьогодні' : `на ${when.toLocaleDateString('uk', { day: 'numeric', month: 'long' })}`;
-    const week = Array.from({ length: 7 }, (_, n) => { const x = ahead(n), k = dayKey(x), c = tasks.of(k).filter((t) => !t.done).length; return `<button type="button" class="chip" data-day="${k}" aria-pressed="${k === key}">${dayName(n, x)}${c ? ` <small>${c}</small>` : ''}</button>`; }).join('');
+    const week = Array.from({ length: 7 }, (_, n) => { const x = ahead(n), k = dayKey(x), c = tasks.of(k).filter((t) => !t.done).length; if (host.phone) return `<button type="button" class="cell ${c ? 'has' : ''}" data-day="${k}" aria-pressed="${k === key}" aria-label="${dayName(n, x)}${c ? `, справ: ${c}` : ''}"><small>${x.toLocaleDateString('uk', { weekday: 'short' })}</small><b>${x.getDate()}</b></button>`; return `<button type="button" class="chip" data-day="${k}" aria-pressed="${k === key}">${dayName(n, x)}${c ? ` <small>${c}</small>` : ''}</button>`; }).join('');
     const text = `${open.length ? `${open.length} ${plural(open.length, 'справа', 'справи', 'справ')} ${forDay}${next ? `, далі «${next.title}» о ${next.time}` : ''}.` : list.length ? `Усе ${forDay} зроблено.` : `План ${forDay} порожній. Скажи в чаті «склади план», і він з’явиться тут.`}${today ? wx : ''}`;
     const now = clamp(h + d.getMinutes() / 60, 6, 22);
     const marks = timed.map((t, i) => {
@@ -44,7 +44,7 @@ export const morning = { mount(main) {
     const done = list.length - open.length;
     main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
       <div class="chips-row days" role="group" aria-label="День">${week}</div>
-      <form class="quick-task"><input type="time" name="time" aria-label="Година"><input name="title" maxlength="120" autocomplete="off" placeholder="Нова справа ${forDay}" aria-label="Нова справа"><button class="btn main">${icon('plus', 18)}<span>Додати</span></button></form>
+      ${host.phone ? `<button type="button" class="fab" data-d="new" aria-label="Нова справа">${icon('plus', 26, 2.2)}</button>` : ''}<form class="quick-task" ${host.phone ? 'hidden' : ''}><input type="time" name="time" aria-label="Година"><input name="title" maxlength="120" autocomplete="off" placeholder="Нова справа ${forDay}" aria-label="Нова справа"><button class="btn main">${icon('plus', 18)}<span>Додати</span></button></form>
       <div class="ridge ${today ? '' : 'later'}"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
       <svg viewBox="0 0 1440 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4a38"/><stop offset=".6" stop-color="#3a2a22" stop-opacity=".9"/><stop offset="1" stop-color="#14110f" stop-opacity="0"/></linearGradient></defs><path d="${line}L1440,520L0,520Z" fill="url(#rg)"/><path class="edge" d="${line}" pathLength="1" fill="none" stroke="var(--p)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
       <i class="sun" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%" title="Зараз"></i>${marks}</div></div>
@@ -93,6 +93,7 @@ export const morning = { mount(main) {
     else if (d === 'mail') openTab('plugins');
     else if (d === 'history') openTab('history');
     else if (b.dataset.day) { day = b.dataset.day === dayKey() ? '' : b.dataset.day; drawn = false; draw(); }
+    else if (d === 'new') (await import('../phone/day.js')).addTask(day || dayKey());
     else if (d === 'add') $('.quick-task input[name=title]', main).focus();
     else if (b.dataset.id) {
       const t = tasks.of(day || dayKey()).find((x) => x.id === b.dataset.id); if (!t) return;
