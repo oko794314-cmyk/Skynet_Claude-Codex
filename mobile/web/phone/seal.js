@@ -94,8 +94,11 @@ export async function scrypt(pass, salt, N, r, len) {
     }
     X.set(Y);
   };
-  for (let i = 0; i < N; i++) { V.set(X, i * W); mix(); }
-  for (let i = 0; i < N; i++) { const at = (X[W - 16] & (N - 1)) * W; for (let j = 0; j < W; j++) X[j] ^= V[at + j]; mix(); }
+  const fill = (i) => { V.set(X, i * W); mix(); }, blend = () => { const at = (X[W - 16] & (N - 1)) * W; for (let j = 0; j < W; j++) X[j] ^= V[at + j]; mix(); };
+  for (const step of [fill, blend]) for (let from = 0; from < N; from += 4096) {
+    for (let i = from; i < Math.min(N, from + 4096); i++) step(i);
+    await new Promise((r) => setTimeout(r)); // the screen stays alive meanwhile
+  }
   return pbkdf(pass, new Uint8Array(X.buffer), len);
 }
 export async function recoveryParts(acc, code) {
@@ -104,7 +107,6 @@ export async function recoveryParts(acc, code) {
 }
 export async function recoverySeal(acc, code, key) {
   const [name, lock] = await recoveryParts(acc, code);
-  await new Promise((r) => setTimeout(r)); // eight of them in a row: let the screen breathe
   return [name, b64(await shut(await aes(lock), unb64(key), acc))];
 }
 export const recoveryOpen = async (acc, lock, text) => b64(await unshut(await aes(lock), unb64(text), acc));

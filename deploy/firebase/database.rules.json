@@ -5,10 +5,10 @@
   "a": {
    "$p": {
     ".read": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))",
-    ".write": "!newData.exists()&&(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))",
+    ".write": "!newData.exists()&&((auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/devices').exists()&&root.child('a/'+$p+'/info/frozen').val()!==true))",
     "created": {
      ".read": "(auth!=null&&auth.uid===$p)",
-     ".write": "((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+     ".write": "((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
      ".validate": "newData.val()===now&&newData.parent().hasChildren(['pub','live','card','recovery'])&&newData.parent().child('devices/1/uid').isString()"
     },
     "info": {
@@ -16,25 +16,25 @@
     },
     "pub": {
      ".read": "(auth!=null&&auth.uid===$p)",
-     ".write": "((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+     ".write": "((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
      ".validate": "newData.val().length<=200"
     },
     "card": {
-     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
      ".validate": "newData.val().length<=1000"
     },
     "profile": {
-     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
      ".validate": "newData.val().length<=4500000"
     },
     "log": {
-     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
      ".validate": "newData.val().length<=30000"
     },
     "devices": {
      ".read": "(auth!=null&&auth.uid===$p)",
      "$slot": {
-      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())||((auth!=null&&auth.uid===$p)&&newData.exists()&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/known/'+newData.child('uid').val()).val()===true||(newData.child('via').isString()&&root.child('a/'+$p+'/recovery/'+newData.child('via').val()).exists()&&!newData.parent().parent().child('recovery/'+newData.child('via').val()).exists())))",
+      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())||(((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/devices').exists()&&root.child('a/'+$p+'/info/frozen').val()!==true)&&newData.exists()&&root.child('a/'+$p+'/pass').exists())||((auth!=null&&auth.uid===$p)&&newData.exists()&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/known/'+newData.child('uid').val()).val()===true||(newData.child('via').isString()&&root.child('a/'+$p+'/recovery/'+newData.child('via').val()).exists()&&!newData.parent().parent().child('recovery/'+newData.child('via').val()).exists())))",
       ".validate": "$slot.matches(/^[123]$/)&&newData.hasChildren(['uid','name','kind','at'])",
       "uid": {
        ".validate": "newData.isString()&&newData.val().matches(/^[A-Za-z0-9]{6,128}$/)"
@@ -63,16 +63,21 @@
     },
     "known": {
      "$uid": {
-      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
       ".validate": "newData.val()===true"
      }
     },
     "recovery": {
      "$h": {
       ".read": "(auth!=null&&auth.uid===$p)",
-      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())||((auth!=null&&auth.uid===$p)&&!newData.exists())",
+      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())||((auth!=null&&auth.uid===$p)&&!newData.exists())",
       ".validate": "$h.matches(/^[0-9a-f]{32}$/)&&newData.val().length<=400"
      }
+    },
+    "pass": {
+     ".read": "((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/devices').exists()&&root.child('a/'+$p+'/info/frozen').val()!==true)",
+     ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))",
+     ".validate": "newData.val().length<=400"
     },
     "gate": {
      ".read": "(auth!=null&&auth.uid===$p)",
@@ -81,7 +86,7 @@
     },
     "live": {
      "secret": {
-      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists())",
+      ".write": "(auth!=null&&root.child('a/'+$p+'/info/frozen').val()!==true&&(root.child('a/'+$p+'/devices/1/uid').val()===auth.uid||root.child('a/'+$p+'/devices/2/uid').val()===auth.uid||root.child('a/'+$p+'/devices/3/uid').val()===auth.uid))||((auth!=null&&auth.uid===$p)&&!root.child('a/'+$p+'/created').exists())",
       ".validate": "newData.val().length<=2000"
      },
      "rev": {

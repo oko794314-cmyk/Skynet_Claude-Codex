@@ -46,7 +46,7 @@ def home_server() -> str:
 
 
 HOME_SERVER = home_server()
-WITH_DEVICE = {"register", "login", "reset", "claim", "google/finish"}
+WITH_DEVICE = {"register", "login", "restart", "reset", "claim", "google/finish"}
 
 
 def device_kind() -> str:
