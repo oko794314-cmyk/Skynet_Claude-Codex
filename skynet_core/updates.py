@@ -1,4 +1,4 @@
-"""Updates of the installed app, from the releases of its repository on GitHub.
+"""Updates of the installed app, from the releases of a public repository that holds only them (the code is private).
 
 A release is tagged v1.0.1 and carries Skynet-Setup.exe. The installer is taken only when the file matches the sha256
 that GitHub itself reports for it; it then installs over the running app (silently) and starts it again.
@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException
 
 from . import __version__
 
-REPO = "oko794314-cmyk/Skynet_Claude-Codex"
+REPO = "oko794314-cmyk/skynet-releases"
 ASSET = "Skynet-Setup.exe"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 HOSTS = ("https://github.com/" + REPO.lower() + "/releases/download/",)

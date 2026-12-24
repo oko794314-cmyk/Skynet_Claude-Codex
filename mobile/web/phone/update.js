@@ -3,7 +3,7 @@ import { $$, esc, icon, on, emit, toast } from '../core/lib.js';
 import { btn } from '../core/page.js';
 import { http, native } from './native.js';
 
-const LATEST = 'https://api.github.com/repos/oko794314-cmyk/Skynet_Claude-Codex/releases/latest', DAY = 6 * 36e5;
+const LATEST = 'https://api.github.com/repos/oko794314-cmyk/skynet-releases/releases/latest', DAY = 6 * 36e5;
 export const update = { version: '', next: null, part: null, at: 0 };
 
 export const newer = (a, b) => { const [x, y] = [a, b].map((v) => v.replace(/^v/, '').split('.').map(Number)); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };

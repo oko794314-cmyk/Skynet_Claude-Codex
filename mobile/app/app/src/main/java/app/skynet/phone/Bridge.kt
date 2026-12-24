@@ -191,7 +191,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
     }
 
     private companion object {
-        const val RELEASES = "https://github.com/oko794314-cmyk/Skynet_Claude-Codex/releases/download/"
+        const val RELEASES = "https://github.com/oko794314-cmyk/skynet-releases/releases/download/"
         val GAVE_UP = setOf(BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED)
     }
 }

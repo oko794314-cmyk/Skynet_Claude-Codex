@@ -6,7 +6,7 @@ import httpx
 from skynet_core import updates
 
 SETUP = b"setup" * 1000
-URL = "https://github.com/oko794314-cmyk/Skynet_Claude-Codex/releases/download/v9.0.1/Skynet-Setup.exe"
+URL = "https://github.com/oko794314-cmyk/skynet-releases/releases/download/v9.0.1/Skynet-Setup.exe"
 
 
 def release(digest: str, url: str = URL, tag: str = "v9.0.1") -> dict:
