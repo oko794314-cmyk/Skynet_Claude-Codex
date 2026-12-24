@@ -248,6 +248,34 @@ async def browser_click(ref: str) -> str:
     return await snapshot()
 
 
+def _digits(text: str) -> str:
+    return re.sub(r"(?<=\d)[\s\u00a0\u202f](?=\d{3}\b)", "", text).replace(",", ".")
+
+
+@tool("pay", "Натиснути кнопку оплати чи купівлі. Людина побачить суму і сама підтвердить повзунком або відмінить. "
+      "ref — кнопка з browser_read, sum — сума точно як на сторінці (напр. «360 грн»), what — за що.",
+      {"ref": {"type": "string"}, "sum": {"type": "string", "maxLength": 40}, "what": {"type": "string", "maxLength": 200}},
+      ["ref", "sum", "what"], heavy=True, timeout=30, level=ALWAYS)
+async def pay(ref: str, sum: str, what: str) -> str:  # noqa: A002 - the word the model sees
+    amount = re.search(r"\d+(?:\.\d+)?", _digits(sum))
+    if not amount:
+        raise ToolError("вкажи суму цифрами, як на сторінці")
+    p = await page()
+    shown = ""
+    for fr in p.frames:
+        try:
+            shown += " " + await asyncio.wait_for(fr.evaluate("document.body ? document.body.innerText : ''"), 4)
+        except Exception:  # noqa: BLE001 - a frame that does not answer has no price to show
+            continue
+    if not re.search(rf"(?<![\d.]){re.escape(amount.group())}(?!\d)", _digits(shown)):
+        raise ToolError(f"суми «{sum}» на сторінці не бачу. Прочитай сторінку ще раз і назви ту, що там")
+    loc = await locate(ref.strip("[] "))
+    await loc.click(timeout=6000)
+    await asyncio.sleep(0.6)
+    await settle(max_wait=8)
+    return await snapshot()
+
+
 @tool("browser_type", "Ввести текст у поле за номером; submit=true натискає Enter.",
       {"ref": {"type": "string"}, "text": {"type": "string"}, "submit": {"type": "boolean"}},
       ["ref", "text"], heavy=True, timeout=30, danger=_danger_type)

@@ -1,4 +1,5 @@
 # Spotify
-- Пауза/грати, наступний, попередній, гучність: media_control (працює без відкриття вікна). Точна гучність системи: set_volume.
-- Пошук пісні: open_app("Spotify") → Ctrl+L → type_text назви → Enter → ui_click по треку.
-- Перевір: look_at_screen або ui_elements (назва треку внизу вікна).
+- Пауза, наступний, попередній: media_key, вікно не потрібне. Гучність: set_volume.
+- Конкретна пісня чи виконавець: open_url spotify:search:назва (або open_app Spotify, ctrl+l, type_text, Enter), далі ui_elements і click_element на треку.
+- Перевір назву треку внизу вікна через ui_elements.
+- Назвали саме Spotify: не вмикай замість нього інший сервіс.

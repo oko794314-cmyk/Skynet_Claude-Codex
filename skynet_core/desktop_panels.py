@@ -24,16 +24,6 @@ from pydantic import BaseModel, Field
 
 from .config import AUTONOMY_LEVELS
 
-TODO_SCHEMA = """
-CREATE TABLE IF NOT EXISTS ui_tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    day TEXT NOT NULL,
-    notes TEXT NOT NULL DEFAULT '',
-    done INTEGER NOT NULL DEFAULT 0,
-    created TEXT NOT NULL
-);
-"""
 RULES = ("allow", "ask_user", "deny")
 RISK_TO_UI = {"read": "read_only", "write": "low", "exec": "high", "sensitive": "critical"}
 # The window has three modes; the core has two levels that change anything (ask / auto).
@@ -41,8 +31,11 @@ MODE_TO_CORE = {"ask": "ask", "smart": "auto"}
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
+from .accounts.server import qr_svg
+from .recorder import Recorder, icon_png, press, replay
 from . import tidy, warmth
 from .access import ACCESS
+from .dayplan import DayPlan
 from .undo import UNDO
 class VolumeIn(BaseModel):  # at module level: a model defined inside the router is read as a query parameter
     level: float | None = None
@@ -60,6 +53,7 @@ class TaskIn(BaseModel):
 
 class TaskPatch(BaseModel):
     done: bool | None = None
+    day: str | None = None  # which day of a repeating task; today when left out
     title: str | None = None
 
 
@@ -119,62 +113,43 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     router = APIRouter()
     uploads: dict[str, dict[str, Any]] = {}
 
-    def store() -> Any:
+    def plan() -> Any:
+        """The same store the agent writes to (dayplan.DayPlan), or None when memory is off."""
         s = get_agent().memory
-        if s is not None:
-            s.executescript(TODO_SCHEMA)
-        return s
+        if s is None:
+            return None
+        if held.get("store") is not s:
+            held.update(store=s, plan=DayPlan(s))
+        return held["plan"]
 
-    def reminders() -> Any:
-        from .reminders import Reminders
+    held: dict[str, Any] = {}
 
-        s = store()
-        return Reminders(s) if s is not None else None
+    def need_plan() -> Any:
+        p = plan()
+        if p is None:
+            raise HTTPException(400, {"message": "Пам'ять вимкнена: задачі не зберігаються"})
+        return p
 
     # ---------------- tasks ----------------
 
-    def reminder_json(r: Any) -> dict[str, Any]:
-        due = datetime.strptime(r["due"], "%Y-%m-%d %H:%M")
-        rep = r["repeat"]
-        weekdays = [0, 1, 2, 3, 4] if rep == "weekdays" else [due.weekday()] if rep == "weekly" else []
-        return {"id": f"r{r['id']}", "title": r["text"], "notes": "", "done": bool(r["done"]), "created_at": r["created"],
-                "fired": [], "schedule": {"start": due.strftime("%Y-%m-%d"), "end": None, "weekdays": weekdays,
-                                          "time": due.strftime("%H:%M"), "once": rep == ""},
-                "automations": [{"tool": "agent", "args": {}, "offset_min": 0, "label": "задача для агента"}] if r["run_task"] else []}
-
-    def todo_json(t: Any) -> dict[str, Any]:
-        return {"id": f"t{t['id']}", "title": t["title"], "notes": t["notes"], "done": bool(t["done"]),
-                "created_at": t["created"], "fired": [],
-                "schedule": {"start": t["day"], "end": None, "weekdays": [], "time": None, "once": True}, "automations": []}
-
-    def all_tasks(include_done: bool) -> list[dict[str, Any]]:
-        s = store()
-        if s is None:
-            return []
-        cut = (date.today() - timedelta(days=31)).isoformat()
-        rem = s.query("SELECT * FROM reminders WHERE done = 0 OR due >= ? ORDER BY due" if include_done
-                      else "SELECT * FROM reminders WHERE done = 0 ORDER BY due", (cut,) if include_done else ())
-        todo = s.query("SELECT * FROM ui_tasks WHERE done = 0 OR day >= ? ORDER BY day" if include_done
-                       else "SELECT * FROM ui_tasks WHERE done = 0 ORDER BY day", (cut,) if include_done else ())
-        return [*map(reminder_json, rem), *map(todo_json, todo)]
+    def task_json(i: dict[str, Any]) -> dict[str, Any]:
+        rep = i["repeat"]
+        weekdays = [0, 1, 2, 3, 4] if rep == "weekdays" else [i["due"].weekday()] if rep == "weekly" else []
+        return {"id": i["id"], "title": i["title"], "notes": i["notes"], "done": i["done"], "created_at": i["created"], "fired": [],
+                "done_days": i["done_days"],
+                "schedule": {"start": i["day"], "end": None, "weekdays": weekdays, "time": i["time"] or None, "once": rep == "",
+                             "repeat": rep},
+                "automations": [{"tool": "agent", "args": {}, "offset_min": 0, "label": "задача для агента"}] if i["run_task"] else []}
 
     @router.get("/tasks")
     async def list_tasks(done: bool = False) -> list[dict[str, Any]]:
-        return all_tasks(done)
+        p = plan()
+        return [task_json(i) for i in p.all(include_done=done)] if p else []
 
     @router.get("/tasks/agenda")
     async def agenda(day: str | None = None) -> list[dict[str, Any]]:
-        d = day or date.today().isoformat()
-        wd = date.fromisoformat(d).weekday()
-        out = []
-        for t in all_tasks(True):
-            s = t["schedule"]
-            if s["once"] and s["start"] != d:
-                continue
-            if not s["once"] and (s["start"] > d or (s["weekdays"] and wd not in s["weekdays"])):
-                continue
-            out.append({"at": f"{d}T{s['time']}" if s["time"] else None, **t})
-        return sorted(out, key=lambda x: x["at"] or f"{d}T99")
+        d, p = date.fromisoformat(day) if day else date.today(), plan()
+        return [{"at": f"{d}T{i['time']}" if i["time"] else None, **task_json(i)} for i in p.of(d)] if p else []
 
     @router.post("/tasks", status_code=201)
     async def add_task(body: TaskIn) -> dict[str, Any]:
@@ -183,51 +158,31 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
             date.fromisoformat(day)
         except ValueError:
             raise HTTPException(400, {"message": "Дата у форматі РРРР-ММ-ДД"}) from None
-        if body.time:
-            if not re.fullmatch(r"\d{1,2}:\d{2}", body.time):
-                raise HTTPException(400, {"message": "Час у форматі ГГ:ХХ"})
-            rem = reminders()
-            if rem is None:
-                raise HTTPException(400, {"message": "Пам'ять вимкнена: задачі не зберігаються"})
-            repeat = ("weekdays" if sorted(body.weekdays) == [0, 1, 2, 3, 4] else "weekly" if body.weekdays
-                      else "daily") if body.repeat else ""
-            rid, _ = rem.add(body.title, f"{day} {body.time.zfill(5)}", repeat)
-            return reminder_json(store().query("SELECT * FROM reminders WHERE id = ?", (rid,))[0])
-        s = store()
-        if s is None:
-            raise HTTPException(400, {"message": "Пам'ять вимкнена: задачі не зберігаються"})
-        tid = s.execute("INSERT INTO ui_tasks(title, day, notes, created) VALUES (?, ?, ?, ?)",
-                        (body.title.strip(), day, body.notes, datetime.now().strftime("%Y-%m-%d %H:%M"))).lastrowid
-        return todo_json(s.query("SELECT * FROM ui_tasks WHERE id = ?", (tid,))[0])
+        if body.time and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", body.time):
+            raise HTTPException(400, {"message": "Час у форматі ГГ:ХХ"})
+        repeat = ("weekdays" if sorted(body.weekdays) == [0, 1, 2, 3, 4] else "weekly" if body.weekdays
+                  else "daily") if body.repeat and body.time else ""
+        return task_json(need_plan().add(body.title, day, (body.time or "").zfill(5) if body.time else "", repeat, body.notes)[0])
 
-    def split_id(task_id: str) -> tuple[str, int]:
-        m = re.fullmatch(r"([rt])(\d+)", task_id)
-        if not m:
+    def known(task_id: str) -> Any:
+        p = need_plan()
+        if p.get(task_id) is None:
             raise HTTPException(404, {"message": "Такої задачі немає"})
-        return m.group(1), int(m.group(2))
+        return p
 
     @router.patch("/tasks/{task_id}")
     async def patch_task(task_id: str, body: TaskPatch) -> dict[str, Any]:
-        kind, n = split_id(task_id)
-        s = store()
-        table = "reminders" if kind == "r" else "ui_tasks"
+        p = known(task_id)
         if body.done is not None:
-            s.execute(f"UPDATE {table} SET done = ? WHERE id = ?", (int(body.done), n))
+            p.done(task_id, body.done, body.day or "")
         if body.title:
-            s.execute(f"UPDATE {table} SET {'text' if kind == 'r' else 'title'} = ? WHERE id = ?", (body.title, n))
-        rows = s.query(f"SELECT * FROM {table} WHERE id = ?", (n,))
-        if not rows:
-            raise HTTPException(404, {"message": "Такої задачі немає"})
-        return reminder_json(rows[0]) if kind == "r" else todo_json(rows[0])
+            p.rename(task_id, body.title)
+        return task_json(p.get(task_id))
 
     @router.delete("/tasks/{task_id}", status_code=204)
     async def delete_task(task_id: str) -> Response:
-        kind, n = split_id(task_id)
-        s = store()
-        if kind == "r":
-            s.execute("UPDATE reminders SET done = 1 WHERE id = ?", (n,))  # same as cancel_reminder
-        else:
-            s.execute("DELETE FROM ui_tasks WHERE id = ?", (n,))
+        if re.fullmatch(r"[rt]\d+", task_id):
+            need_plan().remove(task_id)
         return Response(status_code=204)
 
     # ---------------- action log ----------------
@@ -550,6 +505,61 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         cat = await asyncio.to_thread(apps.catalog)
         return [{"id": f"{e.kind}:{e.name}", "name": e.name, "kind": e.kind} for e in cat]
 
+    # ---------------- «Покажи раз»: record what the person does, repeat it on their command ----------------
+
+    recorder = Recorder()
+    icons: dict[str, bytes] = {}
+
+    @router.get("/system/record")
+    def record_state() -> dict[str, Any]:
+        return recorder.state()
+
+    @router.post("/system/record/start")
+    def record_start() -> dict[str, Any]:
+        try:
+            recorder.start()
+        except RuntimeError as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return recorder.state()
+
+    @router.post("/system/record/stop")
+    def record_stop() -> dict[str, Any]:
+        return {"steps": recorder.stop()}
+
+    @router.post("/system/keys", status_code=204)
+    def press_keys(body: dict[str, str]) -> Response:
+        try:
+            press(body.get("keys", ""))
+        except (ValueError, RuntimeError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return Response(status_code=204)
+
+    @router.post("/system/replay", status_code=204)
+    def replay_mouse(body: dict[str, Any]) -> Response:
+        try:
+            replay(body)
+        except (ValueError, KeyError, TypeError, RuntimeError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return Response(status_code=204)
+
+    @router.get("/system/app-icon")
+    async def app_icon(name: str) -> Response:
+        import asyncio
+
+        apps = getattr(get_agent(), "apps", None)
+        key = name.split(":", 1)[-1].casefold()
+        if apps is not None and key not in icons:
+            cat = await asyncio.to_thread(apps.catalog)
+            hit = next((e for e in cat if e.name.casefold() == key), None) or next((e for e in cat if key in e.name.casefold()), None)
+            icons[key] = await asyncio.to_thread(icon_png, hit.target) if hit and hit.kind != "store" else b""
+        if not icons.get(key):
+            raise HTTPException(404, {"message": "Значка немає"})
+        return Response(icons[key], media_type="image/png")
+
+    @router.get("/system/qr")
+    def qr(text: str) -> dict[str, str]:
+        return {"svg": qr_svg(text[:300])}
+
     # ---------------- tidy desktop: a button press by the person, undone by another ----------------
 
     def tidy_record() -> Path:
@@ -674,7 +684,7 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
 
     @router.get("/system/update")
     async def update() -> dict[str, Any]:
-        return {"available": False, "current": None, "latest": None, "note": "Оновлення через git pull у теці ядра"}
+        return {"available": False, "current": None, "latest": None, "note": "Нова версія ставиться свіжим встановлювачем"}
 
     # ---------------- overlay: agent cursor and "agent is controlling the PC" glow ----------------
 

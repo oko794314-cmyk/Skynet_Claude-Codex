@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet: маскот</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; }
+  #pet { position: fixed; inset: 0; cursor: grab; touch-action: none; }
+  #pet.held { cursor: grabbing; }
+  #say { position: fixed; left: 50%; top: 4px; transform: translate(-50%, -6px) scale(.96); transform-origin: 50% 100%; width: max-content; max-width: 95vw; box-sizing: border-box; padding: 8px 11px; border-radius: 15px; opacity: 0; pointer-events: none;
+    background: rgba(35, 27, 24, .96); border: 1px solid rgba(255, 236, 214, .16); color: #f7ecdf; font: 500 12.5px/1.32 "Onest", "Segoe UI", system-ui, sans-serif; text-align: center; transition: opacity .18s, transform .22s cubic-bezier(.2, 1.3, .4, 1); }
+  #say.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #say p { margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+  #say div { display: flex; justify-content: center; gap: 6px; margin-top: 7px; }
+  #say div:empty { display: none; }
+  #say button { min-height: 28px; padding: 0 13px; border: 0; border-radius: 10px; background: rgba(255, 236, 214, .12); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  #say button:first-child { background: #c3b1f2; color: #251b2c; }
+  #say button:hover, #say button:focus-visible { filter: brightness(1.12); outline: none; }
+  @media (max-width: 200px) { #say { font-size: 11px; padding: 6px 8px; } #say button { padding: 0 9px; } }
+  #menu { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: none; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(94vw, 226px); padding: 7px; box-sizing: border-box;
+    border-radius: 16px; background: rgba(35, 27, 24, .96); border: 1px solid rgba(255, 236, 214, .14); font: 600 12px "Onest", "Segoe UI", system-ui, sans-serif; }
+  #menu.on { display: flex; }
+  #menu b { flex: 1 1 100%; text-align: center; color: #c9b6a4; font-weight: 600; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #menu b:empty { display: none; }
+  #menu button { flex: 1 1 46%; min-height: 32px; border: 0; border-radius: 10px; padding: 0 8px; background: rgba(255, 236, 214, .08); color: #f3e6d8; font: inherit; cursor: pointer; }
+  #menu button:hover, #menu button:focus-visible { background: rgba(187, 160, 220, .34); outline: none; }
+</style>
+</head>
+<body>
+<div id="pet" aria-hidden="true"></div>
+<div id="say" role="status"><p></p><div></div></div>
+<div id="menu" role="menu">
+  <b></b>
+  <button data-m="ask" role="menuitem">Спитати</button>
+  <button data-m="today" role="menuitem">Що сьогодні</button>
+  <button data-m="stay" role="menuitem">Сиди тут</button>
+  <button data-m="app" role="menuitem">Відкрити Skynet</button>
+  <button data-m="size" role="menuitem">Розмір</button>
+  <button data-m="hide" role="menuitem">Сховати</button>
+</div>
+<script src="skynet-pet-brain.js"></script>
+<script type="module">
+/* Маскот поверх робочого столу (Tauri-вікно «pet»). Вікно маленьке й рухається разом з ним; екран, вікна програм і курсор
+   приходять від оболонки через window.__world, назв вікон і їхнього вмісту тут немає. */
+const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+if (hash.get("skapi") && hash.get("sktoken")) { sessionStorage.setItem("skynet.served", JSON.stringify({ url: hash.get("skapi"), token: hash.get("sktoken") })); history.replaceState(null, "", location.pathname); }
+let conf = {}; try { conf = JSON.parse(sessionStorage.getItem("skynet.served") || "{}"); } catch (_) {}
+const api = async (path) => { const r = await fetch(conf.url + path, { headers: { Authorization: "Bearer " + conf.token } }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+const IPC = window.__TAURI__ && window.__TAURI__.core;
+const desk = (action, o) => (IPC ? IPC.invoke("desk_window", { action, ...(o || {}) }).catch(() => {}) : Promise.resolve());
+const bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-pet") : null;
+const tell = (m) => bc && bc.postMessage(m); // головне вікно: ui/v2/core/pet.js
+const host = document.getElementById("pet"), menu = document.getElementById("menu");
+const { SIZES, BOX, create, fit, body } = window.SkPetBrain;
+let size = "m", stay = false; // справжні значення надсилає головне вікно, там же вони й зберігаються
+
+/* ---------- вікно ---------- */
+const k = () => devicePixelRatio || 1;
+let unit = SIZES[size], pet = null, view = null, waiting = null, grab = null;
+const corner = (x, y) => [Math.round((x - (BOX.w / 2) * unit) * k()), Math.round((y - (BOX.h - BOX.foot) * unit) * k())];
+const shell = {
+  move(x, y, ms, ease) { const [px, py] = corner(x, y); desk("pet_move", { x: px, y: py, ms: Math.round(ms), name: ease }); },
+  attach(id, dx) { const [px, py] = corner(dx, 0); desk("pet_attach", { hwnd: id == null ? 0 : id, x: px, y: py }); },
+  grab(on) { desk(on ? "pet_grab" : "pet_drop"); },
+  hide(on) { desk(on ? "pet_away" : "pet_back"); },
+};
+const resize = (name) => { size = name; unit = SIZES[name]; return desk("pet_size", { w: Math.round(BOX.w * unit * k()), h: Math.round(BOX.h * unit * k()) }); };
+const setSize = async (name) => { await resize(name); fit(view); pet.resize(name); };
+let hitKey = "";
+const hits = () => {
+  if (!pet) return;
+  const full = menu.classList.contains("on"), r = [];
+  if (full) r.push([0, 0, innerWidth, innerHeight]); else if (!view.model.away) r.push(body(unit, view.state === "sit" && pet.on));
+  if (talk.classList.contains("on")) { const b = talk.getBoundingClientRect(); r.push([b.x, b.y, b.width, b.height]); }
+  const list = r.map((q) => q.map((v) => Math.round(v * k()))), key = JSON.stringify(list);
+  if (key !== hitKey) { hitKey = key; desk("pet_hit", { rects: list }); }
+};
+
+/* ---------- миша ---------- */
+let clickT = 0, onClick = false; // чи відкриває клік швидке меню
+let down = null, lastX = 0, lastT = 0;
+host.addEventListener("pointerdown", (e) => { closeMenu(); if (e.button || !pet) return; host.setPointerCapture(e.pointerId); down = { x: e.screenX, y: e.screenY }; lastX = e.screenX; lastT = performance.now(); });
+host.addEventListener("pointermove", (e) => {
+  if (!pet) return;
+  if (!down) { pet.hand.stroke(e.screenX, e.screenY); return; }
+  if (!grab && Math.hypot(e.screenX - down.x, e.screenY - down.y) > 6) { grab = true; host.classList.add("held"); pet.hand.grab(); }
+  if (grab) { const t = performance.now(); if (t > lastT + 8) { pet.hand.drag(((e.screenX - lastX) / (t - lastT)) * 1000); lastX = e.screenX; lastT = t; } }
+});
+const up = () => {
+  if (!down) return; down = null;
+  if (!grab) { pet.hand.poke(); clearTimeout(clickT); if (onClick) clickT = setTimeout(() => desk("quick_show", { name: "ring" }), 260); return; } // подвійний клік скасує
+  grab = false; host.classList.remove("held"); const w = waiting && waiting.pet;
+  // точка під ногами з останнього положення, яке повідомила оболонка
+  pet.hand.drop(w ? w.x / k() + (BOX.w / 2) * unit : pet.pos.x, w ? w.y / k() + (BOX.h - BOX.foot) * unit : pet.pos.y);
+};
+host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);
+host.addEventListener("dblclick", () => { clearTimeout(clickT); return desk("quick_show", { name: "ask" }); }); // рядок «спитай», відповідь прийде в чат
+// файл, кинутий на маскота, іде в чат
+host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); if (view && view.model.emotion !== "surprised") view.model.emote("surprised", 1); } });
+host.addEventListener("drop", (e) => { e.preventDefault(); const files = [...e.dataTransfer.files]; if (!files.length) return; tell({ type: "files", files }); if (pet) pet.react("message"); });
+const closeMenu = () => menu.classList.remove("on");
+let menuT = 0;
+const keepMenu = () => { clearTimeout(menuT); menuT = setTimeout(closeMenu, 8000); };
+host.addEventListener("contextmenu", (e) => { e.preventDefault(); if (talk.classList.contains("on") && !talk.querySelector("button")) hush(); menu.querySelector('[data-m="stay"]').textContent = pet && pet.stay ? "Гуляй" : "Сиди тут"; menu.classList.toggle("on"); keepMenu(); });
+menu.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-m]"); if (!b) return; keepMenu();
+  if (b.dataset.m === "size") { const names = Object.keys(SIZES), next = names[(names.indexOf(size) + 1) % names.length]; await setSize(next); tell({ type: "set", key: "petSize", value: next }); return; }
+  closeMenu();
+  if (b.dataset.m === "stay") { pet.stay = stay = !pet.stay; tell({ type: "set", key: "petStay", value: stay }); }
+  if (b.dataset.m === "ask") desk("quick_show", { name: "ask" });
+  if (b.dataset.m === "today") tell({ type: "today" });
+  if (b.dataset.m === "app") desk("focus_main");
+  if (b.dataset.m === "hide") { tell({ type: "set", key: "pet", value: false }); desk("pet_hide"); }
+});
+
+/* ---------- світ від оболонки (фізичні пікселі, тут — CSS) ---------- */
+window.__world = (w) => {
+  const d = (r) => ({ ...r, x: r.x / k(), y: r.y / k(), w: r.w / k(), h: r.h / k() });
+  waiting = w; if (!pet) return;
+  pet.world({ area: d(w.area), wins: w.wins.map(d), cursor: { x: w.cursor.x / k(), y: w.cursor.y / k() }, full: w.full });
+};
+
+/* ---------- що він каже ---------- */
+const talk = document.getElementById("say"); let talkT = 0, said = 0;
+const hush = () => { clearTimeout(talkT); talk.classList.remove("on"); if (pet) pet.hold(0); };
+function say(m) {
+  clearTimeout(talkT); closeMenu(); said = m.id; // меню й бульбашка не лежать одне на одному
+  talk.firstElementChild.textContent = m.text;
+  talk.lastElementChild.replaceChildren(...(m.actions || []).map((name, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = name; b.onclick = (e) => { e.stopPropagation(); hush(); tell({ type: "press", id: said, i }); }; return b; }));
+  talk.classList.add("on"); pet.hold(m.ms || 600000);
+  if (m.ms) talkT = setTimeout(hush, m.ms);
+}
+talk.addEventListener("click", hush);
+
+/* ---------- життя застосунку ---------- */
+let agent = false, music = false, voice = "", rules = { music: "dance", think: "work", idle: "sleep" };
+const mood = () => {
+  if (!pet) return;
+  const move = agent && rules.think || music && rules.music || ""; // що робити, обирає людина в налаштуваннях
+  if (voice) pet.setMode("listen", { think: voice === "Розбираю" });
+  else if (move === (agent ? "work" : "dance")) pet.setMode(move); // у цих двох є свій неспішний розклад
+  else pet.setMode(move ? "loop" : null, move ? { move } : undefined);
+  desk("pet_shy", { taskbar: agent }); desk("pet_ears", { taskbar: music });
+};
+if (bc) bc.onmessage = ({ data: m }) => {
+  if (!pet) return;
+  if (m.type === "conf") { if (SIZES[m.size] && m.size !== size) setSize(m.size); if (!!m.stay !== stay) { stay = !!m.stay; pet.stay = stay; }
+    onClick = !!m.menu; menu.firstElementChild.textContent = m.name || ""; if (m.rules) { rules = m.rules; pet.nap = rules.idle; mood(); } }
+  else if (m.type === "mode") { agent = m.work; voice = m.voice; mood(); }
+  else if (m.type === "react") pet.react(m.kind);
+  else if (m.type === "move") pet.show(m.move);
+  else if (m.type === "say") say(m);
+  else if (m.type === "hush") hush();
+};
+window.__beat = () => { if (view && view.state === "dance") view.model.beat(); }; // удар музики чує оболонка: лише гучність, без запису звуку
+const tune = async () => { try { const n = await api("/system/media"), on = !!(n && (n.now || n).playing); if (on !== music) { music = on; mood(); } } catch (_) {} };
+
+/* ---------- старт ---------- */
+try {
+  const { createMascot } = await import("./mascot/mascot.js");
+  await resize(size);
+  view = createMascot(host, { quality: "tiny", shadow: true, followPointer: false, maxFps: 30, pixelRatio: 2 });
+  fit(view); pet = create(view, shell, { size, stay });
+  if (waiting) window.__world(waiting);
+  setInterval(() => { hits(); view.fps = view.state === "sleep" ? 12 : view.state === "sit" && !view.model.emotion ? 24 : 30; }, 90); // сидить і спить — менше кадрів, менше роботи відеокарті
+  setInterval(tune, 6000); tune();
+  tell({ type: "hello" });
+  desk("pet_back");
+} catch (e) { console.warn("Маскот не запустився:", e.message); desk("pet_hide"); } // немає WebGL: просто без маскота
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@ export const KINDS = {
   volume: { name: 'Гучність', icon: 'volume-2', ask: { type: 'range', def: 35 } },
   warmth: { name: 'Тепліший екран', icon: 'sun', ask: { type: 'range', def: 40 } },
   app: { name: 'Відкрити програму', icon: 'app-window', ask: { type: 'app' } },
+  keys: { name: 'Натиснути клавіші', icon: 'keyboard', ask: { type: 'text', def: 'ctrl+c', hint: 'Напр. ctrl+shift+t' } },
   url: { name: 'Відкрити сайт', icon: 'globe', ask: { type: 'text', def: 'https://', hint: 'Адреса сайту' } },
   speak: { name: 'Сказати вголос', icon: 'message-square', ask: { type: 'text', def: 'Привіт! Я тут.', hint: 'Що сказати' } },
   timer: { name: 'Поставити таймер', icon: 'timer', ask: { type: 'number', def: 25, hint: 'Хвилин' } },
@@ -39,6 +40,12 @@ export function openUrl(url) {
   toast(`Сайт: ${url.replace(/^https?:\/\//, '')}`, { label: 'Відкрити', run: () => window.open(url, '_blank', 'noopener') });
 }
 
+/** A recorded click or drag; resolves to false when it could not be done, so the chain stops there. */
+async function replay(v) {
+  if (!host.real) { toast('Мишка клацає тільки на ноутбуці'); return false; }
+  try { await api('/system/replay', 'POST', JSON.parse(v)); return true; } catch (e) { toast(e.message); return false; }
+}
+
 /** Runs one action {kind, value}. Returns a short line about what was done. */
 export function run(a, from = '') {
   const v = a.value;
@@ -49,11 +56,20 @@ export function run(a, from = '') {
     case 'warmth': levels.set('warmth', v); return done('sun', `Тепло екрана ${v}`);
     case 'app': {
       const app = apps.all().find((x) => x.id === v || x.n === v);
+      if (!app && host.real) { // recorded by «Покажи раз»: the core finds it among the installed programs
+        api(`/system/apps/${encodeURIComponent(v)}/launch`, 'POST').catch((e) => toast(e.message));
+        return done('app-window', `Відкрив ${v}`);
+      }
       if (!app) return 'Програму прибрано';
       apps.open(app);
       if (!host.real && app.url) openUrl(app.url);
       return done(app.i, `Відкрив ${app.n}`);
     }
+    case 'keys':
+      if (host.real) api('/system/keys', 'POST', { keys: v }).catch((e) => toast(e.message));
+      else toast('Клавіші натискаються тільки на ноутбуці');
+      return done('keyboard', `Натиснув ${v}`);
+    case 'click': case 'drag': done('mouse-pointer-click', a.kind === 'drag' ? 'Перетягнув мишкою' : 'Клацнув мишкою'); return replay(v);
     case 'url': openUrl(v); return done('globe', `Відкрив сайт ${String(v).replace(/^https?:\/\//, '')}`);
     case 'speak': speak(v); return done('message-square', `Сказав: ${v}`);
     case 'timer': timer.start(v * 60); return done('timer', `Таймер на ${v} хв`);

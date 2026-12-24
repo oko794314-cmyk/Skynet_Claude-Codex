@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import asyncio
 import time
 
@@ -50,14 +51,18 @@ def test_window_button_allows_for_the_session(cfg, tmp_path):
                        "Записав два файли.", '{"done": true, "problem": ""}'])
     with TestClient(create_app(cfg, llm=llm, token="", ui_dir=None)) as c:
         run = c.post("/runs", json={"model": "gemini/x", "messages": [{"role": "user", "content": "запиши два файли"}]}).json()
-        asked = []
-        with c.stream("GET", f"/runs/{run['id']}/events") as stream:  # ends when the run ends
-            for line in stream.iter_lines():
-                if line.startswith("data:") and '"always_confirm"' in line:
-                    asked.append(line)
-                    assert '"always_confirm": false' in line  # the card offers «до кінця сесії»
-                    r = c.post(f"/runs/{run['id']}/approvals/a1", json={"approved": True, "remember": True})
-                    assert r.json() == {"ok": True}
+        # The test client hands over a stream only when it has ended, so the answer comes from another thread.
+        def answer():
+            for _ in range(200):
+                if c.post(f"/runs/{run['id']}/approvals/a1", json={"approved": True, "remember": True}).json() == {"ok": True}:
+                    return
+                time.sleep(0.05)
+
+        person = threading.Thread(target=answer)
+        person.start()
+        asked = [line for line in c.get(f"/runs/{run['id']}/events").text.splitlines() if line.startswith("data:") and '"always_confirm"' in line]
+        person.join()
+        assert '"always_confirm": false' in asked[0]  # the card offers «до кінця сесії»
         assert len(asked) == 1  # the second file needed no question
         assert (cfg.workspace / "b.txt").read_text(encoding="utf-8") == "2"
         assert c.get("/agent/permissions").json()["session"] is True

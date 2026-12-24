@@ -39,15 +39,16 @@ class Vault:
     def open(self, blob: bytes, where: str) -> str:
         return self._aes.decrypt(blob[:12], blob[12:], where.encode()).decode()
 
-    def rolling(self, secret: str, step: int, length: int = 5) -> str:
-        """The Skynet Defense code for one time step."""
-        raw = hmac.new(secret.encode(), step.to_bytes(8, "big"), hashlib.sha256).digest()
-        n = int.from_bytes(raw[:16], "big")
-        out = ""
-        for _ in range(length):
-            n, i = divmod(n, len(ALPHABET))
-            out += ALPHABET[i]
-        return out
+
+def rolling(secret: str, step: int, length: int = 5) -> str:
+    """The Skynet Defense code for one time step."""
+    raw = hmac.new(secret.encode(), step.to_bytes(8, "big"), hashlib.sha256).digest()
+    n = int.from_bytes(raw[:16], "big")
+    out = ""
+    for _ in range(length):
+        n, i = divmod(n, len(ALPHABET))
+        out += ALPHABET[i]
+    return out
 
 
 def hash_password(password: str) -> str:

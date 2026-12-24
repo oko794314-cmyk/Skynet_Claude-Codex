@@ -52,7 +52,7 @@ const key = (a) => api(`/system/media/${a}`, 'POST').then(() => setTimeout(poll,
 
 export const music = {
   now: null,
-  get canSeek() { return !host.real; },
+  get canSeek() { return !!this.now?.duration; },
   get position() {
     if (!host.real) return playing ? ctx.currentTime - startedAt : pos;
     const n = this.now; return !n ? 0 : Math.min(n.duration || 0, n.at + (n.playing ? (performance.now() - got) / 1000 : 0));
@@ -67,8 +67,16 @@ export const music = {
   jump(d) { if (host.real) return key(d > 0 ? 'next' : 'prev'); i = (i + d + TUNES.length) % TUNES.length; pos = 0; if (playing) run(); local(); },
   next() { this.jump(1); },
   prev() { if (!host.real && this.position > 4) return this.seek(0); this.jump(-1); },
-  seek(sec) { if (host.real) return; pos = sec; if (playing) run(); local(); },
+  seek(sec) {
+    if (host.real) {
+      const n = this.now; if (!n) return;
+      n.at = sec; got = performance.now(); emit('music'); // shown at once; the next look at Windows corrects it
+      api('/system/media-seek', 'POST', { seconds: sec }).catch((e) => toast(e.message));
+      return;
+    }
+    pos = sec; if (playing) run(); local();
+  },
   setVolume(v) { vol = v / 100; if (out) out.gain.setTargetAtTime(vol, ctx.currentTime, 0.03); },
 };
 local();
-on('host', () => { if (playing) { playing = false; halt(); } music.now = null; poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000); });
+on('host', () => { if (playing) { playing = false; halt(); } music.now = null; if (host.phone) return emit('music'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000); });

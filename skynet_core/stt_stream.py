@@ -133,7 +133,8 @@ def cloud_key(pid: str) -> str:
     return os.environ.get(CLOUD[pid][1], "") if pid in CLOUD else ""
 
 
-async def cloud_transcribe(pid: str, audio: np.ndarray | bytes, language: str | None = "uk", timeout: float = 20) -> str:
+async def cloud_transcribe(pid: str, audio: np.ndarray | bytes, language: str | None = "uk", timeout: float = 20,
+                           prompt: str = PROMPT) -> str:
     """One phrase to Groq / OpenAI. Raises RuntimeError with a short reason."""
     import httpx
 
@@ -142,7 +143,9 @@ async def cloud_transcribe(pid: str, audio: np.ndarray | bytes, language: str | 
     if not key:
         raise RuntimeError(f"немає ключа {title}")
     data = audio if isinstance(audio, bytes) else wav_bytes(audio)
-    form = {"model": os.environ.get(override) or model, "response_format": "json", "temperature": "0", "prompt": PROMPT}
+    form = {"model": os.environ.get(override) or model, "response_format": "json", "temperature": "0"}
+    if prompt:
+        form["prompt"] = prompt
     if language:
         form["language"] = language
     async with httpx.AsyncClient(timeout=timeout) as http:
@@ -167,6 +170,7 @@ class StreamSession:
     def __init__(self, rec: Any, language: str | None = "uk") -> None:
         self.rec = rec
         self.language = language or None
+        self.prompt = PROMPT
         self.buf = bytearray()
         self.seen = 0            # samples already covered by the last live pass
         self.prev = ""           # the last live hypothesis
@@ -240,7 +244,7 @@ class StreamSession:
             return ""  # the VAD heard no speech: clicks, noise or the fan
         if engine.startswith("cloud:"):
             try:
-                return await cloud_transcribe(engine.split(":", 1)[1], audio, self.language)
+                return await cloud_transcribe(engine.split(":", 1)[1], audio, self.language, prompt=self.prompt)
             except Exception as e:  # noqa: BLE001
                 log.warning("cloud speech-to-text failed, local pass instead: %s", e)
         async with self._infer:
@@ -253,7 +257,7 @@ class StreamSession:
             return stt.transcribe(audio)
         segments, _ = model.transcribe(
             audio, language=self.language, beam_size=5 if careful else 1, vad_filter=careful,
-            condition_on_previous_text=False, without_timestamps=True, initial_prompt=PROMPT, temperature=0.0)
+            condition_on_previous_text=False, without_timestamps=True, initial_prompt=self.prompt or None, temperature=0.0)
         return " ".join(s.text.strip() for s in segments).strip()
 
 

@@ -4,6 +4,8 @@ import { head, btn, mascot, fmtTime } from '../core/page.js';
 import { log } from '../core/log.js';
 import { run } from '../core/actions.js';
 import { host, api } from '../core/host.js';
+import { moment } from './day-scene.js';
+import { appIcon } from '../core/appicon.js';
 
 /* ---------- Історія дня ---------- */
 export const history = { mount(main) {
@@ -12,10 +14,10 @@ export const history = { mount(main) {
     const mine = log.all().filter((e) => dayKey(new Date(e.at)) === dayKey());
     const items = [...mine, ...journal].sort((a, b) => a.at - b.at);
     const cur = items.find((e) => e.id === picked) || items.at(-1);
-    const at = cur ? items.indexOf(cur) : 0;
+    const at = cur ? items.indexOf(cur) : 0, m = cur && moment(cur);
     main.innerHTML = `<div class="page day story-day">${head('Історія дня', 'Усе, що ти і Скайнет зробили сьогодні. Крути стрічку внизу.', items.length ? btn('Очистити', 'trash-2', 'data-d="clear"') : '')}
-      ${cur ? `<div class="moment"><div class="shot box" data-ic="${cur.icon}"><i class="ring"></i>${icon(cur.icon, 84, 1.3)}<span class="ghost">${[...Array(14)].map((_, i) => `<em style="--i:${i}"></em>`).join('')}</span></div><div class="about"><small>${fmtTime(cur.at)}</small><h2>${esc(cur.text)}</h2><p class="muted">${at + 1} із ${items.length} за сьогодні</p><div class="chips-row">${cur.undo ? btn('Повернути як було', 'rotate-ccw', 'data-d="undo"', true) : ''}${cur.act ? btn('Повторити', 'repeat', 'data-d="again"', true) : ''}${cur.local !== false ? btn('Прибрати запис', 'x', 'data-d="del"') : ''}</div></div></div>
-      <div class="reel">${items.map((e) => `<button type="button" data-id="${e.id}" aria-pressed="${e.id === cur.id}">${icon(e.icon, 20)}<small>${fmtTime(e.at)}</small><span>${esc(e.text)}</span></button>`).join('')}</div>
+      ${cur ? `<div class="moment"><div class="shot box">${m.art}</div><div class="about"><small>${fmtTime(cur.at)} · ${m.title}</small><h2>${esc(cur.text)}</h2>${m.by}${m.how}<p class="muted">${at + 1} із ${items.length} за сьогодні</p><div class="chips-row">${cur.undo ? btn('Повернути як було', 'rotate-ccw', 'data-d="undo"', true) : ''}${cur.act ? btn('Повторити', 'repeat', 'data-d="again"', true) : ''}${cur.local !== false ? btn('Прибрати запис', 'x', 'data-d="del"') : ''}</div></div></div>
+      <div class="reel">${items.map((e) => `<button type="button" data-id="${e.id}" aria-pressed="${e.id === cur.id}">${e.act?.kind === 'app' ? appIcon(String(e.act.value), e.icon, 20) : icon(e.icon, 20)}<small>${fmtTime(e.at)}</small><span>${esc(e.text)}</span></button>`).join('')}</div>
       <div class="ruler" aria-hidden="true"><i style="left:${items.length > 1 ? at / (items.length - 1) * 100 : 50}%"></i></div>`
     : `<div class="empty-state">${mascot(170)}<p>Сьогодні ще нічого не було. Напиши щось на Головній, і воно з’явиться тут.</p>${btn('На Головну', 'house', 'data-go="home"', true)}</div>`}</div>`;
     main.cur = cur;
@@ -46,9 +48,9 @@ export const week = { mount(main) {
   const cards = [
     { k: 'late', small: 'Найпізніше', big: late ? fmtTime(late.d) : '—', text: late ? 'Тоді ти ще щось робив зі мною.' : 'Ще нічого не назбиралося.' },
     { k: 'main', small: 'Скайнет і ти за сім днів', big: String(all.length), text: plural(all.length, 'справа', 'справи', 'справ'), bars: true },
-    { k: 'top', small: top ? `${top[1]} ${plural(top[1], 'раз', 'рази', 'разів')}` : 'Програма тижня', big: top ? top[0] : '—', text: top ? 'Твоя програма тижня.' : 'Відкрий щось із Головної, і вона з’явиться.' },
+    { k: 'top', small: top ? `${top[1]} ${plural(top[1], 'раз', 'рази', 'разів')}` : 'Програма тижня', big: top ? top[0] : '?', text: top ? 'Твоя програма тижня.' : 'Відкрий щось із Головної, і вона з’явиться.' },
   ];
-  main.innerHTML = `<div class="page day week">${head('Твій тиждень', 'Три картки про те, як минув тиждень. Натисни на картку, щоб підняти її вперед.', btn('Зробити картинку', 'image', 'data-d="png"', true))}<div class="stories">${cards.map((c) => `<button type="button" class="story ${c.k}" data-k="${c.k}">${c.k === 'late' ? '<i class="moon"></i>' : c.k === 'top' ? `<i class="badge">${icon('gamepad-2', 54, 1.4)}</i>` : ''}<small>${c.small}</small><b class="${c.big.length > 6 ? 'long' : ''}">${esc(c.big)}</b><span>${c.text}</span>${c.bars ? `<div class="bars">${days.map((d) => `<i style="--h:${d.c / max * 100}%" title="${d.c}"><em>${d.n}</em></i>`).join('')}</div>` : ''}${c.k === 'main' ? mascot(96) : ''}</button>`).join('')}</div></div>`;
+  main.innerHTML = `<div class="page day week">${head('Твій тиждень', 'Три картки про те, як минув тиждень. Натисни на картку, щоб підняти її вперед.', btn('Зробити картинку', 'image', 'data-d="png"', true))}<div class="stories">${cards.map((c) => `<button type="button" class="story ${c.k}" data-k="${c.k}">${c.k === 'late' ? '<i class="moon"></i>' : c.k === 'top' ? `<i class="badge">${icon('gamepad-2', 54, 1.4)}</i>` : ''}<small>${c.small}</small><b class="${c.big.length > 9 ? 'long' : ''}" style="--n:${c.big.length}">${esc(c.big)}</b><span>${c.text}</span>${c.bars ? `<div class="bars">${days.map((d) => `<i style="--h:${d.c / max * 100}%" title="${d.c}"><em>${d.n}</em></i>`).join('')}</div>` : ''}${c.k === 'main' ? mascot(96) : ''}</button>`).join('')}</div></div>`;
   let front = 'main';
   main.onclick = (e) => {
     const s = e.target.closest('.story'); if (s) { front = s.dataset.k; $$('.story', main).forEach((x) => x.classList.toggle('front', x === s)); }

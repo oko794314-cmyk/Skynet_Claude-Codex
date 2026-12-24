@@ -1,4 +1,5 @@
 // Home: clock, command line, apps and two columns of widgets the person arranges.
+import { appIcon } from '../core/appicon.js';
 import { $, $$, icon, esc, on, emit, store, toast, sheet, uid, clamp, calm, shrinkImage } from '../core/lib.js';
 import { needRoom, pin } from '../core/shell.js';
 import { SCENES, scene, setScene, restoreScene } from '../core/scene.js';
@@ -10,8 +11,8 @@ import { drawClock } from './home-clock.js';
 import { mountLine } from './home-line.js';
 
 const make = (type) => ({ id: uid(), type, h: WIDGETS[type].h, data: {} });
-const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make('music')]], face: 'digits', apps: true, seconds: false });
-const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами' };
+export const fresh = () => ({ cols: [[make('zones'), make('plan')], [make('weather'), make(WIDGETS.music ? 'music' : 'timer')]], face: 'digits', apps: true, seconds: false });
+const FACES = { digits: 'Цифри', arrows: 'Стрілки', words: 'Словами', horizon: 'Горизонт' };
 
 export function mount(main) {
   let st = store.get('home', null) || fresh();
@@ -75,7 +76,7 @@ export function mount(main) {
 
   function drawApps() {
     appBox.hidden = !st.apps;
-    const tile = (a) => `<i>${icon(a.i, 24)}</i><span>${esc(a.n)}</span>`;
+    const tile = (a) => `<i>${appIcon(a.core?.split(':').pop() || a.n, a.i, 24)}</i><span>${esc(a.n)}</span>`;
     appBox.innerHTML = apps.all().slice(0, 6).map((a) => `<div data-id="${a.id}">${!host.real && a.url ? `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener">${tile(a)}</a>` : `<button type="button" class="app">${tile(a)}</button>`}<button type="button" class="kill" aria-label="Прибрати ${esc(a.n)}">${icon('x', 14, 2.4)}</button></div>`).join('') + `<div><button type="button" class="app" data-add><i>${icon('plus', 24)}</i><span>Додати</span></button></div>`;
     line?.redraw();
   }
@@ -90,7 +91,7 @@ export function mount(main) {
   function addApp() {
     sheet('Додати програму', async (b, close) => {
       if (host.real) {
-        b.innerHTML = '<input class="field" type="search" aria-label="Пошук програми" placeholder="Знайти програму"><div class="found">Шукаю програми на ноутбуці</div>';
+        b.innerHTML = '<input class="field" type="search" aria-label="Пошук програми" placeholder="Знайти програму"><div class="found">Шукаю програми</div>';
         try {
           const all = await apps.installed(), box = $('.found', b), inp = $('input', b);
           const draw = () => { const q = inp.value.toLowerCase(), hit = all.filter((x) => x.name.toLowerCase().includes(q)).slice(0, 40); box.innerHTML = hit.map((x) => `<button type="button" class="pick" data-id="${esc(x.id)}">${icon('app-window', 20)}<span>${esc(x.name)}</span></button>`).join('') || 'Такої програми немає'; };

@@ -26,7 +26,7 @@ DEFAULT_PROTOCOLS: list[dict[str, Any]] = [
      "say": "Режим навчання: Discord закрито, гучність 30%, лофі грає.",
      "steps": [{"tool": "close_app", "args": {"name": "discord"}},
                {"tool": "set_volume", "args": {"percent": 30}},
-               {"tool": "play_youtube", "args": {"query": "lofi hip hop radio beats to relax/study to"}}]},
+               {"tool": "music", "args": {"action": "play", "query": "lofi hip hop"}}]},
     {"name": "Гра", "phrases": ["ігровий режим", "режим гри", "протокол гра"],
      "say": "Ігровий режим: Steam відкрито, гучність 70%.",
      "steps": [{"tool": "open_app", "args": {"name": "steam"}},
@@ -63,7 +63,15 @@ def clean(text: str) -> str:
 
 
 def match(text: str, items: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """The person's protocol with this phrase. A ready-made example gives way to the window's mode of the same name."""
+    from .tools import appctl
+
     t = clean(text)
+    p = _match(t, items)
+    return None if p in DEFAULT_PROTOCOLS and items is None and appctl.mode_command(text) else p
+
+
+def _match(t: str, items: list[dict[str, Any]] | None) -> dict[str, Any] | None:
     for p in items if items is not None else load():
         names = [x.lower() for x in p.get("phrases", [])] + [p["name"].lower(),
                  "протокол " + p["name"].lower(), "режим " + p["name"].lower()]
@@ -107,11 +115,60 @@ def _chain(t: str) -> list[tuple[str, dict[str, Any]]] | None:
 KEEP_ME = re.compile(r",? ?(?:а |але )?(?:себе не (?:згортай|чіпай)|не згортай (?:себе|скайнет)|(?:окрім|крім|кроме) (?:себе|тебе|скайнет\w*|skynet))")
 
 
+KEEP_THESE = re.compile(r"(?:згорни|сховай|прибери)(?: мені)? (?:все|усе|(?:всі |усі )?(?:вікна|вкладки|програми))(?: на екрані)?,? ?(?:окрім|крім|кроме|але не|тільки не|а|лиш[еи]?) (.{2,120})")
+COUNT = re.compile(r"\b(якихось|цих|тих|отих|двох|трьох|чотирьох|\d+)\b")
+
+
+def _keep_these(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """«згорни все, крім хрому, діскорда і себе»: one call that already knows what stays."""
+    m = KEEP_THESE.fullmatch(t)
+    if not m or COUNT.search(m[1]) or re.search(r"\b(потім|далі|відкрий|запусти|постав|включи|увімкни)\b", m[1]):
+        return None
+    names = [re.sub(r"^(?:вікна |програми |самого |самої )|(?: лиши| залиш\w*| не чіпай| не згортай)$", "", n).strip()
+             for n in re.split(r",|\bі\b|\bта\b|\bй\b", m[1])]
+    return [("window", {"action": "minimize_all", "name": ", ".join("skynet" if n in ("себе", "тебе", "скайнет", "скайнета") else n for n in names if n)})]
+
+
+BRIEF = re.compile(r"(?:дай |зроби |покажи |розкажи )?(?:мій |мені |ранковий )*(?:брифінг|бриф)|(?:розкажи|покажи)(?: мені)? (?:про )?мій день|"
+                   r"(?:що|які)(?: там)? (?:в|у) мене (?:сьогодні|на сьогодні)|(?:що|які)(?: в мене| у мене)? (?:плани )?на сьогодні")
+
+
+TOMORROW = re.compile(r"(?:що|які)(?: там)?(?: в мене| у мене)?(?: плани| справи)?(?: на)? завтра(?: в мене| у мене)?|план на завтра")
+SIT_DOWN = re.compile(r"(?:я )?(?:сідаю|сів|сіла|йду|іду|починаю) (вчитис[ья]|працювати|грати)(?: на (пів ?години|годину|(\d{1,3}) (хв\w*|год\w*)))?")
+
+
+def _sit_down(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """«я сідаю вчитися на годину»: the mode and the timer, nothing else."""
+    from .tools import appctl
+
+    m = SIT_DOWN.fullmatch(t)
+    mode = m and appctl.find_mode({"в": "навчання", "п": "робота", "г": "гра"}[m[1][0]])
+    if not mode:
+        return None
+    n = 0 if not m[2] else 30 if m[2].startswith("пів") else 60 if m[2] == "годину" else int(m[3]) * (60 if m[4].startswith("год") else 1)
+    return [("app_mode", {"action": "on", "name": mode["name"]}), *([("app_control", {"action": "timer", "value": str(n)})] if 0 < n <= 600 else [])]
+
+
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
     from . import modes
+    from .tools import appctl
 
+    mode = appctl.mode_command(text)
+    if mode:
+        return [("app_mode", mode)]
+    if appctl.undo_command(text):
+        return [("app_settings", {"action": "undo"})]
+    if BRIEF.fullmatch(" ".join(clean(text).split())):
+        return [("briefing", {})]
+    plain = " ".join(clean(text).split())
+    if TOMORROW.fullmatch(plain):
+        return [("day_plan", {"action": "list", "day": "завтра"})]
+    if sit := _sit_down(plain):
+        return sit
     t = modes.tidy(clean(text))
+    if keep := _keep_these(t):
+        return keep
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay
         steps = quick(bare)

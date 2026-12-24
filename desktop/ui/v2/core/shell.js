@@ -8,6 +8,8 @@ import './sound.js';
 import { quiet } from './actions.js';
 import { openSearch } from '../tabs/search.js';
 import { pref, sleeping } from './prefs.js';
+import { host } from './host.js';
+import { update, short, check, install } from './update.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
@@ -15,15 +17,26 @@ const MENU = [
   ['flows', 'Сценарії', 'workflow'], ['plugins', 'Плагіни', 'plug'], null,
   ['day', 'Мій день', 'sun', [['morning', 'Ранок'], ['history', 'Історія дня'], ['week', 'Твій тиждень']]],
   ['pc', 'Комп’ютер', 'monitor', [['apps', 'Програми'], ['modes', 'Режими'], ['tidy', 'Прибрати стіл']]],
-  ['soul', 'Для душі', 'sparkles', [['music', 'Музика'], ['candle', 'Свічка'], ['capsule', 'Капсула часу']]],
+  ['soul', 'Для душі', 'sparkles', [['music', 'Музика'], ['capsule', 'Капсула часу']]],
   ['sky', 'Скайнет', 'brain', [['memory', 'Пам’ять'], ['showonce', 'Покажи раз']]],
 ];
 const NAMES = Object.fromEntries(MENU.filter(Boolean).flatMap((m) => [[m[0], m[1]], ...(m[3] || []).map((x) => [x[0], x[1]])]));
-NAMES.chat = 'Чат';
+NAMES.chat = 'Чат'; NAMES.defense = 'Захист';
 NAMES.settings = 'Налаштування'; NAMES.account = 'Акаунт'; NAMES.search = 'Пошук';
 let tabs = {}, open = store.get('menu', {}), folded = store.get('folded', false), forced = false, current = '', leave = null;
 
 export const sections = () => MENU.filter(Boolean).map((m) => [m[0], m[1]]);
+/** The phone has fewer sections: only those whose tab exists stay in the menu. */
+function fit() {
+  for (let i = MENU.length - 1; i >= 0; i--) {
+    const m = MENU[i]; if (!m || m[0] === 'chat') continue;
+    if (m[3]) m[3] = m[3].filter(([id]) => tabs[id]);
+    if (m[3] ? !m[3].length : !tabs[m[0]]) MENU.splice(i, 1);
+    else if (m[3]?.length === 1) MENU[i] = [...m[3][0], m[2]]; // one section needs no list
+  }
+  MENU.splice(2, 0, ['defense', NAMES.defense, 'shield']);
+  NAMES.pc = 'Мій ПК';
+}
 /** The menu in the person's order, without what they hid. Home always stays. */
 function menu() {
   const hidden = new Set(pref('sideHidden').filter((id) => id !== 'home')), order = pref('sideOrder');
@@ -32,6 +45,8 @@ function menu() {
   return MENU.filter((m) => m && !hidden.has(m[0])).sort((a, b) => at(a) - at(b));
 }
 
+export const tabName = (id = current) => NAMES[id];
+export const tabIds = () => Object.keys(NAMES);
 export function openTab(id) {
   document.body.classList.remove('drawer');
   if (!tabs[id] || id === current) return;
@@ -46,6 +61,7 @@ export function openTab(id) {
   document.title = `SkyNet: ${NAMES[id]}`;
   leave = tabs[id].mount(main) || null;
   $$('[data-go]').forEach((b) => b.dataset.go === id && !b.dataset.chat ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  emit('tab', id);
 }
 
 /** A tab can ask for more room (editing Home); the person's own choice comes back afterwards. */
@@ -78,51 +94,90 @@ function drawSide() {
   <nav>${menu().map((m) => !m ? '<hr>' : m[3]
     ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n, c]) => `<button type="button" data-go="${i}" ${c ? `data-chat="${esc(c)}"` : ''}>${esc(n)}</button>`).join('')}</div></div></div>`
     : `<button type="button" class="it" data-go="${m[0]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span></button>`).join('')}</nav>
-  <div class="me"><button type="button" class="who" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
+  <div class="me"><button type="button" class="who" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round upd" id="upd" ${update.latest ? '' : 'hidden'} aria-label="Оновлення ${esc(update.latest)}" title="Оновити до ${esc(short(update.latest))}">${icon('download', 20)}</button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
 }
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
-let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null;
+let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null, doing = null, unfolded = false;
 /** Message in the island: {icon, text, actions:[{label, run or href}]}. It leaves by itself unless `keep`. */
 export function say(n) {
   if ((quiet.on || sleeping()) && !n.always && !n.actions) return;
   notice = n; shown = '';
+  emit('say', n);
   clearTimeout(noticeAt);
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
   drawIsle();
 }
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
 export function pin(n) { pinned = n; shown = ''; drawIsle(); }
+/** What the agent is doing right now, seen on every tab:
+    null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}], fresh}.
+    `fresh` (a new task or a question) takes the place of a message that would leave by itself anyway. */
+export function work(w) {
+  doing = w; if (!w) unfolded = false;
+  if (w?.fresh && notice && !notice.keep) { clearTimeout(noticeAt); notice = null; }
+  emit('work', w); drawIsle();
+}
 const endNotice = () => { notice = null; shown = ''; drawIsle(); };
+
+const bubble = (inner, cls = '') => `<i class="ib ${cls}">${inner}</i>`;
+const lines = (top, under) => `<span class="tx"><b>${top}</b>${under ? `<small>${under}</small>` : ''}</span>`;
+const pillOf = (a, i) => `<button type="button" class="pill ${a.bad ? 'bad' : a.main ?? !i ? 'main' : ''}" data-a="${i}">${esc(a.label)}</button>`;
+
+/** The working layer is patched in place: its text changes every second or two and must not make the island jump. */
+function drawWork(box) {
+  if (box.dataset.kind !== 'work') {
+    box.dataset.kind = 'work';
+    box.innerHTML = `<div class="wk"><div class="wk-top">${bubble('', 'spin')}${lines('', ' ')}<span class="wk-acts"></span></div><ol class="wk-steps"></ol></div>`;
+  }
+  shown = 'work';
+  const w = doing, put = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
+  put($('.ib', box), icon(w.icon || 'sparkles', 17));
+  put($('.tx b', box), esc(w.text || 'Працюю'));
+  const steps = w.steps || [];
+  put($('.tx small', box), esc(w.detail || (steps.length ? `крок ${steps.length}` : '')));
+  put($('.wk-acts', box), (w.actions || []).map(pillOf).join(''));
+  put($('.wk-steps', box), steps.slice(-8).map((s) => `<li class="${s.ok === undefined ? 'run' : s.ok ? 'ok' : 'bad'}">${icon(s.ok === undefined ? 'loader' : s.ok ? 'check' : 'x', 14, 2.4)}<span>${esc(s.label)}</span></li>`).join(''));
+  const open_ = unfolded && steps.length > 0;
+  box.classList.toggle('unfolded', open_);
+  box.style.width = `${Math.min(460, innerWidth - 24)}px`;
+  box.style.height = `${$('.wk-top', box).offsetHeight + (open_ ? $('.wk-steps', box).offsetHeight : 0) + 2}px`;
+}
 
 function drawIsle() {
   const box = $('#isle'), now = new Date(), hm = now.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12'), ...(pref('isleSeconds') ? { second: '2-digit' } : {}) });
   let kind, html;
+  if (!notice && doing) return drawWork(box);
+  if (box.classList.contains('unfolded')) box.classList.remove('unfolded');
+  box.style.height = '';
   const n = notice || pinned;
   if (n) {
-    kind = 'say' + n.text;
-    html = `${icon(n.icon || 'bell', 19)}<span class="grow">${esc(n.text)}</span>${(n.actions || []).map((a, i) => a.href ? `<a class="pill main" href="${esc(a.href)}" target="_blank" rel="noopener" data-a="${i}">${esc(a.label)}</a>` : `<button type="button" class="pill ${i ? '' : 'main'}" data-a="${i}">${esc(a.label)}</button>`).join('')}${n.actions ? '' : `<button type="button" class="pill" data-a="x">Гаразд</button>`}`;
+    kind = 'say|' + n.text;
+    html = `${bubble(icon(n.icon || 'bell', 17))}<span class="grow">${esc(n.text)}</span>${(n.actions || []).map((a, i) => a.href ? `<a class="pill main" href="${esc(a.href)}" target="_blank" rel="noopener" data-a="${i}">${esc(a.label)}</a>` : pillOf(a, i)).join('')}${n.actions ? '' : `<button type="button" class="pill" data-a="x">Гаразд</button>`}`;
   } else if (timer.on) {
-    kind = 'timer' + timer.paused;
-    html = `${icon('timer', 18)}<span>${timer.paused ? 'Таймер на паузі' : 'Таймер'}</span><b class="big" data-left>${timer.text()}</b><button type="button" class="pill bad" data-a="stop">Стоп</button>`;
+    kind = 'timer|' + timer.paused;
+    html = `${bubble(icon(timer.paused ? 'pause' : 'timer', 15), 'cd')}<b class="big" data-left>${timer.text()}</b><button type="button" class="pill bad" data-a="stop">Стоп</button>`;
   } else if (music.now?.playing) {
-    kind = 'music' + music.now.title;
-    html = `<i class="eq"><i></i><i></i><i></i></i><span class="grow">${esc(music.now.title)}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 18, 2.2)}</button>`;
+    const m = music.now;
+    kind = 'music|' + m.title + (m.cover || '');
+    html = `${m.cover ? bubble(`<img src="${esc(m.cover)}" alt="">`) : bubble('<i class="eq"><i></i><i></i><i></i></i>')}<span class="grow">${lines(esc(m.title), esc(m.artist || ''))}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 17, 2.2)}</button>`;
   } else {
     const w = weather.now;
     kind = `idle${hm}${w?.t}${battery?.level}${battery?.charging}`;
     kind += `${pref('isleWeather')}${pref('isleBattery')}${pref('isleClock')}`;
-    html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span>${Math.round(battery.level * 100)}%</span>` : ''}${pref('isleClock') ? `<b>${hm}</b>` : ''}` || '<b>SkyNet</b>';
+    html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span class="bat${battery.charging ? ' on' : ''}"><i style="--v:${Math.round(battery.level * 100)}%"></i>${Math.round(battery.level * 100)}</span>` : ''}${pref('isleClock') ? `<b class="clock">${hm}</b>` : ''}` || '<b>SkyNet</b>';
   }
   if (kind !== shown) {
+    const was = shown.replace(/[^a-z].*$/s, ''), is = kind.replace(/[^a-z].*$/s, '');
     shown = kind;
-    box.innerHTML = `<div>${html}</div>`;
-    box.dataset.kind = kind.replace(/[^a-z].*$/s, '');
+    box.innerHTML = `<div class="${was === is ? 'same' : ''}">${html}</div>`;
+    box.dataset.kind = is;
     const line = $('div', box);
     line.style.minWidth = 0; // its natural width, not the one stretched to the old island
     box.style.width = `${Math.min(Math.max(150, line.offsetWidth + 2), innerWidth - 24)}px`;
     line.style.minWidth = '';
   } else if (timer.on && !n) $('[data-left]', box).textContent = timer.text();
+  if (timer.on && !n) $('.ib', box)?.style.setProperty('--q', `${(timer.left / (timer.total || 1)) * 100}%`);
 }
 
 /* Fly-out lists of the folded panel. Moving the pointer toward an open list must not swap it for a neighbour's. */
@@ -185,11 +240,13 @@ const redraw = () => { closeFly(); drawSide(); applyFold(); wireGroups(); };
 export const hasTab = (id) => !!tabs?.[id];
 export function startShell(list) {
   tabs = list;
+  if (host.phone) fit();
   drawSide();
   const bar = document.createElement('div');
   bar.id = 'bar';
-  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ['notes', 'Нотатки', 'notebook-text']]
-    .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`;
+  // the phone has only the basics, so all of them fit here and there is no drawer
+  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['pc', 'ПК', 'monitor'], ['morning', 'План', 'list-checks']] : []), ['notes', 'Нотатки', 'notebook-text'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : [])]
+    .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + (host.phone ? '' : `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`);
   document.body.append(bar);
   applyFold();
 
@@ -202,14 +259,22 @@ export function startShell(list) {
     if (b.dataset.chat) emit('open-chat', b.dataset.chat);
   });
   // on the panel itself: it is redrawn whenever chats or settings change, and the button must survive that
-  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); });
+  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); if (e.target.closest('#upd')) install(); });
+  on('update', () => { const b = $('#upd'); if (b) { b.hidden = !update.latest; b.title = `Оновити до ${short(update.latest)}`; } });
+  on('host', () => check()); // and again every few hours while the app stays open
+  setInterval(check, 4 * 3600e3);
+  check();
   addEventListener('pointermove', (e) => { trail = [...trail.slice(-3), { x: e.clientX, y: e.clientY, t: performance.now() }]; }, { passive: true });
-  $('#more').onclick = () => document.body.classList.toggle('drawer');
+  if (!host.phone) $('#more').onclick = () => document.body.classList.toggle('drawer');
   $('#main').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('#main').scrollTop > 40), { passive: true });
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 
   wireGroups();
-  on('chats', redraw); on('profile', redraw); on('side', () => slide(redraw));
+  on('chats', redraw); on('profile', redraw);
+  on('home-remote', () => { // widgets were arranged on another device
+    if (current !== 'home' || $('#main').contains(document.activeElement)) return;
+    current = ''; openTab('home');
+  }); on('side', () => slide(redraw));
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grp')) closeFly(); });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeFly(); document.body.classList.remove('drawer'); }
@@ -226,6 +291,11 @@ export function startShell(list) {
 
   $('#isle').onclick = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
+    if (shown === 'work') {
+      if (a) doing?.actions?.[a]?.run?.();
+      else { unfolded = !unfolded; drawIsle(); }
+      return;
+    }
     if (!a) return;
     if (a === 'stop') timer.stop();
     else if (a === 'pause') music.toggle();
@@ -239,6 +309,7 @@ export function startShell(list) {
     const d = new Date(), due = tasks.due(`${pad(d.getHours())}:${pad(d.getMinutes())}`, dayKey(d));
     if (!due.length || !pref('reminders')) return;
     if (!quiet.on && !sleeping()) beep();
+    emit('due');
     say({ icon: 'bell', text: due.map((t) => t.title).join(', '), keep: true, actions: [
       { label: 'Готово', run: () => due.forEach((t) => tasks.done(t.id, true)) }, { label: 'Ще 10 хв', run: () => due.forEach((t) => tasks.snooze(t)) }] });
   }, 5000);

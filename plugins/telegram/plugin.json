@@ -1,8 +1,8 @@
 {
  "id": "telegram",
  "name": "Telegram",
- "description": "відкрити чат, згорнути в трей",
- "version": "1",
+ "description": "Пише й перевіряє чати в програмі Telegram",
+ "version": "2",
  "letter": "T",
  "apps": [
   "telegram",
@@ -13,5 +13,12 @@
   "windows",
   "input",
   "messages"
+ ],
+ "category": "Спілкування",
+ "icon": "send",
+ "color": "#7cc4e8",
+ "ideas": [
+  "Напиши Олегу, що буду о 19:00",
+  "Що нового в Telegram?"
  ]
 }

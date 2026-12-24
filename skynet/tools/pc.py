@@ -1,6 +1,7 @@
 """PC tools: launch and close programs, volume, media keys, open links and files."""
 from __future__ import annotations
 
+import re
 import difflib
 import json
 import os
@@ -151,6 +152,12 @@ def open_app(name: str) -> str:
     if builtin:
         _launch(builtin)
         return f"відкрито: {name}" + _ready(name, name)
+    from . import games
+
+    game = find_app(name, {norm(g): target for g, target, _ in games.installed()})
+    if game:
+        _launch(game[1])
+        return f"запускаю гру: {game[0]}"
     raise ToolError(f"не знайшов програму «{name}» у меню Пуск")
 
 
@@ -290,4 +297,10 @@ async def open_url(url: str) -> str:
         text = " ".join((await p.evaluate("document.body ? document.body.innerText.slice(0, 600) : ''")).split())[:300]
     except Exception:  # noqa: BLE001 - still loading
         title, text = "", ""
+    if re.search(r"(soundcloud\.com/search|music\.youtube\.com/search|open\.spotify\.com/search)", p.url):
+        return (f"відкрито {p.url}\nЦе лише сторінка пошуку: музика НЕ грає. Щоб увімкнути, поклич music action=play "
+                "з назвою.")
+    if re.search(r"(soundcloud\.com/search|music\.youtube\.com/search|open\.spotify\.com/search)", p.url):
+        return (f"відкрито {p.url}\nЦе лише сторінка пошуку: музика НЕ грає. Щоб увімкнути, поклич music action=play "
+                "з назвою.")
     return f"відкрито {p.url}\nНа сторінці: «{title}» {text}\nЦе те, що просили? Ні: інший спосіб (find_places, web_search, browser_open)"

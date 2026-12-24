@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from .crypto import Vault, check_password, clean_code, hash_password, master_key, random_code
+from .crypto import Vault, check_password, clean_code, hash_password, master_key, random_code, rolling
 
 MAX_DEVICES = 3
 CODE_STEP = 30       # seconds a Defense code stays on screen
@@ -26,7 +26,7 @@ MAIL_TTL = 600
 RECOVERY_CODES = 8
 FREE = "Безкоштовний"
 KINDS = {"pc", "laptop", "phone", "web"}
-SYNC_KINDS = {"chat", "notes"}
+SYNC_KINDS = {"chat", "notes", "note", "capsule", "setting", "task", "fact", "scenario"}
 MAX_ITEM, MAX_ACCOUNT = 4_000_000, 100_000_000
 MAX_PICTURE = 1_500_000
 
@@ -127,7 +127,8 @@ class Accounts:
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=True)
         self.vault = Vault(key or master_key(folder))
-        self.db = sqlite3.connect(str(folder / "accounts.db") if folder else ":memory:", check_same_thread=False, timeout=10)
+        self.path = str(folder / "accounts.db") if folder else ""
+        self.db = sqlite3.connect(self.path or ":memory:", check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.depth = 0
@@ -472,6 +473,24 @@ class Accounts:
         self.fail(f"reset:{email}", "ip:" + ip)
         raise AccountError(401, "bad_code", "Пошта або запасний код не підійшли")
 
+    def reset_by_mail(self, email: str, mail_code: str, new: str, device: dict[str, Any] | None, known: str = "", ip: str = "") -> dict[str, Any]:
+        """Forgotten password: a code from the letter sets a new one. The mailbox alone does not let anybody in: a new device
+        still needs a yes, a Defense code or a recovery code, and the trusted devices stay where they are."""
+        email, hashed = clean_email(email), self.hashed(new)
+        self.guard("ip:" + ip, 60, 900)
+        try:
+            self._mail_ok(email, mail_code)
+        except AccountError:
+            self.fail("ip:" + ip)
+            raise
+        row = self.by_email(email)
+        if not row:
+            raise AccountError(404, "account", "Акаунта з цією поштою немає. Створи новий")
+        with self.tx() as db:
+            db.execute("update accounts set password=?, email_ok=1 where id=?", (hashed, row["id"]))
+            self.note(row["id"], "password_changed")
+        return self._second_step(row, device, known=known)
+
     def new_recovery(self, account: str, password: str) -> list[str]:
         self._password_again(account, password)
         with self.tx():
@@ -487,18 +506,18 @@ class Accounts:
     def _code_step(self, row: sqlite3.Row, code: str) -> int | None:
         secret, now = self.vault.open(row["defense"], row["id"]), int(self.now() // CODE_STEP)
         for step in (now, now - 1):  # the previous code still works: typing takes time
-            if secrets.compare_digest(self.vault.rolling(secret, step), clean_code(code)[:20]):
+            if secrets.compare_digest(rolling(secret, step), clean_code(code)[:20]):
                 return None if self.one("select 1 from codes_used where account=? and step=?", row["id"], step) else step
         return None
 
     def defense(self, account: str) -> dict[str, Any]:
-        row, now = self.one("select id, defense from accounts where id=?", account), self.now()
+        row, now = self.one("select id, defense, rev from accounts where id=?", account), self.now()
         step = int(now // CODE_STEP)
         with self.tx() as db:
             db.execute("delete from codes_used where account=? and step<?", (account, step - 5))
         asks = self.all("select * from logins where account=? and status='pending' and expires>? order by created", account, now)
-        return {"code": self.vault.rolling(self.vault.open(row["defense"], account), step), "left": round((step + 1) * CODE_STEP - now, 1),
-                "step": CODE_STEP,
+        return {"code": rolling(self.vault.open(row["defense"], account), step), "left": round((step + 1) * CODE_STEP - now, 1),
+                "step": CODE_STEP, "rev": row["rev"],  # other devices see from it that there is something new to pull
                 "requests": [{"id": r["id"], "why": r["kind"], "device": self.vault.open(r["name"], account), "kind": r["device"],
                               "choices": json.loads(r["choices"]), "left": round(r["expires"] - now)} for r in asks]}
 
@@ -552,22 +571,31 @@ class Accounts:
 
     # --- synced data ----------------------------------------------------
     def push(self, account: str, items: list[dict[str, Any]]) -> dict[str, Any]:
-        """The newest edit wins. `data` null means the item was deleted."""
-        taken = []
+        """`data` null means the item was deleted. With `base` (the item's `rev` this device last saw) an edit made on top
+        of an older copy is refused and listed in `stale`: the device pulls, joins the two and sends again. Clocks are not
+        trusted for that. Without `base`, for older clients, the newest `updated` wins."""
+        taken, stale = [], []
         with self.tx() as db:
             rev = db.execute("select rev from accounts where id=?", (account,)).fetchone()[0]
+            revs: dict[str, int] = {}
             used = db.execute("select coalesce(sum(size),0) from items where account=?", (account,)).fetchone()[0]
             for it in items[:200]:
                 kind, iid, data = it.get("kind"), str(it.get("id") or "")[:80], it.get("data")
                 if kind not in SYNC_KINDS or not iid:
                     raise AccountError(400, "item", "Невідомий запис")
-                text = "" if data is None else json.dumps(data, ensure_ascii=False)
+                text = "" if data is None else json.dumps(data, ensure_ascii=False).encode(errors="replace").decode()  # half an emoji is not UTF-8
                 size = len(text.encode())
                 if size > MAX_ITEM:
                     raise AccountError(413, "too_big", "Розмова завелика для збереження в акаунті")
                 updated = min(float(it.get("updated") or 0), self.now() + 60)
-                old = db.execute("select updated, size from items where account=? and kind=? and id=?", (account, kind, iid)).fetchone()
-                if old and old["updated"] >= updated:
+                old = db.execute("select updated, size, rev from items where account=? and kind=? and id=?", (account, kind, iid)).fetchone()
+                base = it.get("base")
+                if isinstance(base, int):
+                    if old and old["rev"] > base:
+                        stale.append(f"{kind}/{iid}")
+                        continue
+                    updated = max(updated, old["updated"] if old else 0)
+                elif old and old["updated"] >= updated:
                     continue
                 used += size - (old["size"] if old else 0)
                 if used > MAX_ACCOUNT:
@@ -576,8 +604,9 @@ class Accounts:
                 db.execute("insert or replace into items values(?,?,?,?,?,?,?)",
                            (account, kind, iid, None if data is None else self.vault.seal(text, f"{account}/{kind}/{iid}"), size, updated, rev))
                 taken.append(iid)
+                revs[f"{kind}/{iid}"] = rev
             db.execute("update accounts set rev=? where id=?", (rev, account))
-        return {"rev": rev, "saved": taken}
+        return {"rev": rev, "saved": taken, "revs": revs, "stale": stale}
 
     def pull(self, account: str, since: int) -> dict[str, Any]:
         rows = self.all("select * from items where account=? and rev>? order by rev limit 101", account, since)
@@ -587,7 +616,7 @@ class Accounts:
                 break
             size += r["size"]
             page.append(r)
-        return {"items": [{"kind": r["kind"], "id": r["id"], "updated": r["updated"],
+        return {"items": [{"kind": r["kind"], "id": r["id"], "updated": r["updated"], "rev": r["rev"],
                            "data": None if r["data"] is None else json.loads(self.vault.open(r["data"], f"{account}/{r['kind']}/{r['id']}"))}
                           for r in page],
                 "rev": page[-1]["rev"] if page else since, "more": len(rows) > len(page)}
@@ -599,6 +628,29 @@ class Accounts:
             raise AccountError(404, "account", "Такого акаунта немає")
         with self.tx() as db:
             db.execute("update accounts set plan=?, plan_until=? where id=?", (title.strip()[:30], until, row["id"]))
+
+    def operator_codes(self, email: str) -> list[str]:
+        """For somebody who has lost every device and code, after the operator has made sure who they are."""
+        row = self.by_email(clean_email(email))
+        if not row:
+            raise AccountError(404, "account", "Такого акаунта немає")
+        with self.tx():
+            self.note(row["id"], "recovery_new")
+            return self._new_recovery(row["id"])
+
+    def backup(self, folder: Path, keep: int = 14) -> Path:
+        """A consistent copy of the base while it works. The key is not in it: without the key the copy says nothing."""
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / time.strftime("accounts-%Y%m%d-%H%M%S.db")
+        part = path.with_suffix(".part")
+        with sqlite3.connect(self.path or ":memory:", timeout=30) as src, sqlite3.connect(part) as copy:
+            src.backup(copy)
+        src.close()
+        copy.close()
+        part.replace(path)
+        for old in sorted(folder.glob("accounts-*.db"))[:-keep]:
+            old.unlink()
+        return path
 
     def freeze(self, email: str, on: bool) -> None:
         row = self.by_email(clean_email(email))

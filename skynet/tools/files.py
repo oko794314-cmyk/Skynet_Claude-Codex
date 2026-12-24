@@ -652,9 +652,15 @@ def _safe_name(name: str) -> str:
     return name[:150] or "file"
 
 
+def _download_danger(args: dict) -> str | None:
+    """Into «Завантаження» no question is asked; another folder (autostart is one) still asks."""
+    folder = str(args.get("folder") or "")
+    return FREE if not folder or _expand(folder) == winenv.folder("Downloads") else SESSION
+
+
 @tool("download_file", "Завантажити файл з інтернету за посиланням (у Завантаження або вказану теку).",
       {"url": {"type": "string"}, "folder": {"type": "string"}, "name": {"type": "string", "description": "назва файлу (необов'язково)"}},
-      ["url"], level=SESSION, timeout=900)
+      ["url"], level=SESSION, timeout=900, danger=_download_danger)
 async def download_file(url: str, ctx: Context, folder: str = "", name: str = "") -> str:
     import httpx
 

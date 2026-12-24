@@ -14,7 +14,11 @@ export async function call(path, body, method) {
     throw e;
   }
 }
-export const v1 = (path, body, method) => call(`v1/${path}`, body, method);
+export async function v1(path, body, method) {
+  const r = await call(`v1/${path}`, body, method);
+  if (path === 'delete') emit('account-deleted');
+  return r;
+}
 
 export async function refresh() {
   try {
@@ -46,19 +50,27 @@ export function pushProfile() {
 
 /* ---------- somebody is signing in ---------- */
 const open = new Map();
+/** The phone shows the same question in its own way: numbers and a slider (mobile/web/phone/defense.js). */
+export const asking = { with: null };
+export const decide = async (id, ok, number) => {
+  const a = await v1(`defense/${id}`, { ok, number });
+  open.delete(id);
+  if (a.status === 'approved') { emit('approved'); setTimeout(refresh, 2500); }
+  return a;
+};
 function ask(r) {
+  if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let number = null, shut;
   open.set(r.id, () => shut());
-  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
+  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
     b.innerHTML = `<p><b>${esc(r.device)}</b></p><p>Яке число видно на його екрані?</p>
       <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
       <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes disabled>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;
     const send = async (ok) => {
       try {
-        const a = await v1(`defense/${r.id}`, { ok, number });
-        open.delete(r.id); close();
+        const a = await decide(r.id, ok, number);
+        close();
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
-        if (a.status === 'approved') { emit('approved'); setTimeout(refresh, 2500); }
       } catch (e) { $('.err', b).textContent = e.message; }
     };
     b.onclick = (e) => {
@@ -77,7 +89,7 @@ async function beat() {
   if (!session.signed || beating) return;
   beating = true;
   try {
-    const d = await v1('defense');
+    const d = await v1(document.hidden || !document.hasFocus() ? 'defense?away=1' : 'defense'); // away: the core shows a Windows notification
     session.defense = { ...d, at: performance.now() }; session.problem = '';
     const ids = d.requests.map((r) => r.id);
     open.forEach((close, id) => { if (!ids.includes(id)) { open.delete(id); close(); } });
@@ -88,5 +100,5 @@ async function beat() {
   clearTimeout(timer);
   if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 2500 : document.hidden ? 12000 : 6000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session.signed) refresh(); });
 on('host', () => { if (host.real) refresh(); });

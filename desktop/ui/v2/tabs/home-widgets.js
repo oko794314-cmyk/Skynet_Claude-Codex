@@ -1,7 +1,9 @@
 // Widgets for Home. Each entry: name, icon, starting height in px and mount(body, w, api) -> cleanup.
 // `w.data` is the widget's own saved data; call api.save() after changing it.
-import { $, $$, icon, esc, on, dayKey, pad, plural, toast, sheet, shrinkImage, clamp } from '../core/lib.js';
+import { $, $$, icon, esc, on, dayKey, pad, plural, toast, sheet, shrinkImage, clamp, calm } from '../core/lib.js';
 import { host, api as core } from '../core/host.js';
+import { log } from '../core/log.js';
+import { flows, runLocal, runRemote } from './flows.js';
 import { tasks } from '../core/tasks.js';
 import { timer } from '../core/timer.js';
 import { music } from '../core/music.js';
@@ -46,7 +48,7 @@ export const WIDGETS = {
       };
       list.onclick = (e) => {
         const row = e.target.closest('.task'); if (!row) return;
-        if (e.target.closest('.del')) { const t = tasks.remove(row.dataset.id); if (t) toast('Справу видалено', { label: 'Повернути', run: () => tasks.add(t.title, t.time, t.day) }); } else tasks.done(row.dataset.id, !row.classList.contains('done'));
+        if (e.target.closest('.del')) { const t = tasks.remove(row.dataset.id); if (t) toast('Справу видалено', { label: 'Повернути', run: () => tasks.add(t.title, t.time, t.day) }); } else tasks.done(row.dataset.id, !row.classList.contains('done'), shownDay);
       };
       f.onsubmit = (e) => {
         e.preventDefault();
@@ -162,5 +164,88 @@ export const WIDGETS = {
       };
       dayWatch.add(draw); draw();
       return all(on('tasks', draw), () => dayWatch.delete(draw));
+    } },
+
+  breathe: { name: 'Подих', icon: 'wind', h: 258,
+    mount(b) {
+      const PHASE = [['Вдих', 4, 1], ['Тримай', 4, 1], ['Видих', 6, .55]];
+      let t = 0, k = 0, going = false, rounds = 0;
+      b.innerHTML = '<button type="button" class="breathe"><i></i><span>Почати</span></button><p class="sub2">Хвилина спокою: дихай разом із колом</p>';
+      const orb = $('.breathe i', b), text = $('.breathe span', b);
+      const stop = (msg) => { going = false; clearTimeout(t); orb.style.transition = 'scale 1s'; orb.style.scale = .75; text.textContent = msg || 'Почати'; };
+      const step = () => {
+        const [name, sec, size] = PHASE[k];
+        text.textContent = name; orb.style.transition = `scale ${sec}s ease-in-out`; orb.style.scale = size;
+        t = setTimeout(() => { k = (k + 1) % PHASE.length; if (!k && ++rounds >= 5) return stop('Готово'); step(); }, sec * 1000);
+      };
+      orb.style.scale = .75;
+      $('.breathe', b).onclick = () => { if (going) return stop(); going = true; k = 0; rounds = 0; step(); };
+      return () => clearTimeout(t);
+    } },
+
+  plant: { name: 'Паросток', icon: 'sprout', h: 258,
+    mount(b) {
+      const draw = () => {
+        const n = log.all().filter((e) => dayKey(new Date(e.at)) === dayKey()).length + tasks.of(dayKey()).filter((x) => x.done).length * 2;
+        const stage = n >= 20 ? 5 : n >= 12 ? 4 : n >= 7 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0;
+        const leaf = (x, y, r, s) => `<path class="leaf" style="--o:${x}px ${y}px;--d:${s * .12}s" d="M${x} ${y}q${r * 26} -20 ${r * 42} -4q${-r * 16} 22 ${-r * 42} 4z"/>`;
+        const h = [0, 22, 46, 70, 90, 102][stage];
+        b.innerHTML = `<svg class="plant" viewBox="0 0 160 150" role="img" aria-label="Паросток, стадія ${stage} з 5"><g class="sway">${stage ? `<path class="stem" d="M80 118q-8 ${-h / 2} 0 ${-h}"/>` : '<ellipse class="seed" cx="80" cy="114" rx="7" ry="5"/>'}${[[1, 100, 1], [2, 82, -1], [3, 64, 1], [4, 46, -1]].filter(([s]) => stage >= s).map(([s, y, r]) => leaf(77, y, r, s)).join('')}${stage === 5 ? '<g class="flower">' + [0, 72, 144, 216, 288].map((a) => `<ellipse cx="80" cy="6" rx="7" ry="11" transform="rotate(${a} 80 16)"/>`).join('') + '<circle cx="80" cy="16" r="6"/></g>' : ''}</g><path class="pot" d="M52 118h56l-7 28H59z"/></svg>
+          <p class="sub2">${stage === 5 ? 'Зацвів. Гарний день' : stage ? `Росте від твоїх справ: сьогодні ${n}` : 'Зроби щось, і воно проросте'}</p>`;
+      };
+      draw(); return all(on('log', draw), on('tasks', draw));
+    } },
+
+  streak: { name: 'Мої дні', icon: 'calendar-range', h: 228,
+    mount(b) {
+      const draw = () => {
+        const count = {}; log.all().forEach((e) => { const k = dayKey(new Date(e.at)); count[k] = (count[k] || 0) + 1; });
+        const days = Array.from({ length: 70 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (69 - i)); return [dayKey(d), d]; });
+        let row = 0; for (let i = 69; i >= 0 && count[days[i][0]]; i--) row++;
+        b.innerHTML = `<div class="heat">${days.map(([k, d], i) => `<i style="--v:${Math.min(1, (count[k] || 0) / 8)};--i:${i}" title="${d.toLocaleDateString('uk')}: ${count[k] || 0}"></i>`).join('')}</div><p class="sub2">${row ? `${row} ${plural(row, 'день', 'дні', 'днів')} поспіль разом` : 'Сьогодні ще порожньо'}</p>`;
+      };
+      draw(); return on('log', draw);
+    } },
+
+  year: { name: 'Рік крапками', icon: 'calendar-days', h: 228,
+    mount(b) {
+      return every(60e3, () => {
+        const now = new Date(), y = now.getFullYear(), total = Math.round((new Date(y + 1, 0, 1) - new Date(y, 0, 1)) / 864e5), done = Math.floor((now - new Date(y, 0, 1)) / 864e5);
+        b.innerHTML = `<div class="year">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'past' : i === done ? 'now' : ''}"></i>`).join('')}</div><p class="sub2">${y}: минуло ${Math.round(done / total * 100)}%, лишилось ${total - done} ${plural(total - done, 'день', 'дні', 'днів')}</p>`;
+      });
+    } },
+
+  run: { name: 'Мої сценарії', icon: 'workflow', h: 258,
+    mount(b) {
+      const draw = () => {
+        const l = flows.all().slice(0, 4);
+        b.innerHTML = l.length ? `<div class="runs">${l.map((s) => `<button type="button" class="pick" data-id="${esc(String(s.id))}">${icon('play', 16)}<span>${esc(s.name)}</span></button>`).join('')}</div>` : '<p class="empty">Тут з’являться твої сценарії</p>';
+      };
+      b.onclick = (e) => { const id = e.target.closest('[data-id]')?.dataset.id, s = id && flows.all().find((x) => String(x.id) === id); if (s) (host.real ? runRemote : runLocal)(s); };
+      const t = setTimeout(draw, 1500); // in the app the list arrives from the core a moment later
+      draw(); return () => clearTimeout(t);
+    } },
+
+  spin: { many: true, name: 'Колесо вибору', icon: 'dices', h: 300, edit: 'Змінити варіанти',
+    mount(b, w, api) {
+      w.data.list ||= ['Кіно', 'Гра', 'Прогулянка', 'Навчання'];
+      let turn = 0, t = 0;
+      const draw = () => {
+        const n = w.data.list.length, part = 360 / n;
+        b.innerHTML = `<button type="button" class="wheel-pick" aria-label="Крутити колесо"><i style="background:conic-gradient(${w.data.list.map((_, i) => `color-mix(in srgb,var(--p) ${[100, 45, 72, 25][i % 4]}%,#241c17) ${i * part}deg ${(i + 1) * part}deg`).join(',')})"></i><b></b></button><p class="sub2 won" role="status">Натисни на колесо: ${w.data.list.map(esc).join(', ')}</p>`;
+      };
+      b.onclick = (e) => {
+        if (!e.target.closest('.wheel-pick')) return;
+        const n = w.data.list.length, hit = Math.floor(Math.random() * n), part = 360 / n;
+        turn += 1440 + ((360 - (hit + .5) * part - turn % 360 + 360) % 360);
+        $('.wheel-pick i', b).style.rotate = `${turn}deg`;
+        $('.won', b).textContent = 'Крутиться…'; clearTimeout(t);
+        t = setTimeout(() => { const out = $('.won', b); if (out) out.textContent = `Випало: ${w.data.list[hit]}`; }, calm() ? 0 : 3200);
+      };
+      api.onEdit(() => sheet('Варіанти на колесі', (s, close) => {
+        s.innerHTML = `<form><textarea class="field" name="l" rows="6" aria-label="Кожен варіант з нового рядка">${esc(w.data.list.join('\n'))}</textarea><button class="btn main">Зберегти</button></form>`;
+        $('form', s).onsubmit = (ev) => { ev.preventDefault(); const l = ev.target.l.value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 10); if (l.length < 2) return toast('Хоч два варіанти'); w.data.list = l; api.save(); draw(); close(); };
+      }));
+      draw(); return () => clearTimeout(t);
     } },
 };

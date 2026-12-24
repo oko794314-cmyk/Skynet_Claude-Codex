@@ -26,6 +26,7 @@ from ..control import CONTROL
 from ..tools.base import PREAPPROVED, UNATTENDED, tool_category
 from .engine import Env, RunResult, ScenarioEngine
 from .nodes import CATEGORIES, NODES
+from .protocols import untouched
 from .service import ScenarioService, clean_rule, clean_scenario, next_fires
 from .types import AppError, ToolResult
 
@@ -76,6 +77,9 @@ class ScenarioRunner:
         self._hotkeys: dict[str, tuple[str, Callable[[], None]]] = {}  # spec -> (scenario id, remove)
         self._hk_ids = itertools.count(100)  # ids 1 and 2 are Stop and the agent zone
         self.loop: asyncio.AbstractEventLoop | None = None
+        self.progress: dict[str, dict[str, Any]] = {}  # running scenario id -> its step: {name, type, at, total}
+        self._runs: dict[str, Any] = {}
+        self.silent: Callable[[str], bool] = lambda sid: False  # the person does not want its steps in the island
         self.service.on_change = self.sync_hotkeys
         self._core: Any = None
 
@@ -83,7 +87,7 @@ class ScenarioRunner:
         """The chat agent's own tools (corebox.py), only inside the app on the person's PC; None in tests and elsewhere."""
         from skynet import winenv
 
-        if not winenv.isolated():
+        if not winenv.in_window():
             return None
         if self._core is None:
             from .corebox import CoreBox
@@ -171,7 +175,16 @@ class ScenarioRunner:
 
             return await ask_in_window(run, question)
 
+        steps = {n["id"]: n for n in scenario.get("nodes", []) if n["type"] not in ("start", "hotkey", "comment")}
+        seen: set[str] = set()
+
         async def event(kind: str, payload: dict[str, Any]) -> None:
+            n = steps.get(str(payload.get("node"))) if kind == "scenario.node" else None
+            if n is not None and payload.get("status") == "running":  # «step 2 of 5», for the island and the quick menu
+                seen.add(n["id"])
+                now = {"name": str(n.get("name") or ""), "type": str(n["type"]), "at": len(seen), "total": len(steps)}
+                self.progress[str(scenario.get("id") or run.id)] = now
+                payload = {**payload, **now}
             run.emit(kind, payload)
 
         async def sleep(sec: float) -> None:
@@ -212,7 +225,8 @@ class ScenarioRunner:
         from ..desktop_api import Run
 
         inputs = {"text": "", "rest": "", "trigger": trigger, **(inputs or {})}
-        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}")
+        run = Run(id=f"sc{next(self._ids)}", model=f"сценарій: {scenario['name']}", title=f"Сценарій «{scenario['name']}»",
+                  quiet=self.silent(str(scenario.get("id") or "")))
         self.state["runs"][run.id] = run
         sid = str(scenario.get("id") or run.id)
         core = self.core()
@@ -226,6 +240,8 @@ class ScenarioRunner:
 
         async def go() -> None:
             self._active.add(sid)
+            self._runs[sid] = run
+            self.progress[sid] = {"name": "", "type": "", "at": 0, "total": 0}
             text = ""
             try:
                 async with self.lock:  # one thing drives the PC at a time, the agent or a scenario
@@ -254,6 +270,8 @@ class ScenarioRunner:
                 run.emit("error", {"message": f"{type(e).__name__}: {str(e)[:300]}"})
             finally:
                 self._active.discard(sid)
+                self._runs.pop(sid, None)
+                self.progress.pop(sid, None)
                 for fut in run.approvals.values():
                     if not fut.done():
                         fut.set_result(False)
@@ -264,6 +282,23 @@ class ScenarioRunner:
 
     def is_running(self, sid: str) -> bool:
         return sid in self._active
+
+    def stop(self, sid: str) -> bool:
+        """The same as «Стоп» in the window, from any thread. Another task that drives the PC meanwhile goes on."""
+        run, loop = self._runs.get(sid), self.loop
+        if run is None or loop is None:
+            return False
+
+        def now() -> None:
+            if self.state.get("run") is run:
+                CONTROL.stop()
+                if run.on_cancel:
+                    run.on_cancel()
+            if run.task is not None:
+                run.task.cancel()
+
+        loop.call_soon_threadsafe(now)
+        return True
 
     def chat_hook(self, text: str) -> Any:
         """A chat message that matches a scenario's phrase starts that scenario instead of the model. «збери ігровий
@@ -282,11 +317,16 @@ class ScenarioRunner:
         if hit is None:
             return None
         scenario, inputs = hit
+        from skynet.tools import appctl
+
+        if untouched(scenario) and appctl.mode_command(text):
+            return None  # «режим гри» is the window's own mode; the shipped example does not stand in its way
         return self.start(dict(scenario), inputs, "chat")
 
     # ---- modes said in words ----
 
-    def save_steps(self, name: str, steps: list[tuple[str, dict[str, Any]]], phrases: list[str], say: str) -> tuple[dict[str, Any], bool]:
+    def save_steps(self, name: str, steps: list[tuple[str, dict[str, Any]]], phrases: list[str], say: str,
+                   exact: bool = False) -> tuple[dict[str, Any], bool]:
         """(saved scenario, was there one with this name). The phrase now belongs to this scenario only."""
         from .corebox import to_nodes
 
@@ -297,11 +337,15 @@ class ScenarioRunner:
             left = [p for p in old if p.strip().lower() not in want]
             if (same is None or s["id"] != same["id"]) and left != old:
                 self.service.save({**s, "triggers": {**s["triggers"], "phrases": left}}, s["id"], str(s.get("author", "user")))
-        raw = {"name": name, "description": "Зібрано зі слів у чаті, працює без ШІ", "triggers": {"phrases": want, "schedule": []},
+        raw = {"name": name, "description": "Зібрано зі слів у чаті, працює без ШІ", "triggers": {"phrases": want, "schedule": [], "exact": exact},
                **to_nodes(steps, say)}
         if same is not None:
             raw["triggers"] = {**same.get("triggers", {}), "phrases": list(dict.fromkeys([*want, *same["triggers"].get("phrases", [])]))}
-        return self.service.save(raw, same["id"] if same else None, "user"), same is not None
+        saved = self.service.save(raw, same["id"] if same else None, "user")
+        from skynet.tools import appctl
+
+        appctl.tell("scenarios.changed", {"text": f"{'Оновив' if same else 'Новий'} сценарій «{name}»"})
+        return saved, same is not None
 
     def make_mode(self, text: str) -> dict[str, Any] | None:
         from skynet import modes
@@ -404,8 +448,9 @@ def scenario_router(runner: ScenarioRunner) -> APIRouter:
 
     @router.put("/scenarios/{sid}")
     async def save(sid: str, body: dict[str, Any]) -> dict[str, Any]:
-        guard(lambda: svc.require(sid))
-        return _public(guard(lambda: svc.save(body, sid)))
+        old = guard(lambda: svc.require(sid))
+        unseen = old.get("author") == "account" and not body.get("enabled", True)  # renamed, but not switched on yet
+        return _public(guard(lambda: svc.save(body, old["id"], author="account" if unseen else "user")))
 
     @router.patch("/scenarios/{sid}")
     async def enable(sid: str, body: EnabledIn) -> dict[str, Any]:

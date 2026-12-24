@@ -1,12 +1,16 @@
 // Scenarios: first the list of what you already have, then the node editor of one of them.
 // Same node types, ports and saved format as the core. In a browser a small runner walks the graph here.
-import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on } from '../core/lib.js';
+import { forget } from '../core/cloud-sync.js';
+import { $, $$, icon, esc, store, uid, toast, clamp, sheet, calm, on, emit } from '../core/lib.js';
 import { head, btn, mascot, ask, choose } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
 import { say } from '../core/shell.js';
+import { sendToChat } from './chat.js';
 import { run as runAct, speak } from '../core/actions.js';
 import { SCENES } from '../core/scene.js';
 import { log } from '../core/log.js';
+import { eventRows, eventName, eventIcon } from './flow-events.js';
+import { plain, field, POPULAR, HINTS, GROUPS } from '../core/blocks.js';
 
 const P = (key, label, def = '', kind = 'text', options) => ({ key, label, default: def, kind, options });
 // the browser catalog: a part of the core's nodes plus the actions this window can really do
@@ -19,11 +23,11 @@ const LOCAL = [
   ['now', 'Зараз', 'time', 'clock', [], ['out']], ['notify', 'Сповіщення', 'net', 'bell', [P('text', 'Текст', '{{last}}', 'textarea')], ['out']],
   ['act:music', 'Музика', 'app', 'music', [P('value', 'Що зробити', 'play', 'select', [['play', 'Увімкнути'], ['pause', 'Пауза'], ['next', 'Наступна']])], ['out']], ['act:volume', 'Гучність', 'app', 'volume-2', [P('value', 'Від 0 до 100', 35, 'number')], ['out']],
   ['act:warmth', 'Тепліший екран', 'app', 'sun', [P('value', 'Від 0 до 100', 40, 'number')], ['out']], ['act:app', 'Відкрити програму', 'app', 'app-window', [P('value', 'Назва з Головної', 'Chrome')], ['out']],
+  ['act:click', 'Клацнути мишкою', 'app', 'mouse-pointer-click', [P('value', 'Місце (записується «Покажи раз»)', '')], ['out']], ['act:drag', 'Перетягнути', 'app', 'mouse-pointer-click', [P('value', 'Місце (записується «Покажи раз»)', '')], ['out']],
   ['act:url', 'Відкрити сайт', 'app', 'globe', [P('value', 'Адреса', 'https://youtube.com')], ['out']], ['act:speak', 'Сказати вголос', 'app', 'message-square', [P('value', 'Текст', 'Все готово')], ['out']],
   ['act:timer', 'Таймер', 'app', 'timer', [P('value', 'Хвилини', 25, 'number')], ['out']], ['act:scene', 'Фон', 'app', 'image', [P('value', 'Фон', 'nich', 'select', Object.entries(SCENES).map(([k, v]) => [k, v[0]]))], ['out']],
 ].map(([type, label, category, ic, params, ports]) => ({ type, label, category, icon: ic, params, ports }));
-const CATS = { flow: 'Потік', vars: 'Змінні', text: 'Текст', data: 'Дані', time: 'Час', net: 'Мережа й повідомлення', app: 'Дії у вікні' };
-const PORTS = { true: 'Так', false: 'Ні', yes: 'Так', no: 'Ні', body: 'Тіло', done: 'Готово', try: 'Спроба', catch: 'Помилка', default: 'Інакше' };
+const PORTS = { true: 'Так', false: 'Ні', yes: 'Так', no: 'Ні', body: 'Щоразу', done: 'Готово', try: 'Спроба', catch: 'Помилка', default: 'Інакше' };
 const NICONS = { play: 'play', key: 'keyboard', flag: 'flag', split: 'split', repeat: 'repeat', stop: 'square', skip: 'skip-forward', clock: 'clock', shield: 'shield', branch: 'git-branch', merge: 'merge', link: 'link', note: 'sticky-note', help: 'circle-help', var: 'variable', plus: 'plus', calc: 'calculator', dice: 'dice-5', text: 'type', regex: 'regex', braces: 'braces', list: 'list', globe: 'globe', bell: 'bell', tool: 'wrench' };
 const W = 112; // a block is a square tile with its name under it
 
@@ -52,7 +56,9 @@ export const flows = {
     return true;
   },
 };
-on('host', async () => { if (host.real) try { remote = await api('/scenarios'); } catch { /* the tab asks again */ } });
+const reload = async () => { if (host.real) try { remote = await api('/scenarios'); emit('flows'); } catch { /* the tab asks again */ } };
+on('host', reload);
+on('scenarios', reload); // the agent has saved one
 
 /** Runs a scenario the core has: its questions come on top of any tab, its messages into the island. */
 export async function runRemote(sc) {
@@ -84,7 +90,8 @@ export async function runLocal(sc, mark = () => {}, alive = () => true) {
     let ports = ['out'];
     await new Promise((r) => setTimeout(r, t === 'wait' ? clamp(+p.seconds || 0, 0, 600) * 1000 : 350));
     if (!alive()) return;
-    if (t.startsWith('act:')) { const kind = t.slice(4), num = ['volume', 'warmth', 'timer'].includes(kind); vars.last = runAct({ kind, value: num ? +p.value || 0 : fill(p.value, vars) }, sc.name); }
+    if (t === 'act:click' || t === 'act:drag') { if (await runAct({ kind: t.slice(4), value: p.value }, sc.name) === false) { mark(n.id, 'bad'); return; } }
+    else if (t.startsWith('act:')) { const kind = t.slice(4), num = ['volume', 'warmth', 'timer'].includes(kind); vars.last = runAct({ kind, value: num ? +p.value || 0 : fill(p.value, vars) }, sc.name); }
     else if (t === 'notify' || t === 'result') { say({ icon: 'bell', text: fill(p.text ?? '{{last}}', vars) || sc.name, always: true }); }
     else if (t === 'template') vars.last = fill(p.text, vars);
     else if (t === 'now') vars.last = new Date().toLocaleString('uk');
@@ -99,15 +106,15 @@ export async function runLocal(sc, mark = () => {}, alive = () => true) {
   log.add('workflow', `Сценарій «${sc.name}»`);
 }
 
-const PALETTE = ['act:app', 'act:music', 'act:volume', 'act:warmth', 'act:url', 'act:speak', 'act:timer', 'act:scene', 'wait', 'confirm', 'notify'];
+const PALETTE_SIZE = 9;
 const RING = ['act:volume', 'act:warmth']; // blocks whose number is turned on a ring around the tile
 const AGENT = (t) => t.startsWith('tool:') || t === 'notify' || t === 'act:speak';
 
 export function mount(main) {
-  let list = flows.all(), sc = null, catalog = LOCAL, view = { x: 20, y: 20, z: 1 }, picked = null, running = null, alive = true, lit = {}, off = () => {};
-  const meta = (t) => catalog.find((c) => c.type === t) || { type: t, label: t.replace(/^tool:/, ''), icon: 'tool', params: [], ports: ['out'] };
+  let list = flows.all(), sc = null, catalog = LOCAL.map(plain), view = { x: 20, y: 20, z: 1 }, picked = null, running = null, alive = true, lit = {}, off = () => {};
+  const meta = (t) => catalog.find((c) => c.type === t) || plain({ type: t, label: t.replace(/^tool:/, ''), icon: 'tool', params: [], ports: ['out'] });
   const ic = (c) => NICONS[c.icon] || c.icon;
-  const paramsOf = (c) => c.params?.length ? c.params : Object.entries(c.schema?.properties || {}).map(([k, v]) => P(k, v.description || k, '', v.type === 'boolean' ? 'bool' : 'text'));
+  const paramsOf = (c) => c.params?.length ? c.params : Object.entries(c.schema?.properties || {}).map(([k, v]) => P(k, field(k, v.description), '', v.type === 'boolean' ? 'bool' : 'text'));
   /** What a block is set to, said the way a person would. */
   const shown = (n) => {
     const p = paramsOf(meta(n.type))[0]; if (!p) return '';
@@ -116,6 +123,7 @@ export function mount(main) {
     if (p.kind === 'select') { const o = p.options.find((x) => Array.isArray(x) && x[0] === v); if (o) return o[1]; }
     if (n.type === 'act:timer') return `${v} хв`;
     if (n.type === 'wait') return `${v} с`;
+    if (n.type === 'act:click' || n.type === 'act:drag') { try { return JSON.parse(v).app.replace('store:', '').slice(0, 20); } catch { return ''; } }
     return String(v).replace(/^https?:\/\//, '').slice(0, 20);
   };
 
@@ -129,7 +137,7 @@ export function mount(main) {
   function removeScenario(s) {
     const i = list.indexOf(s); list.splice(i, 1);
     if (running?.sc === s) halt();
-    if (host.real && !/^(new|ex)/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').catch((e) => toast(e.message)); else flows.save(list);
+    if (host.real && !/^ex/.test(s.id)) api(`/scenarios/${s.id}`, 'DELETE').then(() => forget('scenario', s.id)).catch((e) => toast(e.message)); else flows.save(list);
     showList();
     toast(`«${s.name}» видалено`, { label: 'Повернути', run: () => { if (host.real) s.id = `new${uid()}`; list.splice(i, 0, s); save(s); if (!sc) showList(); } });
   }
@@ -186,6 +194,7 @@ export function mount(main) {
   const when = (s) => {
     const t = s.triggers || {}, out = [];
     if (t.phrases?.length) out.push(`${icon('message-square', 14)}«${esc(t.phrases[0])}»`);
+    if (t.events?.length) out.push(`${icon(eventIcon(t.events[0]), 14)}${esc(eventName(t.events[0]))}`);
     if (t.hotkeys?.length) out.push(`${icon('keyboard', 14)}${esc(t.hotkeys[0])}`);
     return out.map((x) => `<span>${x}</span>`).join('') || '<span>тільки кнопкою</span>';
   };
@@ -196,18 +205,20 @@ export function mount(main) {
       return `<article class="sc ${on ? 'on' : ''}" style="--i:${i}" data-s="${esc(s.id)}">
         <button type="button" class="sc-open" data-l="open" aria-label="Відкрити «${esc(s.name)}»"></button>
         <i class="sc-ic">${icon(first, 28)}</i>
-        <div class="sc-name"><h3>${esc(s.name)}</h3><p>${when(s)}</p></div>
+        <div class="sc-name"><h3>${esc(s.name)}</h3><p>${s.enabled === false ? 'Сам не запускається. Увімкни в меню «…»' : when(s)}</p></div>
         <div class="sc-chain">${steps.slice(0, 6).map((n) => `<i class="${lit[n.id] && on ? lit[n.id] : ''}" data-n="${n.id}" title="${esc(meta(n.type).label)} ${esc(shown(n))}">${icon(ic(meta(n.type)), 17)}</i>`).join('') || '<em>ще порожній</em>'}${steps.length > 6 ? `<em>+${steps.length - 6}</em>` : ''}</div>
         <button type="button" class="sc-play" data-l="play" aria-label="${on ? 'Зупинити' : 'Запустити'} «${esc(s.name)}»">${icon(on ? 'square' : 'play', on ? 18 : 21, 2.2)}</button>
         <button type="button" class="round sc-more" data-l="more" aria-label="Ще дії з «${esc(s.name)}»">${icon('ellipsis', 20)}</button>
       </article>`;
     };
-    main.innerHTML = `<div class="page sclist ${anim ? 'enter' : ''}">${head('Сценарії', 'Твої готові набори дій. Натисни на картку, щоб відкрити й поміняти блоки.', btn('Новий', 'plus', 'data-l="new"', true))}
+    main.innerHTML = `<div class="page sclist ${anim ? 'enter' : ''}">${head('Сценарії', 'Твої готові набори дій. Натисни на картку, щоб відкрити й поміняти блоки.', btn('З відео', 'film', 'data-l="video"') + btn('Новий', 'plus', 'data-l="new"', true))}
       <div class="sc-all">${list.map(card).join('')}</div>${list.length ? '' : `<div class="empty-state">${mascot(150)}<p>Ще немає жодного сценарію.</p>${btn('Створити перший', 'plus', 'data-l="new"', true)}</div>`}</div>`;
   }
   function more(s) {
-    choose(s.name, [{ id: 'ren', name: 'Перейменувати', icon: 'pencil' }, { id: 'copy', name: 'Зробити копію', icon: 'copy' }, { id: 'del', name: 'Видалити', icon: 'trash-2' }], async (id) => {
-      if (id === 'ren') { const n = await ask('Назва сценарію', s.name); if (n) { s.name = n.slice(0, 80); save(s); showList(false); } }
+    const start = s.enabled === false && host.real ? [{ id: 'on', name: 'Увімкнути на цьому комп’ютері', icon: 'power' }] : [];
+    choose(s.name, [...start, { id: 'ren', name: 'Перейменувати', icon: 'pencil' }, { id: 'copy', name: 'Зробити копію', icon: 'copy' }, { id: 'del', name: 'Видалити', icon: 'trash-2' }], async (id) => {
+      if (id === 'on') { try { Object.assign(s, await api(`/scenarios/${s.id}`, 'PATCH', { enabled: true })); toast('Увімкнено'); } catch (e) { toast(e.message); } showList(false); }
+      else if (id === 'ren') { const n = await ask('Назва сценарію', s.name); if (n) { s.name = n.slice(0, 80); save(s); showList(false); } }
       else if (id === 'copy') { const c = { ...structuredClone(s), id: `new${uid()}`, name: `${s.name} (копія)`.slice(0, 80), triggers: { phrases: [] } }; list.splice(list.indexOf(s) + 1, 0, c); save(c); showList(false); }
       else removeScenario(s);
     });
@@ -237,7 +248,7 @@ export function mount(main) {
   const setRing = (el, v) => { el.style.setProperty('--v', level(v)); const em = $('.val', el); if (em) em.textContent = level(v); };
   function draw() {
     $('.title', main).textContent = sc.name;
-    $('[data-f=when] span', main).textContent = sc.triggers?.phrases?.[0] ? `«${sc.triggers.phrases[0]}»` : 'Коли запускати';
+    $('[data-f=when] span', main).textContent = sc.triggers?.phrases?.[0] ? `«${sc.triggers.phrases[0]}»` : sc.triggers?.events?.[0] ? eventName(sc.triggers.events[0]) : 'Коли запускати';
     const on = running?.sc === sc;
     $('[data-f=run]', main).innerHTML = icon(on ? 'square' : 'play', on ? 18 : 21, 2.2);
     $('[data-f=run]', main).setAttribute('aria-label', on ? 'Стоп' : 'Запустити');
@@ -257,7 +268,7 @@ export function mount(main) {
     $('.editor', main).classList.toggle('inspecting', !!n);
     if (!n) return;
     const c = meta(n.type), params = paramsOf(c);
-    inspect.innerHTML = `<header><i>${icon(ic(c), 20)}</i><b>${esc(c.label)}</b><button type="button" class="round" data-f="close" aria-label="Закрити">${icon('x', 18)}</button></header>${c.desc ? `<p class="muted">${esc(c.desc)}</p>` : ''}
+    inspect.innerHTML = `<header><i>${icon(ic(c), 20)}</i><b>${esc(c.label)}</b><button type="button" class="round" data-f="close" aria-label="Закрити">${icon('x', 18)}</button></header>${HINTS[c.type] || c.desc ? `<p class="muted">${esc(HINTS[c.type] || c.desc.split(/(?<=\.)\s/)[0])}</p>` : ''}
       ${params.map((p) => { const v = n.params[p.key] ?? p.default ?? ''; return `<label class="lab">${esc(p.label)}${p.kind === 'textarea' ? `<textarea class="field" rows="3" data-k="${p.key}">${esc(v)}</textarea>` : p.kind === 'select' ? `<select class="field" data-k="${p.key}">${p.options.map((o) => { const [val, name] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(name)}</option>`; }).join('')}</select>` : p.kind === 'bool' ? `<input type="checkbox" class="tog" data-k="${p.key}" ${v ? 'checked' : ''}>` : `<input class="field" data-k="${p.key}" value="${esc(v)}" ${p.kind === 'number' ? 'inputmode="decimal"' : ''}>`}</label>`; }).join('') || '<p class="muted">Тут нема чого налаштовувати.</p>'}
       ${btn('Прибрати блок', 'trash-2', 'data-f="del"')}`;
   }
@@ -280,10 +291,20 @@ export function mount(main) {
     apply();
   }
   function allBlocks(after) {
-    sheet('Додати блок', (b, close) => {
-      b.innerHTML = '<input class="field" type="search" placeholder="Знайти блок" aria-label="Знайти блок"><div class="found"></div>';
+    sheet('Що зробити далі?', (b, close) => {
+      b.closest('dialog').classList.add('wide');
+      b.innerHTML = `<input class="field" type="search" placeholder="Напиши, що треба: звук, сайт, нагадати…" aria-label="Знайти блок"><div class="found"></div>`;
       const box = $('.found', b), q = $('input', b);
-      const paint = () => { const s = q.value.toLowerCase(), hit = catalog.filter((c) => c.label.toLowerCase().includes(s)); const cats = [...new Set(hit.map((c) => c.category))]; box.innerHTML = cats.map((k) => `<p class="muted">${esc(CATS[k] || String(k || 'Інше').replace('tool:', 'Інструменти: '))}</p>${hit.filter((c) => c.category === k).map((c) => `<button type="button" class="pick" data-t="${esc(c.type)}">${icon(ic(c), 19)}<span>${esc(c.label)}</span></button>`).join('')}`).join('') || '<p class="muted">Нічого не знайшов</p>'; };
+      const hint = (c) => HINTS[c.type] || String(c.desc || '').split(/[.(:;]/)[0].slice(0, 70);
+      const card = (c, i) => `<button type="button" class="blk" data-t="${esc(c.type)}" style="--i:${Math.min(i, 20)}"><i>${icon(ic(c), 22)}</i><span><b>${esc(c.label)}</b><small>${esc(hint(c))}</small></span></button>`;
+      const grid = (list) => `<div class="blks">${list.map(card).join('')}</div>`;
+      const paint = () => {
+        const s = q.value.toLowerCase().trim();
+        const usable = catalog.filter((c) => c.type !== 'start');
+        if (s) { const hit = usable.filter((c) => `${c.label} ${c.raw} ${hint(c)} ${c.desc || ''}`.toLowerCase().includes(s)); box.innerHTML = hit.length ? grid(hit.slice(0, 40)) : '<p class="muted">Нічого не знайшов. Напиши інакше.</p>'; return; }
+        const popular = POPULAR.map((t) => usable.find((c) => c.type === t)).filter(Boolean);
+        box.innerHTML = `<h3>Найчастіші</h3>${grid(popular)}<h3>Усе по темах</h3>${Object.entries(GROUPS).map(([k, name]) => { const hit = usable.filter((c) => c.group === k && !popular.includes(c)); return hit.length ? `<details class="blk-group"><summary><b>${name}</b><em>${hit.length}</em></summary>${grid(hit)}</details>` : ''; }).join('')}`;
+      };
       q.oninput = paint; paint();
       box.onclick = (e) => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return; close(); add(t, after); };
     });
@@ -291,8 +312,16 @@ export function mount(main) {
   function triggers() {
     sheet('Коли запускати', (b, close) => {
       const t = (sc.triggers ||= {}), s = sc;
-      b.innerHTML = `<form><label class="lab">Фраза в чаті чи на Головній<input class="field" name="p" value="${esc((t.phrases || []).join(', '))}" placeholder="мій вечір"></label><label class="lab">Клавіші (працює в додатку)<input class="field" name="h" value="${esc((t.hotkeys || []).join(', '))}" placeholder="ctrl+alt+g"></label><button class="btn main">Зберегти</button></form>`;
-      $('form', b).onsubmit = (e) => { e.preventDefault(); const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean); t.phrases = split(e.target.p.value); t.hotkeys = split(e.target.h.value); save(s); close(); if (sc === s) draw(); };
+      b.innerHTML = `<form><label class="lab">Фраза в чаті чи на Головній<input class="field" name="p" value="${esc((t.phrases || []).join(', '))}" placeholder="мій вечір"></label><label class="lab">Клавіші (працює в додатку)<input class="field" name="h" value="${esc((t.hotkeys || []).join(', '))}" placeholder="ctrl+alt+g"></label><p class="lab">Сам, коли щось сталося</p><div data-events></div><p class="err" hidden></p><button class="btn main">Зберегти</button></form>`;
+      const events = eventRows($('[data-events]', b), t.events || []);
+      b.oninput = () => { $('.err', b).hidden = true; };
+      $('form', b).onsubmit = (e) => {
+        e.preventDefault();
+        const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean), list = events(), bad = list.find((x) => x.app === '');
+        if (bad) { const p = $('.err', b); p.hidden = false; p.textContent = 'Напиши, яка програма'; return; }
+        if (split(e.target.p.value).join() !== (t.phrases || []).join()) delete t.exact; // the person's own phrase may be said loosely
+        t.phrases = split(e.target.p.value); t.hotkeys = split(e.target.h.value); t.events = list; save(s); close(); if (sc === s) draw();
+      };
     });
   }
   const zoom = (z, cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2) => { z = clamp(z, .35, 1.8); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); };
@@ -312,7 +341,7 @@ export function mount(main) {
     off(); sc = s; picked = null;
     main.innerHTML = `<div class="editor"><header><button type="button" class="round" data-f="back" aria-label="Усі сценарії">${icon('arrow-left', 22)}</button><button type="button" class="title" data-f="rename" title="Перейменувати"></button><span class="grow"></span><button type="button" class="chip" data-f="when">${icon('zap', 17)}<span></span></button><button type="button" class="sc-play" data-f="run"></button></header>
       <div class="canvas"><div class="world"><svg></svg></div><div class="zoom"><button type="button" class="round" data-f="out" aria-label="Менше">${icon('zoom-out', 19)}</button><button type="button" class="round" data-f="fit" aria-label="Показати все">${icon('maximize', 19)}</button><button type="button" class="round" data-f="in" aria-label="Більше">${icon('zoom-in', 19)}</button></div>
-      <div class="palette-bar" aria-label="Блоки">${PALETTE.filter((t) => catalog.some((c) => c.type === t)).map((t) => `<button type="button" data-p="${t}" title="${esc(meta(t).label)}">${icon(ic(meta(t)), 22)}<span>${esc(meta(t).label)}</span></button>`).join('')}<button type="button" class="all" data-f="add" title="Усі блоки">${icon('plus', 22)}<span>Усі блоки</span></button></div></div><aside class="inspect" hidden></aside></div>`;
+      <div class="palette-bar" aria-label="Блоки">${POPULAR.filter((t) => catalog.some((c) => c.type === t)).slice(0, PALETTE_SIZE).map((t) => `<button type="button" data-p="${t}" title="${esc(meta(t).label)}">${icon(ic(meta(t)), 22)}<span>${esc(meta(t).label)}</span></button>`).join('')}<button type="button" class="all" data-f="add" title="Усі блоки">${icon('plus', 22)}<span>Усі блоки</span></button></div></div><aside class="inspect" hidden></aside></div>`;
     canvas = $('.canvas', main); world = $('.world', main); svg = $('svg', world); inspect = $('.inspect', main);
     bind(); draw(); fit();
     const sizer = new ResizeObserver(() => { if (sc) fit(); }); let first = true;
@@ -393,6 +422,11 @@ export function mount(main) {
 
   main.onclick = async (e) => {
     const l = e.target.closest('[data-l]')?.dataset.l;
+    if (l === 'video') {
+      const v = await ask('Сценарій з відео', '', 'Посилання на YouTube чи TikTok, і що саме повторити', 'Подивитись');
+      if (v) sendToChat(`Подивись відео і зроби з нього сценарій: ${v}`);
+      return;
+    }
     if (l) {
       const s = list.find((x) => x.id === e.target.closest('[data-s]')?.dataset.s);
       if (l === 'new') create(); else if (l === 'open') showEditor(s); else if (l === 'play') start(s); else more(s);
@@ -406,6 +440,7 @@ export function mount(main) {
   };
 
   showList();
-  if (host.real) Promise.all([api('/scenarios/nodes'), api('/scenarios')]).then(([c, l]) => { if (!alive) return; catalog = [...c.nodes, ...c.tools]; list = remote = l; showList(); }).catch((e) => toast(e.message));
-  return () => { alive = false; off(); halt(); main.onclick = null; };
+  if (host.real) Promise.all([api('/scenarios/nodes'), api('/scenarios')]).then(([c, l]) => { if (!alive) return; catalog = [...c.nodes, ...c.tools].map(plain); list = remote = l; showList(); }).catch((e) => toast(e.message));
+  const fresh = on('flows', () => { list = remote; if (!sc) showList(false); }); // made by the agent while the list is open
+  return () => { alive = false; fresh(); off(); halt(); main.onclick = null; };
 }

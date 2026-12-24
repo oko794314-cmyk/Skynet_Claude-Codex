@@ -12,7 +12,7 @@ export function beep() {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = [660, 880, 1175][i];
       g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.6, ctx.currentTime + t + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.6);
       o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.65);
     });

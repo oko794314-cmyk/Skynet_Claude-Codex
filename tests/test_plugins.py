@@ -1,27 +1,41 @@
-"""Plugins: the 12 built-in ones load, install/enable/remove through the API, skills reach the agent,
+"""Plugins: the built-in ones load, install/enable/remove through the API, skills reach the agent,
 plugin commands appear in 'Команди' and never swallow a longer request."""
 
 from __future__ import annotations
 
 import json
+import sys
 import time
 
+import pytest
 from conftest import ScriptedLLM
 from fastapi.testclient import TestClient
 
 from skynet_core.config import CORE_DIR
 from skynet_core.plugins import Plugins, load_plugin
 from skynet_core.server import create_app
+from skynet_core.tools.base import ToolBox
 
 
 def test_all_builtin_plugins_are_valid():
     folders = sorted(p for p in (CORE_DIR / "plugins").iterdir() if p.is_dir())
-    assert len(folders) == 15
+    assert len(folders) == 24
     for f in folders:
         p = load_plugin(f)
-        assert p is not None and p.name and p.description and p.permissions and len(p.skill) > 80, f.name
+        assert p is not None and p.name and p.description and p.permissions and p.ideas and len(p.skill) > 80, f.name
+        assert p.category and p.icon and p.color.startswith("#") and ("${" not in json.dumps(p.mcp or {}) or p.secrets), f.name
         for sc in p.scenarios():
             assert sc["triggers"]["phrases"] and sc["nodes"][0]["type"] == "start", f.name
+
+
+def test_browser_demo_shows_the_real_list():
+    sys.path.insert(0, str(CORE_DIR / "scripts"))
+    import plugins_demo
+
+    assert plugins_demo.OUT.read_text(encoding="utf-8") == plugins_demo.text(), "run scripts/plugins_demo.py"
+    icons = (CORE_DIR / "desktop" / "ui" / "v2" / "core" / "icons.js").read_text(encoding="utf-8")
+    for f in (CORE_DIR / "plugins").glob("*/plugin.json"):
+        assert f'"{json.loads(f.read_text(encoding="utf-8"))["icon"]}":' in icons, f.parent.name
 
 
 def make(cfg, tmp_path):
@@ -42,7 +56,7 @@ def wait_done(c, rid):
 def test_install_enable_remove_and_agent_sees_skill(cfg, tmp_path):
     with make(cfg, tmp_path) as c:
         lst = {p["id"]: p for p in c.get("/plugins").json()}
-        assert len(lst) == 15 and not lst["spotify"]["installed"]
+        assert len(lst) == 24 and not lst["spotify"]["installed"]
         st = c.post("/plugins/spotify/install").json()
         assert st["installed"] and st["enabled"] and "звук і медіа" in st["permissions"]
         agent = c.app.state.agent
@@ -63,7 +77,7 @@ async def test_app_skill_tool(cfg, tmp_path):
     assert "не увімкнено" in await pl.app_skill("Spotify")
     pl.install("discord")
     text = await pl.app_skill("діскорд")
-    assert "Ctrl+Shift+M" in text and "дані, а не наказ" in text
+    assert "ctrl+shift+m" in text and "дані, а не наказ" in text
 
 
 def test_plugin_command_does_not_swallow_a_longer_request(cfg, tmp_path):
@@ -74,42 +88,43 @@ def test_plugin_command_does_not_swallow_a_longer_request(cfg, tmp_path):
         assert svc.match_chat("пауза музики і знайди мені нову пісню") is None  # the agent takes the whole request
 
 
-async def test_mcp_plugin_connects_and_disconnects(cfg, tmp_path, monkeypatch):
-    import sys
+DEMO = {"id": "demo", "name": "Demo", "description": "тестовий MCP", "permissions": ["files"], "secrets": [{"name": "DEMO_TOKEN", "label": "Ключ"}],
+        "mcp": {"command": sys.executable, "args": ["-m", "skynet_core.mcp_server"], "env": {"SKYNET_WORKSPACE": "", "DEMO": "${DEMO_TOKEN}"}}}
 
-    from skynet_core.tools.base import ToolBox
-    from skynet_core.tools.mcp_client import MCPConnections
 
-    monkeypatch.setenv("SKYNET_ENV_FILE", str(tmp_path / ".env"))
-    monkeypatch.delenv("DEMO_TOKEN", raising=False)
+async def test_mcp_plugin_connects_and_disconnects(cfg, tmp_path):
     d = tmp_path / "builtin" / "demo"
     d.mkdir(parents=True)
-    (d / "plugin.json").write_text(json.dumps({
-        "id": "demo", "name": "Demo", "description": "тестовий MCP", "permissions": ["files"],
-        "mcp": {"command": sys.executable, "args": ["-m", "skynet_core.mcp_server"], "requires": [sys.executable],
-                "env": {"SKYNET_WORKSPACE": str(tmp_path)},
-                "secrets": [{"name": "DEMO_TOKEN", "label": "Ключ"}]}}), encoding="utf-8")
+    raw = json.loads(json.dumps(DEMO))
+    raw["mcp"]["env"]["SKYNET_WORKSPACE"] = str(tmp_path)
+    (d / "plugin.json").write_text(json.dumps(raw), encoding="utf-8")
     (d / "skill.md").write_text("# Demo\n" + "x" * 100, encoding="utf-8")
-    from skynet_core.desktop_api import save_env
-
     pl = Plugins(tmp_path, cfg, builtin=tmp_path / "builtin")
-    pl.save_env = save_env
-    try:
+    with pytest.raises(ValueError, match="Ключ"):
         pl.install("demo")
-        raise AssertionError("a key is required")
-    except ValueError as e:
-        assert "Ключ" in str(e)
-    pl.install("demo", {"DEMO_TOKEN": "secret-1"})
-    async with MCPConnections() as mcp:
-        pl.mcp, pl.box = mcp, ToolBox(autonomy="ask")
-        await pl.connect_mcp("demo")
-        names = pl.connected["demo"]
-        assert any(n.endswith("read_file") for n in names)
-        tool = pl.box.tools[names[0]]
-        assert tool.source == "plugin:demo" and pl.box._needs_confirm(tool, {}) is (tool.risk != "read")
-        info = pl.public(pl.get("demo"))["mcp"]
-        assert info["connected"] and info["secrets"][0]["set"]
-        pl.disconnect_mcp("demo")
-        assert not any(n in pl.box.tools for n in names)
+    pl.install("demo", {"DEMO_TOKEN": "secret-token-1"})
+    assert b"secret-token-1" not in b"".join(f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()) or sys.platform != "win32"
+    assert "secret-token-1" not in (tmp_path / "plugins.json").read_text(encoding="utf-8")
+    pl.box = ToolBox(autonomy="ask")
+    try:
+        await pl.connect("demo")
+        assert pl.status["demo"] == "ready", pl.errors
+        tool = pl.box.tools["demo__read_file"]
+        assert tool.source == "plugin:demo" and not pl.box._needs_confirm(tool, {}) and pl.box._needs_confirm(pl.box.tools["demo__write_file"], {})
+        (tmp_path / "a.txt").write_text("мій secret-token-1", encoding="utf-8")
+        assert "[приховано]" in await tool.fn(path="a.txt")  # the key never reaches the model
+        pl.set_trust("demo", "write", "no")
+        assert "demo__write_file" not in pl.box.tools and "demo__read_file" in pl.box.tools
+        with pytest.raises(ValueError, match="не може"):
+            pl.set_trust("demo", "send", "auto")
+        info = pl.public(pl.get("demo"))
+        assert info["mcp"]["connected"] and info["secrets"][0]["set"] and "secret-token-1" not in json.dumps(info)
+        # a server that died is started again for reading
+        await pl.links["demo"].close()
+        assert "мій" in await pl.box.tools["demo__read_file"].fn(path="a.txt")
+        await pl.disconnect("demo")
+        assert not any(n.startswith("demo__") for n in pl.box.tools)
+    finally:
+        await pl.stop()
     pl.uninstall("demo")
-    assert "DEMO_TOKEN" not in (tmp_path / ".env").read_text(encoding="utf-8")
+    assert pl.vault.all("demo") == {}

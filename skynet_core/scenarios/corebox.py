@@ -124,7 +124,12 @@ def to_nodes(steps: list[tuple[str, Args]], say: str) -> dict[str, Any]:
         i = len(nodes)
         from skynet import modes
 
-        nodes.append({"id": f"n{i}", "type": typ, "name": modes.say((name, args))[:40], "x": 80 + 240 * (i % 6),
+        said = modes.say((name, args))
+        if said == name:  # no short words of its own
+            from ..full_engine import label
+
+            said = label(name)[0]
+        nodes.append({"id": f"n{i}", "type": typ, "name": said[:40], "x": 80 + 240 * (i % 6),
                       "y": 120 + 160 * (i // 6), "params": params})
         edges.append({"id": f"e{i}", "from": f"n{i - 1}", "port": "out", "to": f"n{i}"})
     i = len(nodes)

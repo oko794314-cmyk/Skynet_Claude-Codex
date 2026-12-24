@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+os.environ["SKYNET_ACCOUNT_SERVER"] = ""  # accounts on this machine: tests never touch the real project from home.json
 
 from skynet_core.config import Config
 from skynet_core.llm import Reply, ToolCall
@@ -34,6 +37,16 @@ def _idle_control():
     CONTROL.reset()
     yield
     CONTROL.reset()
+
+
+@pytest.fixture(autouse=True)
+def _no_voice_download(monkeypatch):
+    from skynet_core import own_voice
+
+    def refuse(*_a: Any) -> None:
+        raise RuntimeError("tests do not fetch models")
+
+    monkeypatch.setattr(own_voice, "download", refuse)
 
 
 @pytest.fixture

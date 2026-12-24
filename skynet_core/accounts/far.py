@@ -1,0 +1,366 @@
+"""The computer obeys the person's phone: takes a task, shows its screen, asks for a permission, all as a chat.
+
+It works over the account on Firebase and only while the person has allowed it on this computer. In the base (`far/<this device>`):
+`on` is the pulse, `ask/0…9` are the words of the phone, `say/0…19` the answers, one for each task and rewritten as it goes,
+`pic` is the latest screen, `tip` says which answer has changed. Everything except the pulse and the tip is sealed with the account key,
+so neither Google nor a stranger can read the screen or give an order. Old and repeated orders are thrown away.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import json
+import logging
+import secrets
+import sys
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+import httpx
+
+from .e2e import Keys, b64
+from .fire import NOW, Denied, Fire, table
+from .store import AccountError
+
+log = logging.getLogger("skynet.far")
+FRESH = 15 * 60  # an order older than this is not obeyed: the person has long forgotten it
+PULSE = 60
+KEPT = 20  # answers in the base
+PIC_EVERY = 4.0
+MAX_TEXT, MAX_PIC = 30_000, 900_000  # as in the rules
+
+
+class Desk:
+    """What the computer can do for the phone. The server fills it in; tests give their own."""
+
+    def __init__(self, start: Callable[[str, list[dict[str, str]]], Awaitable[Any]], cancel: Callable[[str], Awaitable[Any]],
+                 answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes]) -> None:
+        self.start, self.cancel, self.answer, self.shot = start, cancel, answer, shot
+
+
+def screen_jpeg() -> bytes:
+    """The screen as the agent sees it: windows with keys, passwords and money are blacked out."""
+    from skynet.tools import screen
+
+    was = {k: screen._state.get(k) for k in ("cropped", "hidden")}  # the agent's own last look stays as it was
+    try:
+        img = screen.grab_image(1280)[0]
+    finally:
+        screen._state.update(was)
+    for quality in (58, 40, 25):
+        raw = screen.jpeg(img, quality)
+        if len(raw) < 450_000:
+            return raw
+    return screen.jpeg(img.resize((img.width // 2, img.height // 2)), 40)
+
+
+def stay_awake(yes: bool) -> None:
+    """A sleeping computer does not hear the phone. On a battery it may sleep as usual."""
+    if sys.platform != "win32":
+        return
+    power = (ctypes.c_ubyte * 12)()
+    plugged = ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)) and power[0] == 1
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (1 if yes and plugged else 0))
+
+
+class Far:
+    def __init__(self, client: Any, desk: Desk | None = None) -> None:
+        self.client, self.desk = client, desk
+        self.job: asyncio.Task[None] | None = None  # the line to the phone
+        self.work: asyncio.Task[None] | None = None  # the task being done
+        self.run: Any = None
+        self.now: dict[str, Any] | None = None  # the answer being written
+        self.past: list[dict[str, str]] = []
+        self.seen: dict[str, float] = {}
+        self.change = self.slot = 0
+        self.pic_at = 0.0
+        self.saying: asyncio.Lock = asyncio.Lock()
+        self.fire: Fire | None = None
+
+    # --- the switch -----------------------------------------------------
+    @property
+    def on(self) -> bool:
+        return bool(self.client.state.get("far"))
+
+    async def status(self) -> dict[str, Any]:
+        fire = await self.client.firebase()
+        return {"on": self.on, "can": bool(fire and self.client.state["token"])}
+
+    async def switch(self, on: bool) -> dict[str, Any]:
+        if on and not (await self.status())["can"]:
+            raise AccountError(400, "far", "Спершу увійди в акаунт у хмарі: через нього телефон знайде цей комп'ютер")
+        self.client.state["far"] = on
+        self.client.save()
+        if on:
+            self.start()
+        else:
+            fire = self.fire
+            await self.stop()
+            if fire and fire.state.get("acc"):
+                try:
+                    await fire.mine("DELETE", self._at(fire, ""))
+                except (AccountError, Denied):
+                    pass  # the pulse has stopped, the phone will see that
+        return await self.status()
+
+    def start(self) -> None:
+        if self.desk and self.on and (self.job is None or self.job.done()):
+            self.job = asyncio.get_running_loop().create_task(self._live())
+
+    async def stop(self) -> None:
+        tasks = [t for t in (self.work, self.job) if t and not t.done()]
+        if self.run is not None:
+            await self._cancel()
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self.job = self.work = self.run = self.now = self.fire = None
+        stay_awake(False)
+
+    # --- the line -------------------------------------------------------
+    @staticmethod
+    def _at(fire: Fire, path: str) -> str:
+        return f"far/{fire.state['uid']}" + (f"/{path}" if path else "")
+
+    async def _live(self) -> None:
+        rest = 2.0
+        while True:
+            began = time.monotonic()
+            try:
+                fire = await self.client.firebase() if self.client.state["token"] else None
+                if fire and fire.state.get("acc"):
+                    self.fire = fire
+                    await self._line(fire)
+            except (httpx.HTTPError, ValueError, AccountError, Denied) as exc:
+                log.info("the line to the phone: %s", type(exc).__name__)
+            except Exception:  # noqa: BLE001 - one bad moment must not leave the person without the computer
+                log.exception("the line to the phone broke")
+            rest = 2.0 if time.monotonic() - began > 60 else min(rest * 2, 60)
+            await asyncio.sleep(rest)
+
+    async def _line(self, fire: Fire) -> None:
+        await fire.mine("PUT", self._at(fire, "on"), NOW)
+        if self.now is None:
+            await self._tidy(fire)
+        pulse = asyncio.create_task(self._pulse(fire))
+        try:
+            params = {**fire.db_query, "auth": await fire.token(fire.state)}
+            async with fire._http().stream("GET", f"{fire.db_url}/a/{fire.state['acc']}/{self._at(fire, 'ask')}.json", params=params,
+                                           headers={"Accept": "text/event-stream"}, timeout=httpx.Timeout(40, read=75)) as r:
+                if r.status_code != 200:
+                    raise httpx.ReadError("no line")
+                kind = ""
+                async for line in r.aiter_lines():
+                    if line.startswith("event:"):
+                        kind = line[6:].strip()
+                    elif line.startswith("data:"):
+                        if kind in ("cancel", "auth_revoked"):
+                            return
+                        if kind in ("put", "patch"):
+                            msg = json.loads(line[5:])
+                            path = msg["path"].strip("/")
+                            for n, text in ({path: msg["data"]} if path else table(msg["data"])).items():
+                                if isinstance(text, str):
+                                    await self._take(fire, n, text)
+        finally:
+            pulse.cancel()
+
+    async def _pulse(self, fire: Fire) -> None:
+        while True:
+            stay_awake(True)
+            await asyncio.sleep(PULSE)
+            try:
+                await fire.mine("PUT", self._at(fire, "on"), NOW)
+            except (AccountError, Denied):
+                pass
+
+    async def _tidy(self, fire: Fire) -> None:
+        """After a start: go on with the numbers, and close the task that the last switch-off has cut."""
+        tip = await fire.mine("GET", self._at(fire, "tip")) or 0
+        self.change, self.slot = divmod(int(tip), 100)
+        for n, text in table(await fire.mine("GET", self._at(fire, "say"))).items():
+            try:
+                old = fire.keys.open(text, self._at(fire, "say"), pack=True)
+            except Exception:  # noqa: BLE001 - a damaged answer is simply old
+                continue
+            if old.get("status") == "work":
+                old.update(status="failed", error="Комп'ютер вимкнувся посеред справи")
+                old.pop("approval", None)
+                await self._write(fire, int(n), old)
+
+    async def _take(self, fire: Fire, n: str, text: str) -> None:
+        await fire.mine("DELETE", self._at(fire, f"ask/{n}"))
+        try:
+            ask = fire.keys.open(text, self._at(fire, "ask"), pack=True)
+            at, mid = float(ask["at"]), str(ask["id"])
+        except Exception:  # noqa: BLE001 - not from a device of this account
+            log.warning("words that this account did not write")
+            return
+        now = fire.now()
+        self.seen = {k: t for k, t in self.seen.items() if t > now - 2 * FRESH}
+        if mid in self.seen or abs(now - at) > FRESH:
+            return
+        self.seen[mid] = now
+        await self.obey(ask)
+
+    # --- orders ---------------------------------------------------------
+    async def obey(self, ask: dict[str, Any]) -> None:
+        do, busy = ask.get("do"), self.work is not None and not self.work.done()
+        if do == "stop":
+            await self._cancel()
+        elif do == "answer":
+            now = self.now or {}
+            waiting = now.get("approval") or {}
+            if self.run is not None and waiting.get("id") == ask.get("call") and now.get("id") == ask.get("task") \
+                    and (ask.get("yes") is not True or waiting.get("tool") != "pay"):  # money moves only at the computer itself
+                await self.desk.answer(self.run.id, waiting["id"], ask.get("yes") is True)  # type: ignore[union-attr]
+        elif do in ("task", "screen"):
+            text = str(ask.get("text") or "").strip()[:2000]
+            say = {"id": str(ask["id"])[:40], "at": round(self.fire.now() if self.fire else time.time()), "ask": text, "do": do, "steps": [], "text": "", "status": "work"}
+            self.slot = (self.slot + 1) % KEPT
+            if do == "screen":
+                pic = await self._pic(say["id"])
+                await self._say(self.slot, {**say, **pic, "status": "failed" if pic.get("error") else "done"})
+            elif busy or not text:
+                await self._say(self.slot, {**say, "status": "failed", "error": "Ще роблю попереднє. Зупини його або зачекай"})
+            else:
+                self.now = say
+                self.work = asyncio.create_task(self._do(self.slot, say))
+
+    async def _cancel(self) -> None:
+        if self.run is not None:
+            await self.desk.cancel(self.run.id)  # type: ignore[union-attr]
+
+    async def _do(self, slot: int, say: dict[str, Any]) -> None:
+        dirty = asyncio.Event()
+        dirty.set()
+
+        async def tell() -> None:  # the phone hears about once a second, however fast the agent is
+            while True:
+                await dirty.wait()
+                dirty.clear()
+                await self._say(slot, say)
+                await asyncio.sleep(0.8)
+
+        async def look() -> None:
+            say.update(await self._pic(say["id"]))
+            dirty.set()
+
+        telling = asyncio.create_task(tell())
+        looking: asyncio.Task[None] | None = None
+        try:
+            self.run = run = await self.desk.start(say["ask"], self.past[-8:])  # type: ignore[union-attr]
+            seen = 0
+            while True:
+                run.changed.clear()
+                fresh = run.events[seen:]
+                seen += len(fresh)
+                for _, kind, d in fresh:
+                    shows = self._hear(say, kind, d)
+                    dirty.set()
+                    if shows and (looking is None or looking.done()) and (kind == "approval.requested" or time.monotonic() - self.pic_at > PIC_EVERY):
+                        looking = asyncio.create_task(look())
+                if run.status != "running" and seen >= len(run.events):
+                    break
+                if seen >= len(run.events):
+                    try:
+                        await asyncio.wait_for(run.changed.wait(), 15)
+                    except asyncio.TimeoutError:
+                        pass
+            say["status"] = {"completed": "done", "cancelled": "stopped"}.get(run.status, "failed")
+        except asyncio.CancelledError:
+            say["status"] = "stopped"
+            raise
+        except Exception as exc:  # noqa: BLE001 - the person must hear why nothing happens
+            detail = getattr(exc, "detail", None)
+            say.update(status="failed", error=str(detail.get("message") if isinstance(detail, dict) else exc)[:500])
+        finally:
+            self.run = None
+            telling.cancel()
+            if looking and not looking.done():
+                looking.cancel()
+            say.pop("approval", None)
+        if say.get("error"):
+            say["status"] = "failed"
+        if say["steps"]:
+            say.update({k: v for k, v in (await self._pic(say["id"])).items() if k != "error"})
+        self.past = [*self.past, {"role": "user", "content": say["ask"]}, *([{"role": "assistant", "content": say["text"]}] if say["text"] else [])][-8:]
+        await self._say(slot, say)
+        self.now = None
+
+    @staticmethod
+    def _hear(say: dict[str, Any], kind: str, d: dict[str, Any]) -> bool:
+        """Writes one event of the agent into the answer. True: something could have changed on the screen."""
+        if kind == "message.delta":
+            say["text"] = (say["text"] + d["text"])[:6000]
+        elif kind == "message.completed":
+            say["text"] = d["text"][:6000]
+        elif kind == "tool.started":
+            say["steps"] = [*say["steps"], {"label": str(d["label"])[:120]}][-30:]
+        elif kind == "tool.finished":
+            step = next((s for s in reversed(say["steps"]) if s["label"] == str(d["label"])[:120] and "ok" not in s), None)
+            if step:
+                step["ok"] = bool(d["ok"])
+            return True
+        elif kind == "approval.requested":
+            args = d.get("args") or {}
+            text = args if isinstance(args, str) else "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in args.items())
+            say["approval"] = {"id": d["id"], "label": str(d["label"])[:300], "args": text[:1500], "tool": d.get("tool", ""), "always": bool(d.get("always_confirm"))}
+            return True
+        elif kind == "approval.resolved":
+            if (say.get("approval") or {}).get("id") == d["id"]:
+                say.pop("approval")
+        elif kind == "choice":
+            say["choice"] = {"question": str(d["question"])[:300], "options": [str(o.get("label", "") if isinstance(o, dict) else o)[:120] for o in d["options"][:6]]}
+        elif kind == "agent.status":
+            say["doing"] = str(d.get("label", ""))[:160]
+        elif kind == "error":
+            say["error"] = str(d["message"])[:500]
+        return False
+
+    # --- the answers ----------------------------------------------------
+    async def _pic(self, task: str) -> dict[str, Any]:
+        fire = self.fire
+        if fire is None:
+            return {}
+        self.pic_at = time.monotonic()
+        try:
+            raw = await asyncio.to_thread(self.desk.shot)  # type: ignore[union-attr]
+        except Exception:  # noqa: BLE001 - a locked screen or a question of Windows itself
+            log.info("no picture of the screen", exc_info=True)
+            return {"error": "Екран зараз не показати: він заблокований або вимкнений"}
+        name = secrets.token_hex(6)
+        text = await asyncio.to_thread(fire.keys.seal, {"id": name, "task": task, "jpeg": b64(raw)}, self._at(fire, "pic"), True)
+        if len(text) > MAX_PIC:
+            return {"error": "Знімок екрана завеликий"}
+        try:
+            await fire.mine("PUT", self._at(fire, "pic"), text)
+        except (AccountError, Denied):
+            return {}
+        return {"pic": name}
+
+    async def _say(self, slot: int, say: dict[str, Any]) -> None:
+        if self.fire is None:
+            return
+        for wait in (1, 3, 8, 0):
+            try:
+                return await self._write(self.fire, slot, dict(say))
+            except AccountError as exc:
+                if exc.code != "offline" or not wait:
+                    log.info("the phone did not get the answer: %s", exc.code)
+                    return
+                await asyncio.sleep(wait)
+            except Denied:
+                return
+
+    async def _write(self, fire: Fire, slot: int, say: dict[str, Any]) -> None:
+        keys: Keys = fire.keys
+        text = keys.seal(say, self._at(fire, "say"), True)
+        if len(text) > MAX_TEXT:
+            text = keys.seal({**say, "text": say["text"][:2000], "steps": say["steps"][-8:]}, self._at(fire, "say"), True)
+        async with self.saying:
+            self.change += 1
+            await fire.mine("PUT", self._at(fire, f"say/{slot}"), text)
+            await fire.mine("PUT", self._at(fire, "tip"), self.change * 100 + slot)

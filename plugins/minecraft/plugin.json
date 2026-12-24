@@ -1,15 +1,56 @@
 {
  "id": "minecraft",
  "name": "Minecraft",
- "description": "запуск лаунчера і свого світу",
- "version": "1",
+ "description": "Знаходить і ставить моди, пояснює вильоти, дивиться сервер",
+ "version": "2",
  "letter": "M",
  "apps": [
   "minecraft",
   "майнкрафт",
-  "майн"
+  "майнкрафті",
+  "майнкрафту",
+  "майн",
+  "мод",
+  "моди",
+  "модів",
+  "шейдери",
+  "шейдер",
+  "ресурспак"
  ],
  "permissions": [
+  "files",
+  "web",
   "windows"
+ ],
+ "native": "minecraft",
+ "category": "Ігри й розваги",
+ "icon": "pickaxe",
+ "color": "#9fce8c",
+ "trust": {
+  "write": "ask"
+ },
+ "secrets": [
+  {
+   "name": "MC_FOLDER",
+   "label": "Тека збірки, якщо не звичайна .minecraft (CurseForge, 16Launcher)",
+   "secret": false,
+   "optional": true
+  },
+  {
+   "name": "MC_RCON",
+   "label": "Пароль RCON власного сервера",
+   "optional": true
+  },
+  {
+   "name": "MC_RCON_ADDRESS",
+   "label": "Адреса RCON, типово 127.0.0.1:25575",
+   "secret": false,
+   "optional": true
+  }
+ ],
+ "ideas": [
+  "Постав моди для плавної гри",
+  "Чому Minecraft вилітає?",
+  "Хто зараз на сервері?"
  ]
 }

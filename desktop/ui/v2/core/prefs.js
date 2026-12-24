@@ -9,13 +9,23 @@ export const DEFAULTS = {
   dots: true, // stars and snow on the background
   sideRight: false, sideOrder: [], sideHidden: [],
   start: 'last', // which tab opens first
-  isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
+  deskIsle: true, stay: true, isle: true, isleClock: true, isleWeather: true, isleBattery: true, isleSeconds: false,
   hotkeys: true,
   voice: 'male', // the core's Ukrainian voice
   beeps: true, reminders: true, quietFrom: '', quietTo: '',
   enterSends: true, chatSize: 16, chatWidth: 'normal', chatTimes: false, readAloud: false,
   hour12: false, weekStart: 1,
+  learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
+  proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
+  isleShapes: true, isleEyes: true, isleSize: 'normal',
+  pet: true, petTalk: true, petStay: false, petSize: 'm', petMenu: true, petName: 'Скай', // the mascot on the desktop
+  petRules: [['flow', 'celebrate'], ['music', 'dance'], ['think', 'work'], ['idle', 'sleep']], // what happens -> its move (core/pet.js)
+  snow: 'winter', snowAmount: 'normal', snowOver: true, // New Year snow over the whole screen (core/snow.js)
+  lockAfter: 5, privacyBlur: false, tabAnim: 'rise',
+  clicks: 'soft', clickVol: 100, autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };
+/** Choices that take one of a few values; the agent reads them to know what it may set. */
+export const CHOICES = { lockAfter: [0, 1, 5, 15, 60], tabAnim: ['rise', 'slide', 'zoom', 'drop'], clicks: ['soft', 'wood', 'drop', 'off'], clickVol: [60, 100, 160], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], petSize: ['s', 'm', 'l'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30], snow: ['off', 'winter', 'always'], snowAmount: ['light', 'normal', 'storm'] };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 
 export const pref = (k) => all[k];
@@ -25,6 +35,13 @@ export function setPref(k, v) {
   apply();
   emit('prefs', k);
   if (k === 'sideOrder' || k === 'sideHidden' || k === 'sideRight') emit('side');
+}
+/** The choices came from the person's account. */
+export function reloadPrefs() {
+  all = { ...DEFAULTS, ...store.get('prefs', {}) };
+  apply();
+  emit('prefs', '*');
+  emit('side');
 }
 export function resetPrefs() {
   all = { ...DEFAULTS };
@@ -58,6 +75,7 @@ export function apply() {
   body.classList.toggle('side-right', all.sideRight);
   body.classList.toggle('motion-less', all.motion === 'less');
   body.classList.toggle('motion-off', all.motion === 'off');
+  body.dataset.anim = all.tabAnim;
   body.classList.toggle('no-dots', !all.dots);
   body.classList.toggle('no-isle', !all.isle);
   body.classList.toggle('chat-wide', all.chatWidth === 'wide');

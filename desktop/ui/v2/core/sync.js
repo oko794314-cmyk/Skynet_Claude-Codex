@@ -1,15 +1,15 @@
 // The core is the memory of the app. Its port is new on every start, so the window's own storage
-// is empty each time: before anything reads it, we fill it from the core, and every write goes back.
+// is empty each time: the app keeps its things in memory, filled from the core here, and every write goes back.
 //   /ui-state  everything the interface keeps, under «v2.<key>» (encrypted on Windows)
 //   /chats     conversations, in the shape the previous interface used, so both can open them
-import { store } from './lib.js';
+import { store, emit } from './lib.js';
 import { api, beacon } from './host.js';
 
-const PREFIX = 'sk2.', NS = 'v2.';
+const NS = 'v2.';
 const LOCAL = new Set(['demo3', 'chats', 'rec']); // chats travel on their own; the rest is this window's business
 let dirty = new Set(), timer = 0, known = new Map();
 
-const oldToNew = (c) => ({
+export const fromOld = (c) => ({
   id: c.id, title: c.t || c.title || 'Чат', at: c.at || 0,
   messages: (c.msgs || []).map((m, i) => ({ id: `${c.id}-${i}`, role: m[0] === 'u' ? 'user' : 'assistant', text: String(m[1] ?? ''), at: m[2] || c.at || 0 })),
 });
@@ -20,20 +20,18 @@ const print = (c) => JSON.stringify([c.title, c.messages.map((m) => [m.text, m.s
 export async function load() {
   const [state, rows] = await Promise.all([api('/ui-state'), api('/chats')]);
   const saved = Object.keys(state).filter((k) => k.startsWith(NS));
-  if (saved.length) {
-    Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
-    saved.forEach((k) => localStorage.setItem(PREFIX + k.slice(NS.length), state[k]));
-  }
+  store.use(new Map(saved.length ? saved.map((k) => [k.slice(NS.length), state[k]]) : Object.entries(store.dump())));
   // a conversation continued in the previous interface has more in «msgs» than in «messages»
-  const chats = rows.map((r) => (r.messages && r.messages.length >= (r.msgs || []).length ? r : oldToNew(r))).filter((c) => c.id && c.messages?.length)
+  const chats = rows.map((r) => (r.messages && r.messages.length >= (r.msgs || []).length ? r : fromOld(r))).filter((c) => c.id && c.messages?.length)
     .sort((a, b) => (b.at || 0) - (a.at || 0));
   chats.forEach((c) => { delete c.msgs; delete c.t; c.messages.forEach((m) => { delete m.busy; delete m.approval; }); known.set(c.id, print(c)); });
-  localStorage.setItem(`${PREFIX}chats`, JSON.stringify(chats));
+  store.set('chats', chats);
   store.onwrite = (key) => {
     if (key !== 'chats' && LOCAL.has(key)) return;
     dirty.add(key);
     clearTimeout(timer);
     timer = setTimeout(flush, key === 'chats' ? 900 : 300);
+    emit('stored', key); // the account wants to know too (core/cloud-sync.js)
   };
   addEventListener('pagehide', () => flush(true));
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -47,7 +45,7 @@ export async function flush(leaving = false) {
   const send = leaving === true ? beacon : api;
   const set = {}, remove = [];
   for (const k of keys.filter((x) => x !== 'chats')) {
-    const v = localStorage.getItem(PREFIX + k);
+    const v = store.raw(k);
     if (v === null) remove.push(NS + k); else set[NS + k] = v;
   }
   try {
@@ -72,10 +70,17 @@ export async function flush(leaving = false) {
 
 /** Import and «erase everything»: what the window keeps is replaced by `data` ({key: text}). */
 export async function replaceAll(data) {
-  const old = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));
+  const old = Object.keys(store.dump()), agreed = store.get('sync', null);
   clearTimeout(timer); dirty = new Set();
-  old.forEach((k) => localStorage.removeItem(PREFIX + k));
-  Object.entries(data).forEach(([k, v]) => localStorage.setItem(PREFIX + k, v));
+  data = { ...data };
+  delete data.sync; // where this device stands with the account is not a part of the copy
+  if (agreed) { // what is not in the new data was deleted by the person, in the account too
+    const has = (key) => { try { return JSON.parse(data[key] || 'null') || []; } catch { return []; } };
+    const now = new Set([['chat', 'chats'], ['note', 'notes'], ['capsule', 'capsules']].flatMap(([kind, key]) => has(key).map((x) => `${kind}/${x.id}`)));
+    for (const [k, [sig, rev]] of Object.entries(agreed.seen)) if (sig && /^(chat|note|capsule)\//.test(k) && !now.has(k)) { agreed.gone[k] = rev; agreed.seen[k] = ['', rev]; }
+    data.sync = JSON.stringify(agreed);
+  }
+  store.load(data);
   if (!store.onwrite) return; // a plain browser: nothing else to tell
   store.onwrite = null; // nothing written by the dying page may undo this
   const gone = old.filter((k) => k !== 'chats' && !(k in data));

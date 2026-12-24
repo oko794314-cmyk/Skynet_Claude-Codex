@@ -1,5 +1,4 @@
 # Visual Studio Code
-- Відкрити: open_app("Visual Studio Code"). Відкрити теку: Ctrl+K, потім Ctrl+O, вибрати теку.
-- Швидко відкрити файл: Ctrl+P, type_text назви, Enter. Усі команди: Ctrl+Shift+P.
-- Термінал: Ctrl+` . Запуск тестів і команд краще через run_command (питає дозволу) — так видно результат.
-- Зберегти: Ctrl+S. Не роби git push і не видаляй файли без прохання.
+- Відкрити теку чи файл: run_command з командою code "шлях" (питає дозволу) або open_app Visual Studio Code, далі ctrl+k ctrl+o.
+- Файл за назвою: ctrl+p, type_text, Enter. Усі команди: ctrl+shift+p. Термінал: ctrl+`. Зберегти: ctrl+s.
+- Тести й команди краще через run_command: видно результат. Не роби git push і не видаляй файлів без прохання.

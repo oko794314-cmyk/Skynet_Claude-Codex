@@ -18,13 +18,26 @@ export const plural = (n, one, few, many) => {
 };
 
 const PREFIX = 'sk2.';
+/** Where the texts lie: the browser's storage, or, in the app, memory filled from the core (no 5 MB limit there). */
+let shelf = {
+  get: (k) => localStorage.getItem(PREFIX + k),
+  set: (k, v) => localStorage.setItem(PREFIX + k, v),
+  delete: (k) => localStorage.removeItem(PREFIX + k),
+  keys: () => Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length)),
+};
 export const store = {
+  /** From now on keep everything in this Map of texts. */
+  use(map) { shelf = map; },
+  raw: (key) => shelf.get(key) ?? null,
+  /** {key: text} of everything, for a copy in a file. */
+  dump: () => Object.fromEntries([...shelf.keys()].map((k) => [k, shelf.get(k)])),
+  load(data) { [...shelf.keys()].forEach((k) => shelf.delete(k)); Object.entries(data).forEach(([k, v]) => shelf.set(k, v)); },
   get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(PREFIX + key)) ?? fallback; } catch { return fallback; }
+    try { return JSON.parse(shelf.get(key) ?? null) ?? fallback; } catch { return fallback; }
   },
   /** Returns false when the browser refused (storage full or blocked), so the caller can tell the person. */
   set(key, value) {
-    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { return false; }
+    try { shelf.set(key, JSON.stringify(value)); } catch { return false; }
     store.onwrite?.(key); // the app copies it into the core's database (core/sync.js)
     return true;
   },
