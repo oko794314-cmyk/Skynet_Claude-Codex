@@ -47,10 +47,10 @@
     const winOf = (id) => W.wins.find((w) => w.id === id);
     // чи видно верхній край вікна в цьому місці, чи його закриває інше вікно
     const open = (w, x) => { for (const o of W.wins) { if (o === w) return true; if (o.x < x + 2 * u && o.x + o.w > x - 2 * u && o.y < w.y + 12 && o.y + o.h > w.y - 2) return false; } return false; };
-    const span = (w) => [Math.max(w.x, W.area.x) + SEAT_LEFT * u, Math.min(w.x + w.w - CLOSE, W.area.x + W.area.w) - SEAT_RIGHT * u];
+    const span = (w) => [Math.max(w.x + SEAT_LEFT * u, W.area.x + 7 * u), Math.min(w.x + w.w - CLOSE - SEAT_RIGHT * u, W.area.x + W.area.w - 7 * u)];
     const roomy = (w) => { const [a, b] = span(w); return !w.max && b - a > u && w.y - W.area.y > HEAD * u && w.y < floorY() - 4 * u; };
     const seats = () => W.wins.filter((w) => roomy(w) && open(w, clamp((span(w)[0] + span(w)[1]) / 2, ...span(w))));
-    const floorSpan = () => [W.area.x + 5 * u, W.area.x + W.area.w - 5 * u];
+    const floorSpan = () => [W.area.x + 7 * u, W.area.x + W.area.w - 7 * u]; // щоб коса й кінчик капюшона не ховались за край екрана
     const range = () => { const w = on && winOf(on.id); return w ? span(w) : floorSpan(); };
     const level = () => { const w = on && winOf(on.id); return w ? w.y : floorY(); };
     // найближча опора під точкою: край вікна або підлога
