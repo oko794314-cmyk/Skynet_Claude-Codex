@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -102,6 +103,10 @@ def add_core(stage: Path) -> None:
         shutil.copy2(ROOT / name, dest)
 
 
+def version() -> str:
+    return re.search(r'__version__ = "([^"]+)"', (ROOT / "skynet_core" / "__init__.py").read_text(encoding="utf-8"))[1]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=ROOT / "dist")
@@ -118,7 +123,7 @@ def main() -> None:
     add_core(stage)
     shutil.copy2(ROOT / "desktop" / "src-tauri" / "icons" / "icon.ico", stage / "Skynet.ico")
     setup = out / "Skynet-Setup.exe"
-    run("makensis", "-V2", "-INPUTCHARSET", "UTF8", f"-DSTAGE={stage}", f"-DOUT={setup}",
+    run("makensis", "-V2", "-INPUTCHARSET", "UTF8", f"-DSTAGE={stage}", f"-DVERSION={version()}", f"-DOUT={setup}",
         ROOT / "scripts" / "installer.nsi")
     print(f"Готово: {setup} ({setup.stat().st_size // 2**20} МБ)")
 

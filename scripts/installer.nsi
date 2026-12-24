@@ -65,7 +65,11 @@ Section
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Скайнет"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\Skynet.ico"
   WriteRegStr HKCU "${UNINSTALL}" "Publisher" "SkyNet"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  ; тихе встановлення — це оновлення з самої програми: запустити її знову
+  IfSilent 0 +2
+  Exec '"$INSTDIR\Skynet.exe"'
 SectionEnd
 
 Section "Uninstall"
