@@ -1,6 +1,6 @@
 // A phone made of a browser: serves the app the way Android does and answers the bridge (mobile/app/.../Bridge.kt) from Node.
 const http = require('http'), fs = require('fs'), path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('child_process'), { createHash, createSign, generateKeyPairSync } = require('crypto');
 const { chromium, devices } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..'), UI = path.join(ROOT, 'desktop/ui/v2'), WEB = path.join(ROOT, 'mobile/web');
@@ -26,7 +26,9 @@ async function openPhone(browser, address, phone = {}) {
   Object.assign(phone, { secret: phone.secret || '', alarms: [], opened: [], said: [], errors: [], left: 0 });
   page.on('pageerror', (e) => phone.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/open-meteo|ERR_TUNNEL|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()); });
+  const chip = generateKeyPairSync('ec', { namedCurve: 'P-256' }), pub = chip.publicKey.export({ type: 'spki', format: 'der' });
   const ops = {
+    hardware: ({ text, at }) => ({ id: createHash('sha256').update(pub).digest('hex').slice(0, 32), kind: 'phone', at, pub: pub.toString('base64'), sig: createSign('SHA256').update(text + at).sign(chip.privateKey, 'base64') }),
     device: () => ({ name: phone.name || 'Pixel 7', version: '1.0' }),
     'secret.get': () => phone.secret, 'secret.set': ({ value }) => { phone.secret = value; },
     async http({ url, method, headers, body }) { const r = await fetch(url, { method, headers, body, redirect: 'manual' }); return { status: r.status, date: r.headers.get('date'), body: await r.text() }; },

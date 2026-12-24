@@ -1,6 +1,6 @@
 // Accounts on Firebase without a server of our own: a translation of skynet_core/accounts/fire.py, so that a phone is
 // a full device. The same places in the base, the same encryption (seal.js), the same rules (deploy/firebase/rules.py).
-import { http, httpStream } from './native.js';
+import { http, httpStream, native } from './native.js';
 import { Keys, b64, random, hex, sha, below, randomCode, newPair, publicOf, boxSeal, boxOpen, rolling, recoveryParts, recoverySeal, recoveryOpen } from './seal.js';
 
 const NOW = { '.sv': 'timestamp' }, PAGE = 25, LETTER = 3600, STEP = 30, INVITE = 120, LOGIN = 180, MAX = 3, CODES = 8, SLOTS = ['1', '2', '3'], LISTEN = 90;
@@ -304,6 +304,23 @@ export function connect(url, cfg, box, save) {
     return { ok: true, signed_out: true };
   }
 
+  /* ---------- tariffs: the pay desk (deploy/pay) knows prices, the bank and the hardware ---------- */
+  const hardware = async (path) => { try { return await native('hardware', { text: `skynet|${path}|${st.acc}|`, at: Math.round(now() * 1000) }); } catch { return null; } };
+  async function desk(path, body, proof = true) {
+    if (!cfg.pay) throw new Refusal(503, 'closed', 'Оплата ще не працює');
+    if (body) body = { ...body, acc: st.acc, token: await token(st), ...(proof ? { hw: await hardware(path) } : {}) };
+    const r = await send(`${cfg.pay}/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    let d; try { d = r.json(); } catch { throw new Refusal(502, 'offline', 'Каса не відповідає. Спробуй пізніше'); }
+    if (r.status >= 400) throw new Refusal(r.status === 401 ? 403 : r.status, d.error || 'pay', d.text || 'Каса не прийняла запит');
+    return d;
+  }
+  async function plans() {
+    const hw = await hardware('id'), id = { id: hw?.id || '', kind: hw?.kind || '' };
+    if (!cfg.pay) return { open: false, plans: {}, sub: null, device: id };
+    const [all, own] = await Promise.all([desk('plans'), desk('device', {}).catch((e) => ({ sub: null, problem: e.message }))]);
+    return { ...all, ...own, device: id };
+  }
+
   /* ---------- the line to the base: changes come by themselves over one open connection ---------- */
   function quiet() { line?.abort(); line = null; live = null; liveAt = 0; streaming = false; invite = null; seenAt = 0; choices.clear(); }
   async function listen() {
@@ -520,6 +537,7 @@ export function connect(url, cfg, box, save) {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
     'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
+    'GET plans': plans, 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
     'POST sync': (b) => { const run = pushing.catch(() => {}).then(() => push(b.items)); pushing = run; return run; },
   };

@@ -23,6 +23,7 @@ import httpx
 
 from .crypto import clean_code, random_code, rolling
 from .e2e import Keys, b64, box_open, box_seal, invite_name, new_pair, recovery_open, recovery_parts, recovery_seal, unb64
+from .hardware import HARDWARE
 from .store import (CODE_STEP, FREE, INVITE_TTL, KINDS, LOGIN_TTL, MAX_DEVICES, MAX_ITEM, RECOVERY_CODES, SYNC_KINDS, AccountError, clean_device,
                     clean_email, clean_password, clean_profile)
 
@@ -262,6 +263,9 @@ class Fire:
             ("POST", "invite"): lambda: self.invite(),
             ("DELETE", "invite"): lambda: self.cancel_invite(),
             ("GET", "events"): lambda: self.events(),
+            ("GET", "plans"): lambda: self.plans(),
+            ("POST", "buy"): lambda: self.desk("subscribe", {"plan": b["plan"]}),
+            ("POST", "unsubscribe"): lambda: self.desk("cancel", {}, proof=False),
             ("GET", "sync"): lambda: self.pull(int(q.get("since") or 0)),
             ("POST", "sync"): lambda: self.push(b["items"]),
         }
@@ -505,6 +509,43 @@ class Fire:
                 "profile": keys.open(profile, "profile", pack=True), "created": created / 1000,
                 "plan": {"title": str(info["plan"])[:30] if active else FREE, "until": until if active else None, "active": active},
                 "devices": self._devices(keys, table(rows), seen), "max_devices": MAX_DEVICES, "recovery_left": len(spare or {})}
+
+    # --- tariffs: the pay desk (deploy/pay) knows prices, the bank and the hardware
+    @property
+    def pay(self) -> str:
+        """Its address, from the program itself and not from what an old version remembered. Empty: nothing is sold yet."""
+        ours = home_config()
+        return ours.get("pay", "") if ours.get("url") == self.url else self.cfg.get("pay", "") if self.cfg.get("emulator") else ""
+
+    async def desk(self, path: str, body: dict[str, Any] | None = None, proof: bool = True) -> dict[str, Any]:
+        if not self.pay:
+            raise AccountError(503, "closed", "Оплата ще не працює")
+        if body is not None:
+            acc = self.state["acc"]
+            body = {**body, "acc": acc, "token": await self.token(self.state)}
+            if proof:
+                body["hw"] = await asyncio.to_thread(HARDWARE.prove, f"skynet|{path}|{acc}|", round(self.now() * 1000))
+        r = await self._send("GET" if body is None else "POST", f"{self.pay}/{path}", json=body)
+        try:
+            data = r.json()
+        except ValueError:
+            raise AccountError(502, "offline", "Каса не відповідає. Спробуй пізніше") from None
+        if r.status_code >= 400:  # 401 would mean here that the whole account is signed out
+            raise AccountError(403 if r.status_code == 401 else r.status_code, data.get("error", "pay"), data.get("text", "Каса не прийняла запит"))
+        return data
+
+    async def plans(self) -> dict[str, Any]:
+        here = await asyncio.to_thread(HARDWARE.about)
+        if not self.pay:
+            return {"open": False, "plans": {}, "sub": None, "device": here}
+
+        async def own() -> dict[str, Any]:
+            try:
+                return await self.desk("device", {})
+            except AccountError as exc:
+                return {"sub": None, "problem": exc.message}
+        shown, mine = await asyncio.gather(self.desk("plans"), own())
+        return {**shown, **mine, "device": here}
 
     async def set_profile(self, patch: dict[str, Any]) -> dict[str, Any]:
         new = clean_profile(self.keys.open(await self.mine("GET", "profile"), "profile", pack=True), patch)

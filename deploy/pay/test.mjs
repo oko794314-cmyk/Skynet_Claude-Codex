@@ -25,7 +25,7 @@ globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
   if (u.host === 'oauth2.googleapis.com') return json({ access_token: 'admin', expires_in: 3600 });
   if (u.host === 'base.test') {
     const path = decodeURIComponent(u.pathname).replace(/\.json$/, '');
-    if (u.searchParams.has('auth')) return u.searchParams.get('auth') === `device-of-${walk(path)[1]}` ? json(1) : json({}, 401);
+    if (u.searchParams.has('auth')) return JSON.parse(atob(u.searchParams.get('auth').split('.')[1])).acc === walk(path)[1] ? json(1) : json({}, 401);
     assert.equal(headers.authorization, 'Bearer admin');
     if (method === 'PATCH') {
       for (const [k, v] of Object.entries(JSON.parse(body))) write(`${path}/${k}`, v);
@@ -59,7 +59,11 @@ const post = async (path, body, headers = {}) => {
   const res = await worker.fetch(new Request(`https://pay.test${path}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers }), env);
   return { status: res.status, ...await res.json() };
 };
-const buy = (plan, acc = 'Account1') => post('/subscribe', { acc, plan, token: `device-of-${acc}` });
+const token = (acc, uid = 'Device1') => `x.${btoa(JSON.stringify({ acc, sub: uid }))}.x`;
+const chip = () => generateKeyPairSync('ec', { namedCurve: 'P-256' }), chip1 = chip();
+const proof = (path, acc, by = chip1, at = Date.now()) => ({ pub: by.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), at, kind: 'tpm', sig: createSign('SHA256').update(`skynet|${path}|${acc}|${at}`).sign(by.privateKey, 'base64') });
+const buy = (plan, acc = 'Account1') => post('/subscribe', { acc, plan, token: token(acc), hw: proof('subscribe', acc) });
+const device = (by, uid, acc = 'Account1') => post('/device', { acc, token: token(acc, uid), hw: proof('device', acc, by) });
 const sign = (body) => createSign('SHA256').update(body).sign(bank.privateKey, 'base64');
 const notice = (id, body = '{"any":"thing"}', x = sign(body)) => post(new URL(subs[id].webHookUrls.chargeUrl).pathname, body, { 'x-sign': x });
 const charge = (id, more = {}) => subs[id].payments.push({ status: 'success', amount: subs[id].amount, ccy: 980, chargedAt: new Date().toISOString(), ...more });
@@ -105,8 +109,8 @@ test('a forged, unsigned or empty promise gives nothing', async () => {
 
 test('only a device of the account may buy or cancel', async () => {
   for (const path of ['/subscribe', '/cancel']) {
-    assert.equal((await post(path, { acc: 'Account1', plan: 'pro', token: 'device-of-Account2' })).status, 401);
-    assert.equal((await post(path, { acc: '../pay', plan: 'pro', token: 'x' })).status, 401);
+    assert.equal((await post(path, { acc: 'Account1', plan: 'pro', token: token('Account2'), hw: proof('subscribe', 'Account1') })).status, 401);
+    assert.equal((await post(path, { acc: '../pay', plan: 'pro', token: token('x') })).status, 401);
   }
   assert.equal((await buy('constructor')).error, 'plan');
   assert.deepEqual(subs, {});
@@ -141,7 +145,7 @@ test('cancelled: works to the end of the paid month, without the spare days', as
   await buy('pro');
   charge('sub1');
   await notice('sub1');
-  const got = await post('/cancel', { acc: 'Account1', token: 'device-of-Account1' });
+  const got = await post('/cancel', { acc: 'Account1', token: token('Account1') });
   assert.equal(got.until, Date.UTC(2027, 1, 10, 12));
   assert.equal(subs.sub1.status, 'cancelled');
   assert.equal(info().until, got.until);
@@ -201,4 +205,38 @@ test('the bank is down: it is told to repeat, nothing is lost', async () => {
   down = false;
   await notice('sub1');
   assert.equal(info().plan, 'Про');
+});
+
+test('the page of tariffs: prices and the own subscription', async () => {
+  const res = await worker.fetch(new Request('https://pay.test/plans'), { ...env, SELLING: 'no' });
+  assert.deepEqual([(await res.json()).open, (await device(chip1)).sub], [false, null]);
+  await buy('pro');
+  charge('sub1');
+  await notice('sub1');
+  assert.deepEqual((await device(chip1)).sub, { plan: 'pro', amount: 22500, next: Date.UTC(2027, 1, 10, 12) });
+});
+
+test('a proof is made by the hardware, now, for this very call', async () => {
+  const ask = (hw) => post('/subscribe', { acc: 'Account1', plan: 'pro', token: token('Account1'), hw });
+  const good = proof('subscribe', 'Account1');
+  for (const bad of [undefined, { ...good, sig: proof('subscribe', 'Account2').sig }, { ...good, pub: proof('', '', chip()).pub }, { ...good, pub: 'AAAA' },
+    proof('device', 'Account1'), proof('subscribe', 'Account1', chip1, Date.now() - 6e5)]) assert.equal((await ask(bad)).error, 'hardware');
+  assert.deepEqual(subs, {});
+  assert.equal((await ask(good)).status, 200);
+});
+
+test('one sign-in copied to many computers stops working', async () => {
+  for (const uid of ['Device1', 'Device2', 'Device3']) assert.equal((await device(chip(), uid)).status, 200); // three honest devices
+  const copies = [chip(), chip(), chip(), chip()];
+  assert.deepEqual([(await device(copies[0])).status, (await device(copies[0])).status, (await device(copies[1])).status, (await device(copies[2])).status], [200, 200, 200, 200]);
+  assert.equal((await device(copies[3])).error, 'moved');
+  assert.equal((await device(copies[2])).status, 200); // the last one stays
+  later(31 * DAY);
+  assert.equal((await device(copies[3])).status, 200);
+});
+
+test('a banned computer is out with any account', async () => {
+  await device(chip1);
+  base.pay.ban = { [base.pay.d.Account1.Device1.hw]: true };
+  assert.equal((await device(chip1, 'Other1', 'Account2')).error, 'banned');
 });

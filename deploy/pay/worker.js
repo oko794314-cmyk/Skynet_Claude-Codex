@@ -1,10 +1,11 @@
 // The pay desk of SkyNet: a Cloudflare Worker between plata by mono and the Firebase base.
 // It alone writes the tariff (a/<account>/info). A notice of the bank is only a reason to ask the bank itself what was paid.
-import { createSign, createVerify, randomBytes } from 'node:crypto';
+import { createHash, createPublicKey, createSign, createVerify, randomBytes } from 'node:crypto';
 
 const DAY = 864e5, HOUR = 36e5, UAH = 980;
 const GRACE = 3 * DAY;       // the bank may charge a little later; a paying person does not lose the tariff for that
 const LINK_LIFE = 23 * HOUR; // the payment page of mono lives 24 hours
+const MOVES = 3;             // how many times in 30 days the devices of one account may turn up on other hardware
 const PER_RUN = 6;           // the free plan of Cloudflare allows 50 outgoing requests per run
 
 class Fail extends Error {
@@ -88,8 +89,43 @@ async function member(env, body) {
   return body.acc;
 }
 
+// Which hardware asks. The private half of `hw.pub` lies in the TPM or the phone's keystore and cannot be copied out,
+// so a copied session on another computer signs with another key. The app itself says what kind of store it is: that part is a hint.
+async function hardware(env, body, path) {
+  const acc = await member(env, body), hw = body.hw || {}, no = new Fail(401, 'hardware', 'Не вдалося впізнати цей пристрій. Онови Скайнета');
+  if (typeof hw.pub !== 'string' || typeof hw.sig !== 'string' || !(Math.abs(Date.now() - hw.at) < 3e5)) throw no;
+  const der = Buffer.from(hw.pub, 'base64');
+  try {
+    const key = createPublicKey({ key: der, format: 'der', type: 'spki' });
+    if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' || !createVerify('SHA256').update(`skynet|${path}|${acc}|${hw.at}`).verify(key, hw.sig, 'base64')) throw no;
+  } catch { throw no; }
+  const id = createHash('sha256').update(der).digest('hex').slice(0, 32);
+  const uid = JSON.parse(Buffer.from(body.token.split('.')[1] || '', 'base64url')).sub; // the base has just accepted this token
+  if (!safe(uid)) throw no;
+  const [ban, was] = await Promise.all([base(env, `pay/ban/${id}`), base(env, `pay/d/${acc}/${uid}`)]);
+  if (ban) throw new Fail(403, 'banned', 'Цей пристрій заблоковано');
+  if (was?.hw === id) return acc;
+  const put = { [`d/${acc}/${uid}`]: { hw: id, kind: ['tpm', 'phone'].includes(hw.kind) ? hw.kind : 'soft', at: Date.now() } };
+  if (was) { // the same sign-in, other hardware: a cleared TPM once, or one session copied to many computers
+    const m = await base(env, `pay/moves/${acc}`), fresh = !m || m.since < Date.now() - 30 * DAY;
+    if (!fresh && m.n >= MOVES) throw new Fail(403, 'moved', 'Цей вхід уже переносили на інші пристрої. Вийди з акаунта й увійди наново через місяць');
+    put[`moves/${acc}`] = fresh ? { since: Date.now(), n: 1 } : { since: m.since, n: m.n + 1 };
+  }
+  await base(env, 'pay', put);
+  return acc;
+}
+
+const shown = (env) => ({ open: env.SELLING === 'yes', plans: JSON.parse(env.PLANS) });
+
+/** What the page of tariffs shows about this account. */
+async function mySub(env, body) {
+  const s = (await mine(env, await hardware(env, body, 'device'))).find((x) => x.state === 'on');
+  return { sub: s ? { plan: s.plan, amount: s.amount, next: s.until } : null };
+}
+
 // --- subscriptions -----------------------------------------------------
 // pay/s/<id> one subscription, pay/a/<account>/<id> whose it is, pay/w/<account> the last date written here,
+// pay/d/<account>/<device> its hardware id, pay/moves/<account> how often that changed, pay/ban/<hardware id>: true shuts a device out by hand,
 // pay/due/<time>-<id> when to ask the bank again. Nobody but this worker can read or write `pay`.
 async function mine(env, acc) {
   const ids = Object.keys(await base(env, `pay/a/${acc}`) || {});
@@ -102,7 +138,7 @@ async function subscribe(env, body, origin) {
   if (env.SELLING !== 'yes') throw new Fail(503, 'closed', 'Оплата ще не працює');
   const plans = JSON.parse(env.PLANS), plan = Object.hasOwn(plans, body?.plan) && plans[body.plan];
   if (!plan) throw new Fail(400, 'plan', 'Такого тарифу немає');
-  const acc = await member(env, body), now = Date.now(), subs = await mine(env, acc);
+  const acc = await hardware(env, body, 'subscribe'), now = Date.now(), subs = await mine(env, acc);
   if (subs.some((s) => s.state === 'on' && s.plan === body.plan)) throw new Fail(409, 'have', 'Цей тариф уже оформлено');
   const open = subs.find((s) => s.state === 'wait' && s.url && s.plan === body.plan && s.amount === plan.amount && s.at > now - LINK_LIFE);
   if (open) return { url: open.url };
@@ -189,6 +225,7 @@ export default {
     const { pathname, origin } = new URL(req.url);
     try {
       if (req.method === 'GET' && pathname === '/thanks') return new Response(THANKS, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (req.method === 'GET' && pathname === '/plans') return reply(shown(env));
       if (req.method !== 'POST') return reply({ error: 'none' }, 404);
       const raw = await req.text(), id = pathname.match(/^\/hook\/([0-9a-f]{32})$/)?.[1];
       if (raw.length > 20_000) return reply({ error: 'big' }, 413);
@@ -200,6 +237,7 @@ export default {
       let body = null;
       try { body = JSON.parse(raw); } catch { throw new Fail(400, 'json', 'Не розумію запит'); }
       if (pathname === '/subscribe') return reply(await subscribe(env, body, origin));
+      if (pathname === '/device') return reply(await mySub(env, body));
       if (pathname === '/cancel') return reply(await cancel(env, body));
       return reply({ error: 'none' }, 404);
     } catch (e) {

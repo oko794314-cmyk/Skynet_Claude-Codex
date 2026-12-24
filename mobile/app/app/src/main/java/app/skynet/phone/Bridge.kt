@@ -85,6 +85,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "device" -> { call.ok(JSONObject().put("name", name()).put("version", home.packageManager.getPackageInfo(home.packageName, 0).versionName)); early?.let { early = null; web.postDelayed({ page?.postMessage(it.toString()) }, 1500) } }
             "secret.get" -> call.later(order) { vault.read() }
             "secret.set" -> call.later(order) { vault.write(m.getString("value")); null }
+            "hardware" -> call.later { Hardware.prove(m.getString("text"), m.getLong("at")) }
             "http" -> call.later { net.ask(m) }
             "http.stream" -> call.later { net.stream(m, call::part) }
             "http.stop" -> { net.stop(m.getInt("id")); call.ok() }
