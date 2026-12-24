@@ -130,7 +130,7 @@ function toLine() {
   const list = byId(current)?.messages || [], m = list.at(-1);
   if (m?.role !== 'assistant') return;
   const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
-  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: m.text, steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && { label: a.label, what } } } });
+  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : m.text, steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined } } });
 }
 if (line) line.onmessage = async ({ data: d }) => {
   if (d.ask) { await send(d.ask); }
@@ -193,7 +193,8 @@ const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date
 const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad', ic: s.ok === undefined ? (busy ? 'loader' : 'square') : s.ok ? 'check' : 'x' });
 /** What exactly will be done: a letter or a list is shown whole, so «Дозволити» is never blind. */
 const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(JSON.stringify(a)).slice(0, 600)}</small>` : '');
-const asking = (m) => `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
+const paying = (a) => `<div class="allow box pay"><b>Оплатити?</b><p>${esc(a.args?.what || a.label)}</p><strong>${esc(a.args?.sum || '')}</strong><div class="slide"><span>Потягни, щоб оплатити →</span><input type="range" min="0" max="100" value="0" data-pay aria-label="Оплатити ${esc(a.args?.sum || '')}"></div><div class="chips-row">${btn('Відміна', 'x', 'data-c="no"')}</div><small>Без твого повзунка нічого не плачу. Дані картки вводиш тільки ти.</small></div>`;
+const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
 
 /** A part of an answer is redrawn only when what it shows has changed. */
 function part(el, key, html) {
@@ -328,11 +329,18 @@ export function mount(main) {
     else if (c === 'flows') openTab('flows');
     else if (c === 'yes' || c === 'no' || c === 'all') decide(m, c !== 'no', c === 'all');
   };
+  // money goes only when the slider is pulled to the end; let go earlier and it springs back
+  main.oninput = (e) => {
+    const s = e.target.closest('[data-pay]'); if (!s || +s.value < 96) return;
+    s.disabled = true;
+    decide(byId(current)?.messages.find((x) => x.id === s.closest('[data-id]')?.dataset.id), true);
+  };
+  main.onchange = (e) => { const s = e.target.closest('[data-pay]'); if (s && !s.disabled) s.value = 0; };
   const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
   const drawTalk = () => { const b = $('[data-c=talk]', main); b.setAttribute('aria-pressed', talk.on); b.innerHTML = `${icon(talk.on ? 'square' : 'headphones', 17)}${talk.on ? talk.state || 'Слухаю' : 'Розмова'}`; };
   drawTalk();
   const offs = [on('talk', drawTalk), on('talk-words', (t) => input.hear(t)), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
   draw(); down();
   if (!takePending() && innerWidth > 760) input.focus();
-  return () => { offs.forEach((f) => f()); cancelAnimationFrame(frame); watch.disconnect(); input.destroy(); main.ondragover = main.ondrop = main.ondragleave = main.onclick = null; main.classList.remove('over'); };
+  return () => { offs.forEach((f) => f()); cancelAnimationFrame(frame); watch.disconnect(); input.destroy(); main.ondragover = main.ondrop = main.ondragleave = main.onclick = main.oninput = main.onchange = null; main.classList.remove('over'); };
 }

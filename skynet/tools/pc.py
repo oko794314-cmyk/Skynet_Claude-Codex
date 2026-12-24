@@ -152,6 +152,12 @@ def open_app(name: str) -> str:
     if builtin:
         _launch(builtin)
         return f"відкрито: {name}" + _ready(name, name)
+    from . import games
+
+    game = find_app(name, {norm(g): target for g, target, _ in games.installed()})
+    if game:
+        _launch(game[1])
+        return f"запускаю гру: {game[0]}"
     raise ToolError(f"не знайшов програму «{name}» у меню Пуск")
 
 

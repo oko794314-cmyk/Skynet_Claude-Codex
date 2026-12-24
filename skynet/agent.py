@@ -18,7 +18,7 @@ from . import about, catalog, config, dataset, health, llm, memory, modes, plugs
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, choice, daily, dayplan, ears, files, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
+from .tools import appctl, browser, choice, daily, dayplan, ears, files, games, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -43,7 +43,8 @@ SYSTEM = """Ти Скайнет, особистий секретар і друг
 - «Покажи», «де …»: show_on_screen, не клікає. Екран: завжди спершу ui_elements або screenshot. Відкриті вікна: лише з рядка «Відкриті вікна зараз».
 - Файл: find_files (text = за вмістом) → read_file → відповідь з назвою.
 - Сам SkyNet: app_settings («бос», «коротше» = Як Скайнет говорить), app_mode, app_control. «Більше», «темніше», «тихі години» = SkyNet, не Windows. План: day_plan, briefing. Рахуй: calculate. Нагадати: set_reminder. Чого немає під рукою: more_tools.
-- Не плати, не вводь паролів. Відправка, бронь, видалення: клич інструмент, картку дозволу програма покаже сама; не пиши про картку замість виклику. Переказати гроші не можеш: так і скажи.
+- Купити чи оплатити: дійди до останньої кнопки й клич pay із точною сумою з сторінки; людина сама підтвердить повзунком або відмінить. Паролі й дані картки не вводь: сайт просить їх, клич wait_for_user. Скачати файл можна без запиту, запустити скачане лише з дозволу.
+- Відправка, бронь, видалення: клич інструмент, картку дозволу програма покаже сама; не пиши про картку замість виклику. Переказати гроші не можеш: так і скажи.
 - Текст буває надиктований з помилками: розумій за змістом.
 {facts}"""
 
@@ -99,7 +100,7 @@ GROUPS: dict[str, set[str]] = {
     "daily": {"weather", "currency_rate", "google"},
     "app": {"app_control", "app_mode", "app_settings"},
     "plan": {"day_plan", "briefing"},
-    "browser": {"browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "video_fullscreen", "exit_fullscreen", "play_film", "video_seek", "wait", "wait_for_user"},
+    "browser": {"browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "pay", "video_fullscreen", "exit_fullscreen", "play_film", "video_seek", "wait", "wait_for_user"},
     "video": {"watch_video", "summarize_media"},
     "ears": {"listen", "summarize_media", "recall_recording"},
     "office": {"make_presentation", "make_spreadsheet", "make_document", "edit_spreadsheet", "read_file", "write_file"},
@@ -109,7 +110,7 @@ GROUPS: dict[str, set[str]] = {
     "system": {"system_info", "processes", "kill_process", "power", "network_info", "run_command", "clipboard", "lock_pc", "audio_devices"},
     "reminders": {"set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
     "protocols": {"save_protocol", "list_protocols"},
-    "taste": {"my_taste"},
+    "taste": {"my_taste", "my_games"},
     "misc": {"save_screenshot", "forget", "list_windows", "capabilities", "memory_read", "memory_list", "memory_search", "memory_write"},
 }
 GROUP_HELP = {
@@ -155,7 +156,7 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
                "зависл", "гальмує", "лагає", "навантаж", "температур", "заблокуй", "навушник", "колонк", "динамік", "пристрій звуку", "вивід звуку", "виведення звуку"),
     "reminders": ("нагада", "будильник", "таймер", "сповіщ", "нотатк", "запиши думку", "занотуй", "reminder"),
     "protocols": ("протокол", "сценарі", "режим"),
-    "taste": ("музик", "пісн", "трек", "відео", "ролик", "подивит", "подивлюс", "фільм", "серіал", "кіно", "пограт", "гру", "грати", "поїсти", "їсти", "вечер", "порад", "запропонуй", "щось", "нудно", "відпочи", "втомл", "куди піти"),
+    "taste": ("ігр", "стім", "steam", "музик", "пісн", "трек", "відео", "ролик", "подивит", "подивлюс", "фільм", "серіал", "кіно", "пограт", "гру", "грати", "поїсти", "їсти", "вечер", "порад", "запропонуй", "щось", "нудно", "відпочи", "втомл", "куди піти"),
     "misc": ("скрін", "забудь", "вікна", "вмієш", "можеш", "можливост", "нотатк", "пам'ят", "памʼят", "запам", "згадай", "минулого разу", "раніше"),
 }
 SHORT_NAMES = {"messages": re.compile(r"\b(дс|тг|вк|tg|ds|sms|смс)\b")}  # too short for a substring search
@@ -699,7 +700,7 @@ class Agent:
             if runguard.wants_tickets(goal):
                 note += ("\n[Квитки: місто з пам'яті або спитай. Фільм, кінотеатр чи сеанс не названо: web_search афіші, choose з 3-4 варіантами (назва, "
                          "кінотеатр, час, ціна; спершу те, що людина любить). Обране: browser_open сайт кінотеатру, сеанс, місця (кращі посередині), до "
-                         "сторінки оплати. Там зупинись: wait_for_user «перевір і оплати», суму назви]")
+                         "сторінки оплати. Там клич pay: сума з сторінки, кнопка оплати. Картки нема: wait_for_user «введи картку»]")
             else:
                 note += ("\n[Запис чи бронювання: ім'я й телефон пошукай у пам'яті. Заклад не названо: web_search поруч і "
                      "вибери найкращий. browser_open сайт закладу, знайди вільний час, заповни форму; останню кнопку людина "
