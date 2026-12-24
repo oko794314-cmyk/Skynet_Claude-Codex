@@ -152,6 +152,7 @@ export function connect(url, cfg, box, save) {
         'devices/1': await rowOf(k, me.uid, title, kind), 'live/secret': await k.seal({ code: hex(random(20)), box: priv }, 'secret') });
     } catch (e) { if (!(e instanceof Denied)) throw e; if (!await isConfirmed(p)) return confirm(p, name, dev, profile); throw new Refusal(409, 'exists', 'Акаунт із цією поштою вже є. Увійди в нього'); }
     const out = await entered(acc, key, '1');
+    out.me.recovery_left = CODES; // one is there, the rest are on the way
     return { ...out, recovery: spares(CODES - 1).then((more) => { keep(password); return [...pretty([first]), ...more]; }) }; // a promise: a phone needs several seconds for them, and the person is in already
   }
   /** The account key once more: closed with the password, for the time when no device is left, and with this phone's own number,
