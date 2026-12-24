@@ -1,5 +1,6 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
+import { short, check, install } from '../core/update.js';
 import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
 import { fresh } from './home.js';
@@ -33,7 +34,7 @@ const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['d
 const NEED = '<p class="muted need">Це працює в додатку на ноутбуці. Тут, у браузері, ядра немає.</p>';
 
 /* a row's picture, chosen by what the row is called */
-const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
+const MARK = { 'Версія': 'download', 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
   'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Сніг на екрані': 'cloud-snow', 'Скільки снігу': 'sliders-horizontal', 'Падає і над розгорнутими вікнами': 'monitor', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
@@ -224,9 +225,10 @@ const FILL = {
   about: async () => {
     const [h, c] = await Promise.all([api('/health'), api('/capabilities')]);
     if (host.phone) return await (await import('../phone/update.js')).about() + `<p class="muted">${esc(c.note)}</p>`;
-    return row('Ядро', `версія ${esc(h.version)}, модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'), 'версія')
-      + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '')
-      + row('Оновлення', 'Нова версія ставиться поверх: запусти свіжий Skynet-Setup.exe, дані лишаться', '', 'оновити');
+    const u = await check(true);
+    return row('Версія', `${esc(short(h.version))}. ${u.latest ? `Є нова: ${esc(short(u.latest))}` : u.error || 'Це найновіша'}`, u.latest ? btn('Оновити', 'download', 'data-a="update"', true) : btn('Перевірити', 'refresh-cw', 'data-a="checkupdate"'), 'версія оновити оновлення')
+      + row('Ядро', `модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'))
+      + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '');
   },
 };
 
@@ -345,6 +347,8 @@ export const settings = { mount(main) {
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
     },
     locknow: () => lock(),
+    update: () => install(),
+    checkupdate: () => fill('about'),
     pinon: () => sheet('Код на вхід', (b, close) => {
       b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
       $('form', b).onsubmit = async (e) => {

@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import usage
-from . import __version__
+from . import __version__, updates
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
 from .accounts.far import Desk, screen_jpeg
 from .accounts.store import AccountError
@@ -228,6 +228,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .desktop_voice import voice_router
 
     from .own_voice import OwnVoice
+
+    updates.add(app, Path(cfg.data_dir or Path.home() / "Skynet") / "update")
 
     own_voice = OwnVoice(Path(os.environ.get("SKYNET_MODELS_DIR") or Path(cfg.data_dir or Path.home() / "Skynet") / "models"))
     voice = voice_router(lambda: app.state.agent, save_env, token, own_voice)

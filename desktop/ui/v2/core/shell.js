@@ -9,6 +9,7 @@ import { quiet } from './actions.js';
 import { openSearch } from '../tabs/search.js';
 import { pref, sleeping } from './prefs.js';
 import { host } from './host.js';
+import { update, short, check, install } from './update.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
@@ -93,7 +94,7 @@ function drawSide() {
   <nav>${menu().map((m) => !m ? '<hr>' : m[3]
     ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n, c]) => `<button type="button" data-go="${i}" ${c ? `data-chat="${esc(c)}"` : ''}>${esc(n)}</button>`).join('')}</div></div></div>`
     : `<button type="button" class="it" data-go="${m[0]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span></button>`).join('')}</nav>
-  <div class="me"><button type="button" class="who" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
+  <div class="me"><button type="button" class="who" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round upd" id="upd" ${update.latest ? '' : 'hidden'} aria-label="Оновлення ${esc(update.latest)}" title="Оновити до ${esc(short(update.latest))}">${icon('download', 20)}</button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
 }
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
@@ -258,7 +259,11 @@ export function startShell(list) {
     if (b.dataset.chat) emit('open-chat', b.dataset.chat);
   });
   // on the panel itself: it is redrawn whenever chats or settings change, and the button must survive that
-  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); });
+  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); if (e.target.closest('#upd')) install(); });
+  on('update', () => { const b = $('#upd'); if (b) { b.hidden = !update.latest; b.title = `Оновити до ${short(update.latest)}`; } });
+  on('host', () => check()); // and again every few hours while the app stays open
+  setInterval(check, 4 * 3600e3);
+  check();
   addEventListener('pointermove', (e) => { trail = [...trail.slice(-3), { x: e.clientX, y: e.clientY, t: performance.now() }]; }, { passive: true });
   if (!host.phone) $('#more').onclick = () => document.body.classList.toggle('drawer');
   $('#main').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('#main').scrollTop > 40), { passive: true });

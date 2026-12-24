@@ -108,3 +108,5 @@
 @media(min-width:761px){.side-right #skisle{left:calc(50% - 134px)}.side-right.folded #skisle{left:calc(50% - 42px)}.editing #skisle{left:calc(50% - 132px)}}
 .desk-isle #isle{top:auto;bottom:18px;border-radius:24px}.desk-isle #isle[data-kind=work]{bottom:96px}
 .desk-isle #isle:is([data-kind=idle],[data-kind=music],[data-kind=timer]){display:none}
+
+.me .upd{color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2));margin-right:4px}.me .upd[hidden]{display:none}
