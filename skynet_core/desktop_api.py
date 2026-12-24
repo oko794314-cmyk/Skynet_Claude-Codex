@@ -399,6 +399,11 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
 
+    # the phone starts and answers the same runs as the window (accounts/far.py)
+    run_state["desk"] = {"start": lambda model, messages: start_run(RunIn(model=model, messages=[MessageIn(**m) for m in messages])),
+                         "models": lambda: models(), "cancel": lambda rid: cancel(rid),
+                         "answer": lambda rid, call, yes: approve(rid, call, ApprovalIn(approved=yes))}
+
     async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: str, overrides: dict[str, Any]) -> None:
         try:
             async with lock:  # one task at a time: the agent owns the PC

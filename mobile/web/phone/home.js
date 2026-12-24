@@ -9,12 +9,13 @@ import { mascot } from '../core/page.js';
 import { mountLine } from '../tabs/home-line.js';
 import { notes } from '../tabs/notes.js';
 import { addTask } from './day.js';
+import { badge } from './update.js';
 
 const minutes = (hm) => { const [h, m] = hm.split(':').map(Number), d = new Date(); return h * 60 + m - d.getHours() * 60 - d.getMinutes(); };
 const inTime = (n) => (n < 1 ? 'зараз' : n < 60 ? `через ${n} хв` : `через ${Math.floor(n / 60)} год${n % 60 ? ` ${n % 60} хв` : ''}`);
 
 export const home = { mount(main) {
-  main.innerHTML = `<div class="ph-home"><header><button type="button" class="face" data-go="account" aria-label="Акаунт"></button><button type="button" class="wx" data-h="weather"></button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings-2', 21)}</button></header>
+  main.innerHTML = `<div class="ph-home"><header><button type="button" class="face" data-go="account" aria-label="Акаунт"></button><button type="button" class="wx" data-h="weather"></button>${badge()}<button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings-2', 21)}</button></header>
     <div class="greet"><p></p><h1></h1></div><section class="next"></section>
     <button type="button" class="buddy" data-go="chat" aria-label="Поговорити зі Скайнетом"><i></i>${mascot(168)}</button><div class="cmd"></div></div>`;
   let shown = '';

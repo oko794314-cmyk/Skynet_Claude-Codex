@@ -7,7 +7,7 @@ import { host } from './host.js';
 import { pushProfile } from './session.js';
 
 const TRY = host.phone ? [
-  ['defense', 'shield', 'Зроби телефон ключем', 'Наведи камеру на QR з комп’ютера'],
+  ['account', 'user-round', 'Створи акаунт', 'Чати й план будуть і тут, і на комп’ютері'],
   ['chat', 'message-square', 'Напиши Скайнету', 'Звичайними словами: нагадай, запиши, порадь'],
   ['morning', 'sun', 'Склади план дня', 'Я нагадаю, навіть коли додаток закритий'],
 ] : [

@@ -7,14 +7,15 @@ import { connect } from './fire.js';
 const fail = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
 const OFF = () => fail(502, 'offline', 'Немає зв’язку. Перевір інтернет і чи ввімкнено комп’ютер');
 const WITH_DEVICE = new Set(['register', 'login', 'reset', 'claim', 'google/finish']);
-let phone = { name: 'Телефон' }, fire = null, home = '';
+let phone = { name: 'Телефон' }, fire = null, home = '', ours = null;
 
 export async function open() {
   phone = await native('device');
-  home = (await fetch(new URL('home.txt', import.meta.url)).then((r) => (r.ok ? r.text() : '')).catch(() => '')).trim();
+  ours = await fetch(new URL('home.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null); // the same file as on the computer
+  home = ours?.apiKey ? ours.url : '';
   const a = secret.account;
   a.known ||= {};
-  if (!a.server && !a.token && home) a.server = home;
+  if (!a.token && home) a.server = home; // signed out: the cloud, not the computer that was scanned long ago
 }
 export const device = () => ({ name: phone.name, kind: 'phone' });
 
@@ -29,10 +30,13 @@ async function firebase() {
   const a = secret.account;
   if (!a.server) return null;
   if (a.site?.url !== a.server) {
-    let r; try { r = await http(`${a.server}/__/firebase/init.json`); } catch { throw OFF(); }
-    if (r.status >= 500) throw OFF();
     let config = null;
-    try { const c = r.json(); if (r.ok && c.apiKey && c.databaseURL) config = c; } catch { /* a server of ours */ }
+    if (a.server === home) config = ours;
+    else {
+      let r; try { r = await http(`${a.server}/__/firebase/init.json`); } catch { throw OFF(); }
+      if (r.status >= 500) throw OFF();
+      try { const c = r.json(); if (r.ok && c.apiKey && c.databaseURL) config = c; } catch { /* a server of ours */ }
+    }
     a.site = { url: a.server, config }; await saveSecret();
   }
   if (!a.site.config) return null;

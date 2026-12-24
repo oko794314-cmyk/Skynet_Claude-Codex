@@ -1,10 +1,12 @@
 package app.skynet.phone
 
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /** Requests of the page that a page may not make itself. Only https, no following of redirects: a key goes where it was sent. */
@@ -35,6 +37,42 @@ class Net {
             if (line.stopped) return JSONObject().put("status", 0)
             throw e
         } finally { lines.remove(n); line.open?.disconnect() }
+    }
+
+    /** A large file to the disk. Returns its SHA-256; `part` hears how much is done, from 0 to 1. GitHub sends to its store of files: https only. */
+    fun download(from: String, to: File, part: (Double) -> Unit): String {
+        var url = URL(from)
+        repeat(5) {
+            if (url.protocol != "https") throw IOException("Лише захищені адреси https")
+            val c = url.openConnection() as HttpURLConnection
+            c.connectTimeout = 15_000
+            c.readTimeout = 60_000
+            c.instanceFollowRedirects = false
+            try {
+                when (val status = c.responseCode) {
+                    in 300..399 -> { url = URL(url, c.getHeaderField("Location") ?: throw IOException("Файл не знайдено")); return@repeat }
+                    200 -> {
+                        val all = c.contentLengthLong
+                        val sum = MessageDigest.getInstance("SHA-256")
+                        var done = 0L
+                        var told = 0.0
+                        c.inputStream.use { i -> to.outputStream().use { o ->
+                            val buf = ByteArray(1 shl 16)
+                            while (true) {
+                                val n = i.read(buf)
+                                if (n < 0) break
+                                o.write(buf, 0, n); sum.update(buf, 0, n); done += n
+                                val now = if (all > 0) done.toDouble() / all else 0.0
+                                if (now - told >= .01) { told = now; part(now) }
+                            }
+                        } }
+                        return sum.digest().joinToString("") { "%02x".format(it) }
+                    }
+                    else -> throw IOException("Файл не віддали: $status")
+                }
+            } finally { c.disconnect() }
+        }
+        throw IOException("Забагато переадресацій")
     }
 
     fun stop(n: Int) { lines[n]?.let { it.stopped = true; it.open?.disconnect() } }

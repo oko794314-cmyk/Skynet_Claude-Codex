@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "firebase-tools@16.0.1"
-HOME = ROOT / "skynet_core" / "accounts" / "home.txt"
+HOME = ROOT / "skynet_core" / "accounts" / "home.json"
 CONSOLE = "https://console.firebase.google.com"
 
 
@@ -124,7 +124,7 @@ def main() -> None:
         return
     if status(base.rstrip("/") + "/a.json")[0] != 401 or status(base.rstrip("/") + "/invites.json")[0] != 401:
         stop("База відповідає стороннім. Не користуйся нею й напиши мені.")
-    HOME.write_text(site + "\n", encoding="utf-8")
+    HOME.write_text(json.dumps({"url": site, "apiKey": found["apiKey"], "databaseURL": base}, indent=2) + "\n", encoding="utf-8")
     print(f"\nГотово. База закрита, сторінка для телефона працює.\nАдреса твого Скайнета: {site}\nПерезапусти програму й створи акаунт. Цю адресу можна надсилати, вона не секретна.")
 
 

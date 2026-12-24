@@ -15,6 +15,7 @@ import random
 import secrets
 import time
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -63,8 +64,20 @@ def short(uid: str) -> str:
     return hashlib.sha256(uid.encode()).hexdigest()[:16]
 
 
+def home_config() -> dict[str, Any]:
+    """The public settings of our own project, packed with the program (`home.json`, the phone has the same file). {} until its key is known.
+    With them the program does not need the site on Hosting. Nothing in them is secret: the base is guarded by its rules."""
+    try:
+        cfg = json.loads(Path(__file__).with_name("home.json").read_text(encoding="utf-8"))
+        return cfg if cfg["url"] and cfg["apiKey"] and cfg["databaseURL"] else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 async def find_config(url: str) -> dict[str, Any] | None:
     """Firebase Hosting tells the project's public settings itself, so the person enters only the address of the site."""
+    if (ours := home_config()) and ours["url"] == url:
+        return ours
     try:
         async with httpx.AsyncClient(timeout=20) as http:
             r = await http.get(url + "/__/firebase/init.json")
@@ -533,7 +546,7 @@ class Fire:
             raise AccountError(404, "device", "Такого пристрою вже немає")
         uid = rows[slot]["uid"]
         name = self._devices(self.keys, {slot: rows[slot]})[0]["name"]
-        await self.mine("PATCH", "", {f"devices/{slot}": None, f"seen/{slot}": None, f"known/{uid}": None,
+        await self.mine("PATCH", "", {f"devices/{slot}": None, f"seen/{slot}": None, f"known/{uid}": None, f"far/{uid}": None,
                                       "live/secret": await self._new_secret(), "log": await self._log("device_removed", name)})
         if uid == self.state["uid"]:
             self.forget(self.state["acc"])
@@ -546,7 +559,7 @@ class Fire:
         rows = table(await self.mine("GET", "devices"))
         slots = [s for s, d in rows.items() if d["uid"] == self.state["uid"]]
         await self.mine("PATCH", "", {**{f"devices/{s}": None for s in slots}, **{f"seen/{s}": None for s in slots},
-                                      f"known/{self.state['uid']}": True, "log": await self._log("logout")})
+                                      f"known/{self.state['uid']}": True, f"far/{self.state['uid']}": None, "log": await self._log("logout")})
         self.forget(acc)
         self.state["keys"][acc] = key
         self.save()
@@ -558,6 +571,7 @@ class Fire:
         rows, known = table(await self.mine("GET", "devices")), await self.mine("GET", "known") or {}
         others = [s for s, d in rows.items() if d["uid"] != self.state["uid"]]
         await self.mine("PATCH", "", {**{f"devices/{s}": None for s in others}, **{f"seen/{s}": None for s in others}, **{f"known/{u}": None for u in known},
+                                      **{f"far/{rows[s]['uid']}": None for s in others},
                                       "live/ask": None, "live/secret": await self._new_secret(), "log": await self._log("password_changed")})
         return await self.me()
 

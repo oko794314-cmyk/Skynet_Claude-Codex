@@ -26,7 +26,8 @@ from starlette.concurrency import run_in_threadpool
 
 from ..reminders import windows_toast
 from .crypto import read_secret, write_secret
-from .fire import Fire, find_config
+from .far import Desk, Far
+from .fire import Fire, find_config, home_config
 from .server import create_accounts_app
 from .share import Share
 from .store import AccountError, Accounts
@@ -41,7 +42,7 @@ def home_server() -> str:
         written = Path(__file__).with_name("home.txt").read_text(encoding="utf-8").strip()
     except OSError:
         written = ""
-    return os.environ.get("SKYNET_ACCOUNT_SERVER", written)
+    return os.environ.get("SKYNET_ACCOUNT_SERVER", written or home_config().get("url", ""))
 
 
 HOME_SERVER = home_server()
@@ -87,6 +88,7 @@ class AccountClient:
         self.share: Share | None = None
         self.google: dict[str, Any] = {}
         self.fire: Fire | None = None
+        self.far = Far(self)
 
     async def firebase(self) -> Fire | None:
         """Set when the chosen address is a Firebase site. What the site said is remembered: without internet it stays Firebase."""
@@ -200,6 +202,21 @@ def account_router(client: AccountClient) -> APIRouter:
     async def info() -> dict[str, Any]:
         try:
             return (await client.call("GET", "info"))[1]
+        except AccountError as exc:
+            raise refuse(exc) from exc
+
+    @router.get("/account/far")
+    async def far() -> dict[str, Any]:
+        """May the phone run this computer."""
+        try:
+            return await client.far.status()
+        except AccountError as exc:
+            raise refuse(exc) from exc
+
+    @router.put("/account/far")
+    async def set_far(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return await client.far.switch(body.get("on") is True)
         except AccountError as exc:
             raise refuse(exc) from exc
 

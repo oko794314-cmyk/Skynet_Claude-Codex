@@ -271,12 +271,12 @@ export function connect(url, cfg, box, save) {
     for (const s of Object.keys(rows)) if ((await short(rows[s].uid)) === id) slot = s;
     if (!slot) throw new Refusal(404, 'device', 'Такого пристрою вже немає');
     const { uid } = rows[slot], [{ name }] = await devicesOf(keys(), { [slot]: rows[slot] });
-    await mine('PATCH', '', { [`devices/${slot}`]: null, [`seen/${slot}`]: null, [`known/${uid}`]: null, 'live/secret': await newSecret(), log: await logged('device_removed', name) });
+    await mine('PATCH', '', { [`devices/${slot}`]: null, [`seen/${slot}`]: null, [`known/${uid}`]: null, [`far/${uid}`]: null, 'live/secret': await newSecret(), log: await logged('device_removed', name) });
     if (uid === st.uid) { await forget(st.acc); return { ok: true, signed_out: true }; }
     return me();
   }
   async function logout() {
-    const { acc, key } = st, rows = table(await mine('GET', 'devices')), put = { [`known/${st.uid}`]: true, log: await logged('logout') };
+    const { acc, key } = st, rows = table(await mine('GET', 'devices')), put = { [`known/${st.uid}`]: true, [`far/${st.uid}`]: null, log: await logged('logout') };
     for (const [s, d] of Object.entries(rows)) if (d.uid === st.uid) { put[`devices/${s}`] = null; put[`seen/${s}`] = null; }
     await mine('PATCH', '', put);
     await forget(acc); st.keys[acc] = key; await save();
@@ -286,7 +286,7 @@ export function connect(url, cfg, box, save) {
     next = cleanPassword(next); const p = await again(was);
     await auth('update', { idToken: await token(p), password: next, returnSecureToken: true });
     const rows = table(await mine('GET', 'devices')), known = (await mine('GET', 'known')) || {}, put = { 'live/ask': null, 'live/secret': await newSecret(), log: await logged('password_changed') };
-    for (const [s, d] of Object.entries(rows)) if (d.uid !== st.uid) { put[`devices/${s}`] = null; put[`seen/${s}`] = null; }
+    for (const [s, d] of Object.entries(rows)) if (d.uid !== st.uid) { put[`devices/${s}`] = null; put[`seen/${s}`] = null; put[`far/${d.uid}`] = null; }
     for (const u of Object.keys(known)) put[`known/${u}`] = null;
     await mine('PATCH', '', put); return me();
   }
@@ -477,6 +477,39 @@ export function connect(url, cfg, box, save) {
     return { rev, saved, revs, stale };
   }
 
+  /* ---------- the computer from afar: skynet_core/accounts/far.py tells what lies where ---------- */
+  const ALIVE = 150; // seconds without a pulse after which the computer is off
+  async function computers() {
+    const [rows, open] = await Promise.all([mine('GET', 'devices'), mine('GET', 'far', undefined, { shallow: 'true' })]);
+    const list = (await devicesOf(keys(), table(rows))), pcs = Object.values(table(rows)).filter((d) => d.uid !== st.uid && (d.kind === 'pc' || d.kind === 'laptop'));
+    return Promise.all(pcs.map(async (d) => {
+      const { name, kind } = list[list.findIndex((x) => x.created === d.at / 1000)] || {}, on_ = open?.[d.uid] ? await mine('GET', `far/${d.uid}/on`) : null;
+      return { id: d.uid, name, kind, allowed: !!on_, online: !!on_ && now() - on_ / 1000 < ALIVE, seen: on_ ? on_ / 1000 : 0 };
+    }));
+  }
+  const pcId = (id) => { if (!/^[A-Za-z0-9]{6,128}$/.test(id || '')) throw new Refusal(400, 'pc', 'Немає такого комп’ютера'); return id; };
+  /** What is new since `tip`: usually one answer that goes on. */
+  async function hearPc({ pc, tip = 0, pulse = false }) {
+    const at = `far/${pcId(pc)}`, [now_, on_] = await Promise.all([mine('GET', `${at}/tip`), pulse ? mine('GET', `${at}/on`) : undefined]), out = { tip: now_ || 0, says: [] };
+    if (pulse) Object.assign(out, { allowed: !!on_, online: !!on_ && now() - on_ / 1000 < ALIVE });
+    if (!now_ || now_ === tip) return out;
+    const slot = now_ % 100, found = tip && Math.floor(now_ / 100) === Math.floor(tip / 100) + 1 ? { [slot]: await mine('GET', `${at}/say/${slot}`) } : table(await mine('GET', `${at}/say`));
+    for (const text of Object.values(found)) { try { if (text) out.says.push(await keys().open(text, `${at}/say`, true)); } catch { /* not from this account */ } }
+    out.says.sort((a, b) => a.at - b.at); return out;
+  }
+  async function screenOf({ pc }) {
+    const at = `far/${pcId(pc)}/pic`, text = await mine('GET', at);
+    return text ? keys().open(text, at, true) : null;
+  }
+  async function tellPc({ pc, ...what }) {
+    const at = `far/${pcId(pc)}/ask`, id = hex(random(8)), text = await keys().seal({ ...what, id, at: now() }, at, true);
+    for (let n = 0; n < 10; n++) {
+      try { await db('PUT', `a/${st.acc}/${at}/${n}`, st, text); return { id }; } catch (e) { if (!(e instanceof Denied)) throw e; } // this place is taken
+    }
+    await why();
+    throw new Refusal(409, 'far', 'Комп’ютер не відповідає. Перевір, чи він увімкнений');
+  }
+
   /* ---------- the same calls as the server ---------- */
   const OPEN = {
     'GET info': async () => ({ skynet: 'accounts', firebase: true, mail: true, letter: true, google: '', public_url: url }),
@@ -487,6 +520,7 @@ export function connect(url, cfg, box, save) {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
     'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
+    'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
     'POST sync': (b) => { const run = pushing.catch(() => {}).then(() => push(b.items)); pushing = run; return run; },
   };
   async function route(method, path, body) {

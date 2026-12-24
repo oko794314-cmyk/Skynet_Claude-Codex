@@ -24,6 +24,7 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -107,6 +108,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "copy" -> { copy(m.getString("text")); call.ok() }
             "save" -> call.later { save(m.getString("name"), m.optString("type"), Base64.decode(m.getString("data"), Base64.DEFAULT)); null }
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
+            "update" -> call.later { update(m.getString("url"), m.getString("sum"), call::part); null }
             "leave" -> { home.moveTaskToBack(true); call.ok() }
             else -> throw Refused("Ця версія додатка ще не вміє «$what». Онови її")
         }
@@ -176,7 +178,20 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
         home.contentResolver.openOutputStream(to)!!.use { it.write(data) }
     }
 
+    /** A new version: only from our own releases, only the file the release promises. Android itself refuses one signed by somebody else. */
+    private fun update(url: String, sum: String, part: (Any) -> Unit) {
+        if (!url.startsWith(RELEASES)) throw Refused("Це не файл Скайнета")
+        val file = home.cacheDir.resolve("update").apply { mkdirs() }.resolve("Skynet.apk")
+        if (net.download(url, file, part) != sum) { file.delete(); throw Refused("Файл завантажився пошкодженим. Спробуй ще раз") }
+        val new = home.packageManager.getPackageArchiveInfo(file.path, 0)
+        val now = home.packageManager.getPackageInfo(home.packageName, 0)
+        if (new?.packageName != home.packageName || new.longVersionCode <= now.longVersionCode) { file.delete(); throw Refused("У тебе вже найновіша версія") }
+        val at = FileProvider.getUriForFile(home, "${home.packageName}.files", file)
+        home.runOnUiThread { home.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(at, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+    }
+
     private companion object {
+        const val RELEASES = "https://github.com/oko794314-cmyk/Skynet_Claude-Codex/releases/download/"
         val GAVE_UP = setOf(BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED)
     }
 }

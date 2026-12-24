@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from . import usage
 from . import __version__
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
+from .accounts.far import Desk, screen_jpeg
+from .accounts.store import AccountError
 from .accounts.local_data import LocalData, local_router
 from .chatstore import ChatStore, chats_router
 from .config import CORE_DIR, Config
@@ -158,6 +160,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                     asyncio.run_coroutine_threadsafe(ears.toggle(job), loop)
 
             quick.ears = listen
+            accounts.far.start()  # only if the person allowed the phone to run this computer
             events_watch = None
             if llm is None:
                 await asyncio.to_thread(quick.start)
@@ -189,6 +192,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                     t.cancel()
                 clock.cancel()
                 await agent.plugins.stop()
+                await accounts.far.stop()
                 accounts.stop()  # closes the public address of the account server
                 app.state.telegram.stop()  # the bot lives and dies with the core started by the window
 
@@ -276,6 +280,23 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     accounts = AccountClient(cfg.data_dir)
     app.state.accounts = accounts
     app.include_router(account_router(accounts))
+
+    async def from_phone(text: str, past: list[dict[str, str]]) -> Any:
+        """A task from the person's phone goes the same way as from the chat, with the model and the manner chosen there."""
+        def kept(key: str) -> str:
+            try:
+                return str(json.loads(ChatStore(Path(cfg.data_dir) / "chats.db").value(key) or '""')) if cfg.data_dir else ""
+            except ValueError:
+                return ""
+
+        model = kept("v2.model") or next((m["id"] for m in await state["desk"]["models"]()), "")
+        if not model:
+            raise AccountError(400, "model", "На комп'ютері не підключено жодної моделі. Додай ключ у Налаштуваннях, Моделі")
+        manner = [{"role": "system", "content": p}] if (p := kept("v2.persona")) else []
+        run = await state["desk"]["start"](model, [*manner, *past, {"role": "user", "content": text}])
+        return state["runs"][run["id"]]
+
+    accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg)
     app.include_router(local_router(LocalData(lambda: app.state.agent, scenarios.service)))
     app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():

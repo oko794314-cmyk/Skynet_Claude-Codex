@@ -7,9 +7,11 @@ const ROOT = path.resolve(__dirname, '../..'), UI = path.join(ROOT, 'desktop/ui/
 const PY = fs.existsSync(path.join(ROOT, '.venv/bin/python')) ? path.join(ROOT, '.venv/bin/python') : 'python3';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
-function serve() {
+/** `home`: what phone/home.json says, the cloud of the accounts. Without it the phone has no address of its own. */
+function serve(home) {
   const s = http.createServer((q, r) => {
     const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
+    if (name === '/phone/home.json' && home) { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(home)); }
     const file = (name === '/ring.js' ? [path.dirname(UI)] : [WEB, UI]).map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
     if (!file) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
@@ -45,7 +47,7 @@ async function openPhone(browser, address, phone = {}) {
     apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
     speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
-    copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {}, leave() { phone.left += 1; },
+    update: async (m, part) => { phone.updated = m; await part(.5); }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {}, leave() { phone.left += 1; },
   };
   const tell = (m) => page.evaluate((t) => globalThis.skynetNative.onmessage({ data: t }), JSON.stringify(m)).catch(() => {});
   phone.event = (event, value) => tell({ event, value });

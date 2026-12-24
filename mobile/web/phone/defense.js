@@ -13,7 +13,7 @@ let open = false; // unlocked with a finger since the tab was opened
 let held = null; // the phone waits for a yes: {id, secret, number}
 
 /** The finger or the face of the owner, when they asked for it. */
-async function itsMe(why) {
+export async function itsMe(why) {
   if (!secret.lock) return true;
   try { await native('bio', { title: why }); return true; } catch (e) { if (e.code !== 'cancel') toast(e.message); return false; }
 }
@@ -63,11 +63,13 @@ export const defense = { mount(main) {
   main.innerHTML = '<div class="page df"></div>';
   const page = $('.df', main);
 
-  const outside = () => `<header class="ph"><div><h1>Зроби телефон ключем</h1><p>Хто б не входив у твій акаунт, спершу спитаю тут.</p></div></header>
+  const outside = () => `<header class="ph"><div><h1>Телефон стане ключем</h1><p>Хто б не входив у твій акаунт, спершу спитаю тут.</p></div></header>
     <div class="df-hero"><i></i><i></i>${mascot(100)}<span>${icon('shield', 28, 1.8)}</span></div>
-    <ol class="df-steps"><li>На комп’ютері відкрий <b>Акаунт, Пристрої</b></li><li>Натисни <b>Додати пристрій</b>, з’явиться QR</li><li>Наведи на нього цю камеру</li></ol>
     <p class="err" role="alert">${esc(error)}</p>
-    <button type="button" class="btn main df-go" data-df="scan">${icon('camera', 20)}Сканувати QR</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>`;
+    <button type="button" class="btn main df-go" data-go="account">${icon('user-round', 20)}Створити акаунт або увійти</button>
+    <span class="or">або акаунт уже є на комп’ютері</span>
+    <button type="button" class="btn" data-df="scan">${icon('camera', 20)}Сканувати QR з комп’ютера</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>
+    <p class="muted df-note">QR показує Скайнет на комп’ютері: Акаунт, Додати пристрій.</p>`;
   const waitingFor = () => `<div class="df-wait"><p>Вибери це число на комп’ютері</p><b class="df-big">${+held.number}</b><p class="muted">Так видно, що це справді твій телефон.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
   const lost = () => `<div class="box df-lost"><b>${icon('triangle-alert', 19)}Акаунт не відповідає</b><p class="muted">${esc(session.problem)}. Якщо Скайнет на комп’ютері запускали заново, його адреса змінилась: натисни там «Додати пристрій» і наведи камеру на новий QR.</p>${btn('Сканувати новий QR', 'camera', 'data-df="scan"')}</div>`;
   const inside = () => {

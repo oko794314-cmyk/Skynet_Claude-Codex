@@ -65,7 +65,7 @@ export const account = { mount(main) {
     const box = $('.pass .rear', main); if (!box) return;
     const me = host.real ? (session.signed ? session.me : null) : { plan: { title: 'Pro', active: true, until: Date.now() / 1000 + 38 * 86400 }, max_devices: 3, devices: [{ name: 'Комп’ютер', kind: 'pc', current: true }, { name: 'Телефон', kind: 'phone' }] };
     const until = me?.plan.active && me.plan.until ? new Date(me.plan.until * 1000) : null, days = until && Math.max(0, Math.ceil((until - Date.now()) / 864e5));
-    const devices = me?.devices || [{ name: 'Цей комп’ютер', kind: 'pc', current: true }];
+    const devices = me?.devices || [{ name: host.phone ? 'Цей телефон' : 'Цей комп’ютер', kind: host.phone ? 'phone' : 'pc', current: true }];
     box.innerHTML = `<small class="lab">Тариф</small><h2>${esc(me?.plan.title || 'Без тарифу')}</h2>
       <p>${until ? `до ${until.toLocaleDateString('uk', { day: 'numeric', month: 'long', year: 'numeric' })}<br>лишилось ${days} ${plural(days, 'день', 'дні', 'днів')}` : me ? 'без строку' : 'увійди в акаунт'}</p>
       <small class="lab">Пристрої${me ? ` ${devices.length}/${me.max_devices}` : ''}</small>

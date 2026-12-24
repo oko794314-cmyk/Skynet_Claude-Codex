@@ -223,7 +223,7 @@ const FILL = {
   },
   about: async () => {
     const [h, c] = await Promise.all([api('/health'), api('/capabilities')]);
-    if (host.phone) return row('Skynet для Android', `версія ${esc(h.version)}`, '', 'версія') + `<p class="muted">${esc(c.note)}</p>`;
+    if (host.phone) return await (await import('../phone/update.js')).about() + `<p class="muted">${esc(c.note)}</p>`;
     return row('Ядро', `версія ${esc(h.version)}, модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'), 'версія')
       + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '')
       + row('Оновлення', 'Нова версія ставиться поверх: запусти свіжий Skynet-Setup.exe, дані лишаться', '', 'оновити');

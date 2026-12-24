@@ -42,7 +42,7 @@ function codes(list) {
 }
 
 export function mountCloud(box, localName) {
-  let mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
+  let far = false, mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
   const signed = (d) => { hold = null; turn++; entered(d); if (d.recovery) codes(d.recovery); };
 
   async function letter(d) { // the account appears after the link in the letter is opened
@@ -116,7 +116,7 @@ export function mountCloud(box, localName) {
     const g = $('.gate', box); if (!g || session.signed) return;
     const google_ = session.info.google ? `<button type="button" class="btn" data-acc="google">${icon('globe', 17)}Увійти через Google</button>` : '';
     if (host.phone && !session.server && !hold) { // the phone has no account base of its own
-      g.innerHTML = `<p>Акаунт живе на твоєму комп’ютері або в хмарі. Наведи камеру на QR з комп’ютера, і телефон увійде сам.</p><p class="err" role="alert">${esc(error)}</p><div class="chips-row">${btn('Під’єднати телефон', 'qr-code', 'data-go="defense"', true)}</div>`;
+      g.innerHTML = `<p>Акаунт створено на комп’ютері? Наведи камеру на QR з нього, і телефон увійде сам.</p><p class="err" role="alert">${esc(error)}</p><div class="chips-row">${btn('Сканувати QR', 'qr-code', 'data-go="defense"', true)}</div>`;
       return;
     }
     let title = '', fields = '', ok = '', extra = '';
@@ -127,14 +127,15 @@ export function mountCloud(box, localName) {
       title = `<p>Підтвердь на іншому пристрої: там вибери це число.</p><b class="bignum">${+hold.number}</b>`;
       fields = hold.body ? input('code', 'Або код із пристрою', 'autocomplete="one-time-code" required') : ''; ok = hold.body ? 'Увійти з кодом' : '';
       extra = `<button type="button" class="btn" data-acc="cancel">Скасувати</button>${hold.body ? '<button type="button" class="btn" data-acc="spare">Пристрою немає під рукою</button>' : ''}`;
-    } else if (mode === 'new') { title = '<h3>Створи акаунт</h3><p class="muted">Пошта й пароль. Потім зможеш додати телефон чи другий комп’ютер.</p>'; fields = input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass('password', 'Пароль, від 10 символів', true) + '<span data-mail></span>'; ok = 'Створити'; extra = google_; }
+    } else if (mode === 'new') { title = `<h3>Створи акаунт</h3><p class="muted">Пошта й пароль. Потім зможеш додати ${host.phone ? 'комп’ютер' : 'телефон чи другий комп’ютер'}.</p>`; fields = input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass('password', 'Пароль, від 10 символів', true) + '<span data-mail></span>'; ok = 'Створити'; extra = google_; }
     else if (mode === 'link') { title = '<h3>Це мій другий пристрій</h3><p class="muted">На першому пристрої натисни «Додати пристрій» і впиши сюди код, який він покаже.</p>'; fields = input('link', 'Код або посилання', 'autocomplete="off" required'); ok = 'Під’єднати'; }
     else if (mode === 'lost' && session.info.letter) { title = '<p>Надішлю лист, у ньому поставиш новий пароль. Потім увійди з ним: вхід підтвердиш на іншому пристрої або запасним кодом.</p>'; fields = input('email', 'Пошта', 'type="email" autocomplete="email" required'); ok = 'Надіслати лист'; }
     else if (mode === 'lost') { const by = session.info.mail && !spare; fields = input('email', 'Пошта', 'type="email" required') + (by ? '<span data-mail></span>' : input('recovery', 'Запасний код', 'autocomplete="off" required')) + pass('password', 'Новий пароль, від 10 символів', true); ok = 'Повернути акаунт'; extra = session.info.mail ? `<button type="button" class="btn" data-acc="how">${by ? 'Маю запасний код' : 'Код на пошту'}</button>` : ''; }
     else { title = '<h3>Увійти</h3>'; fields = input('email', 'Пошта', 'type="email" autocomplete="email" required') + pass(); ok = 'Увійти'; extra = `${google_}<button type="button" class="btn" data-acc="lost">Забув пароль</button>`; }
-    const other = [['new', 'Створити акаунт'], ['in', 'Вже маю акаунт'], ['link', 'Це мій другий пристрій']].filter(([k]) => k !== mode).map(([k, n]) => `<button type="button" class="link" data-m="${k}">${n}</button>`).join('');
+    const other = [['new', 'Створити акаунт'], ['in', 'Вже маю акаунт'], ['link', 'Це мій другий пристрій']].filter(([k]) => k !== mode && !(host.phone && k === 'link')).map(([k, n]) => `<button type="button" class="link" data-m="${k}">${n}</button>`).join('')
+      + (host.phone ? '<button type="button" class="link" data-go="defense">Увійти за QR з комп’ютера</button>' : '');
     g.innerHTML = `${title}<form>${fields}<p class="err" role="alert">${esc(error)}</p><div class="chips-row">${ok ? `<button class="btn main">${ok}</button>` : ''}${extra}</div></form>
-      ${hold ? '' : `<div class="others">${other}</div><button type="button" class="link quiet" data-acc="server">${session.info.firebase ? 'Акаунт у хмарі Firebase' : session.server ? `Сервер: ${esc(session.server.replace('https://', ''))}` : 'Акаунт зберігається на цьому комп’ютері. Змінити'}</button>`}`;
+      ${hold ? '' : `<div class="others">${other}</div>${host.phone && session.info.firebase ? '' : `<button type="button" class="link quiet" data-acc="server">${session.info.firebase ? 'Акаунт у хмарі Firebase' : session.server ? `Сервер: ${esc(session.server.replace('https://', ''))}` : 'Акаунт зберігається на цьому комп’ютері. Змінити'}</button>`}`}`;
     onSubmit(g, async (v) => {
       if (hold?.ticket) return signed(await v1('google/finish', { ...v, ticket: hold.ticket }));
       if (hold) return enter({ ...hold.body, ...v });
@@ -177,7 +178,7 @@ export function mountCloud(box, localName) {
         try {
           const v = await v1('invite', {}), link = v.url || (session.server ? `${session.server}/d#${v.code}` : '');
           if (!b.isConnected) return;
-          b.innerHTML = `${v.qr ? `<img class="qr-code" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>Наведи камеру телефона на QR або введи цей код на іншому комп’ютері. Він живе дві хвилини.</p><pre class="codes">${esc(link || v.code)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
+          b.innerHTML = `${v.qr && !host.phone ? `<img class="qr-code" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>${host.phone ? 'На комп’ютері відкрий Акаунт, «Це мій другий пристрій», і впиши цей код.' : 'Наведи камеру телефона на QR або введи цей код на іншому комп’ютері.'} Він живе дві хвилини.</p><pre class="codes">${esc(host.phone && session.info.firebase ? v.code : link || v.code)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
           b.onclick = (e) => { if (e.target.closest('[data-x=copy]')) navigator.clipboard?.writeText(link || v.code).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати')); };
           t = setTimeout(() => { b.innerHTML = `<p>Код згорів.</p>${btn('Новий код', 'rotate-ccw', 'data-x="new"', true)}`; b.onclick = (e) => { if (e.target.closest('[data-x=new]')) show(); }; }, 118000);
         } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -206,6 +207,7 @@ export function mountCloud(box, localName) {
       <div class="box devices"><h3>Твої пристрої: ${me.devices.length} з ${me.max_devices}</h3>${me.devices.map((d) => `<div class="row">${icon(KIND[d.kind] || 'monitor', 22)}<span>${esc(d.name)}<small>${d.current ? 'цей пристрій' : `був ${new Date(d.seen * 1000).toLocaleDateString('uk')}`}</small></span>${d.current ? '' : `<button type="button" class="round" data-rm="${esc(d.id)}" aria-label="Прибрати ${esc(d.name)}">${icon('x', 17)}</button>`}</div>`).join('')}
         ${btn('Додати пристрій', 'plus', 'data-acc="add"', true)}
         <p class="muted">${icon('shield', 15)} Skynet Defense увімкнено. Коли хтось входить у твій акаунт з нового пристрою, тут спливе запитання. Без твого «так» він не зайде.</p></div>
+      ${!host.phone && session.info.firebase ? `<div class="box"><div class="row">${icon('smartphone', 24)}<span><b>Керування з телефона</b><small>Телефон бачить екран і дає завдання. Комп’ютер не засинає, поки це ввімкнено</small></span><label class="sw"><input type="checkbox" data-far aria-label="Керування з телефона" ${far ? 'checked' : ''}><i></i></label></div></div>` : ''}
       <details class="box more"><summary><b>Пароль і захист</b><small>пароль, запасні коди, історія входів</small></summary><div class="chips-row">${btn('Змінити пароль', 'key-round', 'data-acc="password"')}${btn('Запасні коди', 'shield', 'data-acc="codes"')}${btn('Код для входу', 'smartphone', 'data-acc="code"')}${btn('Історія входів', 'history', 'data-acc="events"')}</div>
         <p class="muted">Запасних кодів лишилось: ${me.recovery_left}</p></details>
       <details class="box saved more"><summary><b>Збережено в акаунті</b><small>чати, нотатки, налаштування</small></summary><div class="saved-in"></div></details>
@@ -230,7 +232,7 @@ export function mountCloud(box, localName) {
   function draw() {
     if (!alive) return;
     const open = $$('details.more', box).map((d) => d.open);
-    const state = !session.ready ? 'wait' : session.signed ? `in${JSON.stringify([session.me?.devices, session.me?.recovery_left, session.me?.plan])}` : `out${session.info.google}${session.info.mail}${session.info.letter}${session.server}`;
+    const state = !session.ready ? 'wait' : session.signed ? `in${JSON.stringify([session.me?.devices, session.me?.recovery_left, session.me?.plan, session.info.firebase])}` : `out${session.info.google}${session.info.mail}${session.info.letter}${session.server}`;
     if (state !== shown && !(state.startsWith('out') && shown.startsWith('out') && box.querySelector('input:focus'))) {
       shown = state;
       $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate"></div>';
@@ -240,6 +242,10 @@ export function mountCloud(box, localName) {
     ring(); saved();
   }
   box.innerHTML = '<div class="who-box"></div>';
+  // may the phone run this computer: the switch lives in the core (accounts/far.py)
+  const farDraw = (d) => { far = d.on; const c = $('[data-far]', box); if (c) c.checked = far; };
+  if (host.real && !host.phone) call('far').then(farDraw, () => {});
+  box.onchange = async (e) => { if (!('far' in e.target.dataset)) return; try { farDraw(await call('far', { on: e.target.checked }, 'PUT')); toast(far ? 'Тепер телефон може керувати цим ПК' : 'Телефон більше не керує цим ПК'); } catch (x) { e.target.checked = far; toast(x.message); } };
   box.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
@@ -270,7 +276,7 @@ export function mountCloud(box, localName) {
   const offs = [on('session', draw), on('defense', () => { if (alive) ring(); }), on('synced', () => { if (alive) saved(); })];
   watch(true);
   draw(); refresh();
-  return () => { alive = false; turn++; watch(false); offs.forEach((f) => f()); box.onclick = null; };
+  return () => { alive = false; turn++; watch(false); offs.forEach((f) => f()); box.onclick = box.onchange = null; };
 }
 
 /** The first thing a new copy asks: make an account or sign in. «Пізніше» is one press away. */

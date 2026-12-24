@@ -34,6 +34,7 @@ function fit() {
     else if (m[3]?.length === 1) MENU[i] = [...m[3][0], m[2]]; // one section needs no list
   }
   MENU.splice(2, 0, ['defense', NAMES.defense, 'shield']);
+  NAMES.pc = 'Мій ПК';
 }
 /** The menu in the person's order, without what they hid. Home always stays. */
 function menu() {
@@ -243,7 +244,7 @@ export function startShell(list) {
   const bar = document.createElement('div');
   bar.id = 'bar';
   // the phone has only the basics, so all of them fit here and there is no drawer
-  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['morning', 'План', 'list-checks']] : []), ['notes', 'Нотатки', 'notebook-text'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : [])]
+  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['pc', 'ПК', 'monitor'], ['morning', 'План', 'list-checks']] : []), ['notes', 'Нотатки', 'notebook-text'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : [])]
     .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + (host.phone ? '' : `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`);
   document.body.append(bar);
   applyFold();
