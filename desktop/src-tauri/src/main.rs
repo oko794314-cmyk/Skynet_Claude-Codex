@@ -18,6 +18,7 @@ use serde::Serialize;
 use tauri::{Manager, RunEvent};
 
 mod quick;
+mod snow;
 mod tray;
 
 struct Backend {
@@ -263,6 +264,20 @@ async fn desk_window(
             if let Some(p) = app.get_webview_window(pet::LABEL) {
                 let _ = p.destroy();
             }
+            return Ok(());
+        }
+        "snow_show" => {
+            if !state.url.is_empty() {
+                snow::open(app.clone(), &state.url);
+            }
+            return Ok(());
+        }
+        "snow_hide" => {
+            snow::close(&app);
+            return Ok(());
+        }
+        "snow_shy" => {
+            snow::shy(&app, taskbar.unwrap_or(false));
             return Ok(());
         }
         "zone_show" => {
@@ -787,7 +802,7 @@ fn main() {
                     tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                     _ => {}
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL || window.label() == snow::LABEL {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();

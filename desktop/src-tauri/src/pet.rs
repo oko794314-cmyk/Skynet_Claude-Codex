@@ -214,11 +214,15 @@ fn live(window: tauri::WebviewWindow, me: u64) {
     }
 }
 
+/// Власні службові вікна (острівець, сповіщення, оверлеї, сніг, сам маскот) — не меблі.
+pub fn helpers(app: &tauri::AppHandle) -> Vec<isize> {
+    ["pet", "island", "toast", "overlay", "zone", "quick", "snow"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect()
+}
+
 fn world(app: &tauri::AppHandle, window: &tauri::WebviewWindow, pet: (i32, i32)) -> Option<String> {
     let mon = app.primary_monitor().ok().flatten()?;
     let (a, p, s) = (mon.work_area(), mon.position(), mon.size());
-    // власні службові вікна (острівець, сповіщення, оверлеї, сам маскот) — не меблі
-    let skip: Vec<isize> = ["pet", "island", "toast", "overlay", "zone", "quick"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect();
+    let skip = helpers(app);
     let mut wins = String::new();
     for (id, (x, y, w, h), max) in os::windows(&skip) {
         let _ = write!(wins, "{}{{\"id\":{id},\"x\":{x},\"y\":{y},\"w\":{w},\"h\":{h},\"max\":{max}}}", if wins.is_empty() { "" } else { "," });
@@ -231,10 +235,10 @@ fn world(app: &tauri::AppHandle, window: &tauri::WebviewWindow, pet: (i32, i32))
     ))
 }
 
-type Rect = (i32, i32, i32, i32); // x, y, ширина, висота
+pub type Rect = (i32, i32, i32, i32); // x, y, ширина, висота
 
 #[cfg(windows)]
-mod os {
+pub mod os {
     use super::Rect;
 
     #[repr(C)]
@@ -282,6 +286,13 @@ mod os {
     pub fn place(w: &tauri::WebviewWindow, (x, y): (i32, i32)) {
         if let Some(h) = id(w) {
             unsafe { SetWindowPos(h, 0, x, y, 0, 0, SWP) };
+        }
+    }
+
+    /// Поставити вікно одразу під іншим (обидва лишаються поверх програм), не чіпаючи місця й фокуса.
+    pub fn under(w: &tauri::WebviewWindow, above: isize) {
+        if let Some(h) = id(w) {
+            unsafe { SetWindowPos(h, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x4000) }; // NOSIZE | NOMOVE | NOACTIVATE | ASYNCWINDOWPOS
         }
     }
 
@@ -399,7 +410,7 @@ mod os {
 }
 
 #[cfg(not(windows))]
-mod os {
+pub mod os {
     use super::Rect;
     pub fn id(_w: &tauri::WebviewWindow) -> Option<isize> {
         None
@@ -407,6 +418,7 @@ mod os {
     pub fn place(w: &tauri::WebviewWindow, (x, y): (i32, i32)) {
         let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
+    pub fn under(_w: &tauri::WebviewWindow, _above: isize) {}
     pub fn cursor() -> Option<(i32, i32)> {
         None
     }

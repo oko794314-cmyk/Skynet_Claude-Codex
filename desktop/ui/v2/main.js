@@ -9,6 +9,7 @@ import './core/session.js';
 import './core/cloud-sync.js';
 import { startIsland } from './core/island.js';
 import { startPet } from './core/pet.js';
+import { startSnow } from './core/snow.js';
 import { startFx } from './core/fx.js';
 import { startControls } from './core/controls.js';
 import { welcome } from './core/welcome.js';
@@ -42,6 +43,6 @@ startFx();
 startControls();
 const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start');
 openTab(TABS[first] ? first : 'home');
-if (!host.phone) { startIsland(); startPet(); }
+if (!host.phone) { startIsland(); startPet(); startSnow(); }
 welcome();
 if (!host.phone) startLock(); // the phone has its own, by finger

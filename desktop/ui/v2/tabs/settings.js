@@ -34,7 +34,7 @@ const NEED = '<p class="muted need">Це працює в додатку на н�
 
 /* a row's picture, chosen by what the row is called */
 const MARK = { 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
-  'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
+  'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Сніг на екрані': 'cloud-snow', 'Скільки снігу': 'sliders-horizontal', 'Падає і над розгорнутими вікнами': 'monitor', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
   'Живі форми': 'wand-sparkles', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
@@ -70,6 +70,10 @@ const VIEW = {
     ${scene.photo ? row('Інше фото', '', btn('Вибрати', 'image', 'data-a="photo"'), 'фон фото') : ''}
     ${row('Колір кнопок', 'Або нехай іде за фоном', `<div class="swatches"><button type="button" class="auto" data-accent="" aria-pressed="${!pref('accent')}">за фоном</button>${ACCENTS.map((c) => `<button type="button" data-accent="${c}" style="background:${c}" aria-label="Колір ${c}" aria-pressed="${pref('accent') === c}"></button>`).join('')}<input type="color" data-accent-pick value="${pref('accent') || '#f0b486'}" aria-label="Свій колір"></div>`, 'колір акцент')}
     ${row('Затемнення фону', '', range('data-a="dim"', scene.dim || 0, 0, 70, 5, '%'), 'темніше яскравість фон')}
+    ${pcOnly(`<h3>Новорічний сніг</h3>
+    ${row('Сніг на екрані', 'Лягає на вікна й робочий стіл, курсором його можна розкидати. В іграх на весь екран зникає сам', seg('snow', [['off', 'Вимкнено'], ['winter', 'Взимку'], ['always', 'Завжди']]), 'сніжок новий рік зима')}
+    ${row('Скільки снігу', '', seg('snowAmount', [['light', 'Трохи'], ['normal', 'Звично'], ['storm', 'Хуртовина']]), 'сніжок')}
+    ${row('Падає і над розгорнутими вікнами', 'Вимкни, якщо заважає читати', sw('snowOver'), 'сніжок')}`)}
     <h3>Рух і розмір</h3>
     ${row('Фон рухається', 'Трохи пливе за мишкою', `<label class="sw"><input type="checkbox" data-a="bgmotion" ${scene.motion ? 'checked' : ''}><i></i></label>`, 'рух паралакс')}
     ${row('Зірки й сніг', '', sw('dots'), 'крапки сніг зірки')}
