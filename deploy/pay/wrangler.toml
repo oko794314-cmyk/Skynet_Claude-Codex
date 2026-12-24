@@ -1,0 +1,14 @@
+# See README.md. Secrets are not here: MONO_TOKEN, FIREBASE_KEY.
+name = "skynet-pay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+crons = ["17 * * * *"]
+
+[vars]
+SELLING = "no" # "yes" opens the sale
+BASE = "https://skynet-25ad0-default-rtdb.firebaseio.com"
+# in kopecks, the bank charges this every month
+PLANS = '{"pro":{"title":"Про","amount":22500},"max":{"title":"Макс","amount":45000},"ultra":{"title":"Ультра","amount":90000}}'
