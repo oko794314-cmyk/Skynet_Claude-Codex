@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+os.environ["SKYNET_ACCOUNT_SERVER"] = ""  # accounts on this machine: tests never touch the real project from home.json
 
 from skynet_core.config import Config
 from skynet_core.llm import Reply, ToolCall
