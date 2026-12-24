@@ -8,12 +8,9 @@ and the last reading is already the finished text. Measured numbers are in docs/
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import os
 import re
-import shutil
-import tarfile
 import threading
 import time
 from collections import deque
@@ -21,6 +18,8 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterator
 
 import numpy as np
+
+from .fetch import download
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ FILES = {
     "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
 }
 VAD = ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6")
-DISK_NEED = 900 * 2**20
+UNPACKED = 680 * 2**20
 IDLE_S = 30 * 60  # then the 1.3 GB of memory is given back
 
 # The model guesses the language from the sound, and on a word or two it guesses wrong: «ну» becomes "No". When the
@@ -51,62 +50,6 @@ def to_float(pcm: bytes) -> np.ndarray:
     return np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
 
 
-class _Counted:
-    """The download as a file for tarfile, which counts what has passed."""
-
-    def __init__(self, parts: Iterator[bytes], step: Callable[[int], None]) -> None:
-        self.parts, self.step, self.rest, self.got = parts, step, b"", 0
-
-    def read(self, n: int = -1) -> bytes:
-        while len(self.rest) < n:
-            part = next(self.parts, None)
-            if part is None:
-                break
-            self.got += len(part)
-            self.step(self.got)
-            self.rest += part
-        out, self.rest = self.rest[:n], self.rest[n:]
-        return out
-
-
-def download(folder: Path, archive: str, files: dict[str, str], need: int, step: Callable[[int], None],
-             single: dict[str, tuple[str, str]] | None = None) -> None:
-    """Puts `files` (name -> SHA-256) of a .tar.bz2 into the folder, and `single` files (address -> name, SHA-256).
-    The folder appears only when everything in it is whole. RuntimeError has a text for the person."""
-    import httpx
-
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(folder.parent).free < need:
-        raise RuntimeError(f"для моделі треба {need // 2**20} МБ вільного місця на диску")
-    new = folder.with_name(folder.name + ".new")
-    shutil.rmtree(new, ignore_errors=True)
-    new.mkdir()
-    single = single or {}
-    try:
-        with httpx.Client(follow_redirects=True, timeout=60) as http:
-            for url, (name, _) in single.items():
-                r = http.get(url)
-                r.raise_for_status()
-                (new / name).write_bytes(r.content)
-            with http.stream("GET", archive) as r:
-                r.raise_for_status()
-                # unpacked on the way: the archive itself never lies on the disk
-                with tarfile.open(fileobj=_Counted(r.iter_bytes(2**18), step), mode="r|bz2") as tar:  # type: ignore[arg-type]
-                    for m in tar:
-                        name = m.name.rsplit("/", 1)[-1]
-                        if name in files and m.isfile() and (src := tar.extractfile(m)):
-                            with (new / name).open("wb") as f:
-                                shutil.copyfileobj(src, f, 2**20)
-        for name, want in (*files.items(), *single.values()):
-            with (new / name).open("rb") as f:
-                if hashlib.file_digest(f, "sha256").hexdigest() != want:
-                    raise RuntimeError("модель завантажилась з помилкою, спробуй ще раз")
-        shutil.rmtree(folder, ignore_errors=True)
-        new.rename(folder)
-    finally:
-        shutil.rmtree(new, ignore_errors=True)
-
-
 class LocalModel:
     """One copy of the model for everybody who needs it. Loaded when first asked, dropped after half an hour of rest."""
 
@@ -118,6 +61,7 @@ class LocalModel:
         self._ears: dict[str, Any] = {}  # by language; '' hears any
         self._gate = asyncio.Lock()
         self._getting: dict[str, asyncio.Task[None]] = {}
+        self._over = threading.Event()  # Skynet is closing: the download stops and goes on from there next time
         self._read = threading.Lock()   # one reading at a time: two would only slow each other down
         self._used: dict[str, float] = {}
         self._rest: asyncio.Task[None] | None = None
@@ -158,6 +102,7 @@ class LocalModel:
                 self._rest = asyncio.create_task(self._let_go())
 
     async def close(self) -> None:
+        self._over.set()
         for t in self._getting.values():
             t.cancel()
         if self._rest:
@@ -194,7 +139,7 @@ class LocalModel:
             self.on_part()
 
     def _download(self, step: Callable[[int], None]) -> None:
-        download(self.folder, BASE + ARCHIVE, FILES, DISK_NEED, step, {BASE + VAD[0]: VAD})
+        download(self.folder, BASE + ARCHIVE, ARCHIVE_BYTES, FILES, UNPACKED, step, {BASE + VAD[0]: VAD}, self._over)
 
     # ---- reading ----
 

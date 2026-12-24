@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from .ears.local import download
+from .ears.fetch import download
 from .spoken import aloud
 
 log = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ FILES = {
     "unicode_indexer.bin": "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30",
     "voice.bin": "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
 }
-DISK_NEED = 300 * 2**20
+UNPACKED = 140 * 2**20
 IDLE_S = 30 * 60
 STEPS = 6       # more steps are slower, and by ear of the recognizer not clearer (docs/speech.md)
 LOUD = 0.1      # the model speaks quietly: every piece is brought to one level
@@ -67,6 +67,7 @@ class OwnVoice:
         self._tts: Any = None
         self._gate = asyncio.Lock()
         self._one = threading.Lock()
+        self._over = threading.Event()  # Skynet is closing
         self._used = 0.0
         self._rest: asyncio.Task[None] | None = None
         self._fetching: asyncio.Task[None] | None = None
@@ -92,7 +93,7 @@ class OwnVoice:
             self.part = min(0.99, got / ARCHIVE_BYTES)
 
         try:
-            await asyncio.to_thread(download, self.folder, ARCHIVE, FILES, DISK_NEED, step)
+            await asyncio.to_thread(download, self.folder, ARCHIVE, ARCHIVE_BYTES, FILES, UNPACKED, step, None, self._over)
         except RuntimeError as e:
             self.error = str(e)
         except Exception as e:  # noqa: BLE001 - network, disk and archive errors alike
@@ -102,6 +103,7 @@ class OwnVoice:
             self.part = None
 
     async def close(self) -> None:
+        self._over.set()
         for t in (self._rest, self._fetching):
             if t:
                 t.cancel()

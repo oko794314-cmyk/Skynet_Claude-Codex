@@ -93,9 +93,12 @@ export function composer(root, o) {
     hush();
     const before = ta.value.trim(), hint = ta.placeholder;
     const put = (text) => { ta.value = `${before} ${text}`.trim(); keep(); state(); grow(); ta.scrollTop = ta.scrollHeight; };
-    const over = () => { const then = rec?.then; rec = null; ta.placeholder = hint; box.classList.remove('thinking'); bars.forEach((b) => { b.style.scale = ''; }); state(); ta.focus(); then?.(); };
+    const over = () => { quiet(); const then = rec?.then; rec = null; ta.placeholder = hint; box.classList.remove('thinking'); bars.forEach((b) => { b.style.scale = ''; }); state(); ta.focus(); then?.(); };
+    let at = '';
+    const tell = () => { ta.placeholder = at === 'thinking' ? 'Дослуховую…' : ears.model.part == null ? 'Говори, слова з’являться тут' : `Завантажую модель мови, це один раз: ${Math.round(ears.model.part * 100)}%`; };
+    const quiet = on('ears', tell);
     rec = listen({
-      state: (st) => { ta.placeholder = st !== 'listening' ? 'Дослуховую…' : ears.model.part == null ? 'Говори, слова з’являться тут' : 'Завантажую модель мови, це один раз'; box.classList.toggle('thinking', st !== 'listening'); },
+      state: (st) => { at = st; tell(); box.classList.toggle('thinking', st !== 'listening'); },
       level: (v) => bars.forEach((b, i) => { b.style.scale = `1 ${Math.max(.18, Math.min(1, v * 9 * (1 - Math.abs(i - 2) * .22) * (.7 + Math.random() * .6)))}`; }),
       words: put,
       done: (text) => { if (text) put(text); over(); },
