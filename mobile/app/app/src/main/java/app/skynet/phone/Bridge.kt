@@ -82,7 +82,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
 
     private fun run(m: JSONObject, call: Call) {
         when (val what = m.getString("do")) {
-            "device" -> { call.ok(JSONObject().put("name", name()).put("version", home.packageManager.getPackageInfo(home.packageName, 0).versionName)); early?.let { early = null; web.postDelayed({ page?.postMessage(it.toString()) }, 1500) } }
+            "device" -> { call.ok(JSONObject().put("name", name()).put("id", Settings.Secure.getString(home.contentResolver, Settings.Secure.ANDROID_ID) ?: "").put("version", home.packageManager.getPackageInfo(home.packageName, 0).versionName)); early?.let { early = null; web.postDelayed({ page?.postMessage(it.toString()) }, 1500) } }
             "secret.get" -> call.later(order) { vault.read() }
             "secret.set" -> call.later(order) { vault.write(m.getString("value")); null }
             "http" -> call.later { net.ask(m) }

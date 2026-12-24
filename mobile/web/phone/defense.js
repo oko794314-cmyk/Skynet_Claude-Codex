@@ -113,7 +113,7 @@ export const defense = { mount(main) {
   main.onclick = async (e) => {
     const d = e.target.closest('[data-df]')?.dataset.df; if (!d) return;
     if (d === 'scan') { try { const text = await native('scan'); if (text) enter(text); } catch (x) { error = x.message; draw(); } }
-    else if (d === 'type') { const t = await ask('Код або посилання з комп’ютера', '', 'https://…/d#XXXX-XXXX', 'Під’єднати'); if (t) enter(t); }
+    else if (d === 'type') { const t = await ask('Код із комп’ютера', '', 'XXXX-XXXX', 'Увійти'); if (t) enter(t); }
     else if (d === 'cancel') { held = null; await back(); draw(); }
     else if (d === 'unlock') { if (await itsMe('Показати код Skynet Defense')) { open = true; draw(); } }
     else if (d === 'copy' && session.defense) navigator.clipboard.writeText(session.defense.code).then(() => toast('Код скопійовано'), () => {});

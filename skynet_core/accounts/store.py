@@ -76,8 +76,8 @@ def clean_email(email: str) -> str:
 
 def clean_password(password: str) -> str:
     password = str(password or "")
-    if len(password) < 10:
-        raise AccountError(400, "password", "Пароль має бути від 10 символів")
+    if len(password) < 8:
+        raise AccountError(400, "password", "Пароль має бути від 8 символів")
     if len(password) > 200:
         raise AccountError(400, "password", "Пароль задовгий")
     if len(set(password)) < 5 or re.fullmatch(r"(?i)(password|qwerty|skynet|пароль|йцукен)?\d*", password):

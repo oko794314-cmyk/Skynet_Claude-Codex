@@ -19,6 +19,8 @@ Computer = base.Pc
 
 
 class Phone:
+    number = ""  # what Android gives this app on this phone
+
     def __init__(self, name: str) -> None:
         self.dev = {"name": name, "kind": "phone"}
         self.state: dict = {"fire": {}}
@@ -27,7 +29,7 @@ class Phone:
         self.waiting: dict[int, asyncio.Future] = {}
 
     async def _start(self) -> None:
-        config = {"apiKey": "k", "databaseURL": f"{base.BASE}?ns={base.NS}", "emulator": base.AUTH}
+        config = {"apiKey": "k", "databaseURL": f"{base.BASE}?ns={base.NS}", "emulator": base.AUTH, "device": self.number}
         self.node = await asyncio.create_subprocess_exec("node", str(ROOT / "mobile/check/device.mjs"), "http://127.0.0.1:5005", json.dumps(config),
                                                          stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=2**24)
         self.reader = asyncio.create_task(self._read())
@@ -68,7 +70,36 @@ def mix(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(base, "Pc", device)
 
 
-@pytest.mark.parametrize("scenario", [base.test_account_from_letter_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
+@pytest.mark.parametrize("scenario", [base.test_password_is_enough_when_no_device_is_left, base.test_closed_in_the_middle_of_signing_up, base.test_old_rules_still_let_in_by_a_letter, base.test_account_from_start_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
                                       base.test_invite_by_qr, base.test_sync_between_devices, base.test_full_account_is_told_so], ids=lambda f: f.__name__[5:])
 def test_phone(mix: None, scenario) -> None:
     scenario()
+
+
+@base.emulator
+def test_the_same_phone_after_a_new_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        first = Phone("Телефон")
+        first.number = "a1b2c3d4e5f60718"
+        email = f"{secrets.token_hex(6)}@example.com"
+        who = {"email": email, "password": base.PASSWORD}
+        await first.go("POST", "register", {**who, "name": "Світ"})
+        await asyncio.sleep(4)
+        again = Phone("Телефон")
+        again.number = first.number
+        me = (await again.go("POST", "login", who))["me"]
+        assert me["profile"]["name"] == "Світ" and len(me["devices"]) == 1 and me["recovery_left"] == 8
+        await asyncio.sleep(4)
+        # somebody else's phone with the same password still waits for a «yes»
+        other = Phone("Телефон")
+        other.number = "ffffffffffffffff"
+        assert (await other.go("POST", "login", who))["pending"]
+        # a phone that was taken out does not come back this way
+        pc = Computer("ПК")
+        await base.let_in(again, pc, email)
+        gone = next(d["id"] for d in (await pc.go("GET", "me"))["devices"] if d["kind"] == "phone")
+        assert (await pc.go("POST", f"devices/{gone}/remove", {"password": base.PASSWORD}))["recovery_left"] == 8
+        third = Phone("Телефон")
+        third.number = first.number
+        assert (await third.go("POST", "login", who))["pending"]
+    base.run(go())

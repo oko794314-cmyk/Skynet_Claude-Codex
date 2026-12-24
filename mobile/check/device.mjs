@@ -24,5 +24,6 @@ const [site, config] = process.argv.slice(2), box = {}, fire = connect(site, JSO
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { i, method, path, body } = JSON.parse(line);
   const [status, data] = await fire.handle(method, path, body).catch((e) => [500, { error: { code: 'crash', message: e.stack } }]);
+  if (data?.recovery) data.recovery = await data.recovery;
   process.stdout.write(`${JSON.stringify({ i, status, data: data ?? null, state: box })}\n`);
 }).on('close', () => process.exit(0));

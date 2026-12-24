@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from cryptography.exceptions import InvalidTag
 
 from .crypto import clean_code, random_code, rolling
 from .e2e import Keys, b64, box_open, box_seal, invite_name, new_pair, recovery_open, recovery_parts, recovery_seal, unb64
@@ -242,6 +243,7 @@ class Fire:
             ("POST", "mail-code"): lambda: self.letter(b["email"]),
             ("POST", "register"): lambda: self.register(b["email"], b["password"], b.get("name", ""), b.get("device"), b.get("profile")),
             ("POST", "login"): lambda: self.login(b["email"], b["password"], b.get("device"), str(b.get("code") or ""), str(b.get("recovery") or ""), str(b.get("replace") or "")),
+            ("POST", "restart"): lambda: self.restart(b["email"], b["password"], b.get("name", ""), b.get("device")),
             ("POST", "google"): lambda: self.google(b["id_token"], b["refresh_token"], b.get("device")),
             ("POST", "google/finish"): lambda: self.google_finish(b["ticket"], b["password"], b.get("name", ""), b.get("device"), b.get("profile")),
             ("POST", "claim"): lambda: self.claim(b["code"], b.get("device")),
@@ -298,10 +300,19 @@ class Fire:
         email, password = clean_email(email), clean_password(password)
         clean_profile({"name": "", "avatar": ""}, profile or {})
         person = self.person(await self.auth("signUp", {"email": email, "password": password, "returnSecureToken": True}))
-        return await self._confirm(person, name, device, profile)
+        return await self.create(person, name, device, profile, password=password)
+
+    async def restart(self, email: str, password: str, name: str, device: Any) -> dict[str, Any]:
+        """Nobody is left in the account and nothing opens its data: the person starts it from an empty page."""
+        person = await self._password(clean_email(email), password)
+        try:
+            await self.db("DELETE", f"a/{person['uid']}", person)
+        except Denied:
+            raise AccountError(409, "busy", "В акаунті ще є пристрій. Увійди через нього або запасним кодом") from None
+        return await self.create(person, name, device, password=password)
 
     async def _confirm(self, person: dict[str, Any], name: str, device: Any, profile: Any) -> dict[str, Any]:
-        """The account appears after the person opens the link in the letter: nobody can take somebody else's address."""
+        """The base still has the rules from before 2026-12-24: there the account appears after the link in the letter is opened."""
         await self.auth("sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": await self.token(person)})
         return {**self._hold(why="letter", person=person, name=name, device=device, profile=profile, until=self.now() + LETTER_TTL),
                 "letter": True, "email": person["email"]}
@@ -316,21 +327,35 @@ class Fire:
         users = (await self.auth("lookup", {"idToken": await self.token(person)})).get("users") or [{}]
         return bool(users[0].get("emailVerified"))
 
-    async def create(self, person: dict[str, Any], name: str, device: Any, profile: Any = None, google: bool = False) -> dict[str, Any]:
+    async def create(self, person: dict[str, Any], name: str, device: Any, profile: Any = None, google: bool = False, password: str = "") -> dict[str, Any]:
         me, acc, key = await self.device(), person["uid"], secrets.token_bytes(32)
         keys, (private, public), (title, kind) = Keys(acc, key), new_pair(), clean_device(device)
         data = clean_profile({"name": "", "avatar": ""}, {**(profile or {}), "name": name or (profile or {}).get("name", "")})
         codes = [random_code(10) for _ in range(RECOVERY_CODES)]
         closed = dict(await asyncio.gather(*(asyncio.to_thread(recovery_seal, acc, c, key) for c in codes)))
-        await self.token(person, fresh=True)  # the old one does not know yet that the address is confirmed
+        await self.token(person, fresh=True)  # an old one does not know that the address was confirmed
         try:
             await self.db("PATCH", f"a/{acc}", person, {
                 "created": NOW, "pub": public, "card": keys.seal({"email": person["email"], "google": google}, "card"), **{f"recovery/{h}": v for h, v in closed.items()},
                 "profile": keys.seal(data, "profile", pack=True), "log": keys.seal([[self.now(), "created", ""], [self.now(), "device_added", title]], "log"),
                 "devices/1": self._row(keys, me["uid"], title, kind), "live/secret": keys.seal({"code": secrets.token_hex(20), "box": private}, "secret")})
         except Denied:
+            if not await self._confirmed(person):
+                return await self._confirm(person, name, device, profile)
             raise AccountError(409, "exists", "Акаунт із цією поштою вже є. Увійди в нього") from None
-        return {**await self._entered(acc, key, "1"), "recovery": [c[:5] + "-" + c[5:] for c in codes]}
+        out = await self._entered(acc, key, "1")
+        await self._keep(password)
+        return {**out, "recovery": [c[:5] + "-" + c[5:] for c in codes]}
+
+    async def _keep(self, password: str) -> None:
+        """The account key, closed with the password: when no device is left, the password alone brings the account back."""
+        if not password:
+            return
+        _, closed = await asyncio.to_thread(recovery_seal, self.state["acc"], "password/" + password[:200], unb64(self.state["key"]))
+        try:
+            await self.mine("PUT", "pass", closed)
+        except (Denied, AccountError):  # not a reason to refuse the person; a base with older rules has no such place
+            log.info("the password copy of the key was not saved")
 
     @staticmethod
     def _row(keys: Keys, uid: str, name: str, kind: str, **more: Any) -> dict[str, Any]:
@@ -356,28 +381,29 @@ class Fire:
         return self.person(await self.auth("signInWithPassword", {"email": email, "password": str(password or "")[:200], "returnSecureToken": True}))
 
     async def login(self, email: str, password: str, device: Any, code: str, recovery: str, replace: str) -> dict[str, Any]:
-        return await self._second_step(await self._password(clean_email(email), password), device, code, recovery, replace)
+        return await self._second_step(await self._password(clean_email(email), password), device, code, recovery, replace, password)
 
-    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "") -> dict[str, Any]:
+    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "", password: str = "") -> dict[str, Any]:
         acc, (name, kind), me = person["uid"], clean_device(device), await self.device()
         public, info, rows = await asyncio.gather(*(self.db("GET", f"a/{acc}/{x}", person) for x in ("pub", "info", "devices")))
         rows = table(rows)
         if (info or {}).get("frozen"):
             raise AccountError(403, "frozen", "Цей акаунт заблоковано")
-        if not public:  # registered with Firebase, but the letter was not opened or the program was closed at that moment
-            if await self._confirmed(person):
-                return await self.create(person, "", device)
-            return await self._confirm(person, "", device, None)
+        if not public:  # registered with Firebase, but the program was closed at that moment
+            return await self.create(person, "", device, password=password)
         slot = next((s for s in SLOTS if rows.get(s, {}).get("uid") == me["uid"]), "") or next((s for s in SLOTS if short(rows.get(s, {}).get("uid", "")) == replace), "") \
             or next((s for s in SLOTS if s not in rows), "")
         key = unb64(self.state["keys"].get(acc, ""))
-        if key:  # this device left the account by itself: the password is enough
+        if not key and not rows and password:  # every device has left: nobody to ask, and the password is enough
+            key = await self._by_password(acc, person, password)
+        if key:  # or this one left the account by itself
             if not slot:
                 raise self._full(Keys(acc, key), rows)
             try:
                 await self.db("PUT", f"a/{acc}/devices/{slot}", person, self._row(Keys(acc, key), me["uid"], name, kind))
                 out = await self._entered(acc, key, slot)
                 await self._note("device_added", name)
+                await self._keep(password)
                 return out
             except Denied:
                 self.state["keys"].pop(acc, None)  # it was taken out in the meantime
@@ -393,10 +419,12 @@ class Fire:
             await self.db("PATCH", f"a/{acc}", person, {f"devices/{slot}": self._row(Keys(acc, key), me["uid"], name, kind, via=entry), f"recovery/{entry}": None})
             out = await self._entered(acc, key, slot)
             await self._note("recovery_used", name)
+            await self._keep(password)
             return out
         if not rows:
             return {"need_recovery": True}
         held = await self._ask(person, public, name, kind, clean_code(code)[:20], replace)
+        self.waiting[held["id"]]["password"] = password
         if not code:
             return held
         for _ in range(25):  # a trusted device checks the code: only they know the secret it is made from
@@ -407,6 +435,14 @@ class Fire:
             if out["status"] != "pending":
                 raise AccountError(401, "bad_code", "Код не підійшов")
         raise AccountError(504, "nobody", "Код перевіряє твій інший пристрій. Відкрий на ньому Скайнета й спробуй ще раз")
+
+    async def _by_password(self, acc: str, person: dict[str, Any], password: str) -> bytes:
+        try:
+            closed = await self.db("GET", f"a/{acc}/pass", person)
+            lock = (await asyncio.to_thread(recovery_parts, acc, "password/" + str(password)[:200]))[1]
+            return recovery_open(acc, lock, closed) if closed else b""
+        except (Denied, InvalidTag):  # the password was changed by a letter: the copy opens with the old one
+            return b""
 
     async def _ask(self, person: dict[str, Any], public: str, name: str, kind: str, code: str, replace: str) -> dict[str, Any]:
         acc, me, (private, mine), number = person["uid"], await self.device(), new_pair(), secrets.randbelow(90) + 10
@@ -469,6 +505,7 @@ class Fire:
             await self.db("DELETE", held["path"].removesuffix("/answer") if held["why"] == "invite" else held["path"], self.state)
         except (Denied, AccountError):
             pass  # closed for this device alone, and useless by now
+        await self._keep(held.get("password", ""))
         return {"status": "approved", **out}
 
     # --- Google ---------------------------------------------------------
@@ -495,16 +532,17 @@ class Fire:
 
     # --- inside the account ---------------------------------------------
     async def me(self) -> dict[str, Any]:
-        rows, seen, card, profile, info, spare, created = await asyncio.gather(
-            *(self.mine("GET", x) for x in ("devices", "seen", "card", "profile", "info")), self.mine("GET", "recovery", shallow="true"), self.mine("GET", "created"))
+        rows, seen, card, profile, info, spare, created, secret = await asyncio.gather(
+            *(self.mine("GET", x) for x in ("devices", "seen", "card", "profile", "info")), self.mine("GET", "recovery", shallow="true"), self.mine("GET", "created"), self.mine("GET", "live/secret"))
         keys, info = self.keys, info or {}
+        spare = set(spare or {}) - set(keys.open(secret, "secret").get("back", {}).values())
         card, until = keys.open(card, "card"), float(info.get("until") or 0)  # in the console the date is typed as seconds or milliseconds
         until = until / 1000 if until > 1e11 else until
         active = bool(info.get("plan")) and until > self.now()
         return {"id": self.state["acc"], "email": card["email"], "email_ok": True, "google": bool(card.get("google")),
                 "profile": keys.open(profile, "profile", pack=True), "created": created / 1000,
                 "plan": {"title": str(info["plan"])[:30] if active else FREE, "until": until if active else None, "active": active},
-                "devices": self._devices(keys, table(rows), seen), "max_devices": MAX_DEVICES, "recovery_left": len(spare or {})}
+                "devices": self._devices(keys, table(rows), seen), "max_devices": MAX_DEVICES, "recovery_left": len(spare)}
 
     async def set_profile(self, patch: dict[str, Any]) -> dict[str, Any]:
         new = clean_profile(self.keys.open(await self.mine("GET", "profile"), "profile", pack=True), patch)
@@ -533,10 +571,12 @@ class Fire:
                 raise AccountError(403, "wrong", "Пароль не підійшов") from None
             raise
 
-    async def _new_secret(self) -> str:
-        """After a device is taken out, the codes it could still show must stop working."""
+    async def _new_secret(self, *gone: str) -> dict[str, Any]:
+        """After devices are taken out, the codes they could still show must stop working, and so must their own way back."""
         old = self.keys.open(await self.mine("GET", "live/secret"), "secret")
-        return self.keys.seal({**old, "code": secrets.token_hex(20)}, "secret")
+        back = old.get("back", {})  # device -> the name of its entry in `recovery` (a phone installs the app again)
+        return {"live/secret": self.keys.seal({**old, "code": secrets.token_hex(20), "back": {u: h for u, h in back.items() if u not in gone}}, "secret"),
+                **{f"recovery/{back[u]}": None for u in gone if u in back}}
 
     async def remove_device(self, device: str, password: str) -> dict[str, Any]:
         await self._again(password)
@@ -547,7 +587,7 @@ class Fire:
         uid = rows[slot]["uid"]
         name = self._devices(self.keys, {slot: rows[slot]})[0]["name"]
         await self.mine("PATCH", "", {f"devices/{slot}": None, f"seen/{slot}": None, f"known/{uid}": None, f"far/{uid}": None,
-                                      "live/secret": await self._new_secret(), "log": await self._log("device_removed", name)})
+                                      **await self._new_secret(uid), "log": await self._log("device_removed", name)})
         if uid == self.state["uid"]:
             self.forget(self.state["acc"])
             return {"ok": True, "signed_out": True}
@@ -572,14 +612,16 @@ class Fire:
         others = [s for s, d in rows.items() if d["uid"] != self.state["uid"]]
         await self.mine("PATCH", "", {**{f"devices/{s}": None for s in others}, **{f"seen/{s}": None for s in others}, **{f"known/{u}": None for u in known},
                                       **{f"far/{rows[s]['uid']}": None for s in others},
-                                      "live/ask": None, "live/secret": await self._new_secret(), "log": await self._log("password_changed")})
+                                      "live/ask": None, **await self._new_secret(*(rows[s]["uid"] for s in others), *(u for u in known if u != self.state["uid"])), "log": await self._log("password_changed")})
+        await self._keep(new)
         return await self.me()
 
     async def new_recovery(self, password: str) -> dict[str, Any]:
         await self._again(password)
         acc, key, codes = self.state["acc"], unb64(self.state["key"]), [random_code(10) for _ in range(RECOVERY_CODES)]
         closed = await asyncio.gather(*(asyncio.to_thread(recovery_seal, acc, c, key) for c in codes))
-        old = await self.mine("GET", "recovery", shallow="true") or {}
+        mine = self.keys.open(await self.mine("GET", "live/secret"), "secret").get("back", {}).values()
+        old = set(await self.mine("GET", "recovery", shallow="true") or {}) - set(mine)
         await self.mine("PATCH", "", {**{f"recovery/{h}": None for h in old}, **{f"recovery/{h}": v for h, v in closed}, "log": await self._log("recovery_new")})
         return {"recovery": [c[:5] + "-" + c[5:] for c in codes]}
 

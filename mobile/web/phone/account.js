@@ -6,7 +6,7 @@ import { connect } from './fire.js';
 
 const fail = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
 const OFF = () => fail(502, 'offline', 'Немає зв’язку. Перевір інтернет і чи ввімкнено комп’ютер');
-const WITH_DEVICE = new Set(['register', 'login', 'reset', 'claim', 'google/finish']);
+const WITH_DEVICE = new Set(['register', 'login', 'restart', 'reset', 'claim', 'google/finish']);
 let phone = { name: 'Телефон' }, fire = null, home = '', ours = null;
 
 export async function open() {
@@ -40,7 +40,7 @@ async function firebase() {
     a.site = { url: a.server, config }; await saveSecret();
   }
   if (!a.site.config) return null;
-  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, a.site.config, a, saveSecret); }
+  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, { ...a.site.config, device: phone.id }, a, saveSecret); }
   return fire;
 }
 async function print(email) {
@@ -82,7 +82,7 @@ export function readCode(text) {
 let old = null; // where the phone was signed in before a new code; comes back if the code does not work out
 /** Shows the code to its server. The key of the present account never goes to an address from a QR. */
 export async function join({ base, code }) {
-  if (!base) throw fail(400, 'server', 'Самого коду мало: наведи камеру на QR або встав посилання повністю');
+  if (!base) throw fail(400, 'server', 'Для цього акаунта наведи камеру на QR з комп’ютера');
   old = structuredClone(secret.account);
   if (base !== old.server) { fire?.quiet(); fire = null; secret.account = { server: base, token: '', known: old.known }; }
   else secret.account.token = '';

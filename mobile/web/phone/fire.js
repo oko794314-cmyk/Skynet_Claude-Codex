@@ -31,7 +31,7 @@ function cleanEmail(e) {
 }
 function cleanPassword(p) {
   p = String(p || '');
-  if (p.length < 10) throw new Refusal(400, 'password', 'Пароль має бути від 10 символів');
+  if (p.length < 8) throw new Refusal(400, 'password', 'Пароль має бути від 8 символів');
   if (p.length > 200) throw new Refusal(400, 'password', 'Пароль задовгий');
   if (new Set(p).size < 5 || /^(password|qwerty|skynet|пароль|йцукен)?\d*$/i.test(p)) throw new Refusal(400, 'password', 'Такий пароль легко вгадати. Візьми кілька слів або довшу фразу');
   return p;
@@ -123,6 +123,7 @@ export function connect(url, cfg, box, save) {
     return { pending: true, id, secret };
   }
   const isConfirmed = async (p) => !!(await auth('lookup', { idToken: await token(p) })).users?.[0]?.emailVerified;
+  // the base still has the rules from before 2026-12-24: there the account appears after the link in the letter is opened
   async function confirm(p, name, dev, profile) {
     await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) });
     return { ...hold({ why: 'letter', person: p, name, device: dev, profile, until: now() + LETTER }), letter: true, email: p.email };
@@ -130,22 +131,44 @@ export function connect(url, cfg, box, save) {
   async function register(b) {
     const email = cleanEmail(b.email), password = cleanPassword(b.password);
     cleanProfile({}, b.profile || {});
-    return confirm(person(await auth('signUp', { email, password, returnSecureToken: true })), b.name || '', b.device, b.profile);
+    return create(person(await auth('signUp', { email, password, returnSecureToken: true })), b.name || '', b.device, b.profile, password);
+  }
+  /** Nobody is left in the account and nothing opens its data: the person starts it from an empty page. */
+  async function restart(b) {
+    const p = await byPassword(cleanEmail(b.email), b.password);
+    try { await db('DELETE', `a/${p.uid}`, p); }
+    catch (e) { if (e instanceof Denied) throw new Refusal(409, 'busy', 'В акаунті ще є пристрій. Увійди через нього або запасним кодом'); throw e; }
+    return create(p, b.name || '', b.device, null, String(b.password));
   }
   const rowOf = async (k, uid, name, kind, more = {}) => ({ uid, name: await k.seal(name, `device/${uid}`), kind, at: NOW, ...more });
-  async function create(p, name, dev, profile = null) {
+  async function create(p, name, dev, profile = null, password = '') {
     const me = await device(), acc = p.uid, key = b64(random(32)), k = new Keys(acc, key), [priv, pub] = await newPair(), [title, kind] = cleanDevice(dev);
     const data = cleanProfile({ name: '', avatar: '' }, { ...(profile || {}), name: name || profile?.name || '' });
-    const codes = Array.from({ length: CODES }, () => randomCode(10)), closed = {};
-    for (const c of codes) { const [h, v] = await recoverySeal(acc, c, key); closed[`recovery/${h}`] = v; }
-    await token(p, true); // the old one does not know yet that the address is confirmed
+    await token(p, true); // an old one does not know that the address was confirmed
+    const first = randomCode(10), [entry, shut] = await recoverySeal(acc, first, key);
     try {
-      await db('PATCH', `a/${acc}`, p, { created: NOW, pub, card: await k.seal({ email: p.email, google: false }, 'card'), ...closed,
+      await db('PATCH', `a/${acc}`, p, { created: NOW, pub, card: await k.seal({ email: p.email, google: false }, 'card'), [`recovery/${entry}`]: shut,
         profile: await k.seal(data, 'profile', true), log: await k.seal([[now(), 'created', ''], [now(), 'device_added', title]], 'log'),
         'devices/1': await rowOf(k, me.uid, title, kind), 'live/secret': await k.seal({ code: hex(random(20)), box: priv }, 'secret') });
-    } catch (e) { if (e instanceof Denied) throw new Refusal(409, 'exists', 'Акаунт із цією поштою вже є. Увійди в нього'); throw e; }
-    return { ...await entered(acc, key, '1'), recovery: pretty(codes) };
+    } catch (e) { if (!(e instanceof Denied)) throw e; if (!await isConfirmed(p)) return confirm(p, name, dev, profile); throw new Refusal(409, 'exists', 'Акаунт із цією поштою вже є. Увійди в нього'); }
+    const out = await entered(acc, key, '1');
+    return { ...out, recovery: spares(CODES - 1).then((more) => { keep(password); return [...pretty([first]), ...more]; }) }; // a promise: a phone needs several seconds for them, and the person is in already
   }
+  /** The account key once more: closed with the password, for the time when no device is left, and with this phone's own number,
+      so that the same phone comes back with the password after the app was installed again. In the background: it is slow. */
+  async function keep(password) {
+    const { acc, key, uid } = st, own = cfg.device && `device/${cfg.device}`;
+    try { if (password) { const [, shut] = await recoverySeal(acc, `password/${password.slice(0, 200)}`, key); if (st.acc === acc) await mine('PUT', 'pass', shut); } } catch { /* older rules have no such place */ }
+    try {
+      if (!own || st.acc !== acc) return;
+      const [h, shut] = await recoverySeal(acc, own, key), old = await keys().open(await mine('GET', 'live/secret'), 'secret');
+      if (st.acc === acc) await mine('PATCH', '', { [`recovery/${h}`]: shut, 'live/secret': await keys().seal({ ...old, back: { ...Object.fromEntries(Object.entries(old.back || {}).filter(([, x]) => x !== h)), [uid]: h } }, 'secret') });
+    } catch { /* next time */ }
+  }
+  const opened = async (acc, p, path, words) => { // the account key from one of its closed copies, or nothing
+    const [h, lock] = await recoveryParts(acc, words), shut = await db('GET', `a/${acc}/${path || `recovery/${h}`}`, p).catch((e) => { if (e instanceof Denied) return null; throw e; });
+    return [shut ? await recoveryOpen(acc, lock, shut).catch(() => '') : '', h];
+  };
   async function entered(acc, key, slot) {
     quiet();
     Object.assign(st, { acc, key, slot }); st.keys[acc] = key; await save();
@@ -159,16 +182,17 @@ export function connect(url, cfg, box, save) {
     const p = await byPassword(cleanEmail(b.email), b.password), acc = p.uid, [name, kind] = cleanDevice(b.device), self = await device(), replace = String(b.replace || '');
     const [pub, info, raw] = await Promise.all(['pub', 'info', 'devices'].map((x) => db('GET', `a/${acc}/${x}`, p))), rows = table(raw);
     if (info?.frozen) throw new Refusal(403, 'frozen', 'Цей акаунт заблоковано');
-    if (!pub) return (await isConfirmed(p)) ? create(p, '', b.device) : confirm(p, '', b.device, null);
+    if (!pub) return create(p, '', b.device, null, String(b.password)); // registered with Firebase, but the app was closed at that moment
     let slot = SLOTS.find((s) => rows[s]?.uid === self.uid) || '';
     if (!slot && replace) for (const s of SLOTS) if (rows[s] && (await short(rows[s].uid)) === replace) slot = s;
     slot ||= SLOTS.find((s) => !rows[s]) || '';
     let key = st.keys[acc];
-    if (key) { // this device left the account by itself: the password is enough
+    if (!key && !Object.keys(rows).length) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`); // every device has left: nobody to ask, and the password is enough
+    if (key) { // or this one left the account by itself
       if (!slot) throw await full(new Keys(acc, key), rows);
       try {
         await db('PUT', `a/${acc}/devices/${slot}`, p, await rowOf(new Keys(acc, key), self.uid, name, kind));
-        const out = await entered(acc, key, slot); await note('device_added', name); return out;
+        const out = await entered(acc, key, slot); await note('device_added', name); keep(String(b.password)); return out;
       } catch (e) { if (!(e instanceof Denied)) throw e; delete st.keys[acc]; await save(); }
     }
     if (b.recovery) {
@@ -177,10 +201,21 @@ export function connect(url, cfg, box, save) {
       key = await recoveryOpen(acc, lock, shut);
       if (!slot) throw await full(new Keys(acc, key), rows);
       await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, key), self.uid, name, kind, { via: entry }), [`recovery/${entry}`]: null });
-      const out = await entered(acc, key, slot); await note('recovery_used', name); return out;
+      const out = await entered(acc, key, slot); await note('recovery_used', name); keep(String(b.password)); return out;
+    }
+    if (cfg.device && !b.code && Object.keys(rows).length) { // the same phone after the app was installed again: it takes its former place
+      const [mineKey, via] = await opened(acc, p, '', `device/${cfg.device}`);
+      if (mineKey) {
+        const was = (await devicesOf(new Keys(acc, mineKey), rows)).filter((d) => d.kind === kind && d.name === name).map((d) => d.id);
+        for (const s of SLOTS) if (rows[s] && was.includes(await short(rows[s].uid))) slot = s;
+        if (!slot) throw await full(new Keys(acc, mineKey), rows);
+        await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, mineKey), self.uid, name, kind, { via }), [`recovery/${via}`]: null });
+        const out = await entered(acc, mineKey, slot); await note('device_added', name); keep(String(b.password)); return out;
+      }
     }
     if (!Object.keys(rows).length) return { need_recovery: true };
     const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
+    waiting.get(held.id).password = String(b.password);
     if (!code) return held;
     for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
       await pause(1000);
@@ -229,6 +264,7 @@ export function connect(url, cfg, box, save) {
     if (a.no) return { status: 'denied' };
     const out = await entered(got.acc, got.key, got.slot);
     await db('DELETE', held.why === 'invite' ? held.path.replace(/\/answer$/, '') : held.path, st).catch(() => {}); // closed for this device alone, and useless by now
+    keep(held.password);
     return { status: 'approved', ...out };
   }
   async function claim(b) {
@@ -243,12 +279,12 @@ export function connect(url, cfg, box, save) {
 
   /* ---------- inside the account ---------- */
   async function me() {
-    const [rows, seen, card, profile, info, spare, created] = await Promise.all([mine('GET', 'devices'), mine('GET', 'seen'), mine('GET', 'card'), mine('GET', 'profile'), mine('GET', 'info'), mine('GET', 'recovery', undefined, { shallow: 'true' }), mine('GET', 'created')]);
-    const c = await keys().open(card, 'card'); let until = +info?.until || 0; if (until > 1e11) until /= 1000;
+    const [rows, seen, card, profile, info, spare, created, inner] = await Promise.all([mine('GET', 'devices'), mine('GET', 'seen'), mine('GET', 'card'), mine('GET', 'profile'), mine('GET', 'info'), mine('GET', 'recovery', undefined, { shallow: 'true' }), mine('GET', 'created'), mine('GET', 'live/secret')]);
+    const c = await keys().open(card, 'card'), ways = Object.values((await keys().open(inner, 'secret')).back || {}); let until = +info?.until || 0; if (until > 1e11) until /= 1000;
     const active = !!info?.plan && until > now();
     return { id: st.acc, email: c.email, email_ok: true, google: !!c.google, profile: await keys().open(profile, 'profile', true), created: created / 1000,
       plan: { title: active ? String(info.plan).slice(0, 30) : 'Безкоштовний', until: active ? until : null, active },
-      devices: await devicesOf(keys(), table(rows), seen), max_devices: MAX, recovery_left: Object.keys(spare || {}).length };
+      devices: await devicesOf(keys(), table(rows), seen), max_devices: MAX, recovery_left: Object.keys(spare || {}).filter((h) => !ways.includes(h)).length };
   }
   async function setProfile(patch) {
     const next = cleanProfile(await keys().open(await mine('GET', 'profile'), 'profile', true), patch);
@@ -264,14 +300,19 @@ export function connect(url, cfg, box, save) {
     const email = (await keys().open(await mine('GET', 'card'), 'card')).email;
     try { return await byPassword(email, password); } catch (e) { if (e.code === 'wrong') throw new Refusal(403, 'wrong', 'Пароль не підійшов'); throw e; }
   }
-  const newSecret = async () => keys().seal({ ...await keys().open(await mine('GET', 'live/secret'), 'secret'), code: hex(random(20)) }, 'secret');
+  /** After devices are taken out, the codes they could still show must stop working, and so must their own way back. */
+  async function newSecret(...gone) {
+    const old = await keys().open(await mine('GET', 'live/secret'), 'secret'), back = old.back || {}, put = {};
+    for (const u of gone) if (back[u]) { put[`recovery/${back[u]}`] = null; delete back[u]; }
+    return { ...put, 'live/secret': await keys().seal({ ...old, back, code: hex(random(20)) }, 'secret') };
+  }
   async function removeDevice(id, password) {
     await again(password);
     const rows = table(await mine('GET', 'devices')); let slot = '';
     for (const s of Object.keys(rows)) if ((await short(rows[s].uid)) === id) slot = s;
     if (!slot) throw new Refusal(404, 'device', 'Такого пристрою вже немає');
     const { uid } = rows[slot], [{ name }] = await devicesOf(keys(), { [slot]: rows[slot] });
-    await mine('PATCH', '', { [`devices/${slot}`]: null, [`seen/${slot}`]: null, [`known/${uid}`]: null, [`far/${uid}`]: null, 'live/secret': await newSecret(), log: await logged('device_removed', name) });
+    await mine('PATCH', '', { [`devices/${slot}`]: null, [`seen/${slot}`]: null, [`known/${uid}`]: null, [`far/${uid}`]: null, ...await newSecret(uid), log: await logged('device_removed', name) });
     if (uid === st.uid) { await forget(st.acc); return { ok: true, signed_out: true }; }
     return me();
   }
@@ -285,18 +326,23 @@ export function connect(url, cfg, box, save) {
   async function changePassword(was, next) {
     next = cleanPassword(next); const p = await again(was);
     await auth('update', { idToken: await token(p), password: next, returnSecureToken: true });
-    const rows = table(await mine('GET', 'devices')), known = (await mine('GET', 'known')) || {}, put = { 'live/ask': null, 'live/secret': await newSecret(), log: await logged('password_changed') };
+    const rows = table(await mine('GET', 'devices')), known = (await mine('GET', 'known')) || {}, put = { 'live/ask': null, ...await newSecret(...[...Object.values(rows).map((d) => d.uid), ...Object.keys(known)].filter((u) => u !== st.uid)), log: await logged('password_changed') };
     for (const [s, d] of Object.entries(rows)) if (d.uid !== st.uid) { put[`devices/${s}`] = null; put[`seen/${s}`] = null; put[`far/${d.uid}`] = null; }
     for (const u of Object.keys(known)) put[`known/${u}`] = null;
-    await mine('PATCH', '', put); return me();
+    await mine('PATCH', '', put); keep(next); return me();
+  }
+  async function spares(count, put = {}) {
+    const { acc, key } = st, codes = Array.from({ length: count }, () => randomCode(10));
+    for (const c of codes) { const [h, v] = await recoverySeal(acc, c, key); put[`recovery/${h}`] = v; }
+    if (st.acc !== acc) throw offline();
+    await mine('PATCH', '', put); return pretty(codes);
   }
   async function newRecovery(password) {
     await again(password);
-    const codes = Array.from({ length: CODES }, () => randomCode(10)), put = {};
-    for (const h of Object.keys((await mine('GET', 'recovery', undefined, { shallow: 'true' })) || {})) put[`recovery/${h}`] = null;
-    for (const c of codes) { const [h, v] = await recoverySeal(st.acc, c, st.key); put[`recovery/${h}`] = v; }
-    await mine('PATCH', '', { ...put, log: await logged('recovery_new') });
-    return { recovery: pretty(codes) };
+    const put = { log: await logged('recovery_new') };
+    const ways = Object.values((await keys().open(await mine('GET', 'live/secret'), 'secret')).back || {});
+    for (const h of Object.keys((await mine('GET', 'recovery', undefined, { shallow: 'true' })) || {})) if (!ways.includes(h)) put[`recovery/${h}`] = null;
+    return { recovery: await spares(CODES, put) };
   }
   async function erase(password) {
     const p = await again(password);
@@ -514,7 +560,7 @@ export function connect(url, cfg, box, save) {
   const OPEN = {
     'GET info': async () => ({ skynet: 'accounts', firebase: true, mail: true, letter: true, google: '', public_url: url }),
     'POST mail-code': async (b) => { try { await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: cleanEmail(b.email) }); } catch (e) { if (e.code !== 'wrong') throw e; } return { ok: true }; },
-    'POST register': register, 'POST login': login, 'POST claim': claim, 'POST wait': (b) => wait(b.id, b.secret),
+    'POST register': register, 'POST login': login, 'POST restart': restart, 'POST claim': claim, 'POST wait': (b) => wait(b.id, b.secret),
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),

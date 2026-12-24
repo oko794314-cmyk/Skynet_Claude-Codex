@@ -92,10 +92,7 @@ async def open_letter(email: str) -> None:
 
 async def newcomer(name: str = "ПК") -> tuple[Pc, str, dict]:
     pc, email = Pc(name), f"{secrets.token_hex(6)}@example.com"
-    held = await pc.go("POST", "register", {"email": email, "password": PASSWORD, "name": "Світлана"})
-    assert held["letter"] and (await pc.go("POST", "wait", held)) == {"status": "pending"}
-    await open_letter(email)
-    return pc, email, await pc.go("POST", "wait", held)
+    return pc, email, await pc.go("POST", "register", {"email": email, "password": PASSWORD, "name": "Світлана"})
 
 
 async def asked(owner: Pc) -> dict:
@@ -126,7 +123,27 @@ def run(coro) -> None:
 
 
 @emulator
-def test_account_from_letter_to_deletion() -> None:
+def test_old_rules_still_let_in_by_a_letter() -> None:
+    """Until the person pastes the new rules into the console, an account is made after the link in the letter."""
+    async def go() -> None:
+        rules, now = f"{BASE}/.settings/rules.json", (ROOT / "deploy/firebase/database.rules.json").read_text(encoding="utf-8")
+        old = now.replace("&&!root.child('a/'+$p+'/created').exists()", "&&auth.token.email_verified===true&&!root.child('a/'+$p+'/created').exists()")
+        assert old != now
+        async with httpx.AsyncClient(trust_env=False, headers={"Authorization": "Bearer owner"}, params={"ns": NS}) as http:
+            assert (await http.put(rules, content=old)).status_code == 200
+            try:
+                pc, email = Pc("ПК"), f"{secrets.token_hex(6)}@example.com"
+                held = await pc.go("POST", "register", {"email": email, "password": PASSWORD, "name": "Світлана"})
+                assert held["letter"] and (await pc.go("POST", "wait", held)) == {"status": "pending"}
+                await open_letter(email)
+                assert (await pc.go("POST", "wait", held))["me"]["email"] == email
+            finally:
+                assert (await http.put(rules, content=now)).status_code == 200
+    run(go())
+
+
+@emulator
+def test_account_from_start_to_deletion() -> None:
     async def go() -> None:
         pc, email, me = await newcomer()
         assert me["me"]["profile"]["name"] == "Світлана" and len(me["recovery"]) == 8 and me["me"]["recovery_left"] == 8
@@ -156,6 +173,50 @@ def test_account_from_letter_to_deletion() -> None:
         assert (await pc.go("GET", "events"))[0]["kind"] == "device_added"
         assert (await pc.go("POST", "delete", {"password": PASSWORD}))["signed_out"]
         assert (await pc.go("POST", "login", {"email": email, "password": PASSWORD}, ok=False))["code"] == "wrong"
+    run(go())
+
+
+@emulator
+def test_password_is_enough_when_no_device_is_left() -> None:
+    async def go() -> None:
+        pc, email, _ = await newcomer()
+        acc = pc.state["fire"]["acc"]
+        await pc.go("PATCH", "me", {"name": "Збережене"})
+        await asyncio.sleep(12 if hasattr(pc, "node") else 0)  # a phone closes the key with the password in the background
+        fresh = Pc("Новий")
+        assert (await fresh.go("POST", "login", {"email": email, "password": PASSWORD}))["pending"]  # a device is there: it is asked
+        async with httpx.AsyncClient(trust_env=False) as http:  # and the closed key is not given out, whoever knows the password
+            who = (await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword", params={"key": "k"}, json={"email": email, "password": PASSWORD, "returnSecureToken": True})).json()
+            look = {"ns": NS, "auth": who["idToken"]}
+            assert (await http.get(f"{BASE}/a/{acc}/pass.json", params=look)).status_code == 401
+            assert (await http.delete(f"{BASE}/a/{acc}.json", params=look)).status_code == 401
+            assert (await fresh.go("POST", "restart", {"email": email, "password": PASSWORD}, ok=False))["code"] == "busy"
+            await pc.go("POST", "logout")
+            assert (await http.get(f"{BASE}/a/{acc}/pass.json", params=look)).json()
+            got = await fresh.go("POST", "login", {"email": email, "password": PASSWORD})
+            assert got["me"]["profile"]["name"] == "Збережене" and got["me"]["recovery_left"] == 8
+            assert (await http.get(f"{BASE}/a/{acc}/pass.json", params=look)).status_code == 401
+            # a new password from a letter does not open the old copy: a recovery code or an empty page
+            await asyncio.sleep(3 if hasattr(pc, "node") else 0)
+            await fresh.go("POST", "logout")
+            await fresh.go("POST", "mail-code", {"email": email})
+            code = (await letters(email, "PASSWORD_RESET"))[-1]["oobCode"]
+            await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:resetPassword", params={"key": "k"}, json={"oobCode": code, "newPassword": "зовсім інша 77"})
+        third, now = Pc("Третій"), {"email": email, "password": "зовсім інша 77"}
+        assert (await third.go("POST", "login", now))["need_recovery"]
+        out = await third.go("POST", "restart", now)
+        assert out["me"]["profile"]["name"] == "" and len(out["recovery"]) == 8 and len(out["me"]["devices"]) == 1
+    run(go())
+
+
+@emulator
+def test_closed_in_the_middle_of_signing_up() -> None:
+    """Firebase knows the person, the base does not: signing in finishes what was begun."""
+    async def go() -> None:
+        email = f"{secrets.token_hex(6)}@example.com"
+        async with httpx.AsyncClient(trust_env=False) as http:
+            await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp", params={"key": "k"}, json={"email": email, "password": PASSWORD})
+        assert (await Pc("ПК").go("POST", "login", {"email": email, "password": PASSWORD}))["me"]["email"] == email
     run(go())
 
 
