@@ -127,3 +127,24 @@ def test_the_window_draft_id_is_not_kept(tmp_path):
     assert not saved["id"].startswith("new")
     store.save([{**saved, "id": "newold"}])
     assert not ScenarioService(store, JsonList(tmp_path / "h.json")).list()[0]["id"].startswith("new")
+
+
+def test_a_recorded_click_runs_only_for_the_person(monkeypatch):
+    import asyncio
+
+    from skynet_core import recorder
+    from skynet_core.scenarios.engine import Env, ScenarioEngine
+
+    done: list[object] = []
+    monkeypatch.setattr(recorder, "replay", done.append)
+    step = {"app": "store:калькулятор", "x": 1, "y": 2}
+    scn = {"author": "user", "nodes": [{"id": "n0", "type": "start"}, {"id": "n1", "type": "act:click", "params": {"value": json.dumps(step)}}],
+           "edges": [{"id": "e", "from": "n0", "port": "out", "to": "n1"}]}
+
+    async def call_tool(*_):
+        raise AssertionError("no tool is needed")
+
+    res = asyncio.run(ScenarioEngine(Env(call_tool=call_tool)).run(scn))
+    assert res.ok and done == [step]
+    res = asyncio.run(ScenarioEngine(Env(call_tool=call_tool)).run({**scn, "author": "agent"}))
+    assert not res.ok and done == [step]
