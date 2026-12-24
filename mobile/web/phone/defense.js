@@ -64,7 +64,7 @@ export const defense = { mount(main) {
   const page = $('.df', main);
 
   const outside = () => `<header class="ph"><div><h1>Зроби телефон ключем</h1><p>Хто б не входив у твій акаунт, спершу спитаю тут.</p></div></header>
-    <div class="df-hero"><i></i><i></i>${mascot(150)}<span>${icon('shield', 40, 1.7)}</span></div>
+    <div class="df-hero"><i></i><i></i>${mascot(100)}<span>${icon('shield', 28, 1.8)}</span></div>
     <ol class="df-steps"><li>На комп’ютері відкрий <b>Акаунт, Пристрої</b></li><li>Натисни <b>Додати пристрій</b>, з’явиться QR</li><li>Наведи на нього цю камеру</li></ol>
     <p class="err" role="alert">${esc(error)}</p>
     <button type="button" class="btn main df-go" data-df="scan">${icon('camera', 20)}Сканувати QR</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>`;

@@ -242,8 +242,9 @@ export function startShell(list) {
   drawSide();
   const bar = document.createElement('div');
   bar.id = 'bar';
-  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : []), ['notes', 'Нотатки', 'notebook-text']]
-    .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`;
+  // the phone has only the basics, so all of them fit here and there is no drawer
+  bar.innerHTML = [['home', 'Головна', 'house'], ['chat', 'Чат', 'message-square'], ...(host.phone ? [['morning', 'План', 'list-checks']] : []), ['notes', 'Нотатки', 'notebook-text'], ...(host.phone ? [['defense', NAMES.defense, 'shield']] : [])]
+    .map(([i, n, c]) => `<button type="button" data-go="${i}">${icon(c, 22)}<span>${n}</span></button>`).join('') + (host.phone ? '' : `<button type="button" id="more">${icon('menu', 22)}<span>Усе</span></button>`);
   document.body.append(bar);
   applyFold();
 
@@ -258,7 +259,7 @@ export function startShell(list) {
   // on the panel itself: it is redrawn whenever chats or settings change, and the button must survive that
   $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); });
   addEventListener('pointermove', (e) => { trail = [...trail.slice(-3), { x: e.clientX, y: e.clientY, t: performance.now() }]; }, { passive: true });
-  $('#more').onclick = () => document.body.classList.toggle('drawer');
+  if (!host.phone) $('#more').onclick = () => document.body.classList.toggle('drawer');
   $('#main').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('#main').scrollTop > 40), { passive: true });
   $('#veil').onclick = () => document.body.classList.remove('drawer');
 

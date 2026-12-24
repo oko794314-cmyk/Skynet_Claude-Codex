@@ -13,6 +13,7 @@ val phoneWeb by tasks.registering(Sync::class) {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE // the first one wins
     from(repo.resolve("mobile/web")) { into("www") }
     from(repo.resolve("skynet_core/accounts/home.txt")) { into("www/phone") } // appears after firebase.bat
+    from(repo.resolve("desktop/ui/ring.js")) { into("www") } // the settings share it with the quick menu window
     from(repo.resolve("desktop/ui/v2")) { into("www"); exclude("solo/**", "README.md") }
 }
 

@@ -101,7 +101,7 @@ globalThis.skynetPhone = {
   },
   /** Called once before the interface opens: takes away what only a computer has, adds Defense. */
   async dress(tabs) {
-    ['flows', 'plugins', 'modes', 'tidy', 'music', 'showonce', 'ears'].forEach((id) => delete tabs[id]);
+    ['flows', 'plugins', 'modes', 'tidy', 'music', 'showonce', 'ears', 'history', 'week', 'apps', 'capsule', 'memory'].forEach((id) => delete tabs[id]);
     const [{ WIDGETS }, { on, emit }, { timer }, { openTab }, { defense }] = await Promise.all([import('../tabs/home-widgets.js'), import('../core/lib.js'), import('../core/timer.js'), import('../core/shell.js'), import('./defense.js')]);
     ['pc', 'run', 'music'].forEach((id) => delete WIDGETS[id]);
     tabs.defense = defense;

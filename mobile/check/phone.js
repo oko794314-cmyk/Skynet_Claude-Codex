@@ -10,7 +10,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 function serve() {
   const s = http.createServer((q, r) => {
     const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
-    const file = [WEB, UI].map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
+    const file = (name === '/ring.js' ? [path.dirname(UI)] : [WEB, UI]).map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
     if (!file) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
   });
