@@ -35,6 +35,15 @@ OWN = ("skynet",)  # our own windows are not part of what is being shown
 SHELL = {"explorer": "Провідник", "searchhost": "", "startmenuexperiencehost": "", "shellexperiencehost": "", "lockapp": ""}
 
 
+FRAME = "applicationframehost"  # every Microsoft Store program's window belongs to this one process
+
+
+def identity(program: str, title: str) -> str:
+    """What tells one program from another: its file name, or for a Store program the title of its window."""
+    stem = program.lower().removesuffix(".exe")
+    return f"store:{title.strip().lower()}" if stem == FRAME else stem
+
+
 class Probe(Protocol):
     def window(self) -> tuple[str, str]: ...  # (program file path, window title)
     def down(self, vk: int) -> bool: ...
@@ -75,7 +84,7 @@ class WinProbe:
     def opened(self) -> set[str]:
         from skynet.tools.windows import windows
 
-        return {pname.lower().removesuffix(".exe") for _, _, pname in windows() if pname}
+        return {identity(pname, title) for _, title, pname in windows() if pname}
 
     def pointer(self) -> tuple[int, int, int, int]:
         from skynet.tools.windows import window_rect
@@ -90,7 +99,9 @@ class WinProbe:
         return point.x - left, point.y - top, right - left, bottom - top
 
     def down(self, vk: int) -> bool:
-        return bool(self.user.GetAsyncKeyState(vk) & 0x8000)
+        state = self.user.GetAsyncKeyState(vk)
+        # a mouse button also counts when it was pressed and let go between two looks (a tap on a touchpad)
+        return bool(state & (0x8001 if vk in BUTTONS.values() else 0x8000))
 
 
 class Recorder:
@@ -146,7 +157,7 @@ class Recorder:
             return {"supported": self.supported, "active": self.active, "since": self.since, "steps": list(self.steps)}
 
     def _loop(self, stop: threading.Event) -> None:
-        while not stop.wait(0.03):
+        while not stop.wait(0.015):
             if time.time() - self.since > LIMIT_S:
                 stop.set()
                 return
@@ -159,14 +170,15 @@ class Recorder:
         assert self.probe is not None
         path, title = self.probe.window()
         stem = Path(path.replace("\\", "/")).stem if path else ""
-        name = SHELL.get(stem.lower(), stem)
+        program = identity(stem, title) if stem else ""
+        name = title.strip() if stem.lower() == FRAME else SHELL.get(stem.lower(), stem)
         own = any(o in f"{stem} {title}".lower() for o in OWN) or _private(title)
-        if name and not own and path != self._app:
-            self._app = path
-            if stem.lower() not in self._open and stem.lower() not in SHELL:  # opened now, not just switched to
-                self._open.add(stem.lower())
+        if name and not own and program != self._app:
+            self._app = program
+            if program not in self._open and stem.lower() not in SHELL:  # opened now, not just switched to
+                self._open.add(program)
                 self._add({"kind": "app", "value": name, "path": path, "text": f"Відкрив {name}"})
-        self._mouse(stem, name, own)
+        self._mouse(program if stem.lower() == FRAME else stem, name, own)
         down = self.probe.down
         mods = [m for m, codes in MODS.items() if any(down(c) for c in codes)]
         chord = any(m in mods for m in ("ctrl", "alt", "win"))
@@ -242,12 +254,12 @@ def replay(step: dict[str, Any]) -> None:
 
     end_at = time.time() + 8  # a program that has just been started needs a moment for its window
     while True:
-        hwnd = next((h for h, _, pname in windows.windows() if pname.lower().removesuffix(".exe") == app.lower()), None)
+        hwnd = next((h for h, title, pname in windows.windows() if identity(pname, title) == app.lower()), None)
         if hwnd or time.time() > end_at:
             break
         time.sleep(0.3)
     if not hwnd:
-        raise RuntimeError(f"Не бачу вікна «{app}»")
+        raise RuntimeError(f"Не бачу вікна «{app.removeprefix('store:')}»")
     try:
         windows.focus(hwnd)
     except Exception as e:  # noqa: BLE001 - a private window is refused

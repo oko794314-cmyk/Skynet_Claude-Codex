@@ -88,3 +88,18 @@ def test_nothing_is_recorded_from_a_private_window():
     probe.keys = set()
     rec.tick()
     assert rec.stop() == []
+
+
+def test_a_store_program_is_known_by_its_window_title():
+    probe = Fake()
+    rec = Recorder(probe)
+    rec.start(run=False)
+    probe.win = (r"C:\Windows\System32\ApplicationFrameHost.exe", "Калькулятор")
+    rec.tick()
+    probe.keys = {0x01}
+    rec.tick()
+    probe.keys = set()
+    rec.tick()
+    steps = rec.stop()
+    assert [(s["kind"], s["value"]) for s in steps[:1]] == [("app", "Калькулятор")]
+    assert json.loads(steps[1]["value"])["app"] == "store:калькулятор"

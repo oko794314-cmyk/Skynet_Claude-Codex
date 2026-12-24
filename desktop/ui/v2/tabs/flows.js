@@ -122,7 +122,7 @@ export function mount(main) {
     if (p.kind === 'select') { const o = p.options.find((x) => Array.isArray(x) && x[0] === v); if (o) return o[1]; }
     if (n.type === 'act:timer') return `${v} хв`;
     if (n.type === 'wait') return `${v} с`;
-    if (n.type === 'act:click' || n.type === 'act:drag') { try { return JSON.parse(v).app.slice(0, 20); } catch { return ''; } }
+    if (n.type === 'act:click' || n.type === 'act:drag') { try { return JSON.parse(v).app.replace('store:', '').slice(0, 20); } catch { return ''; } }
     return String(v).replace(/^https?:\/\//, '').slice(0, 20);
   };
 
