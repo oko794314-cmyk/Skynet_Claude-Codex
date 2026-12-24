@@ -52,3 +52,11 @@ def test_app_and_pet_speak_the_same_words():
     assert sent >= {"say", "react", "conf", "mode", "hush"} and told >= {"hello", "press", "set", "today", "files"}
     assert not [w for w in sent if f'm.type === "{w}"' not in page]
     assert not [w for w in told if f"m.type === '{w}'" not in app]
+
+
+def test_screen_is_told_again_when_the_page_is_ready():
+    # сторінка вантажиться довше, ніж оболонка вперше описує екран: без повтору маскот чекав би руху миші
+    rust = (RUST / "pet.rs").read_text(encoding="utf-8")
+    back = rust.split('"pet_back" => {')[1].split('"pet_size"')[0]
+    assert "ANEW.store(true" in back and "ANEW.swap(false" in rust
+    assert _read("ui", "pet.html").rindex('desk("pet_back")') > _read("ui", "pet.html").index("pet = create(")

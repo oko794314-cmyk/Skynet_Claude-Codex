@@ -107,6 +107,8 @@ pub fn action(window: &tauri::WebviewWindow, action: &str, name: Option<&str>, o
             let _ = window.hide();
         }
         "pet_back" => {
+            // сторінка готова (або повернулась): розповісти їй про екран, навіть якщо там нічого не змінилось
+            ANEW.store(true, Ordering::SeqCst);
             let _ = window.show();
         }
         "pet_size" => {
@@ -123,6 +125,7 @@ pub fn action(window: &tauri::WebviewWindow, action: &str, name: Option<&str>, o
 }
 
 static EARS: AtomicBool = AtomicBool::new(false);
+static ANEW: AtomicBool = AtomicBool::new(false);
 
 /// Знаходить удари в гучності: різкий стрибок над середнім рівнем останніх секунд. Самого звуку тут немає.
 #[derive(Default)]
@@ -188,6 +191,9 @@ fn live(window: tauri::WebviewWindow, me: u64) {
         }
         if told.elapsed() > Duration::from_millis(if held { 40 } else { 85 }) {
             told = Instant::now();
+            if ANEW.swap(false, Ordering::SeqCst) {
+                last.clear();
+            }
             if let Some(json) = world(&app, &window, placed) {
                 if json != last {
                     let _ = window.eval(format!("window.__world&&window.__world({json})"));
