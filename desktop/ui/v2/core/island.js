@@ -87,6 +87,19 @@ function fit(isl) {
   frame.style.clipPath = `inset(0 ${Math.max(0, w - right - m)}px ${Math.max(0, frame.clientHeight - r.bottom - m)}px ${Math.max(0, r.left - m)}px round 0 0 36px 36px)`;
   document.body.classList.toggle('isle-open', open);
 }
+/** The island keeps its own design; inside the window it only takes the hue of the chosen background. */
+function dress() {
+  const doc = frame?.contentDocument; if (!doc?.head) return;
+  const css = getComputedStyle(document.documentElement), h = +css.getPropertyValue('--h') || 28, sat = +css.getPropertyValue('--sat') || 1;
+  const c = (s, l, a = 1) => `hsl(${h} ${(s * sat).toFixed(1)}% ${l}% / ${a})`;
+  let tag = doc.getElementById('sk-tint');
+  if (!tag) { tag = doc.createElement('style'); tag.id = 'sk-tint'; doc.head.append(tag); }
+  const vars = { '--glass': c(17, 9), '--glass-2': c(17, 12), '--glass-3': c(17, 15), '--glass-4': c(17, 19), '--island-top': c(17, 6.5), '--island-bot': c(17, 9.5),
+    '--cream': c(55, 91), '--cream-2': c(26, 77), '--cream-3': c(12, 60), '--line': c(100, 90, 0.1), '--sk-acc': css.getPropertyValue('--p') };
+  const lit = `linear-gradient(180deg,${css.getPropertyValue('--p1')},${css.getPropertyValue('--p2')})`;
+  tag.textContent = `:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}!important`).join(';')}}.island{border-color:${c(30, 32)}!important}.meta-r time,.seg .ind{background:${lit}!important}`;
+}
+on('scene', () => setTimeout(dress, 50));
 function place() {
   if (frame) return;
   frame = document.createElement('iframe');
@@ -100,7 +113,7 @@ function place() {
     new MutationObserver(() => setTimeout(() => frame && fit(isl), 80)).observe(frame.contentDocument.body, { attributes: true, attributeFilter: ['class'] });
     addEventListener('resize', () => frame && fit(isl));
     frame.contentWindow.addEventListener('transitionend', () => fit(isl));
-    all(); setTimeout(() => { all(); fit(isl); }, 600);
+    dress(); all(); setTimeout(() => { dress(); all(); fit(isl); }, 600);
   };
   document.body.append(frame);
   document.body.classList.add('own-isle');
