@@ -1,17 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Skynet</string>
-    <string name="scan">Наведи камеру на QR на екрані комп’ютера</string>
+    <string name="scan">Наведи на QR-код</string>
+    <string name="close">Закрити</string>
+    <string name="torch">Ліхтарик</string>
     <string name="old_webview">Онови «Android System WebView» у Google Play: ця версія застара для Скайнета</string>
     <string name="broken_webview">«Android System WebView» на цьому телефоні аварійно закривається. Онови його в Google Play і відкрий Скайнета ще раз</string>
     <string name="channel">Нагадування</string>
     <color name="night">#16110E</color>
     <color name="peach">#F0B486</color>
+    <color name="ink">#F7EDE2</color>
     <style name="Skynet" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:colorAccent">@color/peach</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+    <style name="Round">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/round</item>
+        <item name="android:scaleType">center</item>
     </style>
 </resources>

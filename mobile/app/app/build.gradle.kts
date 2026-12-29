@@ -14,6 +14,7 @@ val phoneWeb by tasks.registering(Sync::class) {
     from(repo.resolve("mobile/web")) { into("www") }
     from(repo.resolve("skynet_core/accounts/home.json")) { into("www/phone") } // where accounts live: the address and the public settings of our Firebase
     from(repo.resolve("desktop/ui/ring.js")) { into("www") } // the settings share it with the quick menu window
+    from(repo.resolve("desktop/ui")) { into("www"); include("skynet-snow.js", "skynet-snow-draw.js", "skynet-ornaments.js") } // winter, the same as on the computer
     from(repo.resolve("desktop/ui/v2")) { into("www"); exclude("solo/**", "README.md") }
 }
 
@@ -27,7 +28,7 @@ android {
         applicationId = "app.skynet.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
+        versionCode = 8
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

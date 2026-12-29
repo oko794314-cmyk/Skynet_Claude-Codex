@@ -48,7 +48,7 @@ class Phone:
     async def go(self, method: str, path: str, body: dict | None = None, query: str = "", ok: bool = True) -> dict:
         if not self.node:
             await self._start()
-        if path in ("register", "login", "claim"):
+        if path in ("register", "login", "claim", "by-letter"):
             body = {**(body or {}), "device": self.dev}
         i = id(answer := asyncio.get_running_loop().create_future())
         self.waiting[i] = answer
@@ -71,7 +71,7 @@ def mix(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(base, "Pc", device)
 
 
-@pytest.mark.parametrize("scenario", [base.test_password_is_enough_when_no_device_is_left, base.test_closed_in_the_middle_of_signing_up, base.test_old_rules_still_let_in_by_a_letter, base.test_account_from_start_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
+@pytest.mark.parametrize("scenario", [base.test_password_is_enough_when_no_device_is_left, base.test_the_only_device_is_lost, base.test_closed_in_the_middle_of_signing_up, base.test_old_rules_still_let_in_by_a_letter, base.test_account_from_start_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
                                       base.test_invite_by_qr, base.test_sync_between_devices, base.test_full_account_is_told_so], ids=lambda f: f.__name__[5:])
 def test_phone(mix: None, scenario) -> None:
     scenario()
@@ -103,4 +103,26 @@ def test_the_same_phone_after_a_new_install(monkeypatch: pytest.MonkeyPatch) -> 
         third = Phone("Телефон")
         third.number = first.number
         assert (await third.go("POST", "login", who))["pending"]
+    base.run(go())
+
+
+@base.emulator
+def test_the_same_phone_after_a_forgotten_password() -> None:
+    async def go() -> None:
+        first = Phone("Телефон")
+        first.number = "a1b2c3d4e5f60718"
+        email = f"{secrets.token_hex(6)}@example.com"
+        await first.go("POST", "register", {"email": email, "password": base.PASSWORD, "name": "Світ"})
+        await asyncio.sleep(4)
+        again = first
+        # it left and forgot its password: the letter and this very phone are enough
+        await again.go("POST", "logout")
+        await again.go("POST", "mail-code", {"email": email})
+        code = (await base.letters(email, "PASSWORD_RESET"))[-1]["oobCode"]
+        async with base.httpx.AsyncClient(trust_env=False) as http:
+            await http.post(f"{base.AUTH}/identitytoolkit.googleapis.com/v1/accounts:resetPassword", params={"key": "k"}, json={"oobCode": code, "newPassword": "зовсім інша 77"})
+        who = {"email": email, "password": "зовсім інша 77"}
+        again = Phone("Телефон")
+        again.number = first.number
+        assert (await again.go("POST", "login", who))["me"]["profile"]["name"] == "Світ"
     base.run(go())

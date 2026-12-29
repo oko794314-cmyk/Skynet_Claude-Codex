@@ -12,7 +12,7 @@ function serve(home) {
   const s = http.createServer((q, r) => {
     const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
     if (name === '/phone/home.json' && home) { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(home)); }
-    const file = (name === '/ring.js' ? [path.dirname(UI)] : [WEB, UI]).map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
+    const file = (['/ring.js', '/skynet-snow.js', '/skynet-snow-draw.js', '/skynet-ornaments.js'].includes(name) ? [path.dirname(UI)] : [WEB, UI]).map((d) => path.join(d, name)).find((f) => f.startsWith(ROOT) && fs.existsSync(f));
     if (!file) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
   });

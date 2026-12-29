@@ -6,7 +6,7 @@ import { connect } from './fire.js';
 
 const fail = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
 const OFF = () => fail(502, 'offline', 'Немає зв’язку. Перевір інтернет і чи ввімкнено комп’ютер');
-const WITH_DEVICE = new Set(['register', 'login', 'restart', 'reset', 'claim', 'google/finish']);
+const WITH_DEVICE = new Set(['register', 'login', 'restart', 'by-letter', 'reset', 'claim', 'google/finish']);
 let phone = { name: 'Телефон' }, fire = null, home = '', ours = null;
 
 export async function open() {

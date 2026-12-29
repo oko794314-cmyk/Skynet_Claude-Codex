@@ -243,6 +243,7 @@ class Fire:
             ("POST", "mail-code"): lambda: self.letter(b["email"]),
             ("POST", "register"): lambda: self.register(b["email"], b["password"], b.get("name", ""), b.get("device"), b.get("profile")),
             ("POST", "login"): lambda: self.login(b["email"], b["password"], b.get("device"), str(b.get("code") or ""), str(b.get("recovery") or ""), str(b.get("replace") or "")),
+            ("POST", "by-letter"): lambda: self.by_letter(b["email"], b["password"], b.get("device"), bool(b.get("send"))),
             ("POST", "restart"): lambda: self.restart(b["email"], b["password"], b.get("name", ""), b.get("device")),
             ("POST", "google"): lambda: self.google(b["id_token"], b["refresh_token"], b.get("device")),
             ("POST", "google/finish"): lambda: self.google_finish(b["ticket"], b["password"], b.get("name", ""), b.get("device"), b.get("profile")),
@@ -301,6 +302,15 @@ class Fire:
         clean_profile({"name": "", "avatar": ""}, profile or {})
         person = self.person(await self.auth("signUp", {"email": email, "password": password, "returnSecureToken": True}))
         return await self.create(person, name, device, profile, password=password)
+
+    async def by_letter(self, email: str, password: str, device: Any, send: bool) -> dict[str, Any]:
+        """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in."""
+        person = await self._password(clean_email(email), password)
+        if await self._confirmed(person):
+            return await self._second_step(person, device, password=password)
+        if send:
+            await self.auth("sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": await self.token(person)})
+        return {"letter_sent": True}
 
     async def restart(self, email: str, password: str, name: str, device: Any) -> dict[str, Any]:
         """Nobody is left in the account and nothing opens its data: the person starts it from an empty page."""
@@ -394,7 +404,9 @@ class Fire:
         slot = next((s for s in SLOTS if rows.get(s, {}).get("uid") == me["uid"]), "") or next((s for s in SLOTS if short(rows.get(s, {}).get("uid", "")) == replace), "") \
             or next((s for s in SLOTS if s not in rows), "")
         key = unb64(self.state["keys"].get(acc, ""))
-        if not key and not rows and password:  # every device has left: nobody to ask, and the password is enough
+        sure = len(rows) == 1 and await self._confirmed(person)
+        # every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
+        if not key and password and (not rows or sure):
             key = await self._by_password(acc, person, password)
         if key:  # or this one left the account by itself
             if not slot:
@@ -426,7 +438,7 @@ class Fire:
         held = await self._ask(person, public, name, kind, clean_code(code)[:20], replace)
         self.waiting[held["id"]]["password"] = password
         if not code:
-            return held
+            return {**held, "alone": len(rows) == 1, "sure": sure}
         for _ in range(25):  # a trusted device checks the code: only they know the secret it is made from
             await asyncio.sleep(1)
             out = await self.wait(held["id"], held["secret"])

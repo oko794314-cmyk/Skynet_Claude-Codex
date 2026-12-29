@@ -133,6 +133,13 @@ export function connect(url, cfg, box, save) {
     cleanProfile({}, b.profile || {});
     return create(person(await auth('signUp', { email, password, returnSecureToken: true })), b.name || '', b.device, b.profile, password);
   }
+  /** The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in. */
+  async function byLetter(b) {
+    const p = await byPassword(cleanEmail(b.email), b.password);
+    if (await isConfirmed(p)) return login(b);
+    if (b.send) await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) });
+    return { letter_sent: true };
+  }
   /** Nobody is left in the account and nothing opens its data: the person starts it from an empty page. */
   async function restart(b) {
     const p = await byPassword(cleanEmail(b.email), b.password);
@@ -188,7 +195,9 @@ export function connect(url, cfg, box, save) {
     if (!slot && replace) for (const s of SLOTS) if (rows[s] && (await short(rows[s].uid)) === replace) slot = s;
     slot ||= SLOTS.find((s) => !rows[s]) || '';
     let key = st.keys[acc];
-    if (!key && !Object.keys(rows).length) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`); // every device has left: nobody to ask, and the password is enough
+    const many = Object.keys(rows).length, sure = many === 1 && await isConfirmed(p);
+    // every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
+    if (!key && (!many || sure)) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`);
     if (key) { // or this one left the account by itself
       if (!slot) throw await full(new Keys(acc, key), rows);
       try {
@@ -204,7 +213,7 @@ export function connect(url, cfg, box, save) {
       await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, key), self.uid, name, kind, { via: entry }), [`recovery/${entry}`]: null });
       const out = await entered(acc, key, slot); await note('recovery_used', name); keep(String(b.password)); return out;
     }
-    if (cfg.device && !b.code && Object.keys(rows).length) { // the same phone after the app was installed again: it takes its former place
+    if (cfg.device && !b.code) { // the same phone after the app was installed again: it takes its former place
       const [mineKey, via] = await opened(acc, p, '', `device/${cfg.device}`);
       if (mineKey) {
         const was = (await devicesOf(new Keys(acc, mineKey), rows)).filter((d) => d.kind === kind && d.name === name).map((d) => d.id);
@@ -214,10 +223,10 @@ export function connect(url, cfg, box, save) {
         const out = await entered(acc, mineKey, slot); await note('device_added', name); keep(String(b.password)); return out;
       }
     }
-    if (!Object.keys(rows).length) return { need_recovery: true };
+    if (!many) return { need_recovery: true };
     const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
     waiting.get(held.id).password = String(b.password);
-    if (!code) return held;
+    if (!code) return { ...held, alone: many === 1, sure };
     for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
       await pause(1000);
       const out = await wait(held.id, held.secret);
@@ -561,7 +570,7 @@ export function connect(url, cfg, box, save) {
   const OPEN = {
     'GET info': async () => ({ skynet: 'accounts', firebase: true, mail: true, letter: true, google: '', public_url: url }),
     'POST mail-code': async (b) => { try { await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: cleanEmail(b.email) }); } catch (e) { if (e.code !== 'wrong') throw e; } return { ok: true }; },
-    'POST register': register, 'POST login': login, 'POST restart': restart, 'POST claim': claim, 'POST wait': (b) => wait(b.id, b.secret),
+    'POST register': register, 'POST login': login, 'POST restart': restart, 'POST by-letter': byLetter, 'POST claim': claim, 'POST wait': (b) => wait(b.id, b.secret),
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),

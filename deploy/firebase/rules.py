@@ -2,7 +2,8 @@
 
 Who is who. A person is a Firebase user with a password or Google (`$p`, also the account id). Every device is a Firebase
 user of its own (anonymous sign-in). While an account has a device, the password alone opens nothing but a request to be let
-in; the data belongs to the devices in the three slots. With no device left there is nobody to ask, and the password is enough. Run `python deploy/firebase/rules.py` after a change; `tests/test_fire.py` compares the two.
+in; the data belongs to the devices in the three slots. With no device left there is nobody to ask, and the password is enough;
+with a single one, perhaps lost, the password and a letter to the person's address are. Run `python deploy/firebase/rules.py` after a change; `tests/test_fire.py` compares the two.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ def build() -> dict:
     NEW = f"({PERSON} && !root.child('a/' + $p + '/created').exists())"
     was = "root.child('a/' + $p + '/{}')".format
     ALONE = f"({PERSON} && !{was('devices')}.exists() && {was('info/frozen')}.val() !== true)"  # every device has left
+    two = " || ".join(f"({was(f'devices/{x}')}.exists() && {was(f'devices/{y}')}.exists())" for x, y in ((1, 2), (1, 3), (2, 3)))
+    LETTER = f"({PERSON} && auth.token.email_verified === true && {was('info/frozen')}.val() !== true && !({two}))"  # one device at most, and the address is theirs
     # one item per write, and the counters have to agree with it: so the quota and the order of changes cannot be cheated
     REV, USED = f"({was('live/rev')}.isNumber() ? {was('live/rev')}.val() : 0)", f"({was('used')}.isNumber() ? {was('used')}.val() : 0)"
     TOP = f"({was('info/limit')}.isNumber() ? {was('info/limit')}.val() : {LIMIT})"
@@ -41,7 +44,7 @@ def build() -> dict:
     text = lambda n: STR.format(n)  # noqa: E731
     no = {".validate": False}
     account = {
-        ".read": T, ".write": f"!newData.exists() && ({T} || {ALONE})",  # below only what the person themselves may read, or a frozen device
+        ".read": T, ".write": f"!newData.exists() && ({T} || {ALONE} || {LETTER})",  # below only what the person themselves may read, or a frozen device
         "created": {".read": PERSON, ".write": NEW,
                     ".validate": "newData.val() === now && newData.parent().hasChildren(['pub', 'live', 'card', 'recovery']) && newData.parent().child('devices/1/uid').isString()"},
         # plan, until, limit, frozen: only by hand in the Firebase console
@@ -53,7 +56,7 @@ def build() -> dict:
         "devices": {
             ".read": PERSON,
             "$slot": {
-                ".write": f"{T} || {NEW} || ({ALONE} && newData.exists() && {was('pass')}.exists()) || ({PERSON} && newData.exists() && {was('info/frozen')}.val() !== true && ("
+                ".write": f"{T} || {NEW} || (({ALONE} || {LETTER}) && newData.exists() && {was('pass')}.exists()) || ({PERSON} && newData.exists() && {was('info/frozen')}.val() !== true && ("
                           "root.child('a/' + $p + '/known/' + newData.child('uid').val()).val() === true || "
                           "(newData.child('via').isString() && root.child('a/' + $p + '/recovery/' + newData.child('via').val()).exists() "
                           "&& !newData.parent().parent().child('recovery/' + newData.child('via').val()).exists())))",
@@ -72,8 +75,8 @@ def build() -> dict:
         # the account key, closed with a recovery code; its name is made from the same code, so without the code it is not found
         "recovery": {"$h": {".read": PERSON, ".write": f"{T} || {NEW} || ({PERSON} && !newData.exists())",
                                         ".validate": "$h.matches(/^[0-9a-f]{32}$/) && " + text(400)}},
-        # the account key, closed with the password: only for the case when no device is left in the account
-        "pass": {".read": ALONE, ".write": T, ".validate": text(400)},
+        # the account key, closed with the password: for the case when no device is left in the account, or the only one is lost
+        "pass": {".read": f"{ALONE} || {LETTER}", ".write": T, ".validate": text(400)},
         # not more than 12 requests in 15 minutes and not more often than once in 2 seconds
         "gate": {".read": PERSON, ".write": f"{PERSON} && {was('created')}.exists() && newData.exists()",
                  ".validate": "newData.child('at').val() === now && (!data.exists() || data.child('at').val() < now - 2000) && ("

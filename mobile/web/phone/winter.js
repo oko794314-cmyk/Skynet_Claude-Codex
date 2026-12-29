@@ -1,0 +1,60 @@
+// Winter on the phone: the same snow as over the desktop (ui/skynet-snow.js), and a string of lights with toys on Home.
+// It lies on the cards of Home and can be brushed off with a finger; elsewhere it falls behind the content, in the chat it rests.
+import { $, $$, on, calm } from '../core/lib.js';
+import { pref } from '../core/prefs.js';
+import { snowing } from '../core/snow.js';
+
+const TOYS = [['star', 13, 40], ['ball', 27, 62], ['gold', 87, 52]]; // which toy, how far along the string, its size
+const SAG = 34; // how low the string hangs, in px
+const HUES = ['#ffd98a', '#ff9d7a', '#c9a7ff', '#9fe0c4'];
+
+export const toysOn = () => pref('toys') && snowing('winter');
+/** The string under the first card of Home. */
+export function toys() {
+  if (!toysOn()) return '';
+  const y = (x) => 4 + SAG * 4 * (x / 100) * (1 - x / 100), { byId, url } = globalThis.SkynetOrnaments;
+  const lamps = Array.from({ length: 15 }, (_, i) => { const x = 3 + i * 6.7; return `<i style="left:${x}%;top:${y(x).toFixed(1)}px;--c:${HUES[i % 4]};--d:-${(i * 1.3 % 4).toFixed(1)}s"></i>`; }).join('');
+  const hang = TOYS.map(([id, x, size], i) => `<button type="button" tabindex="-1" data-toy style="left:${x}%;top:${(y(x) + 1).toFixed(1)}px;width:${size}px;--d:-${i * 1.4}s"><img src="${url(byId[id])}" alt=""></button>`).join('');
+  return `<div class="toys" aria-hidden="true"><svg viewBox="0 0 100 ${SAG + 8}" preserveAspectRatio="none"><path d="M0 4Q50 ${4 + SAG * 2} 100 4"/></svg>${lamps}${hang}</div>`;
+}
+document.addEventListener('click', (e) => { // a touched toy swings
+  const t = e.target.closest('[data-toy]'); if (!t || calm()) return;
+  t.firstElementChild.animate([0, 26, -20, 13, -8, 4, 0].map((a) => ({ rotate: `${a}deg` })), { duration: 1900, easing: 'ease-out' });
+  navigator.vibrate?.(8);
+});
+
+export function startWinter() {
+  const box = document.createElement('div'), html = document.documentElement;
+  box.id = 'snow'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<canvas></canvas><canvas></canvas>';
+  let show = null, tab = 'home', charging = false, soon = 0, keys = false;
+  /** The cards the snow lies on, by a number of their own. */
+  const cards = () => {
+    const list = tab === 'home' ? [['#bar', 3], ['.next', 1], ['.line', 2]] : [];
+    show.windows(list.flatMap(([q, id]) => { const r = $(q)?.getBoundingClientRect(); return r?.width ? [[id, r.x, r.y, r.width, r.height]] : []; }));
+  };
+  const later = () => { if (!show || box.hidden) return; clearTimeout(soon); soon = setTimeout(cards, 60); };
+  const sizes = new ResizeObserver(later);
+  function apply() {
+    const yes = snowing(pref('snow')) && !calm();
+    if (yes && !show) { document.body.append(box); show = globalThis.SkynetSnowDraw(...$$('canvas', box)); show.saving(!charging); }
+    box.hidden = !yes;
+    if (!show) return;
+    show.set({ amount: pref('snowAmount'), over: false });
+    box.classList.toggle('back', tab !== 'home');
+    box.classList.toggle('still', tab === 'chat' || keys);
+    show.rest(!yes || tab === 'chat' || keys || document.hidden);
+    sizes.disconnect(); if (tab === 'home') $$('.ph-home,.next,.line').forEach((x) => sizes.observe(x));
+    later();
+  }
+  on('tab', (id) => { tab = id; apply(); });
+  on('prefs', (k) => { if (['*', 'snow', 'snowAmount', 'motion'].includes(k)) apply(); });
+  document.addEventListener('visibilitychange', apply);
+  new MutationObserver(() => { const now = html.classList.contains('keys'); if (now !== keys) { keys = now; apply(); } }).observe(html, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('scroll', later, { capture: true, passive: true });
+  const brush = (p) => { if (show && tab === 'home' && !box.hidden) show.cursor(p.clientX, p.clientY); };
+  addEventListener('pointermove', brush, { passive: true });
+  addEventListener('touchmove', (e) => brush(e.touches[0]), { passive: true }); // while the page scrolls there are no pointer events
+  // 30 frames a second from the battery, 60 on the charger
+  navigator.getBattery?.().then((b) => { const look = () => { charging = b.charging; show?.saving(!charging); }; b.addEventListener('chargingchange', look); look(); }).catch(() => {});
+  apply();
+}

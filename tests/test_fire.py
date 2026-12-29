@@ -210,6 +210,28 @@ def test_password_is_enough_when_no_device_is_left() -> None:
 
 
 @emulator
+def test_the_only_device_is_lost() -> None:
+    """One device, and it is gone: the password and a letter let in. With two there is somebody to ask, and a letter changes nothing."""
+    async def go() -> None:
+        pc, email, _ = await newcomer()
+        who = {"email": email, "password": PASSWORD}
+        await pc.go("PATCH", "me", {"name": "Збережене"})
+        await asyncio.sleep(12 if hasattr(pc, "node") else 0)
+        fresh = Pc("Новий")
+        held = await fresh.go("POST", "login", who)
+        assert held["pending"] and held["alone"] and not held["sure"]
+        assert (await fresh.go("POST", "by-letter", {**who, "send": True}))["letter_sent"]
+        assert (await fresh.go("POST", "by-letter", who))["letter_sent"]  # not opened yet
+        async with httpx.AsyncClient(trust_env=False) as http:
+            await http.get((await letters(email, "VERIFY_EMAIL"))[-1]["oobLink"])
+        got = await fresh.go("POST", "by-letter", who)
+        assert got["me"]["profile"]["name"] == "Збережене" and len(got["me"]["devices"]) == 2
+        third = await Pc("Третій").go("POST", "by-letter", who)
+        assert third["pending"] and not third["alone"]
+    run(go())
+
+
+@emulator
 def test_closed_in_the_middle_of_signing_up() -> None:
     """Firebase knows the person, the base does not: signing in finishes what was begun."""
     async def go() -> None:
