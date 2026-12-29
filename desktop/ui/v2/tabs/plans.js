@@ -16,7 +16,7 @@ export const PLANS = [
 const day = (ms) => new Date(ms).toLocaleDateString('uk', { day: 'numeric', month: 'long' });
 const uah = (kop) => `${(kop / 100).toLocaleString('uk')} грн`;
 const spell = (id) => id.slice(0, 12).toUpperCase().match(/.{4}/g).join('-');
-const KIND = { tpm: 'ключ у чипі TPM на материнській платі', phone: 'ключ у захищеному сховищі телефона', soft: 'ключ у сховищі Windows: чипа TPM не видно' };
+const KIND = { tpm: 'Ключ у чипі TPM цього комп’ютера, дістати його звідти не можна', phone: 'Ключ у захищеному сховищі телефона, дістати його звідти не можна', soft: 'Чипа TPM не видно, тому ключ береже Windows' };
 
 /** Fills `box` with the present tariff. Returns a function that stops listening. */
 export function mountPlans(box) {
@@ -44,7 +44,7 @@ function choose() {
       }).join('')}</div>
         ${d.sub ? `<div class="row"><span>Наступна оплата<small>${uah(d.sub.amount)}, ${day(d.sub.next)}</small></span>${btn('Скасувати підписку', 'x', 'data-stop')}</div>` : ''}
         ${d.problem ? `<p class="err">${esc(d.problem)}</p>` : ''}
-        ${d.device.id ? `<p class="hwid">${icon('shield', 18)}<span>ID цього пристрою: <b>${spell(d.device.id)}</b><small>${KIND[d.device.kind] || ''}. Скопіювати його на інший не можна</small></span></p>` : ''}`;
+        ${d.device.id ? `<p class="hwid">${icon('shield', 18)}<span>ID цього пристрою: <b>${spell(d.device.id)}</b><small>${KIND[d.device.kind] || ''}</small></span></p>` : ''}`;
       const at = $('.pcard.on', b) || $$('.pcard', b)[1]; // on a phone the cards are swiped, the middle one first
       at.parentElement.scrollLeft = at.offsetLeft - (at.parentElement.clientWidth - at.clientWidth) / 2;
     };

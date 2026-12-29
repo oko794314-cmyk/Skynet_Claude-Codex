@@ -9,7 +9,7 @@
 .pcard{display:flex;flex-direction:column;gap:14px;padding:10px 10px 14px;border:1px solid var(--line);border-radius:26px;background:#1c1613;transition:translate .3s var(--ease),border-color .3s}
 .pcard:hover{translate:0 -4px;border-color:color-mix(in srgb,var(--c) 60%,var(--line))}.pcard.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
 .pcard .face{display:flex;flex-direction:column;min-height:190px;padding:16px 18px;border-radius:18px;background:center/cover;color:#fff6ea;text-shadow:0 2px 12px #000a}
-.pcard h3{font-size:26px;font-weight:700;letter-spacing:-.5px;margin:0}.pcard .face p{font-size:14px;margin:2px 0 0}
+.pcard .face h3{font-size:26px;font-weight:700;letter-spacing:-.5px;margin:0}.pcard .face p{font-size:14px;margin:2px 0 0}
 .pcard strong{display:flex;align-items:end;gap:8px;margin-top:auto;font-size:46px;line-height:1;letter-spacing:-2px}.pcard strong small{font-size:13px;line-height:1.3;font-weight:500;letter-spacing:0}
 .pcard ul{list-style:none;margin:0;padding:0 8px;display:grid;gap:9px;align-content:start;flex:1;font-size:14px;line-height:1.35}
 .pcard li{display:flex;gap:9px;align-items:start}.pcard li .ic{flex:none;margin-top:1px;color:var(--c)}.pcard li.no{color:var(--dim)}.pcard li.no .ic{color:var(--dim)}
