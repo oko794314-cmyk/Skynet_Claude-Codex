@@ -1,7 +1,7 @@
 """«Покажи раз»: watch what the person does, so it can be repeated as a scenario.
 
 Written down: a program the person opens during the recording (not the ones already open), mouse clicks and drags
-(where inside that program's window), key combinations with Ctrl, Alt or Win, Enter, Esc and Tab, and when each
+(where inside that program's window; on the taskbar, the desktop or the Start menu, where on the screen), key combinations with Ctrl, Alt or Win, Enter, Esc and Tab, and when each
 happened, so that the pauses can be repeated. Typed letters are never read, so passwords and messages cannot end
 up here; windows with keys, passwords or a bank are left out altogether.
 Nothing is recorded unless the person pressed «Почати запис», and it stops by itself.
@@ -35,6 +35,9 @@ OWN = ("skynet",)  # our own windows are not part of what is being shown
 SHELL = {"explorer": "Провідник", "searchhost": "", "startmenuexperiencehost": "", "shellexperiencehost": "", "lockapp": ""}
 
 
+SCREEN = "screen"  # a click that belongs to no program's window: the taskbar, the desktop, the Start menu
+SURFACES = ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow")
+LAUNCH_S = 6.0  # clicks on those surfaces this shortly before a program appears are how it was opened
 FRAME = "applicationframehost"  # every Microsoft Store program's window belongs to this one process
 
 
@@ -48,7 +51,18 @@ class Probe(Protocol):
     def window(self) -> tuple[str, str]: ...  # (program file path, window title)
     def down(self, vk: int) -> bool: ...
     def opened(self) -> set[str]: ...  # programs that already have a window
-    def pointer(self) -> tuple[int, int, int, int]: ...  # cursor x, y inside the front window, and its width, height
+    def cursor(self) -> tuple[int, int]: ...  # where the mouse is on the screen
+    def under(self) -> tuple[str, str, int, int]: ...  # the program under the mouse, its title, and its window's left and top
+
+
+def _sharp() -> None:
+    """Real pixels on every monitor, so that what was recorded and where the mouse goes are the same thing at 125 %."""
+    import ctypes
+
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - already set
+        pass
 
 
 class WinProbe:
@@ -56,6 +70,7 @@ class WinProbe:
         import ctypes
         from ctypes import wintypes
 
+        _sharp()
         self.ctypes, self.wintypes = ctypes, wintypes
         self.user = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
@@ -63,8 +78,10 @@ class WinProbe:
         self.kernel.OpenProcess.restype = wintypes.HANDLE
 
     def window(self) -> tuple[str, str]:
+        return self._about(self.user.GetForegroundWindow())
+
+    def _about(self, hwnd: Any) -> tuple[str, str]:
         c, w = self.ctypes, self.wintypes
-        hwnd = self.user.GetForegroundWindow()
         if not hwnd:
             return "", ""
         title = c.create_unicode_buffer(200)
@@ -81,22 +98,33 @@ class WinProbe:
         finally:
             self.kernel.CloseHandle(w.HANDLE(handle))
 
+    def cursor(self) -> tuple[int, int]:
+        point = self.wintypes.POINT()
+        self.user.GetCursorPos(self.ctypes.byref(point))
+        return point.x, point.y
+
+    def under(self) -> tuple[str, str, int, int]:
+        from skynet.tools.windows import window_rect
+
+        hwnd = window_at(*self.cursor())
+        if not hwnd:
+            return "", "", 0, 0
+        kind = self.ctypes.create_unicode_buffer(64)
+        self.user.GetClassNameW(self.wintypes.HWND(hwnd), kind, 64)
+        if kind.value in SURFACES:
+            return SCREEN, "на екрані", 0, 0
+        path, title = self._about(hwnd)
+        stem = Path(path.replace("\\", "/")).stem if path else ""
+        if not stem or "skynet" in f"{stem} {title}".lower() or _private(title):
+            return "", "", 0, 0
+        left, top, _, _ = window_rect(hwnd)
+        name = title.strip() if stem.lower() == FRAME else stem
+        return identity(stem, title) if stem.lower() == FRAME else stem, name, left, top
+
     def opened(self) -> set[str]:
         from skynet.tools.windows import windows
 
         return {identity(pname, title) for _, title, pname in windows() if pname}
-
-    def pointer(self) -> tuple[int, int, int, int]:
-        from skynet.tools.windows import window_rect
-
-        c, w = self.ctypes, self.wintypes
-        point = w.POINT()
-        self.user.GetCursorPos(c.byref(point))
-        hwnd = self.user.GetForegroundWindow()
-        if not hwnd:
-            return point.x, point.y, 0, 0
-        left, top, right, bottom = window_rect(hwnd)
-        return point.x - left, point.y - top, right - left, bottom - top
 
     def down(self, vk: int) -> bool:
         state = self.user.GetAsyncKeyState(vk)
@@ -115,7 +143,7 @@ class Recorder:
         self._app = ""
         self._held: set[str] = set()
         self._open: set[str] = set()
-        self._press: dict[str, tuple[int, int, str, float] | None] = {}
+        self._press: dict[str, tuple[int, int, int, int, str, str, float] | None] = {}
 
     @property
     def supported(self) -> bool:
@@ -177,8 +205,9 @@ class Recorder:
             self._app = program
             if program not in self._open and stem.lower() not in SHELL:  # opened now, not just switched to
                 self._open.add(program)
+                self._forget_launch()
                 self._add({"kind": "app", "value": name, "path": path, "text": f"Відкрив {name}"})
-        self._mouse(program if stem.lower() == FRAME else stem, name, own)
+        self._mouse()
         down = self.probe.down
         mods = [m for m, codes in MODS.items() if any(down(c) for c in codes)]
         chord = any(m in mods for m in ("ctrl", "alt", "win"))
@@ -194,25 +223,28 @@ class Recorder:
             self._add({"kind": "keys", "value": combo, "text": f"Натиснув {combo.title()}"})
         self._held = pressed
 
-    def _mouse(self, app: str, name: str, own: bool) -> None:
+    def _mouse(self) -> None:
         """A button is written down when it is let go: a click, a double click or a drag."""
         assert self.probe is not None
         for button, code in BUTTONS.items():
             held = self.probe.down(code)
             start = self._press.get(button)
             if held and start is None:
-                x, y, w, h = self.probe.pointer()
-                inside = not own and app and 0 <= x <= w and 0 <= y <= h
-                self._press[button] = (x, y, app if inside else "", time.time())
+                # the window under the mouse, not the front one: the press itself is what brings it to the front
+                where, name, left, top = self.probe.under()
+                sx, sy = self.probe.cursor()
+                self._press[button] = (sx, sy, sx - left, sy - top, where, name, time.time())
             elif not held and start is not None:
                 self._press[button] = None
-                x, y, where, at = start
-                if not where or where != app:
+                sx, sy, x, y, where, name, at = start
+                if not where:
                     continue
-                x2, y2, _, _ = self.probe.pointer()
+                now_x, now_y = self.probe.cursor()
+                x2, y2 = x + now_x - sx, y + now_y - sy
                 spot: dict[str, Any] = {"app": where, "x": x, "y": y, "button": button}
+                place = name if where == SCREEN else f"у {name}"
                 if abs(x2 - x) > DRAG_PX or abs(y2 - y) > DRAG_PX:
-                    self._add({"kind": "drag", "value": json.dumps({**spot, "x2": x2, "y2": y2}), "text": f"Перетягнув у {name}"}, at)
+                    self._add({"kind": "drag", "value": json.dumps({**spot, "x2": x2, "y2": y2}), "text": f"Перетягнув {place}"}, at)
                     continue
                 with self._lock:
                     last = self.steps[-1] if self.steps else None
@@ -220,9 +252,16 @@ class Recorder:
                         was = json.loads(last["value"])
                         if was["app"] == where and was["button"] == button and abs(was["x"] - x) <= DRAG_PX and abs(was["y"] - y) <= DRAG_PX:
                             last["value"] = json.dumps({**was, "double": True})
-                            last["text"] = f"Двічі клацнув у {name}"
+                            last["text"] = f"Двічі клацнув {place}"
                             continue
-                self._add({"kind": "click", "value": json.dumps(spot), "text": f"Клацнув{' правою' if button == 'right' else ''} у {name}"}, at)
+                self._add({"kind": "click", "value": json.dumps(spot), "text": f"Клацнув{' правою' if button == 'right' else ''} {place}"}, at)
+
+    def _forget_launch(self) -> None:
+        """A program that was opened from the taskbar or the Start menu is replayed by opening it, not by those clicks
+        (the icons move around), so doing both would open it twice."""
+        with self._lock:
+            while self.steps and time.time() - self.steps[-1]["at"] < LAUNCH_S and self.steps[-1]["kind"] == "click" and json.loads(self.steps[-1]["value"])["app"] == SCREEN:
+                self.steps.pop()
 
     def _add(self, step: dict[str, Any], at: float | None = None) -> None:
         with self._lock:
@@ -249,38 +288,72 @@ def replay(step: dict[str, Any]) -> None:
     if sys.platform != "win32":
         raise RuntimeError("Клацати мишкою можна лише на Windows")
     import ctypes
+    from ctypes import wintypes
 
     from skynet.tools import windows
 
-    end_at = time.time() + 8  # a program that has just been started needs a moment for its window
-    while True:
-        hwnd = next((h for h, title, pname in windows.windows() if identity(pname, title) == app.lower()), None)
-        if hwnd or time.time() > end_at:
-            break
-        time.sleep(0.3)
-    if not hwnd:
-        raise RuntimeError(f"Не бачу вікна «{app.removeprefix('store:')}»")
-    try:
-        windows.focus(hwnd)
-    except Exception as e:  # noqa: BLE001 - a private window is refused
-        raise RuntimeError(str(e)) from None
-    left, top, right, bottom = windows.window_rect(hwnd)
-    if not all(0 <= x <= right - left and 0 <= y <= bottom - top for x, y in [spot, *([end] if end else [])]):
-        raise RuntimeError(f"Вікно «{app}» стало меншим, це місце вже поза ним")
+    _sharp()
     u = ctypes.windll.user32  # type: ignore[attr-defined]
+    points = [spot, *([end] if end else [])]
+    if app == SCREEN:
+        left, top = 0, 0
+    else:
+        end_at = time.time() + 8  # a program that has just been started needs a moment for its window
+        while True:
+            hwnd = next((h for h, title, pname in windows.windows() if identity(pname, title) == app.lower()), None)
+            if hwnd or time.time() > end_at:
+                break
+            time.sleep(0.3)
+        if not hwnd:
+            raise RuntimeError(f"Не бачу вікна «{app.removeprefix('store:')}»")
+        try:
+            windows.focus(hwnd)
+        except Exception as e:  # noqa: BLE001 - a private window is refused
+            raise RuntimeError(str(e)) from None
+        left, top, right, bottom = windows.window_rect(hwnd)
+        if not all(0 <= x <= right - left and 0 <= y <= bottom - top for x, y in points):
+            raise RuntimeError(f"Вікно «{app}» стало меншим, це місце вже поза ним")
     press_flag, release_flag = {"left": (0x02, 0x04), "right": (0x08, 0x10), "middle": (0x20, 0x40)}[button]
-    u.SetCursorPos(left + spot[0], top + spot[1])
-    time.sleep(0.05)
+    _glide(u, left + spot[0], top + spot[1])
+    if app == SCREEN:
+        title = ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(wintypes.HWND(window_at(left + spot[0], top + spot[1])), title, 200)
+        if _private(title.value):
+            raise RuntimeError("Там зараз особисте вікно, не клацаю")
     u.mouse_event(press_flag, 0, 0, 0, 0)
     if end:
-        for i in range(1, 11):
-            u.SetCursorPos(left + spot[0] + (end[0] - spot[0]) * i // 10, top + spot[1] + (end[1] - spot[1]) * i // 10)
-            time.sleep(0.02)
+        _glide(u, left + end[0], top + end[1])
     u.mouse_event(release_flag, 0, 0, 0, 0)
     if step.get("double"):
         time.sleep(0.08)
         u.mouse_event(press_flag, 0, 0, 0, 0)
         u.mouse_event(release_flag, 0, 0, 0, 0)
+
+
+def window_at(x: int, y: int) -> int:
+    """The top-level window at a point of the screen (Windows)."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.WinDLL("user32")  # type: ignore[attr-defined]
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    hwnd = u.WindowFromPoint(wintypes.POINT(x, y))
+    return int((u.GetAncestor(hwnd, 2) if hwnd else 0) or 0)
+
+
+def _glide(u: Any, x: int, y: int, seconds: float = 0.35) -> None:
+    """Moves the mouse there the way a hand does, so the person sees what is being done."""
+    from ctypes import byref, wintypes
+
+    start = wintypes.POINT()
+    u.GetCursorPos(byref(start))
+    for i in range(1, 25):
+        k = i / 24
+        k = k * k * (3 - 2 * k)  # gentle start and stop
+        u.SetCursorPos(round(start.x + (x - start.x) * k), round(start.y + (y - start.y) * k))
+        time.sleep(seconds / 24)
+    time.sleep(0.05)
 
 
 def press(combo: str) -> None:

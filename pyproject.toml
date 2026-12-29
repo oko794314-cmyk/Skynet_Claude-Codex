@@ -9,7 +9,7 @@ description = "Skynet core: autonomous text agent (plan -> act -> check -> retry
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "litellm>=1.50",
+    "litellm>=1.90,<1.91",  # newer ones carry a 90 MB Rust library and need boto3: twice the installer for nothing we use
     "mcp>=2.4,<3",
     "icalendar>=6",
     "recurring-ical-events>=3",

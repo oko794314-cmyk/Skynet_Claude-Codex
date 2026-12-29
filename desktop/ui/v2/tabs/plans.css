@@ -1,14 +1,14 @@
 /* tariffs in «Акаунт» (tabs/plans.js) */
-.tariff{width:100%;display:flex;align-items:end;justify-content:space-between;gap:12px;min-height:132px;padding:18px 20px;border:1px solid var(--line);border-radius:26px;background:#1a1512 center/cover;color:#fff6ea;text-align:left;cursor:pointer;position:relative;overflow:hidden;box-shadow:0 18px 44px #0006;transition:translate .25s var(--ease),border-color .25s}
-.tariff::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0d0a08d9,#0d0a0870 60%,#0d0a0840)}
+.tariff{width:100%;display:flex;align-items:end;justify-content:space-between;gap:12px;min-height:132px;padding:18px 20px;border:1px solid var(--line);border-radius:26px;background:hsl(calc(var(--h) - 6) calc(18.2% * var(--sat)) 8.6%) center/cover;color:hsl(calc(var(--h) + 6) calc(100% * var(--sat)) 95.9%);text-align:left;cursor:pointer;position:relative;overflow:hidden;box-shadow:0 18px 44px #0006;transition:translate .25s var(--ease),border-color .25s}
+.tariff::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,hsl(calc(var(--h) - 4) calc(23.8% * var(--sat)) 4.1% / 0.851),hsl(calc(var(--h) - 4) calc(23.8% * var(--sat)) 4.1% / 0.439) 60%,hsl(calc(var(--h) - 4) calc(23.8% * var(--sat)) 4.1% / 0.251))}
 .tariff:hover{translate:0 -2px;border-color:var(--c)}
-.tariff>*{position:relative}.tariff span{display:grid;gap:2px}.tariff small,.tariff em{font-size:13px;font-style:normal;color:#e9dccb}.tariff b{font-size:30px;line-height:1.15;letter-spacing:-.6px}
+.tariff>*{position:relative}.tariff span{display:grid;gap:2px}.tariff small,.tariff em{font-size:13px;font-style:normal;color:hsl(calc(var(--h) + 6) calc(40.5% * var(--sat)) 85.5%)}.tariff b{font-size:30px;line-height:1.15;letter-spacing:-.6px}
 .tariff i{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:600;font-size:14px;padding:10px 12px 10px 16px;border-radius:20px;background:var(--c);color:var(--on);white-space:nowrap}
 .sheet.plans{width:min(980px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
 .passes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding-block:4px}
-.pcard{display:flex;flex-direction:column;gap:14px;padding:10px 10px 14px;border:1px solid var(--line);border-radius:26px;background:#1c1613;transition:translate .3s var(--ease),border-color .3s}
+.pcard{display:flex;flex-direction:column;gap:14px;padding:10px 10px 14px;border:1px solid var(--line);border-radius:26px;background:hsl(calc(var(--h) - 8) calc(19.1% * var(--sat)) 9.2%);transition:translate .3s var(--ease),border-color .3s}
 .pcard:hover{translate:0 -4px;border-color:color-mix(in srgb,var(--c) 60%,var(--line))}.pcard.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
-.pcard .face{display:flex;flex-direction:column;min-height:190px;padding:16px 18px;border-radius:18px;background:center/cover;color:#fff6ea;text-shadow:0 2px 12px #000a}
+.pcard .face{display:flex;flex-direction:column;min-height:190px;padding:16px 18px;border-radius:18px;background:center/cover;color:hsl(calc(var(--h) + 6) calc(100% * var(--sat)) 95.9%);text-shadow:0 2px 12px #000a}
 .pcard .face h3{font-size:26px;font-weight:700;letter-spacing:-.5px;margin:0}.pcard .face p{font-size:14px;margin:2px 0 0}
 .pcard strong{display:flex;align-items:end;gap:8px;margin-top:auto;font-size:46px;line-height:1;letter-spacing:-2px}.pcard strong small{font-size:13px;line-height:1.3;font-weight:500;letter-spacing:0}
 .pcard ul{list-style:none;margin:0;padding:0 8px;display:grid;gap:9px;align-content:start;flex:1;font-size:14px;line-height:1.35}

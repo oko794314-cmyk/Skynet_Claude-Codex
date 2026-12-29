@@ -12,6 +12,7 @@ class Fake:
         self.keys: set[int] = set()
         self.already: set[str] = set()
         self.at = (10, 20)
+        self.shell = False
 
     def window(self):
         return self.win
@@ -22,8 +23,22 @@ class Fake:
     def opened(self):
         return self.already
 
-    def pointer(self):
-        return (*self.at, 800, 600)
+
+    def cursor(self):
+        return self.at
+
+    def under(self):
+        if self.shell:
+            return "screen", "на екрані", 0, 0
+        from pathlib import PureWindowsPath
+
+        from skynet_core.recorder import FRAME, identity
+
+        path, title = self.win
+        stem = PureWindowsPath(path).stem
+        if "skynet" in f"{stem} {title}".lower() or "keepass" in stem.lower():
+            return "", "", 0, 0
+        return (identity(stem, title), title, 0, 0) if stem.lower() == FRAME else (stem, stem, 0, 0)
 
 
 def test_records_programs_and_shortcuts_but_no_typing():
@@ -148,3 +163,28 @@ def test_a_recorded_click_runs_only_for_the_person(monkeypatch):
     assert res.ok and done == [step]
     res = asyncio.run(ScenarioEngine(Env(call_tool=call_tool)).run({**scn, "author": "agent"}))
     assert not res.ok and done == [step]
+
+
+def test_clicks_on_the_screen_are_kept_but_not_those_that_open_a_program():
+    probe = Fake()
+    rec = Recorder(probe)
+    rec.start(run=False)
+
+    def click():
+        probe.keys = {0x01}
+        rec.tick()
+        probe.keys = set()
+        rec.tick()
+
+    probe.shell = True
+    click()  # an icon on the desktop that opens nothing new
+    time.sleep(0.01)
+    rec.steps[0]["at"] -= 60
+    probe.at = (500, 1060)
+    click()  # the taskbar...
+    probe.shell = False
+    probe.win = (r"C:\Apps\chrome.exe", "Пошта")
+    rec.tick()  # ...opens the browser
+    steps = rec.stop()
+    assert [s["kind"] for s in steps] == ["click", "app"]
+    assert json.loads(steps[0]["value"]) == {"app": "screen", "x": 10, "y": 20, "button": "left"}
