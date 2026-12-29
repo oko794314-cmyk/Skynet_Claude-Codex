@@ -7,6 +7,7 @@ import { emit } from '../core/lib.js';
 import { pushProfile, session, v1 } from '../core/session.js';
 import { mountCloud } from './cloud.js';
 import { mountSpend } from './spend.js';
+import { mountPlans } from './plans.js';
 
 export const profile = {
   get: () => ({ name: host.real ? 'Я' : 'Svat', nick: host.real ? '' : 'svat', bio: host.real ? '' : 'Роблю свого Скайнета', colour: '#bba0dc', photo: '', back: 'dyuny', ...store.get('profile', {}) }),
@@ -20,7 +21,7 @@ export const account = { mount(main) {
     const p = profile.get(), was = $$('details.more', main).map((d) => d.open);
     main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2>${p.nick ? `<p>@${esc(p.nick)}</p>` : ''}<small>${esc(p.bio)}</small><span class="pq" role="button" tabindex="0" aria-label="QR-код">${icon('qr-code', 34, 1.6)}<span class="pq-big"></span></span></div><div class="rear"></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає: на звороті тариф і пристрої.</p></div>
       <div class="right">${head('Акаунт')}
-      <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Реєстрація, вхід і пристрої працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div>'}</div>
+      <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Реєстрація, вхід і пристрої працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div><div class="tariff-spot"></div>'}</div>
       <details class="box more"><summary><b>Оформити перепустку</b><small>фото, ім’я, фон, стрічка</small></summary><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></details>
       <details class="box more"><summary><b>Витрати моделей</b><small>скільки токенів пішло</small></summary><div class="spending"></div></details></div></div>`;
     $$('details.more', main).forEach((d, i) => { d.open = !!was[i]; });
@@ -29,7 +30,8 @@ export const account = { mount(main) {
     rear();
     mountSpend($('.spending', main));
     stopCloud?.(); stopCloud = null;
-    if (host.real) stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
+    if (!host.real) stopCloud = mountPlans($('.tariff-spot', main));
+    else stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
   }
   /* The code unfolds on hover. A real one-time code is asked for only then: it lives two minutes. */
   function passQr(p) {

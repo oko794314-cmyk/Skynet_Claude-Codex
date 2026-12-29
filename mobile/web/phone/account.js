@@ -40,7 +40,7 @@ async function firebase() {
     a.site = { url: a.server, config }; await saveSecret();
   }
   if (!a.site.config) return null;
-  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, { ...a.site.config, device: phone.id }, a, saveSecret); }
+  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, { ...a.site.config, device: phone.id, pay: a.server === home ? ours.pay : '' }, a, saveSecret); }
   return fire;
 }
 async function print(email) {

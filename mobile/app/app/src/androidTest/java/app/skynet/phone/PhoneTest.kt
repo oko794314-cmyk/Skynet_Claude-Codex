@@ -32,6 +32,14 @@ class PhoneTest {
         file.delete()
     }
 
+    @Test fun hardwareKeyIsTheSameAndSigns() {
+        val a = Hardware.prove("skynet|test|", 1)
+        val b = Hardware.prove("skynet|test|", 2)
+        assertEquals(a.getString("id"), b.getString("id"))
+        val pub = java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(android.util.Base64.decode(b.getString("pub"), 0)))
+        assertEquals(true, java.security.Signature.getInstance("SHA256withECDSA").run { initVerify(pub); update("skynet|test|2".toByteArray()); verify(android.util.Base64.decode(b.getString("sig"), 0)) })
+    }
+
     @Test fun plainHttpIsRefused() {
         assertThrows(IOException::class.java) { Net().ask(JSONObject().put("url", "http://example.com")) }
     }

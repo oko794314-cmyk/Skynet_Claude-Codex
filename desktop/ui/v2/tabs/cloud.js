@@ -7,6 +7,7 @@ import { session, call, v1, refresh, entered, watch } from '../core/session.js';
 import { cloud, syncNow, takeAll } from '../core/cloud-sync.js';
 import { mountPeek } from './peek.js';
 import { guard, easy } from '../core/guard.js';
+import { mountPlans } from './plans.js';
 
 const HERE = host.phone ? 'телефоні' : 'комп’ютері';
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
@@ -49,7 +50,7 @@ function codes(list) {
 }
 
 export function mountCloud(box, localName) {
-  let far = false, mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
+  let stopPlans = () => {}, far = false, mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '';
   let peek = null, clock = 0;
   const signed = async (d) => { guard.right(); await peek?.happy(); hold = null; turn++; entered(d); Promise.resolve(d.recovery).then((list) => list && codes(list), () => refresh()); }; // on a phone the codes come a little later
 
@@ -251,8 +252,8 @@ export function mountCloud(box, localName) {
 
   function inside() {
     const me = session.me; if (!me) return '';
-    const until = me.plan.active ? `до ${new Date(me.plan.until * 1000).toLocaleDateString('uk')}` : 'без тарифу';
-    return `<div class="box"><div class="row">${icon('user-round', 26)}<span><b>${esc(me.email)}</b><small>${esc(me.plan.title)}, ${until}</small></span></div></div>
+    return `<div class="box"><div class="row">${icon('user-round', 26)}<span><b>${esc(me.email)}</b></span></div></div>
+      <div class="tariff-spot"></div>
       <div class="box devices"><h3>Твої пристрої: ${me.devices.length} з ${me.max_devices}</h3>${me.devices.map((d) => `<div class="row">${icon(KIND[d.kind] || 'monitor', 22)}<span>${esc(d.name)}<small>${d.current ? 'цей пристрій' : `був ${new Date(d.seen * 1000).toLocaleDateString('uk')}`}</small></span>${d.current ? '' : `<button type="button" class="round" data-rm="${esc(d.id)}" aria-label="Прибрати ${esc(d.name)}">${icon('x', 17)}</button>`}</div>`).join('')}
         ${btn('Додати пристрій', 'plus', 'data-acc="add"', true)}
         <p class="muted">${icon('shield', 15)} Skynet Defense увімкнено. Коли хтось входить у твій акаунт з нового пристрою, тут спливе запитання. Без твого «так» він не зайде.</p></div>
@@ -286,6 +287,7 @@ export function mountCloud(box, localName) {
       shown = state;
       $('.who-box', box).innerHTML = !session.ready ? '<div class="box"><p class="muted">Питаю ядро про акаунт…</p></div>' : session.signed ? inside() : '<div class="box gate"></div>';
       $$('details.more', box).forEach((d, i) => { d.open = !!open[i]; });
+      stopPlans(); stopPlans = $('.tariff-spot', box) ? mountPlans($('.tariff-spot', box)) : () => {};
       if (session.ready && !session.signed) gate(session.problem);
     }
     ring(); saved();
@@ -327,7 +329,7 @@ export function mountCloud(box, localName) {
   const offs = [on('session', draw), on('defense', () => { if (alive) ring(); }), on('synced', () => { if (alive) saved(); })];
   watch(true);
   draw(); refresh();
-  return () => { alive = false; turn++; peek?.off(); clearTimeout(clock); watch(false); offs.forEach((f) => f()); box.onclick = box.onchange = null; };
+  return () => { alive = false; turn++; peek?.off(); clearTimeout(clock); watch(false); stopPlans(); offs.forEach((f) => f()); box.onclick = box.onchange = null; };
 }
 
 /** The first thing a new copy asks: make an account or sign in. «Пізніше» is one press away. */

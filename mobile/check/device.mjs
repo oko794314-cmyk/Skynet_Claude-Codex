@@ -1,13 +1,16 @@
 // The phone's own Firebase client (web/phone/fire.js) run by Node, one JSON line in and one out, so that
 // tests/test_phone_fire.py can put it through the same tests as the computer's client.
 import { createInterface } from 'node:readline';
+import { createHash, createSign, generateKeyPairSync } from 'node:crypto';
 
 const send = (m) => globalThis.skynetNative.onmessage({ data: JSON.stringify(m) }), streams = new Map();
+const chip = generateKeyPairSync('ec', { namedCurve: 'P-256' }), pub = chip.publicKey.export({ type: 'spki', format: 'der' });
 globalThis.skynetTest = true;
 globalThis.skynetNative = {
   async postMessage(text) {
-    const { n, do: what, url, method, headers, body, id } = JSON.parse(text);
+    const { n, do: what, url, method, headers, body, id, text: said, at } = JSON.parse(text);
     if (what === 'http.stop') { streams.get(id)?.abort(); return send({ n, ok: true, value: null }); }
+    if (what === 'hardware') return send({ n, ok: true, value: { id: createHash('sha256').update(pub).digest('hex').slice(0, 32), kind: 'phone', at, pub: pub.toString('base64'), sig: createSign('SHA256').update(said + at).sign(chip.privateKey, 'base64') } });
     const c = new AbortController();
     try {
       const r = await fetch(url, { method, headers, body, redirect: 'manual', signal: c.signal });
