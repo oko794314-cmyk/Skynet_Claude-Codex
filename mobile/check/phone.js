@@ -69,7 +69,7 @@ async function openPhone(browser, address, phone = {}) {
   await page.addInitScript(() => {
     globalThis.skynetTest = true;
     globalThis.skynetNative = { postMessage: (t) => globalThis.toPhone(t), onmessage: null };
-    document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--sat', '28px'); document.documentElement.style.setProperty('--sab', '16px'); });
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--safe-top', '28px'); document.documentElement.style.setProperty('--safe-low', '16px'); });
   });
   await page.goto(address);
   await page.waitForFunction(() => document.querySelector('#main')?.children.length && document.querySelector('#boot').hidden, null, { timeout: 15000 });

@@ -150,7 +150,7 @@ class MainActivity : FragmentActivity() {
     fun dress() {
         walker.inset(bar.first, bar.second)
         web.evaluateJavascript(
-            "(d=>{d.style.setProperty('--sat','${safe[0]}px');d.style.setProperty('--sab','${safe[1]}px');d.classList.toggle('keys',$keyboard)})(document.documentElement)", null)
+            "(d=>{d.style.setProperty('--safe-top','${safe[0]}px');d.style.setProperty('--safe-low','${safe[1]}px');d.classList.toggle('keys',$keyboard)})(document.documentElement)", null)
     }
 
     /** One question at a time: Android drops the second one asked while the first is on the screen. */
