@@ -226,6 +226,7 @@ def test_the_only_device_is_lost() -> None:
             await http.get((await letters(email, "VERIFY_EMAIL"))[-1]["oobLink"])
         got = await fresh.go("POST", "by-letter", who)
         assert got["me"]["profile"]["name"] == "Збережене" and len(got["me"]["devices"]) == 2
+        assert not (await fresh.go("GET", "defense"))["requests"]  # it does not ask itself
         third = await Pc("Третій").go("POST", "by-letter", who)
         assert third["pending"] and not third["alone"]
     run(go())

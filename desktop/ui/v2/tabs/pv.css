@@ -147,8 +147,8 @@
 
 /* account */
 .cloud{display:flex;flex-direction:column;gap:14px}.cloud .who-box{display:flex;flex-direction:column;gap:14px}
-.gate{position:relative;margin-top:118px}.gate h3{margin:0}
-.peek{position:absolute;left:50%;bottom:100%;width:148px;height:122px;margin-left:-74px;overflow:hidden;pointer-events:none;animation:peek .6s var(--jelly) backwards}@keyframes peek{from{transform:translateY(100%);clip-path:inset(0 0 100%)}}
+.gate{position:relative;margin-top:118px}.gate h3{margin:0}.gate>p{margin-bottom:8px}
+.peek{position:absolute;left:50%;bottom:100%;width:148px;height:122px;margin-left:-74px;clip-path:inset(-40px 0 0);pointer-events:none;animation:peek .6s var(--jelly) backwards}@keyframes peek{from{transform:translateY(100%);clip-path:inset(-40px 0 100%)}}
 .peek i{position:absolute;inset:0 0 auto;height:148px;background:url(../peek.webp) 60% 0/600% 400%;transition:translate .2s var(--ease)}.peek i.up{translate:0 -26px}
 .gate .btn.main:disabled{font-variant-numeric:tabular-nums}
 .gate form,.sheet form{display:flex;flex-direction:column;gap:10px}

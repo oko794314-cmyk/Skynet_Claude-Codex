@@ -136,7 +136,11 @@ export function connect(url, cfg, box, save) {
   /** The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in. */
   async function byLetter(b) {
     const p = await byPassword(cleanEmail(b.email), b.password);
-    if (await isConfirmed(p)) return login(b);
+    if (await isConfirmed(p)) {
+      const out = await login(b);
+      if (out.me) await mine('PUT', 'live/ask', null).catch(() => {}); // its own request from a minute ago: nobody has to answer it now
+      return out;
+    }
     if (b.send) await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) });
     return { letter_sent: true };
   }

@@ -311,7 +311,10 @@ class Fire:
         """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in."""
         person = await self._password(clean_email(email), password)
         if await self._confirmed(person):
-            return await self._second_step(person, device, password=password)
+            out = await self._second_step(person, device, password=password)
+            if out.get("me"):  # its own request from a minute ago: nobody has to answer it now
+                await self.mine("PUT", "live/ask", None)
+            return out
         if send:
             await self.auth("sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": await self.token(person)})
         return {"letter_sent": True}
