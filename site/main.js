@@ -44,19 +44,31 @@ $('#rules').innerHTML = RULES.map(([n, v, a], r) => `<div class="rule"><span>${n
 $('#reply').textContent = RULES[2][2][1];
 $('#rules').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; press([...b.parentNode.children], b); $('#reply').textContent = RULES[b.dataset.r][2][b.dataset.i]; };
 
-/* tariffs: three passes like the one in the account */
-const SAME = ['3 пристрої із синхронізацією', 'Керування комп’ютером з телефона'];
-const PRICES = [
-  ['Про', 5, 'lis', 'Для щоденних справ', ['100 завдань ШІ на місяць', 'Швидка модель', '1 комп’ютер'], ['Без синхронізації', 'Без керування з телефона']],
-  ['Макс', 10, 'siayvo', 'Для роботи й навчання', ['200 завдань ШІ на місяць', '40 із них на розумній моделі', ...SAME], []],
-  ['Ультра', 20, 'nich', 'Без урізань', ['Завдання ШІ без місячного ліміту', 'Розумна модель, коли вона потрібна', ...SAME, 'Нові можливості першим'], []],
-];
-$('#passes').innerHTML = PRICES.map(([name, usd, view, who, has, no]) => `<article class="ticket" data-bg="${view}"><i class="strap"></i><div class="face" style="background-image:url(app/scenes/${view}.svg)"><h3>${name}</h3><p>${who}</p><b class="usd">$${usd}<small>на місяць</small></b></div>
-  <ul>${has.map((x) => `<li>${x}</li>`).join('')}${no.map((x) => `<li class="no">${x}</li>`).join('')}</ul><button type="button" class="btn big" disabled>Скоро в продажу</button></article>`).join('');
-
 /* download: the public repository holds only the installers */
-const RELEASED = false, FILE = 'https://github.com/oko794314-cmyk/skynet-releases/releases/latest/download/Skynet-Setup.exe';
-$$('[data-download]').forEach((a) => { a.textContent = RELEASED ? 'Завантажити' : 'Завантаження скоро'; if (RELEASED) a.href = FILE; else a.setAttribute('aria-disabled', 'true'); });
+const RELEASED = false, REPO = 'oko794314-cmyk/skynet-releases';
+const GET = {
+  pc: { file: 'Skynet-Setup.exe', name: 'для Windows', how: [['Запусти файл', 'Windows може не впізнати новий додаток: «Докладніше», потім «Виконати однаково».'], ['Створи акаунт', 'Пошта й пароль, більше нічого.'], ['Встав ключ моделі', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Безкоштовний від Google</a> підійде.']] },
+  phone: { file: 'Skynet.apk', name: 'для Android', how: [['Відкрий файл', 'Телефон спитає, чи можна ставити додатки з браузера. Дозволь один раз.'], ['Увійди у свій акаунт', 'Той самий, що й на комп’ютері.'], ['Скажи, що зробити', 'Або пиши своєму комп’ютеру з вкладки «ПК».']] },
+};
+const sizes = {};
+let os = /Android/.test(navigator.userAgent) ? 'phone' : 'pc';
+function offer() {
+  const o = GET[os];
+  $$('#os button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.os === os));
+  $('#install').innerHTML = o.how.map(([t, p]) => `<li><b>${t}</b><span>${p}</span></li>`).join('');
+  $$('[data-download]').forEach((a) => {
+    a.textContent = `Завантажити ${o.name}`;
+    a.href = RELEASED ? `https://github.com/${REPO}/releases/latest/download/${o.file}` : '#get';
+  });
+  $('#file').textContent = sizes[o.file] || '';
+  if (!RELEASED) { const a = $('.how [data-download]'); a.textContent = 'Файл з’явиться в день релізу'; a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+}
+$$('[data-os]').forEach((b) => b.addEventListener('click', () => { os = b.dataset.os; offer(); }));
+offer();
+if (RELEASED) fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then((r) => r.json()).then((d) => {
+  for (const f of d.assets) sizes[f.name] = `Версія ${d.tag_name.replace(/^v/, '')}, ${Math.round(f.size / 1e6)} МБ`;
+  offer();
+}).catch(() => {}); // the links work without the size
 
 /* the live app */
 let frame, ready = false, want = 'home';
@@ -74,7 +86,7 @@ $$('[data-open]').forEach((a) => a.addEventListener('click', () => openApp(a.dat
 
 /* the 3D mascot replaces its picture once it has loaded; without WebGL the picture stays */
 let pet;
-if (!matchMedia('(prefers-reduced-motion:reduce)').matches) (async () => {
+if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !navigator.connection?.saveData) addEventListener('load', () => setTimeout(async () => {
   try {
     const { createMascot } = await import('./mascot/mascot.js'), box = $('#pet'), img = box.firstElementChild;
     pet = createMascot(box, { state: 'wave', quality: 'low', maxFps: 30, pixelRatio: 1.5 });
@@ -83,4 +95,4 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches) (async () => {
     const MOODS = ['love', 'happy', 'wink', 'laugh', 'surprised']; let n = 0;
     box.onclick = () => pet.emote(MOODS[n++ % MOODS.length], 2.5);
   } catch (e) { console.warn('Маскот лишився картинкою:', e.message); }
-})();
+}, 300));
