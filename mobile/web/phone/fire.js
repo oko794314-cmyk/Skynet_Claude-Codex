@@ -578,6 +578,24 @@ export function connect(url, cfg, box, save) {
     const at = `far/${pcId(pc)}/pic`, text = await mine('GET', at);
     return text ? keys().open(text, at, true) : null;
   }
+  /** Every new picture the moment the computer puts it there; ends with `signal` or when the line breaks. */
+  async function watchPc(pc, signal, fn) {
+    const at = `far/${pcId(pc)}/pic`, u = new URL(`/a/${st.acc}/${at}.json`, base); let buf = '', kind = '', next = null, opening = false;
+    base.searchParams.forEach((v, k) => u.searchParams.set(k, v)); u.searchParams.set('auth', await token(st));
+    const show = async () => { // a slow phone shows the newest picture and skips those in between
+      if (opening) return; opening = true;
+      while (next) { const text = next; next = null; try { const p = await keys().open(text, at, true); if (!signal.aborted) fn(p); } catch { /* not from this account */ } }
+      opening = false;
+    };
+    return httpStream(u.href, { headers: { Accept: 'text/event-stream' }, signal }, (piece) => {
+      buf += piece;
+      for (let i; (i = buf.indexOf('\n')) >= 0;) {
+        const row = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (row.startsWith('event:')) kind = row.slice(6).trim();
+        else if (row.startsWith('data:') && kind === 'put') { const m = JSON.parse(row.slice(5)); if (typeof m.data === 'string') { next = m.data; show(); } }
+      }
+    });
+  }
   async function tellPc({ pc, ...what }) {
     const at = `far/${pcId(pc)}/ask`, id = hex(random(8)), text = await keys().seal({ ...what, id, at: now() }, at, true);
     for (let n = 0; n < 10; n++) {
@@ -621,5 +639,5 @@ export function connect(url, cfg, box, save) {
       return [e.status, { error: { code: e.code, message: e.message, ...e.extra } }];
     }
   }
-  return { url, handle, quiet };
+  return { url, handle, quiet, watchPc };
 }

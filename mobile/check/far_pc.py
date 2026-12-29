@@ -55,6 +55,7 @@ async def main() -> None:
 
     far.desk.start = start  # type: ignore[union-attr]
     far.desk.shot = lambda: pictures[agent.run is not None and len(agent.run.events) > 3]  # type: ignore[union-attr]
+    far.desk.glance = far.desk.shot  # type: ignore[union-attr]
     while line := await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline):
         ask = json.loads(line)
         if ask["do"] == "claim":

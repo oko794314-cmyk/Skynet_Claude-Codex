@@ -72,6 +72,9 @@ async function call(method, path, body) {
   return d;
 }
 
+/** The computer's screen as it changes: fn({id, jpeg, at}) until `signal`. */
+export async function watchPc(pc, signal, fn) { const f = await firebase(); if (f) await f.watchPc(pc, signal, fn); }
+
 /** What a QR or a typed line means: {base, code}. A bare code belongs to the server the phone already knows. */
 export function readCode(text) {
   const line = String(text).trim(), m = line.match(/^(https?:\/\/[^/\s]+)\/d#([A-Za-z0-9-]{8,9})$/);

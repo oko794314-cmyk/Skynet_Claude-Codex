@@ -41,8 +41,10 @@ class MainActivity : FragmentActivity() {
     private lateinit var web: WebView
     private lateinit var bridge: Bridge
     private lateinit var room: FrameLayout
+    val walker by lazy { Walker(this, room) }
     private var safe = floatArrayOf(0f, 0f)
     private var keyboard = false
+    private var bar = 0 to 0
     private var picked: ValueCallback<Array<Uri>>? = null
     private val allowed = ArrayDeque<(Boolean) -> Unit>()
     private var scanned: ((String?) -> Unit)? = null
@@ -70,7 +72,7 @@ class MainActivity : FragmentActivity() {
         }
         open()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (!bridge.tell("back")) moveTaskToBack(true) }
+            override fun handleOnBackPressed() { if (!walker.back() && !bridge.tell("back")) moveTaskToBack(true) }
         })
     }
 
@@ -134,6 +136,7 @@ class MainActivity : FragmentActivity() {
             room.setPadding(bars.left, 0, bars.right, if (keyboard) ime else 0)
             val one = resources.displayMetrics.density
             safe = floatArrayOf(bars.top / one, if (keyboard) 0f else bars.bottom / one)
+            bar = bars.top to if (keyboard) 0 else bars.bottom
             dress()
             WindowInsetsCompat.CONSUMED
         }
@@ -145,6 +148,7 @@ class MainActivity : FragmentActivity() {
 
     /** Tells the page how much of the screen the system bars take, and whether the keyboard is open. */
     fun dress() {
+        walker.inset(bar.first, bar.second)
         web.evaluateJavascript(
             "(d=>{d.style.setProperty('--sat','${safe[0]}px');d.style.setProperty('--sab','${safe[1]}px');d.classList.toggle('keys',$keyboard)})(document.documentElement)", null)
     }
@@ -181,17 +185,20 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (::bridge.isInitialized) opened(intent) }
-    override fun onStart() { super.onStart(); front = true }
+    override fun onStart() { super.onStart(); front = true; now = java.lang.ref.WeakReference(this) }
+    /** A reminder came while the app is on the screen: the page shows it. */
+    fun ring(what: org.json.JSONObject) = ::bridge.isInitialized && bridge.tell("ring", what)
     override fun onStop() { front = false; super.onStop() }
     override fun onDestroy() {
-        if (::bridge.isInitialized) { bridge.close(); web.destroy() }
+        if (::bridge.isInitialized) { walker.close(); Busy.tell(this, ""); bridge.close(); web.destroy() }
         super.onDestroy()
     }
 
     companion object {
         /** While the app is on the screen it shows reminders itself. */
         @Volatile var front = false
+        @Volatile var now: java.lang.ref.WeakReference<MainActivity>? = null
         private var fell = -60_000L
-        private val TABS = setOf("home", "morning")
+        private val TABS = setOf("home", "morning", "chat", "pc", "defense")
     }
 }

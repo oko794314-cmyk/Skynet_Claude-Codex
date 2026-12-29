@@ -30,9 +30,9 @@ for(const d of await page.$$('dialog[open]'))await page.keyboard.press('Escape')
 await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>text('.pc-wall h2').then(t=>/ще не дозволив/.test(t))),await text('.pcs'));await shot('7-how');
 tell({do:'switch',on:true});ok('switch on',(await heard('on')).on);
 ok('the PC is on the line',await until(()=>text('.pc-hello h2').then(t=>/на зв/.test(t))));await wait(500);await shot('8-ready');
-await page.click('[data-f=idea][data-n="0"]');await wait(400);
-ok('the screen came',await until(()=>page.$('.pc-pic img')));await wait(500);await shot('9-screen');
-await page.fill('.pcs input','Підготуй ПК до роботи й напиши Олегу, що буду о 18:30');await page.click('.pcs .go');
+ok('the live screen came',await until(()=>page.$('.pc-live.on img[src^=data]')));await wait(500);await shot('9-live');
+await page.fill('.pcs input','Підготуй ПК до роботи й напиши Олегу, що буду о 18:30');await page.click('.pcs .go');await page.click('.pc-live [data-f=big]');const one=await page.getAttribute('.pc-big img','src');
+ok('the large picture goes on moving',await until(async()=>(await page.getAttribute('.pc-big img','src'))!==one));await wait(300);await shot('9-big');await page.click('.pc-big .round');
 await until(()=>page.$('.pcs .steps'));await wait(1300);await shot('a-working');
 ok('asks before sending',await until(()=>page.$('.pcs .allow')));await wait(400);await shot('b-ask');
 await page.click('.pcs [data-f=yes]');
@@ -40,7 +40,7 @@ ok('done',await until(()=>text('.pcs .feed').then(t=>/можна сідати/.t
 tell({do:'say'});ok('the yes reached the agent',JSON.stringify((await heard('answers')).answers)==='[["a1",true]]');
 await page.click('.pc-pic >> nth=-1');await wait(400);await shot('d-zoom');await phone.event('back');await wait(200);ok('back closes the picture',!await page.$('dialog.pc-big'));
 await page.fill('.pcs input','Відкрий усе ще раз');await page.click('.pcs .go');await until(()=>page.$('.pcs .steps li.run'));await tab('home');
-ok('told on another tab',await until(()=>text('#toasts').then(t=>/ПК усе зробив/.test(t)),20000));
+ok('told on another tab',await until(()=>page.$('.nt').then(async n=>!!n&&/ПК/.test(await n.textContent())),20000));await shot('e-notice');
 await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
 tell({do:'switch',on:false});await heard('on');ok('switched off is seen',await until(()=>text('.pcs').then(t=>/ще не дозволив/.test(t)),25000));
 // update

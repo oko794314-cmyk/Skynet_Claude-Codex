@@ -136,3 +136,24 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 /* the account: without one, the form comes first; the pass appears together with the account */
 .phone .me-page:has(.gate) .lanyard{display:none}.phone .me-page:has(.gate){padding-top:calc(var(--sat) + 14px)}
 .phone .devices>.btn{margin:6px 0 12px}.phone .more summary small{display:none}
+
+/* the live screen of the computer above the talk */
+.pc-live{position:relative;flex:none;margin-top:10px}.pc-live[hidden]{display:none}.pc-live .pc-pic{min-height:min(52vw,320px);display:grid;place-items:center}.pc-live .pc-pic img{min-height:0}.pc-live .pc-pic img[hidden]{display:none}.pc-live .pc-pic>*{grid-area:1/1}
+.pc-live .pc-pic span{padding:0 20px;font-size:14px;color:var(--soft)}.pc-live .pc-pic span:empty{display:none}.pc-live img:not([hidden])+span{align-self:end;margin-bottom:12px;padding:5px 12px;border-radius:13px;background:#120e0ce0}
+.pc-live .pc-pic{border-radius:0;border-width:1px 0}.pc-live{margin-left:-16px;margin-right:-16px}.pc-live .pc-pic small{left:12px;right:auto;top:10px;bottom:auto;padding:6px 13px;border-radius:16px;font-size:13px;font-weight:700;background:#e5654c;opacity:0;transition:opacity .3s}.pc-live .pc-pic small i{background:#fff}.pc-live.on .pc-pic small{opacity:1}.pc-live .pc-pic>.ic{place-self:end;margin:0 10px 10px 0;padding:9px;width:38px;height:38px;border-radius:19px;color:#fff;background:#120e0ccc}.pc-live:not(.on) .pc-pic img{opacity:.5}.pc-live .pc-pic img{transition:opacity .3s}
+.pc-live>.round{position:absolute;right:4px;top:4px;width:44px;height:44px;color:#fff}.pc-live>.round .ic{position:relative}.pc-live>.round::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#120e0ccc}
+.phone.keys .pc-live{width:46%;margin-left:auto;margin-right:auto}.phone.keys .pc-live .pc-pic{min-height:0}
+.pcs:has(.pc-live:not([hidden])) .pc-hello .mascot{width:92px}.pcs:has(.pc-live:not([hidden])) .pc-hello h2{font-size:19px}
+/* a tall phone turns the wide screen on its side */
+.pc-big.side>div{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;translate:-50% -50%;rotate:90deg}.pc-big.side img{width:auto;height:auto;max-width:100%;max-height:100%}.pc-big.side.near img{width:200%;max-width:none;height:auto;max-height:none}.pc-big.side .round{top:auto;bottom:calc(var(--sab) + 12px);rotate:90deg}
+
+/* a message nobody misses: a card of one colour, the colour is its meaning, and the mascot looks over its edge */
+.nt{--c:#a9cf9a;--d:#16240f;position:fixed;z-index:90;left:12px;right:12px;top:calc(var(--sat) + 4px);max-width:520px;margin:0 auto;touch-action:none;animation:nt-in .75s var(--jelly);transition:translate .25s var(--ease),opacity .25s}
+.nt-ask{--c:var(--l);--d:#241530}.nt-remind{--c:var(--p);--d:#2a1a10}.nt-bad{--c:#ef9484;--d:#33120c}
+.nt.out{translate:0 -160%!important;opacity:0}@keyframes nt-in{from{translate:0 -150%}}
+.nt-pet{display:block;width:118px;height:70px;margin-left:auto;margin-right:18px;overflow:hidden;animation:nt-up .8s var(--jelly) .3s backwards}@keyframes nt-up{from{translate:0 74px}}.nt-pet .mascot{display:block;width:118px;height:118px;object-fit:contain}
+.nt-card{position:relative;padding:14px 14px 14px 18px;border-radius:26px;color:var(--d);background:var(--c);box-shadow:0 26px 60px #000b}
+.nt-body{width:100%;display:flex;align-items:center;gap:14px;text-align:left;color:inherit}.nt-body>i{flex:none;width:50px;height:50px;border-radius:25px;display:grid;place-items:center;color:var(--c);background:var(--d)}
+.nt-body span{flex:1;min-width:0;display:grid}.nt-body b{font-size:26px;line-height:1.15;letter-spacing:-.7px}.nt-body em,.nt-body small{color:inherit;font-style:normal;font-size:16px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nt-body small{font-size:14px;opacity:.78}
+.nt-card>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}.nt-card>div button{min-height:46px;border-radius:23px;font-weight:600;font-size:16px}.nt-do{color:var(--c);background:var(--d)}.nt-no{color:var(--d);border:1.5px solid color-mix(in srgb,var(--d) 38%,transparent)}
+.phone .offers,.phone .allow.box{width:100%}.phone .looking{width:100%}.phone .ai:has(.offers,.allow,.look){align-self:stretch;max-width:100%}

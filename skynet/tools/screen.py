@@ -94,6 +94,12 @@ def crop_box(win: tuple[int, int, int, int], mon: dict[str, int], min_side: int 
 
 def grab_image(max_w: int = MAX_W, window_only: bool = False):
     """PIL image of the primary screen, or of the active window only: (image, scale to real pixels, left, top)."""
+    img, scale, left, top, _state["cropped"], _state["hidden"] = look(max_w, window_only)
+    return img, scale, left, top
+
+
+def look(max_w: int = MAX_W, window_only: bool = False):
+    """The same, plus (cropped, hidden windows), and what the agent remembers of its own last look stays as it was."""
     import mss
     from PIL import Image
 
@@ -110,14 +116,12 @@ def grab_image(max_w: int = MAX_W, window_only: bool = False):
         mon = area or mon
         raw = sct.grab(mon)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-    _state["cropped"] = area is not None
     hidden = mask_secrets(img, mon["left"], mon["top"])
     scale = 1.0
     if img.width > max_w:
         scale = img.width / max_w
         img = img.resize((max_w, round(img.height / scale)), Image.LANCZOS)
-    _state["hidden"] = hidden
-    return img, scale, mon["left"], mon["top"]
+    return img, scale, mon["left"], mon["top"], area is not None, hidden
 
 
 def mask_secrets(img, left: int, top: int) -> list[str]:
