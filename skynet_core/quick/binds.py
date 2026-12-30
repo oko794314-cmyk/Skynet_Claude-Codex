@@ -29,14 +29,24 @@ ACTIONS: dict[str, tuple[str, str, str]] = {
     "photo": ("Фото", "camera", "Знімок екрана"),
     "pause": ("Пауза", "pause", "Музика: пауза"),
     "next": ("Далі", "skip-forward", "Музика: наступна"),
+    "prev": ("Назад", "skip-back", "Музика: попередня"),
+    "louder": ("Гучніше", "volume-2", "Гучніше"),
+    "quieter": ("Тихіше", "volume-1", "Тихіше"),
     "silent": ("Тиша", "volume-x", "Вимкнути звук"),
     "lock": ("Замок", "lock", "Заблокувати комп’ютер"),
+    "layout": ("Розкладка", "languages", "Виправити «ghbdsn» на «привіт»"),
+    "save": ("У нотатки", "notebook-text", "Виділений текст у нотатки"),
+    "read": ("Вголос", "headphones", "Прочитати виділене вголос"),
+    "top": ("Поверх", "pin", "Закріпити вікно поверх усіх"),
+    "boss": ("Сховати", "eye-off", "Згорнути все й поставити музику на паузу"),
+    "focus": ("Фокус", "timer", "Таймер на 25 хвилин"),
 }
 RING = ["zone", "captions", "dictate", "ask", "text", "clips", "record", "silent"]
 # the line has two: Ctrl+Alt+Space is often taken by other assistants
 DEFAULT = [("mouse:forward:hold", "ring"), ("mouse:back:hold", "zone"), ("ctrl+alt+q", "ring"), ("ctrl+alt+z", "zone"),
            ("ctrl+alt+c", "captions"), ("ctrl+alt+d", "dictate"), ("ctrl+alt+r", "record"), ("ctrl+alt+a", "talk"),
-           ("ctrl+alt+space", "ask"), ("ctrl+alt+e", "ask"), ("ctrl+alt+w", "text"), ("ctrl+alt+x", "files"), ("ctrl+alt+v", "clips")]
+           ("ctrl+alt+space", "ask"), ("ctrl+alt+e", "ask"), ("ctrl+alt+w", "text"), ("ctrl+alt+x", "files"), ("ctrl+alt+v", "clips"),
+           ("ctrl+alt+l", "layout"), ("ctrl+alt+n", "save")]
 MAX = 36
 MOUSE = re.compile(r"mouse:(back|forward|middle):(hold|click)")
 # taken away from every program these would hurt more than help

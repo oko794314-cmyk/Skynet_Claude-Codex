@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from functools import lru_cache
@@ -30,12 +31,23 @@ _KEYS = {"toggle": 0xB3, "play": 0xB3, "pause": 0xB3, "next": 0xB0, "prev": 0xB1
 
 
 class _Reader:
+    """One long-lived PowerShell that knows the player. It prints the state a few times a second; a named event wakes it
+    at once after a press, and a small file carries «seek»: a new PowerShell for each move took a second or two."""
+
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.proc: subprocess.Popen[str] | None = None
         self.now: dict[str, Any] | None = None
+        self.at = 0.0  # when `now` was read
         self.cover = b""
         self.asked = 0.0
+        self.order = Path(tempfile.gettempdir()) / f"skynet-media-{os.getpid()}.txt"
+        self.bell = f"Local\\SkynetMedia{os.getpid()}"
+        self._event = 0
+        self._seeking = threading.Lock()
+        self._answered = threading.Event()
+        self._answer: tuple[int, bool] = (0, False)
+        self._n = 0
 
     def get(self) -> dict[str, Any] | None:
         self.asked = time.monotonic()
@@ -43,13 +55,78 @@ class _Reader:
             return None
         with self.lock:
             if self.proc is None or self.proc.poll() is not None:
+                self._make_bell()
                 self.proc = subprocess.Popen(
                     ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                     "-File", str(READER), "-ParentId", str(os.getpid())],
+                     "-File", str(READER), "-ParentId", str(os.getpid()), "-Order", str(self.order), "-Bell", self.bell],
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                     text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
                 threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
-        return self.now
+        return self.state()
+
+    def state(self) -> dict[str, Any] | None:
+        """The last look, with the position moved on to this very moment."""
+        now, at = self.now, self.at
+        if not now or not now.get("playing"):
+            return now
+        spot = float(now.get("position_s") or 0) + time.monotonic() - at
+        end = float(now.get("duration_s") or 0)
+        return {**now, "position_s": round(min(spot, end) if end else spot, 2)}
+
+    def _make_bell(self) -> None:
+        if self._event or sys.platform != "win32":
+            return
+        import ctypes
+
+        make = ctypes.windll.kernel32.CreateEventW
+        make.restype = ctypes.c_void_p
+        make.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p]
+        self._event = make(None, 0, 0, self.bell) or 0
+
+    def hurry(self) -> None:
+        """Something was pressed: look now, and often for the next moments."""
+        if self._event:
+            import ctypes
+
+            ctypes.windll.kernel32.SetEvent(ctypes.c_void_p(self._event))
+
+    def seek(self, seconds: float) -> bool | None:
+        """True or False is the player's own answer; None means the reader did not answer in time."""
+        with self._seeking:
+            if self.proc is None or self.proc.poll() is not None:
+                return None
+            self._n += 1
+            self._answered.clear()
+            try:
+                half = self.order.with_suffix(".tmp")
+                half.write_text(f"seek {self._n} {seconds:.2f}", encoding="ascii")
+                half.replace(self.order)
+            except OSError:
+                return None
+            self.hurry()
+            if not self._answered.wait(1.5) or self._answer[0] != self._n:
+                self.order.unlink(missing_ok=True)  # too late: nobody should jump there later
+                return None
+            return self._answer[1]
+
+    def moved(self, seconds: float) -> None:
+        """The song is there now; the player's own report comes a little later."""
+        if self.now:
+            self.now, self.at = {**self.now, "position_s": seconds}, time.monotonic()
+
+    def _take(self, data: Any) -> None:
+        if data and "seek" in data:
+            self._answer = (int(data["seek"]), bool(data.get("ok")))
+            self._answered.set()
+            return
+        if data:
+            if "cover" in data:  # printed only when it is another picture
+                cover = data.pop("cover")
+                self.cover = base64.b64decode(cover) if cover else b""
+            data["has_cover"] = bool(self.cover)
+        else:
+            self.cover = b""
+        self.now, self.at = data, time.monotonic()
 
     def _read(self, proc: subprocess.Popen[str]) -> None:
         assert proc.stdout
@@ -58,13 +135,7 @@ class _Reader:
                 data = json.loads(line.lstrip("\ufeff"))
             except ValueError:
                 continue
-            if data:
-                cover = data.pop("cover", "")
-                self.cover = base64.b64decode(cover) if cover else b""
-                data["has_cover"] = bool(self.cover)
-            else:
-                self.cover = b""
-            self.now = data
+            self._take(data)
             if time.monotonic() - self.asked > IDLE_S:
                 proc.kill()
                 break
@@ -182,14 +253,16 @@ def add_media_routes(router: APIRouter) -> None:
     def seek(body: Seek) -> dict[str, bool]:
         if sys.platform != "win32":
             raise HTTPException(400, {"message": "Лише для Windows"})
+        done = _reader.seek(body.seconds)
         try:
-            done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(SEEKER)],
+            done = done if done is not None else subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(SEEKER)],
                                   capture_output=True, text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
                                   env={**os.environ, "SKYNET_SEEK_TO": f"{body.seconds:.2f}"}).stdout.strip() == "ok"
         except (OSError, subprocess.TimeoutExpired):
             done = False
         if not done:
             raise HTTPException(409, {"message": "Ця програма не дає перемотувати"})
+        _reader.moved(body.seconds)
         return {"ok": True}
 
     @router.post("/system/media/{action}")
@@ -201,6 +274,7 @@ def add_media_routes(router: APIRouter) -> None:
 
         ctypes.windll.user32.keybd_event(key, 0, 0, 0)
         ctypes.windll.user32.keybd_event(key, 0, 2, 0)
+        _reader.hurry()
         return {"ok": True}
 
     @router.post("/system/volume")

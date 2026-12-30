@@ -1,6 +1,7 @@
-# Reads what Windows itself shows as "now playing" and prints one JSON line a second.
-# Read-only. Exits when the process that started it is gone, or when its output pipe closes.
-param([int]$ParentId = 0)
+# Reads what Windows itself shows as "now playing" and prints it as JSON lines: twice a second, and for two seconds
+# after the bell rings, eight times a second. The only thing it changes is the position, when the file $Order says
+# "seek <number> <seconds>". Exits when the process that started it is gone, or when its output pipe closes.
+param([int]$ParentId = 0, [string]$Order = '', [string]$Bell = '')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -13,9 +14,31 @@ $Stream = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.S
 $null = [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $asRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream]))
 $mgr = Wait-Op ($Manager::RequestAsync()) $Manager
-$coverKey = ''; $coverTries = 0; $cover = ''
+$coverKey = ''; $coverTries = 0; $cover = ''; $sent = ''
+$ring = $null
+if ($Bell) { try { $ring = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, $Bell) } catch {} }
+$often = [DateTime]::MinValue
+function Move-Song($text) {
+    if ($text -notmatch '^seek (\d+) ([\d.]+)$') { return }
+    $n = [int]$Matches[1]; $to = [double]::Parse($Matches[2], [System.Globalization.CultureInfo]::InvariantCulture); $ok = $false
+    try {
+        $s = $mgr.GetCurrentSession()
+        if ($s) {
+            $ticks = [long](($s.GetTimelineProperties().StartTime.TotalSeconds + $to) * 10000000)
+            $ok = [bool](Wait-Op ($s.TryChangePlaybackPositionAsync($ticks)) ([bool]))
+        }
+    } catch {}
+    [Console]::Out.WriteLine((@{ seek = $n; ok = $ok } | ConvertTo-Json -Compress))
+    [Console]::Out.Flush()
+}
 while ($true) {
     if ($ParentId -and -not (Get-Process -Id $ParentId -ErrorAction SilentlyContinue)) { break }
+    if ($Order -and [System.IO.File]::Exists($Order)) {
+        $text = ''
+        try { $text = [System.IO.File]::ReadAllText($Order); [System.IO.File]::Delete($Order) } catch {}
+        Move-Song $text
+        $often = [DateTime]::UtcNow.AddSeconds(2)
+    }
     $out = 'null'
     try {
         $s = $mgr.GetCurrentSession()
@@ -42,12 +65,18 @@ while ($true) {
                         $net.Dispose(); $ms.Dispose()
                     } catch {}
                 }
-                $out = @{ title = $p.Title; artist = $p.Artist; app = $s.SourceAppUserModelId; playing = $playing
-                          position_s = [math]::Round($pos, 2); duration_s = [math]::Round($dur, 2); cover = $cover } | ConvertTo-Json -Compress
+                $now = @{ title = $p.Title; artist = $p.Artist; app = $s.SourceAppUserModelId; playing = $playing
+                          position_s = [math]::Round($pos, 2); duration_s = [math]::Round($dur, 2) }
+                # the picture is large: it goes once, when it is another one
+                $which = "$key|$($cover.Length)"
+                if ($which -ne $sent) { $now.cover = $cover; $sent = $which }
+                $out = $now | ConvertTo-Json -Compress
             }
         }
     } catch {}
+    if ($out -eq 'null') { $sent = '' }
     [Console]::Out.WriteLine($out)
     [Console]::Out.Flush()
-    Start-Sleep -Milliseconds 700
+    $pause = if ([DateTime]::UtcNow -lt $often) { 120 } else { 500 }
+    if ($ring) { if ($ring.WaitOne($pause)) { $often = [DateTime]::UtcNow.AddSeconds(2) } } else { Start-Sleep -Milliseconds $pause }
 }

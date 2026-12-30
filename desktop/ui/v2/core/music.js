@@ -36,41 +36,77 @@ function run() {
 }
 const local = () => { music.now = { title: TUNES[i].title, artist: 'Проба звуку', playing, duration: TUNES[i].len }; emit('music'); };
 
-let cover = '', coverFor = '', got = 0;
+let cover = '', coverFor = '', coverTry = 0, got = 0, timer = 0, soon = 0, missed = 0;
+let hoped = null; // what a press should lead to: {until, playing | title | at}. Windows tells it a little later, and until then the old news is not shown
 async function poll() {
-  try {
-    const m = await api('/system/media');
-    got = performance.now();
-    if (!m) { music.now = null; emit('music'); return; }
-    const key = m.title + m.artist;
-    if (key !== coverFor) { coverFor = key; if (cover) URL.revokeObjectURL(cover); cover = m.has_cover ? await apiBlob('/system/media-cover').catch(() => '') : ''; }
-    music.now = { title: m.title || 'Без назви', artist: m.artist, playing: m.playing, duration: m.duration_s, at: m.position_s, cover };
-  } catch { music.now = null; }
-  emit('music');
+  clearTimeout(timer);
+  let m = null;
+  try { m = await api('/system/media'); } catch { /* the core is restarting */ }
+  const t = performance.now(), old = music.now;
+  timer = setTimeout(poll, t < soon ? 150 : document.hidden ? 4000 : 1000);
+  if (!m) { // between two songs a browser shows nothing for a moment
+    if (old && ++missed < 3) return;
+    music.now = null; coverFor = ''; music.waiting = false; emit('music'); return;
+  }
+  missed = 0;
+  const key = m.title + m.artist, now = { title: m.title || 'Без назви', artist: m.artist, playing: m.playing, duration: m.duration_s, at: m.position_s, cover: key === coverFor ? cover : '' };
+  if (hoped && t < hoped.until && old) {
+    if (hoped.playing !== undefined && now.playing !== hoped.playing) { now.playing = old.playing; now.at = music.position; }
+    else if (hoped.title && key === hoped.title) return; // still the song before
+    else if (hoped.at !== undefined && key === old.title + old.artist && Math.abs(now.at - music.position) > 2.5) now.at = music.position;
+    else if (hoped.at === undefined) hoped = null;
+  } else hoped = null;
+  if (!hoped) music.waiting = false;
+  got = t; music.now = now; emit('music');
+  if (key !== coverFor) { coverFor = key; coverTry = 0; if (cover) URL.revokeObjectURL(cover); cover = ''; }
+  if (m.has_cover && !cover && coverTry < 3) { // the name first, the picture when it comes
+    coverTry++;
+    const got_ = await apiBlob('/system/media-cover').catch(() => '');
+    if (key !== coverFor || cover) { if (got_) URL.revokeObjectURL(got_); return; }
+    cover = got_; if (music.now && got_) { music.now = { ...music.now, cover }; emit('music'); }
+  }
 }
-const key = (a) => api(`/system/media/${a}`, 'POST').then(() => setTimeout(poll, 350)).catch((e) => toast(e.message));
+/** The button answers at once; then Windows is asked often until it agrees. */
+function key(a, hope) {
+  soon = performance.now() + 2500; hoped = { until: performance.now() + 2000, ...hope };
+  emit('music');
+  return api(`/system/media/${a}`, 'POST').then(() => { clearTimeout(timer); timer = setTimeout(poll, 60); }).catch((e) => { hoped = null; music.waiting = false; toast(e.message); poll(); });
+}
 
 export const music = {
   now: null,
+  waiting: false, // the next song was asked for and has not come yet
   get canSeek() { return !!this.now?.duration; },
   get position() {
     if (!host.real) return playing ? ctx.currentTime - startedAt : pos;
     const n = this.now; return !n ? 0 : Math.min(n.duration || 0, n.at + (n.playing ? (performance.now() - got) / 1000 : 0));
   },
   toggle() {
-    if (host.real) return key('toggle');
+    if (host.real) {
+      const n = this.now; if (!n) return key('toggle', {});
+      music.now = { ...n, at: this.position, playing: !n.playing }; got = performance.now();
+      return key('toggle', { playing: !n.playing });
+    }
     if (playing) { pos = this.position; playing = false; halt(); } else run();
     local();
   },
   play() { if (!this.now?.playing) this.toggle(); },
   pause() { if (this.now?.playing) this.toggle(); },
-  jump(d) { if (host.real) return key(d > 0 ? 'next' : 'prev'); i = (i + d + TUNES.length) % TUNES.length; pos = 0; if (playing) run(); local(); },
+  jump(d) {
+    if (host.real) {
+      const n = this.now; if (!n) return key(d > 0 ? 'next' : 'prev', {});
+      const back = d < 0 && this.position > 3; // most players only start the song again
+      music.now = { ...n, at: 0 }; got = performance.now(); music.waiting = !back;
+      return key(d > 0 ? 'next' : 'prev', back ? { at: 0 } : { title: n.title + (n.artist || '') });
+    }
+    i = (i + d + TUNES.length) % TUNES.length; pos = 0; if (playing) run(); local(); },
   next() { this.jump(1); },
   prev() { if (!host.real && this.position > 4) return this.seek(0); this.jump(-1); },
   seek(sec) {
     if (host.real) {
       const n = this.now; if (!n) return;
       n.at = sec; got = performance.now(); emit('music'); // shown at once; the next look at Windows corrects it
+      hoped = { until: got + 2500, at: sec }; soon = got + 1500;
       api('/system/media-seek', 'POST', { seconds: sec }).catch((e) => toast(e.message));
       return;
     }
@@ -79,4 +115,7 @@ export const music = {
   setVolume(v) { vol = v / 100; if (out) out.gain.setTargetAtTime(vol, ctx.currentTime, 0.03); },
 };
 local();
-on('host', () => { if (playing) { playing = false; halt(); } music.now = null; if (host.phone) return emit('music'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000); });
+on('host', () => { if (playing) { playing = false; halt(); } music.now = null; if (host.phone) return emit('music'); poll(); });
+document.addEventListener('visibilitychange', () => { if (host.real && !host.phone && !document.hidden) poll(); });
+/** A song was just asked for by name: look for it often. */
+export const lookSoon = () => { if (host.real && !host.phone) { soon = performance.now() + 4000; poll(); } };

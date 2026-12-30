@@ -29,8 +29,11 @@ async def _now() -> dict[str, Any] | None:
         return None
     got = await asyncio.to_thread(NOW)
     if got is None:  # the reader starts with the first question
-        await asyncio.sleep(1.2)
-        got = await asyncio.to_thread(NOW)
+        for _ in range(12):
+            await asyncio.sleep(0.1)
+            got = await asyncio.to_thread(NOW)
+            if got:
+                break
     return got
 
 
@@ -39,8 +42,8 @@ async def _key(action: str, ok: Callable[[dict[str, Any]], bool]) -> dict[str, A
     from .pc import media_key
 
     media_key(action)
-    for _ in range(8):
-        await asyncio.sleep(0.4)
+    for _ in range(20):
+        await asyncio.sleep(0.16)
         got = await _now()
         if got and ok(got):
             return got
