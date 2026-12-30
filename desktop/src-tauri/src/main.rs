@@ -572,6 +572,64 @@ fn ui_ready(url: &str) -> bool {
     false
 }
 
+/// Чи слухає ядро свій порт.
+fn listening(url: &str) -> bool {
+    url.trim_start_matches("http://")
+        .parse()
+        .is_ok_and(|a| std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_secs(2)).is_ok())
+}
+
+/// Стежить за ядром, поки живе програма. Впало чи перестало відповідати: вікно показує власний екран «Ви офлайн»
+/// (а не помилку браузера про 127.0.0.1), ядро піднімається знову на тому ж порту з тим самим токеном,
+/// і вікна повертаються самі.
+fn keep_core(app: tauri::AppHandle, window: tauri::WebviewWindow, offline: Option<tauri::Url>, url: String, token: String) {
+    let port: u16 = url.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or_default();
+    let (mut deaf, mut tries) = (0u32, 0u32);
+    let mut down = false;
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        {
+            let state = app.state::<Backend>();
+            let Ok(mut slot) = state.child.lock() else { return };
+            let Some(child) = slot.as_mut() else { return }; // програма закривається
+            let exited = !matches!(child.try_wait(), Ok(None));
+            deaf = if exited || listening(&url) { 0 } else { deaf + 1 };
+            if !exited && deaf < 5 {
+                if !down || deaf > 0 {
+                    continue;
+                }
+            } else {
+                if !down {
+                    down = true;
+                    if let Some(page) = offline.clone() {
+                        let _ = window.navigate(page);
+                    }
+                }
+                let _ = child.kill(); // лише власне ядро
+                let _ = child.wait();
+                deaf = 0;
+                tries += 1;
+                if tries > 3 && tries % 5 != 0 {
+                    continue; // падає раз за разом: пробуємо рідше
+                }
+                if let Ok(new) = spawn_backend(port, &token) {
+                    *child = new;
+                }
+            }
+        }
+        if down && ui_ready(&url) {
+            down = false;
+            tries = 0;
+            let _ = window.eval(format!("location.replace('{url}/ui/v2/index.html#skapi={url}&sktoken={token}')"));
+            for (label, helper) in app.webview_windows() {
+                if label != "main" && !label.starts_with("pop-") {
+                    let _ = helper.eval("location.reload()");
+                }
+            }
+        }
+    }
+}
+
 /// Прозоре вікно поверх усього екрана, крізь яке проходять кліки: власний курсор агента й підсвітка країв екрана,
 /// поки він керує комп'ютером. Якщо створити не вдалось — решта застосунку працює як раніше.
 fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
@@ -894,8 +952,11 @@ fn main() {
             if let Some((url, token)) = served {
                 let window = app.get_webview_window("main");
                 let handle = app.handle().clone();
+                // адреса сторінки, вшитої в програму: поруч із нею лежить екран «Ви офлайн»
+                let offline = window.as_ref().and_then(|w| w.url().ok()).and_then(|u| u.join("/v2/offline.html").ok());
                 std::thread::spawn(move || {
                     if let Some(window) = window {
+                        let watched = (handle.clone(), window.clone(), url.clone(), token.clone());
                         if ui_ready(&url) {
                             // replace, а не navigate: інакше «назад» (бокова кнопка миші) повертає на заставку без ядра
                             let _ = window.eval(format!("location.replace('{url}/ui/v2/index.html#skapi={url}&sktoken={token}')"));
@@ -905,6 +966,8 @@ fn main() {
                             quick::open(handle.clone(), &url, &token);
                             open_toast(handle, &url, &token);
                         }
+                        let (app, window, url, token) = watched;
+                        keep_core(app, window, offline, url, token);
                     }
                 });
             }

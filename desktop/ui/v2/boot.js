@@ -5,6 +5,17 @@ import { titlebar } from './core/titlebar.js';
 
 titlebar();
 
+// no internet: say so quietly; the program itself keeps working
+const net = document.createElement('div');
+net.id = 'offnet';
+net.setAttribute('role', 'status');
+net.textContent = 'Ви офлайн';
+const online = () => { net.hidden = navigator.onLine; };
+addEventListener('online', online);
+addEventListener('offline', online);
+document.body.append(net);
+online();
+
 const splash = document.getElementById('boot');
 const say = (text, retry) => {
   splash.hidden = false;

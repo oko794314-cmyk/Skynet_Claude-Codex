@@ -119,4 +119,5 @@
 #winbar{position:fixed;top:5px;right:8px;z-index:101;display:flex;gap:4px}
 #winbar button{display:grid;place-items:center;width:34px;height:28px;border-radius:10px;color:var(--dim);transition:background .2s,color .2s}
 #winbar button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}#winbar [data-w=close]:hover{background:#d9534f;color:#fff}
+#offnet{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:100;padding:4px 14px;border-radius:999px;background:#d9534f;color:#fff;font-size:13px;pointer-events:none}
 .framed #app{padding-top:36px}.framed #side{top:12px}
