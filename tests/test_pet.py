@@ -60,3 +60,14 @@ def test_screen_is_told_again_when_the_page_is_ready():
     back = rust.split('"pet_back" => {')[1].split('"pet_size"')[0]
     assert "ANEW.store(true" in back and "ANEW.swap(false" in rust
     assert _read("ui", "pet.html").rindex('desk("pet_back")') > _read("ui", "pet.html").index("pet = create(")
+
+
+def test_every_move_has_a_name_a_pose_and_a_place_in_own_actions():
+    from skynet_core.quick.mine import MOVES
+
+    names = set(re.findall(r"(\w+): \['", _read("ui", "v2", "core", "pet.js").split("export const MOVES = {")[1].split("};")[0]))
+    poses = _read("mascot", "src", "poses.js").split("export const ANIMATIONS = {")[1].split("}")[0]
+    assert names == set(MOVES) and {"palm", "fish", "dj", "snow", "flip", "float", "sneeze", "sweep"} <= names
+    assert not [n for n in names if not re.search(rf"\b{n}\b", poses)]
+    brain = _read("ui", "skynet-pet-brain.js")
+    assert "lastFun" in brain and '"palm"' in brain  # у вільний час він робить це й сам
