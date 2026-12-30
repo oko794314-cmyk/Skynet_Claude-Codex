@@ -19,7 +19,7 @@ const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these li
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit
 export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, tasks: 0, flows: 0, facts: 0, skipped: 0, big: 0, unfit: 0 };
 
-let M = null, alive = new Set(), timer = 0;
+let M = null, alive = new Set(), timer = 0, carry = false;
 let core = { task: null, fact: null, scenario: null }; // null: could not be read, so nothing about it may be concluded
 const hash = (text) => { // cyrb53: enough to tell «changed» from «not changed»
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -281,7 +281,8 @@ export async function syncNow() {
     await readCore();
     if (M.missed && core.task && core.scenario) { M.missed = false; M.rev = 0; }
     if (M.acc !== me.id) {
-      const first = !M.acc, now = here();
+      const first = !M.acc || carry, now = here(); // carry: the old account was this computer's own, all of it goes on
+      carry = false;
       M = { acc: me.id, rev: 0, seen: {}, gone: {}, unfit: {}, ids: M.ids, skip: first ? {} : { ...M.skip, ...Object.fromEntries([...now].map(([k, v]) => [k, v.sig])) } };
       const mine = store.get('profile', {}), add = [!me.profile.avatar && mine.photo && 'photo', !me.profile.banner && mine.banner && 'banner'].filter(Boolean);
       if (first && add.length) pushProfile(add);
@@ -318,7 +319,7 @@ const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
 on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
 for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
 setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
-on('session', () => { if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
+on('session', () => { if (session.signed && session.moved) carry = true; if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });
 on('account-deleted', () => { M = null; alive = new Set(); store.set('sync', null); });
 addEventListener('pagehide', () => { if (session.signed) noteGone(); }, true); // before the last write in core/sync.js

@@ -67,7 +67,7 @@ export const WIDGETS = {
         b.innerHTML = `<div class="days">${n.days.map((d) => `<div><span>${d.d}</span>${icon(d.i, 19)}<b>${d.t}°</b></div>`).join('')}</div><p class="sub2">${n.sample ? 'Це приклад. Справжній прогноз буде в додатку' : `${weather.city}: вітер ${n.wind} км/год, вологість ${n.hum}%`}</p>`;
       };
       api.onEdit(() => sheet('Прогноз для міста', (s, close) => {
-        s.innerHTML = Object.keys(CITIES).map((c) => `<button type="button" class="pick" data-c="${c}" aria-pressed="${c === weather.city}">${icon('cloud-sun', 18)}<span>${c}</span></button>`).join('');
+        s.innerHTML = Object.keys(CITIES).map((c) => `<button type="button" class="pick" data-c="${c}" aria-pressed="${c === weather.choice}">${icon('cloud-sun', 18)}<span>${c}</span></button>`).join('');
         s.onclick = (e) => { const c = e.target.closest('[data-c]'); if (c) { weather.setCity(c.dataset.c); close(); } };
       }));
       draw(); return on('weather', draw);

@@ -81,7 +81,11 @@ class AccountClient:
                 self.state.update(json.loads(read_secret(self.file) or b"{}"))
             except (OSError, ValueError):
                 pass  # another Windows user or a damaged file: sign in again
-        if not self.state["server"] and not self.state["token"] and not self.state.get("chosen"):
+        if not self.state["server"] and HOME_SERVER:
+            # Early copies kept the account on this computer only, so the phone never met it. The release has one
+            # account for every device: the person signs in once more, what is on this computer stays.
+            if self.state["token"]:
+                self.state.update(token="", moved=True)
             self.state["server"] = clean_server(HOME_SERVER)
         self.told: set[str] = set()
         self.app: Any = None
@@ -146,6 +150,9 @@ class AccountClient:
                 self.state["token"] = data.pop("token")
                 self.state["known"][self.known_key(data["me"]["email"])] = data.pop("known", "")
                 self.save()
+                if self.state.pop("moved", False):
+                    data["moved"] = True
+                    self.save()
         return status, data
 
     def known_key(self, email: str) -> str:
@@ -184,7 +191,7 @@ def account_router(client: AccountClient) -> APIRouter:
     @router.get("/account/session")
     async def session() -> dict[str, Any]:
         out: dict[str, Any] = {"signed_in": bool(client.state["token"]), "server": client.state["server"], "device": client.device(),
-                               "shared": client.share.url if client.share else ""}
+                               "shared": client.share.url if client.share else "", "moved": bool(client.state.get("moved"))}
         if out["signed_in"]:
             try:
                 status, me = await client.call("GET", "me")
