@@ -2,7 +2,8 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const path = require('path');
-const URL = process.env.APP_URL || 'http://127.0.0.1:8099/desktop/ui/v2/index.html', OUT = path.join(__dirname, 'img');
+const LANG = process.env.SHOT_LANG || 'uk';
+const URL = process.env.APP_URL || 'http://127.0.0.1:8099/desktop/ui/v2/index.html', OUT = path.join(__dirname, 'img', LANG === 'en' ? 'en' : '');
 const SCENES = ['hory', 'lis', 'more', 'siayvo', 'misto', 'nich', 'dyuny', 'snih'];
 const CROP = { x: 276, y: 0, width: 1084, height: 850 }; // вкладка без бокової панелі
 const TABS = {
@@ -13,6 +14,7 @@ const forecast = { current: { temperature_2m: -4, weather_code: 73, wind_speed_1
 
 (async () => {
   const only = process.argv.slice(2), browser = await chromium.launch();
+  require('fs').mkdirSync(OUT, { recursive: true });
   const save = async (page, name, clip) => {
     const png = await page.screenshot({ clip });
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'png_pipe', '-i', '-', '-c:v', 'libwebp', '-quality', '84', path.join(OUT, `${name}.webp`)], { input: png });
@@ -22,7 +24,7 @@ const forecast = { current: { temperature_2m: -4, weather_code: 73, wind_speed_1
     const page = await ctx.newPage();
     await page.clock.install({ time: new Date('2026-12-23T09:41:00+02:00') });
     await page.route('**/api.open-meteo.com/**', (r) => r.fulfill({ json: forecast, headers: { 'access-control-allow-origin': '*' } }));
-    await page.addInitScript(([s, t]) => { localStorage.setItem('sk2.scene', JSON.stringify({ name: s, photo: '', motion: false })); localStorage.setItem('sk2.tab', JSON.stringify(t)); localStorage.setItem('sk2.welcomed', 'true'); localStorage.setItem('sk2.profile', JSON.stringify({ name: 'Марко', nick: 'marko' })); }, [scene, tab]);
+    await page.addInitScript(([s, t, lang]) => { localStorage.setItem('sk2.lang', JSON.stringify(lang)); localStorage.setItem('sk2.scene', JSON.stringify({ name: s, photo: '', motion: false })); localStorage.setItem('sk2.tab', JSON.stringify(t)); localStorage.setItem('sk2.welcomed', 'true'); localStorage.setItem('sk2.profile', JSON.stringify({ name: 'Марко', nick: 'marko' })); }, [scene, tab, LANG]);
     await page.goto(URL);
     await page.waitForTimeout(2200);
     return page;

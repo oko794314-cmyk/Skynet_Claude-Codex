@@ -123,3 +123,13 @@ footer{background:50% 100%/cover;min-height:380px;display:flex;flex-direction:co
 }
 @media(max-width:640px){.free{max-width:340px}.face{min-height:360px}.how .seg{width:100%}.top nav{display:none}.top{justify-content:space-between}.rule{flex-direction:column;align-items:stretch;gap:8px}.seg button{flex:1;padding:0 6px}.wrap,.say{width:calc(100% - 32px)}.window{width:calc(100% - 16px)}.btn.big{padding:0 22px}.stage{height:82vh}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+
+/* countdown to the release */
+.lang { font-weight: 700; text-decoration: none; color: inherit; border: 1px solid currentColor; border-radius: 99px; padding: 4px 12px; opacity: .8; }
+.count { display: grid; gap: 8px; justify-items: start; }
+.count[hidden] { display: none; }
+.count > div { display: flex; gap: 10px; }
+.count span { display: grid; justify-items: center; min-width: 84px; padding: 12px 8px; border-radius: 18px; background: rgb(0 0 0 / .42); border: 1px solid rgb(255 255 255 / .16); color: #fff; backdrop-filter: blur(8px); }
+.count i { font-style: normal; font-weight: 800; font-size: clamp(30px, 4.4vw, 54px); line-height: 1; font-variant-numeric: tabular-nums; }
+.count small, .count p { font-size: 13px; opacity: .85; margin: 0; }
+@media (max-width: 640px) { .count { justify-items: stretch; text-align: center; } .count > div { gap: 6px; } .count span { flex: 1; min-width: 0; } }
