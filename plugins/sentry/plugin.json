@@ -1,0 +1,27 @@
+{
+ "id": "sentry",
+ "name": "Sentry",
+ "letter": "S",
+ "category": "Для розробки",
+ "icon": "triangle-alert",
+ "color": "#b7a0dc",
+ "description": "Помилки твоїх програм і їхні причини",
+ "apps": [
+  "sentry",
+  "сентрі"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.sentry.dev/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Sentry: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Які нові помилки за добу?"
+ ],
+ "version": "1"
+}

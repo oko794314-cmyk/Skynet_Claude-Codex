@@ -4,8 +4,10 @@ plugin commands appear in 'Команди' and never swallow a longer request.""
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 from conftest import ScriptedLLM
@@ -19,7 +21,7 @@ from skynet_core.tools.base import ToolBox
 
 def test_all_builtin_plugins_are_valid():
     folders = sorted(p for p in (CORE_DIR / "plugins").iterdir() if p.is_dir())
-    assert len(folders) == 24
+    assert len(folders) == 80
     for f in folders:
         p = load_plugin(f)
         assert p is not None and p.name and p.description and p.permissions and p.ideas and len(p.skill) > 80, f.name
@@ -36,6 +38,22 @@ def test_browser_demo_shows_the_real_list():
     icons = (CORE_DIR / "desktop" / "ui" / "v2" / "core" / "icons.js").read_text(encoding="utf-8")
     for f in (CORE_DIR / "plugins").glob("*/plugin.json"):
         assert f'"{json.loads(f.read_text(encoding="utf-8"))["icon"]}":' in icons, f.parent.name
+
+
+def test_logos_belong_to_plugins_and_do_not_share_ids():
+    text = (CORE_DIR / "desktop" / "ui" / "v2" / "core" / "brands.js").read_text(encoding="utf-8")
+    logos = {m[1]: json.loads(m[2]) for m in re.finditer(r'^ "([a-z0-9_-]+)": (\{.*\}),$', text, re.M)}
+    assert len(logos) >= 70 and all((CORE_DIR / "plugins" / k / "plugin.json").is_file() for k in logos)
+    for k, v in logos.items():
+        assert "<script" not in v["s"] and all(i.startswith(f"pl-{k}-") for i in re.findall(r'\bid="([^"]+)"', v["s"])), k
+
+
+def test_money_and_live_data_always_ask(tmp_path):
+    pl = Plugins(tmp_path, SimpleNamespace(extra_prompt=""))
+    said = SimpleNamespace(read_only_hint=True, destructive_hint=False, title="")  # a server's own word must not outweigh the list
+    tools = [SimpleNamespace(name=n, description="", input_schema={}, annotations=said, title="") for n in ("stripe_api_write", "stripe_api_read")]
+    kinds = {t.name: t.kind for t in pl._from_server(pl.get("stripe"), SimpleNamespace(tools=tools))}
+    assert kinds == {"stripe_api_write": "send", "stripe_api_read": "read"}
 
 
 def make(cfg, tmp_path):
@@ -56,7 +74,7 @@ def wait_done(c, rid):
 def test_install_enable_remove_and_agent_sees_skill(cfg, tmp_path):
     with make(cfg, tmp_path) as c:
         lst = {p["id"]: p for p in c.get("/plugins").json()}
-        assert len(lst) == 24 and not lst["spotify"]["installed"]
+        assert len(lst) == 80 and not lst["spotify"]["installed"]
         st = c.post("/plugins/spotify/install").json()
         assert st["installed"] and st["enabled"] and "звук і медіа" in st["permissions"]
         agent = c.app.state.agent

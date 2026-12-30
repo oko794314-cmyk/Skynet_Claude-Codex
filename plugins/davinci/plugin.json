@@ -1,0 +1,25 @@
+{
+ "id": "davinci",
+ "name": "DaVinci Resolve",
+ "letter": "D",
+ "category": "Творчість",
+ "icon": "film",
+ "color": "#e3a1a1",
+ "description": "Монтаж, колір і рендер у Resolve",
+ "apps": [
+  "davinci",
+  "давінчі",
+  "resolve",
+  "резолв"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "ideas": [
+  "Відкрий сторінку кольору",
+  "Виріж паузу на курсорі"
+ ],
+ "version": "1"
+}

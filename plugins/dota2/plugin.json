@@ -1,0 +1,25 @@
+{
+ "id": "dota2",
+ "name": "Dota 2",
+ "letter": "D",
+ "category": "Ігри й розваги",
+ "icon": "shield",
+ "color": "#e39a8a",
+ "description": "Останні матчі, герої й поради",
+ "apps": [
+  "dota",
+  "dota 2",
+  "дота",
+  "доту",
+  "доті"
+ ],
+ "permissions": [
+  "web",
+  "windows"
+ ],
+ "ideas": [
+  "Як я зіграв останні матчі?",
+  "Що зібрати на Pudge?"
+ ],
+ "version": "1"
+}

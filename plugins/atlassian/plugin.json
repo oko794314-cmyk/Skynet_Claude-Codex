@@ -1,0 +1,32 @@
+{
+ "id": "atlassian",
+ "name": "Jira і Confluence",
+ "letter": "J",
+ "category": "Робота й навчання",
+ "icon": "list-checks",
+ "color": "#8bb0f7",
+ "description": "Задачі Jira й сторінки Confluence",
+ "apps": [
+  "jira",
+  "джира",
+  "джирі",
+  "confluence",
+  "конфлюенс",
+  "atlassian"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.atlassian.com/v2/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Atlassian: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Які задачі Jira на мені?",
+  "Знайди в Confluence інструкцію з релізу"
+ ],
+ "version": "1"
+}

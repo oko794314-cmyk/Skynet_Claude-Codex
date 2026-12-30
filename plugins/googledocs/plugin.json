@@ -1,0 +1,28 @@
+{
+ "id": "googledocs",
+ "name": "Google Docs",
+ "letter": "G",
+ "category": "Робота й навчання",
+ "icon": "file-text",
+ "color": "#8fb8f7",
+ "description": "Документи, таблиці й презентації Google",
+ "apps": [
+  "google docs",
+  "google sheets",
+  "google slides",
+  "гугл док",
+  "гугл документ",
+  "гугл таблиця",
+  "гугл презентація"
+ ],
+ "permissions": [
+  "web",
+  "browser",
+  "input"
+ ],
+ "ideas": [
+  "Створи Google-документ із планом тижня",
+  "Відкрий нову Google-таблицю"
+ ],
+ "version": "1"
+}

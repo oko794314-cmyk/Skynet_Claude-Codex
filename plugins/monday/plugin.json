@@ -1,0 +1,27 @@
+{
+ "id": "monday",
+ "name": "monday.com",
+ "letter": "M",
+ "category": "Робота й навчання",
+ "icon": "calendar-range",
+ "color": "#f58aa0",
+ "description": "Дошки й задачі команди",
+ "apps": [
+  "monday.com",
+  "мандей"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.monday.com/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка monday.com: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Що на дошці команди на цей тиждень?"
+ ],
+ "version": "1"
+}

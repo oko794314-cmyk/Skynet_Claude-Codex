@@ -1,0 +1,30 @@
+{
+ "id": "arxiv",
+ "name": "arXiv",
+ "letter": "A",
+ "category": "Пошук і знання",
+ "icon": "book-open",
+ "color": "#e08b85",
+ "description": "Наукові статті: пошук і читання",
+ "apps": [
+  "arxiv",
+  "архів статей",
+  "наукова стаття",
+  "наукові статті"
+ ],
+ "permissions": [
+  "web",
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "arxiv-mcp-server"
+  ]
+ },
+ "ideas": [
+  "Знайди свіжі статті про нейромережі",
+  "Поясни цю статтю простими словами"
+ ],
+ "version": "1"
+}

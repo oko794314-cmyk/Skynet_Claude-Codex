@@ -1,0 +1,24 @@
+{
+ "id": "photoshop",
+ "name": "Photoshop",
+ "letter": "Ps",
+ "category": "Творчість",
+ "icon": "image",
+ "color": "#7cc3f5",
+ "description": "Підказує й виконує дії в Photoshop",
+ "apps": [
+  "photoshop",
+  "фотошоп",
+  "фотошопі"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "ideas": [
+  "Прибери фон із цього фото",
+  "Збережи як PNG"
+ ],
+ "version": "1"
+}

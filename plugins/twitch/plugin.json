@@ -1,0 +1,24 @@
+{
+ "id": "twitch",
+ "name": "Twitch",
+ "letter": "T",
+ "category": "Ігри й розваги",
+ "icon": "radio",
+ "color": "#b79bff",
+ "description": "Відкриває стріми й твою студію",
+ "apps": [
+  "twitch",
+  "твіч",
+  "твічі",
+  "стрім"
+ ],
+ "permissions": [
+  "web",
+  "media"
+ ],
+ "ideas": [
+  "Відкрий стрім на Twitch",
+  "Відкрий мою студію стримера"
+ ],
+ "version": "1"
+}

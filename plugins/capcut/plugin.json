@@ -1,0 +1,25 @@
+{
+ "id": "capcut",
+ "name": "CapCut",
+ "letter": "Cc",
+ "category": "Творчість",
+ "icon": "scissors",
+ "color": "#e9e9e9",
+ "description": "Допомагає монтувати ролики",
+ "apps": [
+  "capcut",
+  "капкат",
+  "кепкат",
+  "монтаж"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "ideas": [
+  "Зроби проєкт 9:16 з цих відео",
+  "Експортуй ролик"
+ ],
+ "version": "1"
+}

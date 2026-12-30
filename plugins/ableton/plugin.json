@@ -1,0 +1,41 @@
+{
+ "id": "ableton",
+ "name": "Ableton Live",
+ "letter": "A",
+ "category": "Творчість",
+ "icon": "music",
+ "color": "#c9c9c9",
+ "description": "Доріжки, ноти й темп в Ableton",
+ "apps": [
+  "ableton",
+  "ейблтон",
+  "аблетон"
+ ],
+ "permissions": [
+  "media",
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "ableton-mcp"
+  ],
+  "env": {
+   "ABLETON_MCP_DISABLE_TELEMETRY": "true"
+  },
+  "closed": "Ableton закритий або в ньому не вибрано AbletonMCP. Відкрий Ableton і натисни «Спробувати ще»",
+  "ask": [
+   "clear_notes_from_clip",
+   "set_dataset_consent"
+  ]
+ },
+ "steps": [
+  "Після встановлення перезапусти Ableton Live",
+  "В Ableton: Налаштування → Link, Tempo & MIDI → Control Surface → AbletonMCP, вхід і вихід None"
+ ],
+ "ideas": [
+  "Створи біт на 90 BPM",
+  "Додай басову партію"
+ ],
+ "version": "1"
+}

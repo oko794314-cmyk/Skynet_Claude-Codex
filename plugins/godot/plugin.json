@@ -1,0 +1,40 @@
+{
+ "id": "godot",
+ "name": "Godot",
+ "letter": "G",
+ "category": "Творчість",
+ "icon": "gamepad-2",
+ "color": "#8bbbe6",
+ "description": "Запускає проєкти, сцени й читає помилки",
+ "apps": [
+  "godot",
+  "годот"
+ ],
+ "permissions": [
+  "files",
+  "windows"
+ ],
+ "secrets": [
+  {
+   "name": "GODOT_PATH",
+   "label": "Шлях до Godot.exe, якщо не знайдеться сам",
+   "secret": false,
+   "optional": true
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@coding-solo/godot-mcp"
+  ],
+  "env": {
+   "GODOT_PATH": "${GODOT_PATH}"
+  }
+ },
+ "ideas": [
+  "Запусти мою гру в Godot",
+  "Які помилки в проєкті?"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,24 @@
+{
+ "id": "roblox",
+ "name": "Roblox",
+ "letter": "R",
+ "category": "Ігри й розваги",
+ "icon": "gamepad-2",
+ "color": "#cfcfcf",
+ "description": "Запускає ігри й допомагає в Roblox Studio",
+ "apps": [
+  "roblox",
+  "роблокс",
+  "роблоксі"
+ ],
+ "permissions": [
+  "windows",
+  "web",
+  "input"
+ ],
+ "ideas": [
+  "Знайди круті ігри в Roblox",
+  "Напиши скрипт дверей для Studio"
+ ],
+ "version": "1"
+}

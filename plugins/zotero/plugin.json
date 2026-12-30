@@ -1,0 +1,34 @@
+{
+ "id": "zotero",
+ "name": "Zotero",
+ "letter": "Z",
+ "category": "Робота й навчання",
+ "icon": "library",
+ "color": "#e58e93",
+ "description": "Твої джерела й цитати для робіт",
+ "apps": [
+  "zotero",
+  "зотеро"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "zotero-mcp"
+  ],
+  "env": {
+   "ZOTERO_LOCAL": "true"
+  },
+  "closed": "Zotero закрита або не пускає інші програми. Відкрий Zotero і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "У Zotero: Налаштування → Додатково → постав «Дозволити іншим програмам на цьому комп’ютері звертатися до Zotero»",
+  "Тримай Zotero відкритою"
+ ],
+ "ideas": [
+  "Знайди в Zotero статті про клімат"
+ ],
+ "version": "1"
+}

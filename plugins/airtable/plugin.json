@@ -1,0 +1,27 @@
+{
+ "id": "airtable",
+ "name": "Airtable",
+ "letter": "A",
+ "category": "Робота й навчання",
+ "icon": "table",
+ "color": "#7fd3f7",
+ "description": "Бази й таблиці Airtable",
+ "apps": [
+  "airtable",
+  "ейртейбл"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.airtable.com/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Airtable: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Покажи нові записи в базі клієнтів"
+ ],
+ "version": "1"
+}

@@ -6,26 +6,43 @@ import { host, api } from '../core/host.js';
 import { log } from '../core/log.js';
 import { openUrl } from '../core/actions.js';
 import { DEMO } from '../core/plugins-demo.js';
+import { BRANDS } from '../core/brands.js';
 import { sendToChat } from './chat.js';
 
 const TRUST = [['read', 'Читати', 'дивитись і шукати'], ['write', 'Змінювати', 'чернетки, нові записи, вкладки'], ['send', 'Надсилати й видаляти', 'без твого «так» не можна']];
 const WORD = { no: 'Ні', ask: 'Питай', auto: 'Сам' };
-const ORDER = ['Комп’ютер', 'Спілкування', 'Ігри й розваги', 'Робота й навчання', 'Для розробки', 'Мої'];
+const ORDER = ['Комп’ютер', 'Спілкування', 'Ігри й розваги', 'Робота й навчання', 'Творчість', 'Пошук і знання', 'Дім і подорожі', 'Для розробки', 'Мої'];
+const GLYPH = { 'Комп’ютер': 'monitor', 'Спілкування': 'message-square', 'Ігри й розваги': 'gamepad-2', 'Робота й навчання': 'graduation-cap', 'Творчість': 'palette', 'Пошук і знання': 'search', 'Дім і подорожі': 'house', 'Для розробки': 'code', 'Мої': 'user-round' };
+// What most people look for stands first in its group.
+const TOP = ['chrome', 'mail', 'telegram', 'discord', 'whatsapp', 'instagram', 'viber', 'youtube', 'steam', 'minecraft', 'cs2', 'spotify', 'roblox', 'twitch', 'dota2', 'word', 'excel', 'powerpoint', 'googledocs', 'notion', 'calendar', 'obsidian', 'trello', 'tiktok', 'photoshop', 'capcut', 'figma', 'obs', 'blender', 'davinci', 'elevenlabs', 'github', 'vscode', 'git', 'docker', 'supabase', 'stripe', 'gitlab', 'postgres'];
 const MARKET = 'mcp'; // the search in the public list of MCP servers
 const steps = (l) => `<ol class="pl-steps">${l.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
 
 export function mount(main) {
-  let all = [], alive = true, show = 'all', sheetDraw = null, timer = 0;
+  let all = [], alive = true, show = 'all', cat = '', sheetDraw = null, timer = 0;
   let found = { q: '', rows: null, busy: false, error: '' };
   const busy = new Set(), signIn = new Set(); // signIn: just installed by the person, so the sign-in page may open by itself
   const local = () => store.get('plugins', { chrome: true, spotify: true });
   const sample = () => { const s = local(); return DEMO.map((p) => ({ ...p, installed: p.id in s, enabled: !!s[p.id], status: s[p.id] && p.kind !== 'skill' ? 'ready' : '', trust: p.trust && { ...p.trust, ...store.get('trust', {})[p.id] } })); };
   const get = (id) => all.find((x) => x.id === id);
   main.innerHTML = `<div class="page plugins">${head('Плагіни', 'Встанови, і Скайнет уміє більше.')}
+    <div class="pl-wall"></div>
     <div class="pl-bar"><label class="pl-find">${icon('search', 18)}<input type="search" class="seek" placeholder="Знайти плагін" aria-label="Знайти плагін"></label><div class="seg pl-seg" role="tablist"></div><button type="button" class="btn pl-own">${icon('plus', 18, 2.2)}Свій плагін</button></div>
-    <div class="pl-list"></div></div>`;
-  const listEl = $('.pl-list', main), seg = $('.pl-seg', main), q = $('.seek', main);
-  const tile = (p, big) => `<i class="pl-ic ${big ? 'lg' : ''}" style="--c:${esc(p.color || '#f0b486')}">${p.icon ? icon(p.icon, big ? 30 : 24) : `<b>${esc((p.letter || p.name[0]).toUpperCase())}</b>`}</i>`;
+    <div class="pl-cats" role="group" aria-label="Розділи"></div><div class="pl-list"></div></div>`;
+  const listEl = $('.pl-list', main), seg = $('.pl-seg', main), q = $('.seek', main), wall = $('.pl-wall', main), cats = $('.pl-cats', main);
+  const mark = (p) => (p.own ? null : BRANDS[p.id]); // the program's own logo; without one a plain icon or a letter
+  const tint = (p) => { const b = mark(p)?.b || ''; return /^#(?!fff|f7)/.test(b) ? b : esc(p.color || '#f0b486'); };
+  function tile(p, big) {
+    const m = mark(p), cls = `pl-ic ${big ? 'lg' : ''}`;
+    if (m) return `<i class="${cls} logo" style="--b:${m.b}${m.c ? `;color:${m.c}` : ''}"><svg viewBox="${m.v}" fill="currentColor" aria-hidden="true">${m.s}</svg></i>`;
+    return `<i class="${cls}" style="--c:${esc(p.color || '#f0b486')}">${p.icon ? icon(p.icon, big ? 34 : 24) : `<b>${esc((p.letter || p.name[0]).toUpperCase())}</b>`}</i>`;
+  }
+  /** What the person will need, before they press anything. */
+  function need(p) {
+    if (p.installed) return '';
+    const [ic, word] = p.login ? ['log-out', 'Потрібен вхід'] : p.secrets?.some((s) => !s.optional && !s.default) ? ['key-round', 'Потрібен ключ'] : p.steps?.length ? ['list-checks', 'Кілька кроків'] : ['zap', 'Одразу готовий'];
+    return `<span class="pl-need">${icon(ic, 14, 2)}${word}</span>`;
+  }
   const wait = (word) => `<span class="pl-btn wait" role="status"><i></i>${word}</span>`;
   const state = (cls, ic, word) => `<span class="pl-state ${cls}">${icon(ic, 16, 2.4)}${word}</span>`;
   function action(p) {
@@ -37,7 +54,15 @@ export function mount(main) {
     if (p.status === 'error') return state('bad', 'triangle-alert', 'Не готовий');
     return state('', 'check', 'Працює');
   }
-  const row = (p, i) => `<article class="pl" style="--i:${i};--c:${esc(p.color || '#f0b486')}"><button type="button" class="pl-open" data-o="${esc(p.id)}" aria-label="Що вміє ${esc(p.name)}"></button>${tile(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.installed && p.enabled && p.status === 'error' ? p.error : p.description || '')}</p></div>${action(p)}</article>`;
+  const row = (p, i) => `<article class="pl ${p.installed ? 'has' : ''}" style="--i:${Math.min(i, 14)};--c:${tint(p)}"><button type="button" class="pl-open" data-o="${esc(p.id)}" aria-label="Що вміє ${esc(p.name)}"></button>${tile(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.installed && p.enabled && p.status === 'error' ? p.error : p.description || '')}</p></div><footer>${need(p)}${action(p)}</footer></article>`;
+  /** Two slow rows of logos: what Skynet can work with, at a glance. Drawn once, so a refresh does not restart it. */
+  function drawWall() {
+    const logos = all.filter(mark), half = Math.ceil(logos.length / 2);
+    if (!logos.length || wall.dataset.n === String(logos.length)) return;
+    wall.dataset.n = logos.length;
+    const line = (l) => { const s = l.map((p) => `<button type="button" tabindex="-1" data-o="${esc(p.id)}" title="${esc(p.name)}">${tile(p)}</button>`).join(''); return `<div><span>${s}</span><span aria-hidden="true">${s}</span></div>`; };
+    wall.innerHTML = line(logos.filter((_, k) => k % 2 === 0).slice(0, half)) + line(logos.filter((_, k) => k % 2));
+  }
   function market(s) {
     if (!host.real || s.length < 2 || show === 'mine') return '';
     const here = found.q === s;
@@ -50,11 +75,20 @@ export function mount(main) {
     const s = q.value.toLowerCase().trim(), mine = all.filter((p) => p.installed);
     seg.innerHTML = [['all', 'Усі'], ['mine', `Мої · ${mine.length}`]].map(([k, n]) => `<button type="button" role="tab" data-show="${k}" aria-pressed="${show === k}" aria-selected="${show === k}">${n}</button>`).join('');
     const hit = (show === 'mine' ? mine : all).filter((p) => !s || `${p.name} ${p.description} ${p.category} ${(p.ideas || []).join(' ')}`.toLowerCase().includes(s));
-    const at = (g) => (ORDER.indexOf(g) + 1) || 99;
-    const groups = [...new Set(hit.map((p) => p.category || 'Мої'))].sort((a, b) => at(a) - at(b));
+    const at = (g) => (ORDER.indexOf(g) + 1) || 99, group = (p) => p.category || 'Мої', place = (p) => (TOP.indexOf(p.id) + 1) || 99;
+    const groups = [...new Set(hit.map(group))].sort((a, b) => at(a) - at(b));
+    if (cat && !groups.includes(cat)) cat = '';
+    drawWall();
+    wall.hidden = !!s || show === 'mine' || !!cat;
+    const chips = groups.length > 1 ? [['', 'layout', 'Усі', hit.length], ...groups.map((g) => [g, GLYPH[g] || 'puzzle', g, hit.filter((p) => group(p) === g).length])] : [];
+    cats.innerHTML = chips.map(([k, ic, n, c]) => `<button type="button" data-cat="${esc(k)}" aria-pressed="${cat === k}">${icon(ic, 17)}${esc(n)}<em>${c}</em></button>`).join('');
+    const short = !s && !cat && show === 'all', few = Math.max(6, 2 * Math.floor((listEl.clientWidth + 12) / 262)); // two full rows, the rest opens with «Усі»
     let i = 0;
     listEl.className = `pl-list ${anim ? 'enter' : ''}`;
-    listEl.innerHTML = groups.map((g) => `<section><h2>${esc(g)}</h2><div class="pl-group">${hit.filter((p) => (p.category || 'Мої') === g).map((p) => row(p, i++)).join('')}</div></section>`).join('') + market(s)
+    listEl.innerHTML = groups.filter((g) => !cat || g === cat).map((g) => {
+      const rows = hit.filter((p) => group(p) === g).sort((a, b) => !!b.installed - !!a.installed || place(a) - place(b)), cut = short && rows.length > few;
+      return `<section><h2>${esc(g)}${cut ? `<button type="button" data-cat="${esc(g)}">Усі ${rows.length}${icon('chevron-right', 16)}</button>` : ''}</h2><div class="pl-group">${(cut ? rows.slice(0, few) : rows).map((p) => row(p, i++)).join('')}</div></section>`;
+    }).join('') + market(s)
       || `<div class="empty-state">${mascot(140)}<p>${s ? 'Такого плагіна не знайшов.' : 'Ще нічого не встановлено.'}</p></div>`;
     sheetDraw?.();
   }
@@ -70,7 +104,8 @@ export function mount(main) {
   /* ---------- keys and steps before the first start ---------- */
   function setup(p, again) {
     const fields = p.secrets || [], must = fields.filter((s) => !s.optional && !s.set);
-    if (!again && !must.length && !p.own) return Promise.resolve({});
+    const todo = p.steps?.length && !p.login && p.id !== 'chrome'; // shown before, not after a failed start
+    if (!again && !must.length && !p.own && !todo) return Promise.resolve({});
     return new Promise((res) => {
       let v = null;
       sheet(again ? `Ключі ${p.name}` : p.name, (b, close) => {
@@ -126,7 +161,7 @@ export function mount(main) {
         if (!p) return close();
         const on = p.installed && p.enabled, ready = on && (p.kind === 'skill' || p.status === 'ready'), tools = p.tools || [];
         const bad = on && p.status === 'error', open = $('details.pl-tools', b)?.open;
-        const html = `<div class="pl-top">${tile(p, true)}<p>${esc(p.description || '')}</p></div>
+        const html = `<div class="pl-top" style="--c:${tint(p)}">${tile(p, true)}<div><p>${esc(p.description || '')}</p>${need(p)}</div></div>
           ${p.installed ? `<label class="row"><span>Увімкнено<small>${esc(ready && p.info ? p.info : 'вимкнений плагін агент не бачить')}</small></span><input type="checkbox" class="tog" data-t="${esc(id)}" ${p.enabled ? 'checked' : ''}></label>` : ''}
           ${bad ? `<div class="pl-bad" role="status">${icon('triangle-alert', 18)}<span>${esc(p.error)}</span></div>` : ''}
           ${p.steps?.length && !ready ? steps(p.steps) : ''}
@@ -201,7 +236,7 @@ export function mount(main) {
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.show) { show = d.show; draw(true); } else if (d.i) change(d.i, 'add'); else if (d.login) login(d.login); else if (d.o) details(d.o);
+    if (d.show) { show = d.show; cat = ''; draw(true); } else if ('cat' in d) { cat = d.cat; draw(true); if (b.closest('h2')) cats.scrollIntoView({ block: 'start' }); $(`.pl-cats [data-cat="${CSS.escape(d.cat)}"]`, main)?.focus({ preventScroll: true }); } else if (d.i) change(d.i, 'add'); else if (d.login) login(d.login); else if (d.o) details(d.o);
     else if ('market' in d) searchMarket(); else if (b.classList.contains('pl-own')) own();
     else if (d.found) { b.disabled = true; try { await start(await api('/plugins-own', 'POST', { found: d.found })); found.rows?.forEach((r) => { r.have = !!get(r.id); }); draw(); } catch (err) { toast(err.message); b.disabled = false; } }
   };
