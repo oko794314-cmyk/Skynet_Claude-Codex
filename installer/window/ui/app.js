@@ -2,7 +2,7 @@
 // here → there: ask({do:'install'}); there → here: on({p:.4}). In a plain browser a small stand-in answers instead.
 const NAMES = { hory: 'hory', lis: 'siayvo', more: 'more', nich: 'nich', dyuny: 'dyuny' }; // sky here → background in the app
 const RELEASE = 'https://api.github.com/repos/oko794314-cmyk/skynet-releases/releases/latest';
-const now = { dir: 'Програми / Skynet', autostart: true, shortcut: true, pet: true, memory: true, keys: true, ...window.START, sky: 'hory', s: '', account: null };
+const now = { dir: 'Програми / Skynet', autostart: true, shortcut: true, pet: true, memory: true, keys: true, ...window.START, sky: 'hory', s: '', account: null, picked: false };
 now.lang = now.lang === 'en' ? 'en' : 'uk';
 const host = document.getElementById('win'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ask = m => window.ipc ? window.ipc.postMessage(JSON.stringify(m)) : stand(m);
@@ -37,7 +37,7 @@ function step(t) {
 }
 
 const install = () => ask({ do: 'install', disk, lang: now.lang });
-const apply = open => ask({ do: 'apply', autostart: now.autostart, shortcut: now.shortcut, pet: now.update ? null : now.pet, sky: now.update ? null : NAMES[now.sky], lang: now.lang, account: now.account, open });
+const apply = open => ask({ do: 'apply', autostart: now.autostart, shortcut: now.shortcut, pet: now.update ? null : now.pet, sky: now.update ? null : NAMES[now.sky], lang: now.picked ? now.lang : null, account: now.account, open });
 function close() { // closing the last screen by the cross keeps what is chosen on it
   if (['done', 'phone', 'account'].includes(now.s)) apply(false); else ask({ do: 'close' });
 }
@@ -65,7 +65,7 @@ const DO = {
 function act(e) {
   const g = e.target.closest('[data-do],[data-pal],[data-lang],.pick');
   if (!g) return;
-  if (g.dataset.lang) { now.lang = g.dataset.lang; show('hello'); }
+  if (g.dataset.lang) { now.lang = g.dataset.lang; now.picked = true; show('hello'); }
   else if (g.dataset.pal) { now.sky = g.dataset.pal; show('look'); }
   else if (g.dataset.key) { now[g.dataset.key] = g.classList.toggle('on'); g.setAttribute('aria-checked', now[g.dataset.key]); }
   else if (g.dataset.do.startsWith('acc:')) { now.account = g.dataset.do.slice(4); show(phone ? 'phone' : 'done'); }
