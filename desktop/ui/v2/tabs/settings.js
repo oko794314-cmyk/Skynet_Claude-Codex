@@ -1,5 +1,6 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
+import { flush } from '../core/sync.js';
 import { short, check, offer } from '../core/update.js';
 import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
@@ -64,7 +65,7 @@ function panelRows() {
 }
 
 const VIEW = {
-  look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
+  look: () => `<div data-own>${row('Мова · Language', '', `<div class="seg">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button type="button" data-lang="${k}" aria-pressed="${store.get('lang', 'uk') === k}">${n}</button>`).join('')}</div>`, 'мова language english англійська')}</div><div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
     ${pcOnly(`<h3>Годинник на Головній</h3><div class="faces" data-words="годинник стрілки цифри словами горизонт">${[['digits', 'Цифри'], ['arrows', 'Стрілки'], ['words', 'Словами'], ['horizon', 'Горизонт']].map(([k, n]) => `<button type="button" data-clock="${k}" aria-pressed="${(store.get('home', null)?.face || 'digits') === k}"><span class="clock ${k}" data-mini="${k}" aria-hidden="true"></span><b>${n}</b></button>`).join('')}</div>`)}
     <h3>Колір і фон</h3>
@@ -440,6 +441,9 @@ export const settings = { mount(main) {
     else if (d.cloud) {
       if (d.on === 'true') attempt(() => api(`/voice/cloud/${d.cloud}`, 'DELETE'), 'stt');
       else { const key = await ask('Ключ API', '', 'Встав ключ', 'Зберегти'); if (key) attempt(() => api(`/voice/cloud/${d.cloud}`, 'PUT', { key }), 'stt'); }
+    }
+    else if (d.lang) {
+      if (d.lang !== store.get('lang', 'uk')) { store.set('lang', d.lang); await flush(); location.reload(); }
     }
     else if (d.prov) {
       if (d.on === 'true') attempt(() => api(`/providers/${d.prov}`, 'DELETE'), 'providers');

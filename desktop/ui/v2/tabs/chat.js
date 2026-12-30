@@ -1,5 +1,6 @@
 // Chat with the agent. In the app a message starts a real run of the Skynet core (steps, approvals, Stop);
 // in a browser there is no model, so only things Home can do itself are done, and it says so.
+import { inEnglish } from '../core/i18n.js';
 import { $, icon, esc, store, emit, on, uid, toast, sheet, calm, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
@@ -84,7 +85,7 @@ async function answer(chat, text) {
     talk.loud = loud;
     const model = store.get('model', '') || (await api('/models'))[0]?.id;
     if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
-    const persona = store.get('persona', '');
+    const persona = [store.get('persona', ''), inEnglish() ? 'Answer in English.' : ''].filter(Boolean).join('\n');
     const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice || m.files?.length)).map(forModel);
     const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...history] });
     mine.runId = msg.run = r.id;
