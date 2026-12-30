@@ -535,7 +535,7 @@ class Accounts:
             if not row:
                 raise AccountError(404, "login", "Цей запит уже не діє")
             name = self.vault.open(row["name"], account)
-            if ok and (row["kind"] == "invite" or number == row["number"]):
+            if ok and number == row["number"]:
                 if db.execute("select count(*) from devices where account=?", (account,)).fetchone()[0] >= MAX_DEVICES:
                     raise self._full(account)
                 db.execute("update logins set status='approved' where id=?", (lid,))

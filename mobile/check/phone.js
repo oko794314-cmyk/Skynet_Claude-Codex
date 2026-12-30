@@ -75,4 +75,11 @@ async function openPhone(browser, address, phone = {}) {
   await page.waitForFunction(() => document.querySelector('#main')?.children.length && document.querySelector('#boot').hidden, null, { timeout: 15000 });
   return { page, ctx, phone };
 }
-module.exports = { serve, openPhone, chromium, ROOT, PY };
+/** The shield pulled by a finger onto a number; `n` null: dropped halfway. */
+async function pullTo(page, n) {
+  const mid = async (q) => { const r = await page.locator(q).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  await page.waitForSelector('.pull-puck'); await page.waitForTimeout(700);
+  const [x, y] = await mid('.pull-puck'), [a, b] = n === null ? [x, y - 30] : await mid(`.pull-to [data-n="${n}"]`);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + a) / 2, (y + b) / 2, { steps: 5 }); await page.mouse.move(a, b, { steps: 6 }); await page.mouse.up();
+}
+module.exports = { pullTo, serve, openPhone, chromium, ROOT, PY };
