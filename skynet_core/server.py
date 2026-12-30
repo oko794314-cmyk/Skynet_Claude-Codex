@@ -20,7 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import usage
+from . import firstrun, usage
 from . import __version__, updates
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
 from .accounts.far import Desk, by_hand, screen_glance, screen_jpeg
@@ -300,6 +300,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg, screen_glance, by_hand)
     app.include_router(local_router(LocalData(lambda: app.state.agent, scenarios.service)))
+    if cfg.data_dir:
+        firstrun.take(ChatStore(Path(cfg.data_dir) / "chats.db"), firstrun.chosen_file())
     app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():
         from fastapi.staticfiles import StaticFiles
