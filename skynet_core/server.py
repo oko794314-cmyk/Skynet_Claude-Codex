@@ -183,6 +183,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 plan_tools.PLAN = None
                 ears_tools.EARS = None
                 quick.stop()
+                await asyncio.to_thread(isle.stop)
                 if events_watch:
                     events_watch.cancel()
                 await ears.close()
@@ -270,6 +271,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     scenarios.silent = lambda sid: not quick.flow(sid)["show"]
     app.state.quick = quick
     app.include_router(quick_router(quick, scenarios))
+    from .isle.routes import Isle, isle_router
+
+    isle = Isle(quick, Path(cfg.data_dir or Path.home() / "Skynet"))
+    app.include_router(isle_router(isle, lambda: getattr(app.state.agent, "zone", None), chat_model))
 
     async def by_event(sc: dict[str, Any], rule: dict[str, Any]) -> None:
         if not scenarios.is_running(sc["id"]):  # nobody asked for it just now: a step that needs a yes is refused

@@ -99,11 +99,15 @@ function drawSide() {
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
 let notice = null, pinned = null, noticeAt = 0, shown = '', battery = null, doing = null, unfolded = false;
+let elsewhere = null;
+/** Who else can show messages: fn(n) returns true when it took one. */
+export const handOver = (fn) => { elsewhere = fn; };
 /** Message in the island: {icon, text, actions:[{label, run or href}]}. It leaves by itself unless `keep`. */
 export function say(n) {
   if ((quiet.on || sleeping()) && !n.always && !n.actions) return;
-  notice = n; shown = '';
   emit('say', n);
+  if (elsewhere?.(n)) return; // the living island (core/island.js) shows it
+  notice = n; shown = '';
   clearTimeout(noticeAt);
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
   drawIsle();
