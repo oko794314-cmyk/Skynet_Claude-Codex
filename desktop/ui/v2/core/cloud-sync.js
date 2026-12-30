@@ -212,9 +212,9 @@ function apply(items) {
     touched.add(kind);
     if (!mine) list.unshift(data);
     else if (kind === 'chat') {
-      const paths = new Map(list[i].messages.map((m) => [m.id, m.paths])); // files lie on this computer, the account does not know them
+      const paths = new Map(list[i].messages.map((m) => [m.id, m])); // files and shown cards lie on this computer, the account does not know them
       const next = changed ? join(mine.data, data) : data;
-      next.messages.forEach((m) => { if (paths.get(m.id)) m.paths = paths.get(m.id); });
+      next.messages.forEach((m) => { for (const k of ['paths', 'cards']) if (paths.get(m.id)?.[k] && !m[k]) m[k] = paths.get(m.id)[k]; });
       list[i] = next;
     } else if (changed) list.splice(i + 1, 0, { ...data, id: uid(), title: `${data.title || 'Без назви'} (з іншого пристрою)` }); // both versions stay
     else list[i] = data;

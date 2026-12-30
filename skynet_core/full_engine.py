@@ -83,6 +83,7 @@ LABELS = {
     "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
     "listen": ("Слухаю комп'ютер", "volume"), "summarize_media": ("Слухаю запис", "volume"), "recall_recording": ("Шукаю в записах", "memory"),
+    "show_picture": ("Показую в чаті", "eye"), "show_links": ("Перевіряю посилання", "globe"),
     "calculate": ("Рахую", "tool"), "choose": ("Пропоную на вибір", "brain"), "my_taste": ("Згадую, що ти любиш", "memory"), "my_games": ("Дивлюсь твої ігри", "play"), "pay": ("Оплата", "card"), "remember": ("Запам'ятовую", "memory"), "forget": ("Забуваю", "memory"),
     "memory_search": ("Згадую", "memory"), "memory_read": ("Читаю пам'ять", "memory"),
     "memory_write": ("Записую в пам'ять", "memory"), "memory_list": ("Пам'ять", "memory"),
@@ -231,6 +232,8 @@ class Engine:
     def follow_chat(self, messages: list[Any]) -> None:
         """The window sends its whole chat each time. A different chat (or a new one) starts a fresh history,
         seeded with the window's last text turns so the model knows what was said."""
+        from skynet import pictures
+
         users = [m for m in messages if m.role == "user" and m.content.strip()]
         key = users[0].content.strip()[:300] if users else ""
         if key == self.chat_key and len(users) >= self.turns:
@@ -244,17 +247,24 @@ class Engine:
             if not text or m.role not in ("user", "assistant"):
                 continue
             if m.role == "user":
-                hist.append({"role": "user", "text": text})
+                hist.append({"role": "user", "text": text, "from": list(getattr(m, "images", []) or [])})
             elif hist and hist[-1]["role"] == "user":
                 hist.append({"role": "assistant", "text": text, "calls": [], "provider": "window"})
         if hist and hist[-1]["role"] == "user":
             hist.pop()  # an unanswered message would leave two user turns in a row
+        room = 4  # a chat opened again: its newest photos are seen again, so «а що там ще?» works
+        for h in reversed(hist):
+            names = h.pop("from", [])
+            if names and room > 0 and (seen := pictures.for_model(names[-room:])):
+                h["images"] = seen
+                room -= len(seen)
+                self.agent.photos = self.agent.photos or seen
         self.agent.history = hist
         self.chat_key, self.turns = key, len(users)
 
-    async def execute(self, run: Any, text: str, overrides: dict[str, Any]) -> None:
-        """Runs one request; `run` is desktop_api.Run (emit, approvals, status)."""
-        from skynet import plugs
+    async def execute(self, run: Any, text: str, overrides: dict[str, Any], images: list[str] | None = None) -> None:
+        """Runs one request; `run` is desktop_api.Run (emit, approvals, status). images: names of the attached photos."""
+        from skynet import pictures, plugs
         from skynet.tools import base
 
         failed = {"err": ""}
@@ -320,6 +330,8 @@ class Engine:
                 lab = f"Крок {cur + 1}/{len(plan)}: {plan[cur]['text']}" if cur is not None else "План виконано"
                 run.emit("agent.status", {"label": lab[:160], "icon": "plan", "steps": [x["text"] for x in plan],
                                           "plan": plan})  # plan: [{text, state: todo|done|dropped}]
+            elif kind == "card":
+                run.emit("card", ev["card"])
             elif kind == "choice":
                 run.emit("choice", {"question": ev["question"], "options": ev["options"]})
             elif kind in ("note", "route"):
@@ -340,7 +352,11 @@ class Engine:
             overrides = {"autonomy": "ask" if PERSON.autonomy == "ask" else "auto", **overrides}
         run.emit("agent.status", {"label": "Думаю", "icon": "brain"})
         try:
-            await self.agent.handle(text, emit, overrides)
+            photos = await asyncio.to_thread(pictures.for_model, images) if images else []
+            if len(photos) < len(images or []):
+                run.emit("agent.status", {"label": "Не всі фото вдалось відкрити", "icon": "eye"})
+                text += f"\n[Фото, які не відкрились: {len(images or []) - len(photos)}. Скажи про це]"
+            await self.agent.handle(text, emit, overrides, photos)
             run.status = "cancelled" if failed.get("stopped") else "failed" if failed["err"] else "completed"
             if naming is not None and run.status == "completed":
                 run.emit("chat.title", {"title": await naming})
