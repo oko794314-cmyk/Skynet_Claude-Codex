@@ -25,8 +25,7 @@ await tab('pc');await until(()=>text('.pc-wall h2').then(t=>/ще не в ака
 const pc=spawn(P.PY,[path.join(__dirname,'far_pc.py'),...process.argv.slice(3,5)],{cwd:P.ROOT,stdio:['pipe','pipe','inherit']});let got=[],buf='';pc.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){got.push(JSON.parse(buf.slice(0,i)));buf=buf.slice(i+1)}});
 const tell=o=>pc.stdin.write(JSON.stringify(o)+'\n'),heard=k=>until(async()=>{const i=got.findIndex(x=>k in x);return i>=0&&got.splice(i,1)[0]},30000);
 await tab('account');await page.click('[data-acc=add]');const code=await until(()=>text('dialog[open] .codes'));await shot('6-invite');ok('a code, not a link',/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code),code);
-tell({do:'claim',code});await heard('number');
-await until(()=>page.$('.df-slide button'),20000);ok('a device let in by a code: no numbers to compare',!await page.$('.df-nums'));await page.focus('.df-slide button');await page.keyboard.press('Enter');
+tell({do:'claim',code});const {number}=await heard('number');await page.waitForSelector('.pull-puck',{timeout:20000});await wait(500);await shot('6-pull');await P.pullTo(page,number);
 ok('the PC is in',(await heard('status'))?.status==='approved');await wait(500);
 for(const d of await page.$$('dialog[open]'))await page.keyboard.press('Escape');
 await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>text('.pc-wall h2').then(t=>/ще не дозволив/.test(t))),await text('.pcs'));await shot('7-how');

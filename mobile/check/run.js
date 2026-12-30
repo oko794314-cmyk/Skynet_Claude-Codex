@@ -1,5 +1,5 @@
 // node mobile/check/run.js [folder for pictures]: the phone app against a real accounts server and a stand-in model.
-const { serve, openPhone, chromium, ROOT, PY } = require('./phone.js');
+const { serve, openPhone, pullTo, chromium, ROOT, PY } = require('./phone.js');
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), http = require('http'), path = require('path');
 
 const shots = process.argv[2], wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,10 +45,10 @@ function model() {
     ok('a foreign QR is refused', await until(async () => /не код Скайнета/.test(await text('.df .err'))), await text('.df'));
     const inv = await pc('invite', {}, me.token);
     phone.qr = `${base}/d#${inv.code}`; await page.click('[data-df=scan]');
-    await until(async () => /Впустити/.test(await text('.df-wait'))); await wait(500); await shot('2-defense-number');
+    const number = +await until(() => text('.df-big')); await wait(500); await shot('2-defense-number');
     const req = await until(async () => (await pc('defense', null, me.token)).requests[0]);
-    ok('the PC sees the phone', req?.device === 'Pixel 7' && req.kind === 'phone' && req.why === 'invite', req);
-    await pc(`defense/${req.id}`, { ok: true }, me.token);
+    ok('the PC sees the phone', req?.device === 'Pixel 7' && req.kind === 'phone' && req.why === 'invite' && req.choices.includes(number), req);
+    await pc(`defense/${req.id}`, { ok: true, number }, me.token);
     ok('the phone is in', await until(async () => /^[A-Z2-9]{5}$/.test(await text('.df-ring .code'))), await text('.df'));
     ok('the code is the same as on the PC', (await text('.df-ring .code')) === (await pc('defense', null, me.token)).code);
     ok('the key lies in the protected store only', /token/.test(phone.secret) && !await page.evaluate(() => JSON.stringify(localStorage).includes('token')));
@@ -59,10 +59,9 @@ function model() {
     const login = (p = 'довга-фраза-для-входу') => pc('login', { email: 'svit@example.com', password: p, device: { name: 'Ноутбук Олега', kind: 'laptop' } });
     let k = await login();
     await page.waitForSelector('dialog.df-ask', { timeout: 15000 }); await wait(500);
-    const pull = async () => { const s = await page.locator('.df-slide button').boundingBox(), w = await page.locator('.df-slide').boundingBox(); await page.mouse.move(s.x + 27, s.y + 27); await page.mouse.down(); await page.mouse.move(w.x + w.width * .5, s.y + 27, { steps: 6 }); await page.mouse.move(w.x + w.width + 5, s.y + 27, { steps: 6 }); await page.mouse.up(); };
-    await pull();
-    ok('the slider sleeps until a number is chosen', (await pc('wait', { id: k.id, secret: k.secret })).status === 'pending');
-    await page.click(`.df-nums [data-n="${k.number}"]`); await wait(300); await shot('4-defense-request'); await pull();
+    await pullTo(page, null); await page.click(`.pull-to [data-n="${k.number}"]`); await wait(400);
+    ok('a tap or half a way lets nobody in', (await pc('wait', { id: k.id, secret: k.secret })).status === 'pending');
+    await shot('4-defense-request'); await pullTo(page, k.number);
     ok('the right number lets in', await until(async () => (await pc('wait', { id: k.id, secret: k.secret })).status === 'approved'));
     const all = await pc('me', null, me.token), oleh = all.devices.find((d) => /Олега/.test(d.name));
     ok('three devices now', all.devices.length === 3, all.devices);
@@ -71,7 +70,7 @@ function model() {
     ok('«Це не я» refuses', await until(async () => (await pc('wait', { id: k.id, secret: k.secret })).status === 'denied'));
     await until(async () => !await page.$('dialog.df-ask'));
     k = await login(); await page.waitForSelector('dialog.df-ask', { timeout: 15000 }); await wait(400);
-    await page.click(`.df-nums button:not([data-n="${k.number}"])`); await pull();
+    await pullTo(page, await page.getAttribute(`.pull-to button:not([data-n="${k.number}"])`, 'data-n'));
     ok('a wrong number refuses', await until(async () => (await pc('wait', { id: k.id, secret: k.secret })).status === 'denied'));
 
     console.log('the lock');
@@ -106,7 +105,7 @@ function model() {
 
     console.log('every tab and setting opens clean');
     for (const id of await page.evaluate(async () => { const s = await import('/core/shell.js'); return s.tabIds().filter((i) => s.hasTab(i)); })) { await tab(id); await wait(150); const wide = await page.evaluate(() => document.querySelector('#main').scrollWidth > innerWidth + 1); ok(`tab ${id}`, !wide, 'wider than the screen'); }
-    await tab('settings');
+    await tab('settings'); await page.click('.stile'); await wait(300); await phone.event('back'); ok('«back» leads from a page to the list of settings', await until(() => page.$('.stile'))); await wait(300);
     for (const p of await page.$$eval('.stile', (l) => l.map((x) => x.dataset.page))) { await page.evaluate((k) => document.querySelector(`.stile[data-page="${k}"]`)?.click(), p); await wait(500); const t = await text('.view'); ok(`settings ${p}`, !/ноутбу|цього немає|undefined|Помилка/.test(t), t.slice(0, 600)); if (shots) await shot(`s-${p}`); await tab('home'); await tab('settings'); }
 
     console.log('taken out');

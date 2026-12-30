@@ -854,7 +854,7 @@ class Fire:
         ask = next((a for a in await self._asks() if a["id"] == lid and not a["code"] and a["until"] > self.now()), None)
         if not ask:
             raise AccountError(404, "login", "Цей запит уже не діє")
-        good = ok and (ask["why"] == "invite" or number == ask["number"])
+        good = ok and number == ask["number"]
         try:
             await (self._admit(ask) if good else self._answer(ask, "denied", "denied"))
         except Denied:

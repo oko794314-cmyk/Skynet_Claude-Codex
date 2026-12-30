@@ -3548,5 +3548,10 @@
 "Напиши назву, щоб знайти решту": "Type a name to find the rest",
 "Такої програми немає. Встав адресу сайту або шлях до файлу .exe": "No such program. Paste a website or a path to an .exe file",
 "{0} уже є у твоїх програмах": "{0} is already in your programs",
-"{0} додано": "{0} added"
+"{0} додано": "{0} added",
+"Впустити, число {0}": "Let in, number {0}",
+"Потягни щит на число з його екрана": "Pull the shield onto the number on its screen",
+"На комп’ютері потягни щит на це число": "On the computer, pull the shield onto this number",
+"На пристрої з кодом потягни щит на це число.": "On the device with the code, pull the shield onto this number.",
+"Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.": "Open Skynet on a device already in the account and pull the shield onto this number."
 }

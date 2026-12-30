@@ -508,7 +508,7 @@ export function connect(url, cfg, box, save) {
     await look();
     const a = (await asks()).find((x) => x.id === id && !x.code && x.until > now()), gone = () => new Refusal(404, 'login', 'Цей запит уже не діє');
     if (!a) throw gone();
-    const good = ok && (a.why === 'invite' || number === a.number);
+    const good = ok && number === a.number;
     try { await (good ? admit(a) : answer(a, 'denied', 'denied')); } catch (e) { if (e instanceof Denied) throw gone(); throw e; }
     if (a.why === 'login' && live) delete live.ask;
     return good ? { status: 'approved' } : { status: 'denied', wrong_number: ok };

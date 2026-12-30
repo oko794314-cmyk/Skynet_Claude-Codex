@@ -4,7 +4,7 @@ import { $, $$, on, calm } from '../core/lib.js';
 import { pref } from '../core/prefs.js';
 import { snowing } from '../core/snow.js';
 
-const TOYS = [['star', 13, 40], ['ball', 27, 62], ['gold', 87, 52]]; // which toy, how far along the string, its size
+const TOYS = [['star', 13, 40], ['ball', 28, 48], ['gold', 87, 52]]; // which toy, how far along the string, its size
 const SAG = 34; // how low the string hangs, in px
 const HUES = ['#ffd98a', '#ff9d7a', '#c9a7ff', '#9fe0c4'];
 
@@ -30,14 +30,16 @@ export function startWinter() {
   /** The cards the snow lies on, by a number of their own. */
   const cards = () => {
     if (!show) return;
+    const words = $('#main :is(.greet,.ph)')?.getBoundingClientRect(), fall = $('canvas+canvas', box), [a, b] = words ? [Math.max(0, words.top - 6), words.bottom + 4] : [0, 0];
+    fall.style.maskImage = b > 0 ? `linear-gradient(#000 ${a - 22}px,#0000 ${a}px,#0000 ${b}px,#000 ${b + 22}px)` : ''; // no flake behind a heading
     const list = tab === 'home' ? [['#bar', 3], ['.next', 1], ['.line', 2]] : [];
     show.windows(list.flatMap(([q, id]) => { const r = $(q)?.getBoundingClientRect(); return r?.width ? [[id, r.x, r.y, r.width, r.height]] : []; }));
   };
   const later = () => { if (!show || box.hidden) return; clearTimeout(soon); soon = setTimeout(cards, 60); };
   const sizes = new ResizeObserver(later);
   // a section slides in: where a card is seen halfway is not where it stays
-  for (const e of ['animationend', 'transitionend']) document.addEventListener(e, (x) => { if (tab === 'home' && x.target.closest?.('#main')) later(); }, true);
-  const along = () => { if (show && !box.hidden && tab === 'home') moved ||= requestAnimationFrame(() => { moved = 0; cards(); }); };
+  for (const e of ['animationend', 'transitionend']) document.addEventListener(e, (x) => { if (x.target.closest?.('#main')) later(); }, true);
+  const along = () => { if (show && !box.hidden && tab !== 'chat') moved ||= requestAnimationFrame(() => { moved = 0; cards(); }); };
   function apply() {
     const yes = snowing(pref('snow')) && !calm();
     if (yes && !show) { document.body.append(box); show = globalThis.SkynetSnowDraw(...$$('canvas', box)); show.saving(!charging); }
