@@ -61,12 +61,13 @@ function mood() {
   else if (playing) { ink.color.b = blend(base, S.media.color || S.tint?.p || '#f0b486', shown?.kind === 'mini' || S.open ? 0.3 : 0.12); ink.set('music', S.media.color || S.tint?.p || '#f0b486'); }
   else ink.set('calm');
 }
-let busyLook = false, shy = false, near = 0;
+let busyLook = false, shy = false, near = 0, seen = { x: -1, y: -1, at: 0 }; // seen: when the cursor last moved, so somebody is at the computer
 setInterval(async () => { // it looks at the cursor and steps aside when a film or a game takes the whole screen
   if (busyLook || document.hidden || !isReal()) return;
   busyLook = true;
   try {
     const c = await api('/system/cursor'), dx = c.x - 0.5, dy = c.y;
+    if (Math.abs(c.x - seen.x) + Math.abs(c.y - seen.y) > 0.002) seen = { x: c.x, y: c.y, at: Date.now() };
     if (S.look.eyes) gaze(clamp(dx * 2.6, -1, 1), clamp(dy * 1.9 - 0.25, -1, 1));
     const top = c.y < 0.004 && Math.abs(dx) < 0.16;
     if (top) near = Date.now();
@@ -76,7 +77,7 @@ setInterval(async () => { // it looks at the cursor and steps aside when a film 
   busyLook = false;
 }, 400);
 function gaze(x, y) { face.look(x, y); big.look(x, y); }
-addEventListener('pointermove', (e) => { if (!isReal()) gaze(clamp((e.clientX / innerWidth - 0.5) * 3, -1, 1), clamp(e.clientY / 260 - 0.3, -1, 1)); });
+addEventListener('pointermove', (e) => { seen.at = Date.now(); if (!isReal()) gaze(clamp((e.clientX / innerWidth - 0.5) * 3, -1, 1), clamp(e.clientY / 260 - 0.3, -1, 1)); });
 let away = false; // it steps aside for the moment of a screenshot
 const hidden = () => shy || away || S.look.show === false && !S.open && !shown && !S.ask && !S.act && !S.rec && !S.media?.playing;
 /** Out of the way until the returned function is called. */
@@ -134,9 +135,20 @@ let shown = null, off = 0;
 /** {mood, title, sub, thumb, tone, alarm, ms (0: stays), actions: [{icon or label, main, run}]} */
 on('note', (n) => {
   if (S.open && !n.alarm) { hint(n); if (n.mood === 'glad') glad = Date.now() + 2500; return; }
+  if (n.tag && n.tag === shown?.tag) return again(n); // «Качаю: 12%» after «Качаю: 11%» is the same card
+  if (n.tag && n.tag === gone) return; // it has already folded once: the rest of the numbers do not bring it back
+  if (n.tag) { const i = queue.findIndex((x) => x.tag === n.tag); if (i >= 0) { queue[i] = n; return; } }
   if (shown && shown.kind !== 'mini') { if (queue.length < 6) queue.push(n); if (shown.ms) { clearTimeout(off); off = setTimeout(next, 900); } return; }
   put(n);
 });
+let gone = '';
+function again(n) { shown.sub = n.sub; const t = $('.tx b', card), s = $('.tx small', card); if (t) t.textContent = n.title; if (s) s.textContent = n.sub || ''; }
+/** A card that «stays» still folds by itself when it asks nothing: after half a minute, once somebody was there to see it. */
+const STAY = 30000;
+function linger(n, since = Date.now()) {
+  clearTimeout(off);
+  off = setTimeout(function look() { if (shown !== n) return; if (n.tag || seen.at > since) next(); else off = setTimeout(look, 3000); }, n.tag ? 9000 : STAY);
+}
 function put(n) {
   if (S.open) close(true);
   shown = n; clearTimeout(off);
@@ -147,10 +159,11 @@ function put(n) {
   $$('[data-l]', card).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); next(); n.pick(n.list[+b.dataset.l]); }; });
   state(); mood(); layout();
   if (n.mood === 'glad' || n.drop) { ink.drop(0.5, 5.5); setTimeout(() => shown === n && ink.drop(0.5, 4), 900); }
-  if (n.ms !== 0) off = setTimeout(next, n.ms || 5000);
+  if (n.tag !== gone) gone = '';
+  if (n.ms !== 0) off = setTimeout(next, n.ms || 5000); else if (!n.ask && !n.list) linger(n);
 }
 function next() {
-  clearTimeout(off); const was = shown; shown = null; if (was?.mood === 'glad') glad = Date.now() + 1200;
+  clearTimeout(off); const was = shown; shown = null; if (was?.tag) gone = was.tag; if (was?.mood === 'glad') glad = Date.now() + 1200;
   const n = queue.shift();
   if (n) return put(n);
   if (S.ask) return showAsk();
@@ -180,11 +193,15 @@ function drawAsk() {
 
 /* ---------- open and close ---------- */
 let born = 0, unmount = null, hovering = false, enter = 0, leave = 0;
-const typing = () => { const a = document.activeElement; return document.hasFocus() && /INPUT|TEXTAREA/.test(a?.tagName) && (a.value || S.tab === 'chat'); };
+// only words being written hold it open: a volume bar is an input too, and an empty chat line is not a reason
+let typed = 0, met = false, alone = 0;
+const field = (a) => a?.matches?.('textarea, input:not([type=range]):not([type=checkbox])');
+const typing = () => Date.now() - typed < 15000 && document.hasFocus() && field(document.activeElement) && !!document.activeElement.value;
+isle.addEventListener('input', (e) => { if (field(e.target)) typed = Date.now(); });
 export function open(tab = S.tab) {
   if (away) return;
   clearTimeout(off); if (shown?.kind === 'mini') shown = null;
-  const first = !S.open; if (first) born = Date.now(); S.open = true; S.tab = TABS[tab] ? tab : 'home'; S.unseen = S.tab === 'events' ? 0 : S.unseen;
+  const first = !S.open; if (first) { born = Date.now(); met = hovering; alone = 0; } S.open = true; S.tab = TABS[tab] ? tab : 'home'; S.unseen = S.tab === 'events' ? 0 : S.unseen;
   tabs(); drawAsk();
   unmount?.(); unmount = null;
   const old = view.firstElementChild, v = document.createElement('div'), order = Object.keys(TABS), dir = Math.sign(order.indexOf(S.tab) - order.indexOf(open.was ?? S.tab));
@@ -224,6 +241,7 @@ on('tab', open);
 on('close', () => close(true));
 
 function inside(yes) {
+  if (yes) met = true;
   if (hovering === yes) return; hovering = yes; clearTimeout(enter); clearTimeout(leave);
   if (yes) {
     if (S.open || S.ask || (shown && shown.kind !== 'mini')) return;
@@ -235,15 +253,23 @@ function mini() { // music: first the small player; a click opens everything
   const stop = player(card.firstChild, 'mini'); const wait = setInterval(() => { if (shown?.kind !== 'mini' || !S.media) { clearInterval(wait); stop(); if (shown?.kind === 'mini') next(); } }, 200);
   state(); mood(); layout();
 }
-isle.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && inside(true));
-isle.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && inside(false));
+// Over the desktop only the shell knows where the cursor is: a page that no longer gets the mouse still believes it is
+// where it was, and «enters» again when the island moves under that place. That is how it stayed open.
+const byShell = () => { try { return !!parent.__skIn && !!parent.__TAURI__; } catch { return false; } };
+isle.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && !byShell() && inside(true));
+isle.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !byShell() && inside(false));
+// whatever was missed, it folds: nobody on it, not pinned, nothing being written
+setInterval(() => {
+  if (!(S.open || shown?.kind === 'mini') || hovering || dragging || S.pinned || typing()) { alone = 0; return; }
+  alone ||= Date.now(); if (Date.now() - alone > (met ? 700 : 8000)) { alone = 0; close(); } // opened by a key: time to reach it
+}, 350);
 window.__skIn = () => inside(true); window.__skOut = () => inside(false); // the window lets the mouse through, so the shell says it
 isle.addEventListener('pointermove', (e) => { const r = window.__isle.rect(); if (r && e.clientY > r.bottom - 22 && Math.random() < 0.3) ink.push((e.clientX - r.left) / (r.right - r.left), 46, 0.05); });
 // it opens under the cursor: the click that was meant for the pill must not press what has just appeared there
 panel.addEventListener('click', (e) => { if (e.detail && Date.now() - born < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
 pill.onclick = (e) => { if (e.target.closest('[data-p=recstop]')) return void fire('rec-stop'); if (e.target.closest('[data-p=act]')) return void tell({ type: 'isle-act' }); clearTimeout(enter); if (S.ask) return showAsk(); open(); };
 pill.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
-card.onclick = (e) => { if (shown?.kind === 'mini' && !e.target.closest('button,input')) open('home'); };
+card.onclick = (e) => { if (e.target.closest('button,input')) return; if (shown?.kind === 'mini') open('home'); else if (shown && !shown.ask && !shown.list) next(); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { S.pinned = false; close(true); } });
 document.addEventListener('pointerdown', (e) => { if (!isle.contains(e.target)) { S.pinned = false; close(true); } });
 

@@ -11,7 +11,7 @@ import { mountPlans } from './plans.js';
 
 const HERE = host.phone ? 'телефоні' : 'комп’ютері';
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone' };
-const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', approved: 'Підтверджено вхід', denied: 'Відхилено вхід', password_changed: 'Змінено пароль', recovery_used: 'Вхід запасним кодом', recovery_new: 'Нові запасні коди' };
+export const EVENT = { created: 'Створено акаунт', device_added: 'Додано пристрій', device_removed: 'Прибрано пристрій', logout: 'Вихід', bad_code: 'Невірний код', approved: 'Підтверджено вхід', denied: 'Відхилено вхід', password_changed: 'Змінено пароль', recovery_used: 'Вхід запасним кодом', recovery_new: 'Нові запасні коди' };
 const input = (name, label, extra = '') => { const f = `<input class="field" name="${name}" ${extra}>`; return `<label class="lab">${label}${extra.startsWith('data-eye') ? `<span class="pw">${f}<button type="button" aria-label="Показати пароль">${icon('eye', 19)}</button></span>` : f}</label>`; };
 document.addEventListener('click', (e) => { // the eye beside a password, on the page and in every sheet
   const b = e.target.closest('.pw button'); if (!b) return;
@@ -31,7 +31,31 @@ function onSubmit(root, run, failed) {
   };
 }
 /** A question that needs the password once more. */
-function again(title, text, label, run) {
+export async function addDevice() {
+  let t = 0, stopApproved = () => {};
+  sheet('Додати пристрій', (b, close) => {
+    b.closest('dialog').addEventListener('close', () => { clearTimeout(t); stopApproved(); v1('invite', undefined, 'DELETE').catch(() => {}); });
+    stopApproved = on('approved', close);
+    const show = async () => {
+      try {
+        const v = await v1('invite', {}), link = v.url || (session.server ? `${session.server}/d#${v.code}` : ''), word = session.info.firebase ? v.code : link || v.code; // our own cloud needs no address
+        if (!b.isConnected) return;
+        b.innerHTML = `${v.qr && !host.phone ? `<img class="qr-code" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>${host.phone ? 'На комп’ютері відкрий Акаунт, «Увійти кодом», і впиши цей код.' : 'Наведи камеру телефона на QR або впиши цей код на новому пристрої.'} Він живе дві хвилини.</p><pre class="codes">${esc(word)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
+        b.onclick = (e) => { if (e.target.closest('[data-x=copy]')) navigator.clipboard?.writeText(word).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати')); };
+        t = setTimeout(() => { b.innerHTML = `<p>Код згорів.</p>${btn('Новий код', 'rotate-ccw', 'data-x="new"', true)}`; b.onclick = (e) => { if (e.target.closest('[data-x=new]')) show(); }; }, 118000);
+      } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    };
+    if (session.server || session.shared) return show();
+    b.innerHTML = `<p>Акаунт живе на цьому комп’ютері. Щоб телефон його побачив, Скайнет відкриє захищену адресу в інтернеті, поки комп’ютер увімкнений.</p>${btn('Відкрити доступ і показати QR', 'qr-code', 'data-x="share"', true)}<p class="err"></p>`;
+    b.onclick = async (e) => {
+      const x = e.target.closest('[data-x=share]'); if (!x) return;
+      x.disabled = true;
+      try { session.shared = (await call('share', { on: true })).url; show(); }
+      catch (err) { x.disabled = false; $('.err', b).textContent = err.message; }
+    };
+  });
+}
+export function again(title, text, label, run) {
   sheet(title, (b, close) => {
     b.innerHTML = `<p>${esc(text)}</p><form>${pass()}<p class="err" role="alert"></p><button class="btn main">${esc(label)}</button></form>`;
     onSubmit(b, async (v) => { await run(v); close(); });
@@ -225,30 +249,6 @@ export function mountCloud(box, localName) {
     if (left) clock = setTimeout(held, 1000);
   }
 
-  async function addDevice() {
-    let t = 0, stopApproved = () => {};
-    sheet('Додати пристрій', (b, close) => {
-      b.closest('dialog').addEventListener('close', () => { clearTimeout(t); stopApproved(); v1('invite', undefined, 'DELETE').catch(() => {}); });
-      stopApproved = on('approved', close);
-      const show = async () => {
-        try {
-          const v = await v1('invite', {}), link = v.url || (session.server ? `${session.server}/d#${v.code}` : ''), word = session.info.firebase ? v.code : link || v.code; // our own cloud needs no address
-          if (!b.isConnected) return;
-          b.innerHTML = `${v.qr && !host.phone ? `<img class="qr-code" alt="QR для підключення" src="data:image/svg+xml,${encodeURIComponent(v.qr)}">` : ''}<p>${host.phone ? 'На комп’ютері відкрий Акаунт, «Увійти кодом», і впиши цей код.' : 'Наведи камеру телефона на QR або впиши цей код на новому пристрої.'} Він живе дві хвилини.</p><pre class="codes">${esc(word)}</pre>${btn('Скопіювати', 'copy', 'data-x="copy"')}`;
-          b.onclick = (e) => { if (e.target.closest('[data-x=copy]')) navigator.clipboard?.writeText(word).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати')); };
-          t = setTimeout(() => { b.innerHTML = `<p>Код згорів.</p>${btn('Новий код', 'rotate-ccw', 'data-x="new"', true)}`; b.onclick = (e) => { if (e.target.closest('[data-x=new]')) show(); }; }, 118000);
-        } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
-      };
-      if (session.server || session.shared) return show();
-      b.innerHTML = `<p>Акаунт живе на цьому комп’ютері. Щоб телефон його побачив, Скайнет відкриє захищену адресу в інтернеті, поки комп’ютер увімкнений.</p>${btn('Відкрити доступ і показати QR', 'qr-code', 'data-x="share"', true)}<p class="err"></p>`;
-      b.onclick = async (e) => {
-        const x = e.target.closest('[data-x=share]'); if (!x) return;
-        x.disabled = true;
-        try { session.shared = (await call('share', { on: true })).url; show(); }
-        catch (err) { x.disabled = false; $('.err', b).textContent = err.message; }
-      };
-    });
-  }
   async function events() {
     try {
       const rows = await v1('events');

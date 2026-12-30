@@ -33,6 +33,9 @@ await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>t
 tell({do:'switch',on:true});ok('switch on',(await heard('on')).on);
 ok('the PC is on the line',await until(()=>text('.pc-hello h2').then(t=>/на зв/.test(t))));await wait(500);await shot('8-ready');
 ok('the live screen came',await until(()=>page.$('.pc-live.on img[src^=data]')));await wait(500);await shot('9-live');
+// «Захист»: the computer is locked from there
+await tab('defense');ok('«Захист» sees the PC',await until(()=>text('.df-do').then(t=>!/не на зв|не дозвол|не додано/.test(t))),await text('.df-do'));await wait(500);await shot('d-guard');
+await page.click('[data-df=pc]');await page.click('dialog[open] [data-pc]');ok('the PC gets the lock',await until(async()=>{tell({do:'acts'});return (await heard('acts'))?.acts?.some(a=>a.k==='lock')},9000));await tab('pc');await wait(900);
 // the person's own hand
 const acts=async f=>until(async()=>{tell({do:'acts'});const a=(await heard('acts'))?.acts;if(a)mine.push(...a);return mine.some(f)},8000),mine=[],k=a=>mine.filter(x=>x.k===a);
 await page.click('.pc-tools [data-k=mouse]');ok('a touchpad under the picture',await until(()=>page.$('.pc-hand.mouse .pad')));await wait(500);

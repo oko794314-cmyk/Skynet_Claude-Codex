@@ -109,7 +109,9 @@ def window_note() -> str:
         return ""
     mode = f", режим «{CONTEXT['mode']}»" if CONTEXT.get("mode") else ""
     music = f", грає «{CONTEXT['music']}»" if CONTEXT.get("music") else ""
-    return f"\n[У вікні SkyNet відкрито «{CONTEXT['tab']}»{mode}{music}]"
+    talk = ("\n[Це голосова розмова: відповідай коротко, для слуху. Людина прощається чи хоче закінчити її: app_control talk_end]"
+            if CONTEXT.get("talk") else "")
+    return f"\n[У вікні SkyNet відкрито «{CONTEXT['tab']}»{mode}{music}]{talk}"
 
 
 # ---- modes said in words --------------------------------------------------------
@@ -215,11 +217,12 @@ def _scene(value: str) -> str:
 
 
 @tool("app_control", "Керувати самим застосунком SkyNet: state (що відкрито), open_tab, color, scene (фон), timer, quiet (тиша), "
-      "run_scenario, widget_add, widget_remove, widgets (Головна); нотатки людини: note_write, note_read, note_list.",
+      "run_scenario, widget_add, widget_remove, widgets (Головна), talk_start, talk_end (голосова розмова), chat_new, chat_open, chat_rename; нотатки людини: note_write, note_read, note_list.",
       {"action": {"type": "string", "enum": ["state", "open_tab", "color", "scene", "timer", "quiet", "run_scenario", "widget_add", "widget_remove", "widgets",
+                                             "talk_start", "talk_end", "chat_new", "chat_open", "chat_rename",
                                              "note_write", "note_read", "note_list"]},
-       "value": {"type": "string", "description": "вкладка (Ранок, Режими, Музика…); колір; фон (гори, ліс, море, сяйво, місто, ніч, "
-                                                  "дюни, сніг); хвилини (0 = вимкнути); назва сценарію чи віджета"},
+       "value": {"type": "string", "description": "вкладка (Ранок, Музика…) чи сторінка налаштувань (Налаштування: Голос); колір; фон (гори, ліс, море, сяйво, місто, ніч, "
+                                                  "дюни, сніг); хвилини (0 = вимкнути); назва сценарію, віджета чи чату"},
        "target": {"type": "string", "description": "color: accent|background"},
        "folder": {"type": "string", "description": "назва нотатки"}, "text": {"type": "string", "maxLength": 5000},
        "new": {"type": "boolean", "description": "створити нову нотатку"}},
@@ -239,6 +242,12 @@ async def app_control(action: str, value: str = "", target: str = "accent", fold
         return await ask_window(f"app.{action}", {"minutes": min(1440.0, float(m[0].replace(",", ".")))})
     if action.startswith("widget"):
         return await ask_window("home.widgets", {"action": {"widget_add": "add", "widget_remove": "remove"}.get(action, "list"), "name": value})
+    if action in ("talk_start", "talk_end"):
+        return await ask_window("app.talk", {"on": action == "talk_start"})
+    if action.startswith("chat_"):
+        if action != "chat_new" and not value.strip():
+            raise ToolError("назви чат")
+        return await ask_window(f"chat.{action[5:]}", {"name": value.strip()[:60]})
     if action == "run_scenario":
         return await ask_window("app.scenario", {"name": value})
     if action == "state":

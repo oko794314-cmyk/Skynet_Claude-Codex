@@ -16,7 +16,8 @@ from .win import QuickError
 KINDS = {"open": 400, "type": 4000, "keys": 60, "agent": 1000, "sound": 80, "pet": 20}  # kind -> longest value
 EMPTY = {"open": "Напиши, що відкрити", "type": "Напиши текст", "keys": "Вибери комбінацію", "agent": "Напиши, що сказати агенту",
          "sound": "Вибери звук", "pet": "Вибери рух"}
-MOVES = ("dance", "wave", "celebrate", "think", "sleep", "sit", "work")
+MOVES = ("dance", "wave", "celebrate", "think", "sleep", "sit", "work",
+         "palm", "fish", "dj", "snow", "flip", "float", "sneeze", "sweep")
 SOUNDS = ("drum", "fanfare", "bell", "sad", "laser", "coin", "pop")
 AUDIO = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4"}
 COLORS = ("#f0b486", "#bba0dc", "#9fcf9b", "#8fc1e3", "#f29a9a", "#ead27a")
