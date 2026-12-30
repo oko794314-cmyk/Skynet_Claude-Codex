@@ -12,7 +12,7 @@
 <body data-scene="hory">
 <header class="top">
   <a class="logo" href="#start"><img src="app/mascot.webp" width="36" height="36" alt="">SkyNet</a>
-  <nav aria-label="Розділи"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#phone">Телефон</a><a href="#get">Завантажити</a></nav>
+  <nav aria-label="Розділи"><a href="#video">Відео</a><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#phone">Телефон</a><a href="#get">Завантажити</a></nav>
   <a class="btn main" href="#get">Завантажити</a>
 </header>
 
@@ -22,14 +22,20 @@
   <div class="say">
     <h1>Помічник, який сам працює за твоїм комп’ютером</h1>
     <p>Скажи або напиши, що треба. SkyNet відкриє програми, знайде файл, прибере стіл і перепитає перед важливим.</p>
-    <div class="row"><a class="btn main big" data-download></a><a class="btn big" href="#demo" data-open="home">Спробувати в браузері</a></div>
+    <div class="row"><a class="btn main big" data-download></a><a class="btn big wide-only" href="#demo" data-open="home">Спробувати в браузері</a><a class="btn big small-only" href="#video">Подивитися відео</a></div>
     <div class="scenes"><b>Обери фон</b><div class="scroll" id="scenes" role="group" aria-label="Фон"></div></div>
     <small>Зараз вільний доступ, платити не треба. Windows 11 і Android, українською.</small>
   </div>
   <div class="window">
     <button type="button" class="pet" id="pet" aria-label="Погладити маскота"><img src="img/mascot.webp" width="560" height="560" alt="Маскот SkyNet: маленький чаклун у капюшоні з місяцем на посоху"></button>
-    <img id="shot" src="img/home-hory.webp" width="2040" height="1275" alt="Головна SkyNet: годинник, план дня, погода, музика й рядок для завдань">
+    <img id="shot" class="wide-only" src="img/home-hory.webp" width="2040" height="1275" alt="Головна SkyNet: годинник, план дня, погода, музика й рядок для завдань">
+    <img class="handset small-only" src="img/phone-home.webp" width="720" height="1465" alt="SkyNet на телефоні: найближча справа, маскот і рядок для завдань">
   </div>
+</section>
+
+<section class="video wrap" id="video">
+  <div class="head"><h2>Подивись, як він це робить</h2><p>Коротко і без зайвих слів.</p></div>
+  <div class="screen" id="screen"></div>
 </section>
 
 <section class="ask wrap">
@@ -73,7 +79,7 @@
     <a class="tile" href="#demo" data-open="plugins"><h3>Плагіни</h3><p>Discord, пошта, Telegram, OBS, ігри. Ставиш, і він уміє більше.</p><img loading="lazy" src="img/plugins.webp" width="1626" height="1275" alt="Список плагінів"></a>
     <a class="tile" href="#demo" data-open="capsule"><h3>Капсула часу</h3><p>Він сам закопує твої моменти, а ти колись їх знаходиш.</p><img loading="lazy" src="img/capsule.webp" width="1626" height="1275" alt="Капсули часу, закопані на різну глибину"></a>
   </div>
-  <p class="fine">На знімках приклади даних. Натисни будь-який екран, і він відкриється наживо.</p>
+  <p class="fine">На знімках приклади даних.<span class="wide-only"> Натисни будь-який екран, і він відкриється наживо.</span></p>
 </div>
 
 <section class="poster phones" id="phone" data-bg="snih">
@@ -104,7 +110,17 @@
   </div>
 </section>
 
-<section class="demo" id="demo">
+<section class="swipe small-only" aria-label="Екрани на телефоні">
+  <div class="wrap head"><h2>Погортай SkyNet на телефоні</h2></div>
+  <div class="strip">
+    <figure><img loading="lazy" src="img/phone-chat.webp" width="720" height="1465" alt="Чат на телефоні"><figcaption>Пишеш, а він робить</figcaption></figure>
+    <figure><img loading="lazy" src="img/phone-plan.webp" width="720" height="1465" alt="План дня на телефоні"><figcaption>День перед очима</figcaption></figure>
+    <figure><img loading="lazy" src="img/phone-notes.webp" width="720" height="1465" alt="Нотатки на телефоні"><figcaption>Нотатки з комп’ютера</figcaption></figure>
+    <figure><img loading="lazy" src="img/phone-login.webp" width="720" height="1465" alt="Запит на вхід"><figcaption>Чужого не впустить</figcaption></figure>
+  </div>
+</section>
+
+<section class="demo wide-only" id="demo">
   <div class="wrap head"><h2>Натисни й спробуй просто тут</h2><p>Це справжній інтерфейс SkyNet із прикладами. Керування комп’ютером і відповіді працюють у самому додатку.</p></div>
   <div class="stage" id="stage"><img loading="lazy" src="img/home-hory.webp" width="2040" height="1275" alt=""><button type="button" class="btn main big" id="run">Увімкнути SkyNet</button></div>
 </section>

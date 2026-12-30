@@ -16,9 +16,11 @@ island = (APP.parent / "skynet-island-claude-refined.html").read_text(encoding="
 (DIST / "app" / "skynet-island-claude-refined.html").write_text(island.replace("v2/core/", "core/"), encoding="utf-8")
 for name in ("index.html", "style.css", "main.js"):
     shutil.copy(SITE / name, DIST / name)
-used = set(re.findall(r"img/([\w-]+\.webp)", (SITE / "index.html").read_text(encoding="utf-8"))) | {f.name for f in (SITE / "img").glob("home-*.webp")}
+used = set(re.findall(r"img/([\w-]+\.webp)", (SITE / "index.html").read_text(encoding="utf-8"))) | {f.name for f in (SITE / "img").glob("home-*.webp")} | {f.name for f in (SITE / "img").glob("phone-*.webp")}
 for name in used:
     shutil.copy(SITE / "img" / name, DIST / "img" / name)
+if (SITE / "video").is_dir():  # рекламні ролики, якщо вже є
+    shutil.copytree(SITE / "video", DIST / "video", dirs_exist_ok=True)
 shutil.copy(SITE / "demo.js", DIST / "app" / "demo.js")
 page = (APP / "index.html").read_text(encoding="utf-8")
 boot = '<script type="module" src="boot.js">'

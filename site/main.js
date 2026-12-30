@@ -44,6 +44,20 @@ $('#rules').innerHTML = RULES.map(([n, v, a], r) => `<div class="rule"><span>${n
 $('#reply').textContent = RULES[2][2][1];
 $('#rules').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; press([...b.parentNode.children], b); $('#reply').textContent = RULES[b.dataset.r][2][b.dataset.i]; };
 
+/* the advert: put a file into site/video and name it here; phones get the upright one */
+const VIDEO = { wide: '', tall: '' };
+const small = matchMedia('(max-width:640px)');
+function screen() {
+  const tall = small.matches, file = VIDEO[tall ? 'tall' : 'wide'] || VIDEO.wide || VIDEO.tall;
+  const poster = tall ? 'img/phone-home.webp' : 'img/music.webp';
+  $('#screen').innerHTML = file
+    ? `<video controls playsinline preload="none" poster="${poster}" src="${file}"></video>`
+    : `<img loading="lazy" src="app/scenes/${tall ? 'siayvo' : 'nich'}.svg" alt=""><p><b>▶</b>Ролик скоро буде тут</p>`;
+}
+screen();
+small.addEventListener('change', screen);
+$$('.tile').forEach((a) => a.addEventListener('click', (e) => { if (small.matches) e.preventDefault(); })); // no live demo on a phone
+
 /* download: the public repository holds only the installers */
 const RELEASED = false, REPO = 'oko794314-cmyk/skynet-releases';
 const GET = {
@@ -75,6 +89,7 @@ let frame, ready = false, want = 'home';
 addEventListener('message', (e) => { if (e.source === frame?.contentWindow && e.data === 'skynet-ready') { ready = true; tell(); } });
 const tell = () => frame.contentWindow.postMessage({ open: want }, '*');
 function openApp(tab) {
+  if (small.matches) return;
   want = tab;
   if (frame) { if (ready) tell(); return; }
   frame = document.createElement('iframe');
