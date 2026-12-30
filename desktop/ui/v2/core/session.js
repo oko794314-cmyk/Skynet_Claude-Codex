@@ -3,7 +3,18 @@
 import { $, $$, esc, on, emit, toast, store, sheet } from './lib.js';
 import { host, api } from './host.js';
 
-export const session = { ready: false, signed: false, me: null, server: '', shared: '', info: {}, device: null, problem: '', defense: null };
+export const session = { ready: false, signed: false, me: null, server: '', shared: '', info: {}, device: null, problem: '', defense: null, moved: false };
+
+/** The accounts somebody has been in on this device: only the address, the name and the picture, never a password. */
+export const known = () => store.get('accounts', []);
+export const forget = (email) => store.set('accounts', known().filter((a) => a.email !== email));
+function remember() {
+  const me = session.signed && session.me;
+  if (!me?.email) return;
+  const mine = store.get('profile', {}), one = { email: me.email, name: me.profile?.name || '', photo: me.profile?.avatar || (mine.acc === me.id ? mine.photo : '') || '' };
+  const list = [one, ...known().filter((a) => a.email !== one.email)].slice(0, 4);
+  if (JSON.stringify(list) !== JSON.stringify(known())) store.set('accounts', list);
+}
 const tell = () => emit('session');
 
 export async function call(path, body, method) {
@@ -23,7 +34,7 @@ export async function v1(path, body, method) {
 export async function refresh() {
   try {
     const d = await call('session'), was = session.signed;
-    Object.assign(session, { ready: true, signed: d.signed_in, me: d.me || (d.signed_in ? session.me : null), server: d.server, shared: d.shared, device: d.device, problem: d.problem || '' });
+    Object.assign(session, { ready: true, signed: d.signed_in, me: d.me || (d.signed_in ? session.me : null), server: d.server, shared: d.shared, device: d.device, problem: d.problem || '', moved: !!d.moved });
     if (d.removed && was) toast('Цей пристрій прибрали з акаунта');
     if (!session.signed) session.defense = null;
   } catch (e) { session.ready = true; session.problem = e.message; }
@@ -32,17 +43,19 @@ export async function refresh() {
   if (session.signed) beat();
   call('info').then((i) => { session.info = i; tell(); }).catch(() => {});
 }
-export function entered(d) { session.signed = true; session.me = d.me; session.problem = ''; adopt(); tell(); beat(); }
+export function entered(d) { session.signed = true; session.moved = !!d.moved; session.me = d.me; session.problem = ''; adopt(); tell(); beat(); }
 
 /** The profile saved in the account wins over the one on this computer, except for a change it has not received yet. */
 function adopt() {
+  remember();
   const p = session.signed && session.me?.profile;
   if (!p?.name) return;
-  const mine = store.get('profile', {}), own = mine.acc === session.me.id, met = !!mine.acc; // met: this profile has been in an account, so an empty picture there means «taken off»
+  const mine = store.get('profile', {}), own = mine.acc === session.me.id, met = !!mine.acc && !session.moved; // met: this profile has been in an account, so an empty picture there means «taken off»
   const late = own ? store.get('profile-late', []) : [];
   if (!own) store.set('profile-late', []); // what was meant for another account stays there
   const theirs = { name: p.name, photo: p.avatar || (met ? '' : mine.photo || ''), banner: (p.banner?.kind === 'image' && p.banner.value) || (met ? '' : mine.banner || '') };
   late.forEach((k) => delete theirs[k]);
+  if (session.moved) for (const [k, has] of [['photo', p.avatar], ['banner', p.banner?.value]]) if (!has && mine[k] && !late.includes(k)) late.push(k); // the new account has no picture yet
   if (late.length) pushProfile(late);
   if (own && Object.keys(theirs).every((k) => theirs[k] === (mine[k] || ''))) return;
   store.set('profile', { ...mine, ...theirs, acc: session.me.id }); emit('profile');
@@ -85,10 +98,11 @@ function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let number = null, shut;
   open.set(r.id, () => shut());
-  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
-    b.innerHTML = `<p><b>${esc(r.device)}</b></p><p>Яке число видно на його екрані?</p>
-      <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
-      <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes disabled>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;
+  const code = r.why === 'invite'; // the person showed the code themselves: one press is enough
+  shut = sheet(code ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
+    b.innerHTML = `<p><b>${esc(r.device)}</b></p>${code ? '' : `<p>Яке число видно на його екрані?</p>
+      <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>`}
+      <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes ${code ? '' : 'disabled'}>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;
     const send = async (ok) => {
       try {
         const a = await decide(r.id, ok, number);

@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
+import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -113,6 +114,10 @@ class MainActivity : FragmentActivity() {
                     val intent = how.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, how.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
                     try { picker.launch(intent) } catch (_: ActivityNotFoundException) { picked = null; result.onReceiveValue(null) }
                     return true
+                }
+                override fun onGeolocationPermissionsShowPrompt(origin: String, then: GeolocationPermissions.Callback) {
+                    if (!site.owns(origin.toUri())) return then.invoke(origin, false, false)
+                    allow(Manifest.permission.ACCESS_COARSE_LOCATION) { yes -> then.invoke(origin, yes, false) } // only for the weather
                 }
                 override fun onPermissionRequest(ask: PermissionRequest) {
                     val sound = PermissionRequest.RESOURCE_AUDIO_CAPTURE
