@@ -31,8 +31,24 @@ await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>t
 tell({do:'switch',on:true});ok('switch on',(await heard('on')).on);
 ok('the PC is on the line',await until(()=>text('.pc-hello h2').then(t=>/на зв/.test(t))));await wait(500);await shot('8-ready');
 ok('the live screen came',await until(()=>page.$('.pc-live.on img[src^=data]')));await wait(500);await shot('9-live');
+// the person's own hand
+const acts=async f=>until(async()=>{tell({do:'acts'});const a=(await heard('acts'))?.acts;if(a)mine.push(...a);return mine.some(f)},8000),mine=[],k=a=>mine.filter(x=>x.k===a);
+await page.click('.pc-tools [data-k=mouse]');ok('a touchpad under the picture',await until(()=>page.$('.pc-hand.mouse .pad')));await wait(500);
+const pad=await (await page.$('.pc-hand .pad')).boundingBox(),X=pad.x+pad.width/2,Y=pad.y+pad.height/2;
+await page.mouse.move(X,Y);await page.mouse.down();await page.mouse.move(X+60,Y-30,{steps:6});await page.mouse.up();ok('the pointer moves',await acts(a=>a.k==='move'&&a.x>.55&&a.y<.45),JSON.stringify(mine));
+await page.mouse.click(X,Y);ok('a tap clicks there',await acts(a=>a.k==='click'&&a.b==='left'&&a.n===1&&a.x>.55),JSON.stringify(mine));await wait(300);await shot('m-mouse');
+await page.mouse.dblclick(X,Y);ok('two taps',await acts(a=>a.k==='click'&&a.n===2)&&k('click').length===2,JSON.stringify(mine));
+await page.mouse.down();await wait(520);await page.mouse.up();ok('a held finger is the right button',await acts(a=>a.b==='right'),JSON.stringify(mine));
+await page.mouse.down();await wait(520);await page.mouse.move(X+40,Y+40,{steps:4});await page.mouse.up();ok('…or drags',await acts(a=>a.k==='drag'&&a.x2>a.x&&a.y2>a.y),JSON.stringify(mine));
+await page.click('.pc-tools [data-k=keys]');await wait(500);await shot('m-keys');await page.fill('.pc-hand input','Привіт, буду о 18:30');await page.click('.pc-hand .go');await page.click('.pc-hand [data-h=enter]');
+ok('text and Enter in order',await acts(a=>a.t==='enter')&&mine.findIndex(a=>a.t==='Привіт, буду о 18:30')===mine.findIndex(a=>a.t==='enter')-1,JSON.stringify(mine));
+await page.click('.pc-tools [data-k=sound]');await wait(500);await shot('m-sound');await page.click('.pc-hand [data-h=louder]');ok('louder',await acts(a=>a.t==='louder'));
+await page.click('.pc-live [data-f=big]');await page.click('.pc-big [data-b=mouse]');await wait(400);const r=await (await page.$('.pc-big img')).boundingBox();
+await page.mouse.click(r.x+r.width*.25,r.y+r.height*.8);ok('a finger on the large screen clicks that place',await acts(a=>a.k==='click'&&Math.abs(a.x-.8)<.01&&Math.abs(a.y-.75)<.01),JSON.stringify(mine));await shot('m-big');await page.click('.pc-big [data-b=x]');
+await page.click('.pc-tools [data-k=sound]');await page.click('.pc-tools [data-k=lock]');await wait(400);await shot('m-lock');await page.click('dialog[open] [data-x=yes]');ok('the lock',await acts(a=>a.k==='lock'));ok('the answer of the PC is seen',await until(()=>text('#toasts').then(t=>/заблоковано/.test(t))));
+ok('the talk is back',await page.isVisible('.pcs .feed'));
 await page.fill('.pcs input','Підготуй ПК до роботи й напиши Олегу, що буду о 18:30');await page.click('.pcs .go');await page.click('.pc-live [data-f=big]');const one=await page.getAttribute('.pc-big img','src');
-ok('the large picture goes on moving',await until(async()=>(await page.getAttribute('.pc-big img','src'))!==one));await wait(300);await shot('9-big');await page.click('.pc-big .round');
+ok('the large picture goes on moving',await until(async()=>(await page.getAttribute('.pc-big img','src'))!==one));await wait(300);await shot('9-big');await page.click('.pc-big [data-b=x]');
 await until(()=>page.$('.pcs .steps'));await wait(1300);await shot('a-working');
 ok('asks before sending',await until(()=>page.$('.pcs .allow')));await wait(400);await shot('b-ask');
 await page.click('.pcs [data-f=yes]');

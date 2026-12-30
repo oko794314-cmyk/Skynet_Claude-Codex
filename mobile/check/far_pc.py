@@ -55,6 +55,13 @@ async def main() -> None:
 
     far.desk.start = start  # type: ignore[union-attr]
     far.desk.shot = lambda: pictures[agent.run is not None and len(agent.run.events) > 3]  # type: ignore[union-attr]
+    acts: list[dict[str, object]] = []
+
+    def hand(got: list[dict[str, object]]) -> str:
+        acts.extend(got)
+        return "ПК заблоковано. Відкрити його можна лише за ним самим" if got[-1]["k"] == "lock" else ""
+
+    far.desk.hand = hand  # type: ignore[union-attr]
     far.desk.glance = far.desk.shot  # type: ignore[union-attr]
     while line := await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline):
         ask = json.loads(line)
@@ -66,6 +73,9 @@ async def main() -> None:
             say(status=got["status"])
         elif ask["do"] == "switch":
             say(on=(await far.switch(ask["on"]))["on"])
+        elif ask["do"] == "acts":
+            say(acts=acts[:])
+            acts.clear()
         else:
             say(answers=agent.answers)
 
