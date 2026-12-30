@@ -9,18 +9,25 @@ import { freeAt, freeTicket } from './account.js';
 
 /* every one of them answers in the OpenAI shape; the names and first models are those of skynet_core/providers.py */
 const PROVIDERS = [
-  ['gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-3.5-flash', 'щедрий безкоштовний ліміт, ключ на aistudio.google.com'],
-  ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'google/gemini-3.5-flash', 'сотні моделей, з :free у назві безкоштовні'],
-  ['groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile', 'дуже швидко, є безкоштовний ліміт'],
-  ['cerebras', 'Cerebras', 'https://api.cerebras.ai/v1', 'gpt-oss-120b', 'дуже швидко'],
-  ['mistral', 'Mistral', 'https://api.mistral.ai/v1', 'mistral-large-latest', 'є безкоштовний ключ'],
+  ['gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-3.5-flash', 'найбільший ліміт. Поза ЄС Google може вчити моделі на розмовах', 'https://aistudio.google.com/apikey'],
+  ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'google/gemini-3.5-flash', 'безкоштовно 50 запитів на день', 'https://openrouter.ai/keys'],
+  ['groq', 'Groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-120b', 'дуже швидко, 100 запитів на день на кожну модель', 'https://console.groq.com/keys'],
+  ['cerebras', 'Cerebras', 'https://api.cerebras.ai/v1', 'gpt-oss-120b', 'пробні $5 на 30 днів, потрібна картка'],
+  ['mistral', 'Mistral', 'https://api.mistral.ai/v1', 'mistral-large-latest', 'ключ працює лише з платним планом'],
   ['deepseek', 'DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat', 'дуже дешево'],
   ['openai', 'OpenAI', 'https://api.openai.com/v1', 'gpt-4.1-mini', ''],
   ['xai', 'xAI Grok', 'https://api.x.ai/v1', 'grok-4', ''],
   ['custom', 'Свій сервер або Qwen', '', '', 'встав адресу і ключ через пробіл: https://…/v1 ключ'],
-].map(([id, name, base, model, note]) => ({ id, name, base, model, note }));
+].map(([id, name, base, model, note, link]) => ({ id, name, base, model, note, link })); // a link: its free tier works on a personal key, so «Авто» uses it
 /* every account has it: no key and no choice of a model (deploy/free) */
 const FREE = { id: 'skynet', name: 'Skynet Free', model: 'free' };
+/* «Авто»: the free tiers of the person's own keys as one model, the same as skynet/auto.py on the computer.
+   [service, model, pictures at most, tokens of a request at most]; `light` is for a talk, `work` for a run that already uses tools */
+const AUTO = { id: 'auto', name: 'Авто, безкоштовно', model: 'free' };
+const LITE = ['gemini', 'gemini-3.5-flash-lite', 99, 1e9], FLASH = ['gemini', 'gemini-3.8-flash', 99, 1e9], NEXT = ['gemini', 'gemini-4-hydrogen', 99, 1e9], OLD = ['gemini', 'gemini-3.1-flash-lite', 99, 1e9],
+  QWEN = ['groq', 'qwen/qwen3.8-27b', 3, 6000], OSS = ['groq', 'openai/gpt-oss-120b', 0, 6000], LAST = [['openrouter', 'openrouter/free', 99, 6e4], ['skynet', 'free', 99, 11000]];
+const ORDER = { light: [LITE, QWEN, OLD, OSS, FLASH, NEXT, ...LAST], work: [FLASH, NEXT, LITE, QWEN, OSS, OLD, ...LAST] };
+const RESTS = [60, 600, 3600], rest = new Map(); // a limit a minute passes soon; one that comes back again and again is the limit of the day
 const NOT_CHAT = /embed|whisper|tts|image|imagen|veo|audio|live|robotics|computer|moderation|dall|realtime|transcribe|guard|aqa|lyria|sora/i;
 const names = new Map();
 const refuse = (status, message) => Object.assign(new Error(message), { status });
@@ -37,7 +44,7 @@ async function listModels(p, base, key) {
 }
 export const providers = {
   async list() {
-    const own = PROVIDERS.map((p) => ({ id: p.id, name: p.name, note: p.note, connected: !!secret.keys[p.id], key_required: true, free: false }));
+    const own = PROVIDERS.map((p) => ({ id: p.id, name: p.name, note: p.note, connected: !!secret.keys[p.id], key_required: true, free: false, auto: !!p.link, base_url: p.link || '' }));
     if (!freeAt()) return own;
     const ours = { id: FREE.id, name: FREE.name, connected: true, key_required: false, free: true, builtin: true };
     try { const { left } = await freeTicket(true); ours.note = left ? `для кожного акаунта, лишилось ${left}% на сьогодні` : 'частку на сьогодні використано, нова о 00:00 UTC'; } catch (e) { ours.connected = false; ours.note = e.message; }
@@ -63,6 +70,8 @@ export const providers = {
       if (!names.has(p.id)) { try { names.set(p.id, await listModels(p, baseOf(p), secret.keys[p.id].key)); } catch { /* offline: the tested one is offered */ } }
       for (const n of names.get(p.id) || (p.model ? [p.model] : [])) out.push({ id: `${p.id}/${n}`, provider: p.id, name: n });
     }
+    const on = PROVIDERS.filter((p) => secret.keys[p.id]), free = on.filter((p) => p.link); // first only for a person who has nothing but free tiers
+    if (free.length) out[free.length === on.length && free.some((p) => p.id !== 'openrouter') ? 'unshift' : 'push']({ id: `${AUTO.id}/${AUTO.model}`, provider: AUTO.id, name: AUTO.name });
     if (freeAt()) out.push({ id: `${FREE.id}/${FREE.model}`, provider: FREE.id, name: FREE.name }); // last: the person's own models come first
     return out;
   },
@@ -131,8 +140,8 @@ async function withFiles(text) {
 const STEPS = 30;
 const runs = new Map();
 export function start({ model, messages }) {
-  const [pid, ...rest] = String(model).split('/'), p = pid === FREE.id && freeAt() ? FREE : PROVIDERS.find((x) => x.id === pid), id = `run${Date.now()}`;
-  if (!p || (p !== FREE && !secret.keys[pid])) throw refuse(400, 'Цю модель не під’єднано. Додай ключ у Налаштуваннях → Моделі');
+  const [pid, ...rest] = String(model).split('/'), p = pid === FREE.id && freeAt() ? FREE : pid === AUTO.id ? AUTO : PROVIDERS.find((x) => x.id === pid), id = `run${Date.now()}`;
+  if (!p || (p === AUTO ? !ORDER.light.some(([x]) => secret.keys[x]) : p !== FREE && !secret.keys[pid])) throw refuse(400, 'Цю модель не під’єднано. Додай ключ у Налаштуваннях → Моделі');
   const mine = messages.filter((m) => m.role === 'user').slice(-2).map((m) => String(m.content)).join('\n');
   const run = { id, events: [], ears: new Set(), over: false, abort: new AbortController(), asks: new Map(), links: {}, pics: {}, marks: 0, seen: '', said: mine, dirty: false, private: false, web: false, page: '', picked: false,
     card: (card) => tell(run, 'card', card), look: (v) => tell(run, 'look', v), sites: 0, choice: (question, options) => { run.picked = true; tell(run, 'choice', { question, options }); }, ask: (what) => ask(run, what) };
@@ -184,7 +193,38 @@ export function follow(id, signal, fn) {
 }
 
 const SAY = { 401: 'Ключ моделі не підійшов. Перевір його в Налаштуваннях → Моделі', 402: 'На рахунку моделі закінчились гроші', 403: 'Цей ключ не має доступу до моделі', 404: 'Такої моделі вже немає. Вибери іншу', 429: 'Ліміт моделі вичерпано. Зачекай або вибери іншу модель' };
+/** One answer from the first free service that can give it. */
+async function auto(run, messages) {
+  const flat = JSON.stringify(messages, (k, v) => (k === 'image_url' ? 0 : v)), pics = messages.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter((x) => x.type === 'image_url').length : 0), 0);
+  const size = (flat.length + JSON.stringify(TOOLS).length) / 3.5 + pics * 1200, blind = (l) => l.map((m) => (Array.isArray(m.content) ? { ...m, content: `${m.content[0].text}\n[Тут було фото, але ти його не бачиш. Скажи про це]` } : m));
+  const mine = ORDER[messages.some((m) => m.role === 'tool') ? 'work' : 'light'].filter(([id]) => (id === FREE.id ? freeAt() : secret.keys[id]));
+  const order = [...mine.filter((m) => m[2] >= pics), ...mine.filter((m) => m[2] < pics)], who = ([id, name]) => `${id}/${name} ${secret.keys[id]?.key || ''}`, until = (m) => rest.get(who(m))?.until || 0;
+  let last = null;
+  for (let waited = false; ; waited = true) {
+    for (const m of order) {
+      if (until(m) > Date.now()) continue;
+      const p = m[0] === FREE.id ? FREE : PROVIDERS.find((x) => x.id === m[0]);
+      if (size > m[3]) { last ||= new Error('Розмова завелика для безкоштовного тарифу. Почни новий чат'); continue; }
+      try {
+        const out = await turn(run, p, m[1], m[2] >= pics ? messages : blind(messages));
+        rest.delete(who(m)); out.model = `${m[0]}/${m[1]}`; return out;
+      } catch (e) {
+        if (e.spoke || run.abort.signal.aborted) throw e;
+        last = e; const times = rest.get(who(m))?.times || 0;
+        if (e.status === 429 || e.status >= 500) rest.set(who(m), { until: Date.now() + RESTS[Math.min(times, 2)] * 1000, times: times + 1 });
+        else if ([401, 402, 403, 404].includes(e.status)) rest.set(who(m), { until: Date.now() + RESTS[2] * 1000, times: 3 });
+      }
+    }
+    const left = Math.min(...order.map(until)) - Date.now(); // all of them rest: a limit this close is waited for
+    if (left <= 0) throw last;
+    if (waited || left > 65000) throw new Error(`Усі безкоштовні ліміти поки вичерпані, найближчий звільниться за ${Math.max(1, Math.round(left / 60000))} хв. Ще один ключ у Налаштуваннях → Моделі дасть більше запитів`);
+    busy('Чекаю на ліміт');
+    await new Promise((yes) => { const t = setTimeout(yes, left + 50); run.abort.signal.addEventListener('abort', () => { clearTimeout(t); yes(); }, { once: true }); });
+    if (run.abort.signal.aborted) return { text: '', calls: [], usage: null };
+  }
+}
 async function turn(run, p, model, messages) {
+  if (p === AUTO) return auto(run, messages);
   const out = { text: '', calls: [], usage: null }; let buf = '';
   const extras = { stream_options: { include_usage: true }, ...(p.id === 'gemini' ? { reasoning_effort: 'low' } : {}) };
   const [at, key] = p === FREE ? [`${freeAt()}/v1`, (await freeTicket()).ticket] : [baseOf(p)];
@@ -211,8 +251,9 @@ async function turn(run, p, model, messages) {
   if (run.abort.signal.aborted) return out;
   if (r.status !== 200) {
     let said = ''; try { const j = JSON.parse(r.text); said = [j].flat()[0]?.error?.message || ''; } catch { /* not a message */ }
-    if (p === FREE && said) throw new Error(said); // our own server says it in the person's words
-    throw new Error(SAY[r.status] || `Модель відповіла помилкою ${r.status}${said ? `: ${said.slice(0, 200)}` : ''}`);
+    const fail = (text) => Object.assign(new Error(text), { status: r.status, spoke: !!out.text });
+    if (p === FREE && said) throw fail(said); // our own server says it in the person's words
+    throw fail(SAY[r.status] || `Модель відповіла помилкою ${r.status}${said ? `: ${said.slice(0, 200)}` : ''}`);
   }
   return out;
 }
@@ -224,7 +265,7 @@ async function work(run, p, model, given) {
   for (let step = 0; step < STEPS && !run.abort.signal.aborted; step++) {
     slim(messages);
     const out = await turn(run, p, model, messages);
-    if (out.usage) count(`${p.id}/${model}`, out.usage);
+    if (out.usage) count(out.model || `${p.id}/${model}`, out.usage);
     if (run.abort.signal.aborted) return;
     text += out.text;
     if (!out.calls.length) { if (!text) throw new Error('Модель нічого не відповіла. Спробуй ще раз'); return finish(run, text); }

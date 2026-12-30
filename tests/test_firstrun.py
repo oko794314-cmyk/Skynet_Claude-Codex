@@ -30,3 +30,12 @@ def test_a_broken_file_does_not_stop_the_start(tmp_path):
     for text in ("{", "[]", '{"scene": ["x"], "pet": 1}', '{"scene": null, "pet": null}'):
         take(store, left(tmp_path, text))
     assert store.state() == {}
+
+
+def test_language_and_account(tmp_path):
+    store = ChatStore(tmp_path / "chats.db")
+    take(store, left(tmp_path, '{"lang": "en", "account": "in"}'))
+    assert store.state() == {"v2.lang": '"en"', "v2.welcomed": "true"}
+    other = ChatStore(tmp_path / "other.db")
+    take(other, left(tmp_path, '{"lang": "fr", "account": "later"}'))
+    assert other.state() == {"v2.join-asked": "true"}

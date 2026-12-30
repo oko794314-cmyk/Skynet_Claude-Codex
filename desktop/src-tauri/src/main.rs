@@ -379,8 +379,8 @@ async fn desk_window(
     match action.as_str() {
         "close" | "minimize" | "toggle_max" | "drag" | "rect" => {
             // керування вікном без системної рамки: сторінка сама малює заголовок, а оболонка виконує рух, зміну розміру тощо
-            if !window.label().starts_with("pop-") {
-                return Err("лише для винесеного вікна".into());
+            if !window.label().starts_with("pop-") && window.label() != "main" {
+                return Err("лише для головного й винесених вікон".into());
             }
             match action.as_str() {
                 "close" => window.close().map_err(|e| e.to_string()),
@@ -581,6 +581,7 @@ fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
         let Some(monitor) = h.primary_monitor().ok().flatten() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "overlay", tauri::WebviewUrl::External(parsed))
             .title("Skynet overlay")
+            .minimizable(false)
             .transparent(true)
             .decorations(false)
             .always_on_top(true)
@@ -699,6 +700,7 @@ fn open_zone(handle: tauri::AppHandle, url: &str, token: &str, show: bool) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "zone", tauri::WebviewUrl::External(parsed))
             .title("Skynet zone")
+            .minimizable(false)
             .visible(show)
             .transparent(true)
             .decorations(false)
@@ -726,6 +728,7 @@ fn open_shot(handle: tauri::AppHandle, url: &str, token: &str) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "shot", tauri::WebviewUrl::External(parsed))
             .title("Skynet shot")
+            .minimizable(false)
             .visible(false)
             .decorations(false)
             .always_on_top(true)
@@ -763,6 +766,7 @@ fn open_toast(handle: tauri::AppHandle, url: &str, token: &str) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "toast", tauri::WebviewUrl::External(parsed))
             .title("Skynet toast")
+            .minimizable(false)
             .inner_size(TOAST_W, TOAST_H)
             .visible(false)
             .transparent(true)
@@ -792,6 +796,7 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
         let built = tauri::WebviewWindowBuilder::new(&h, "island", tauri::WebviewUrl::External(parsed))
             .disable_drag_drop_handler()
             .title("Skynet island")
+            .minimizable(false)
             .inner_size(ISLAND_W, ISLAND_H)
             .transparent(true)
             .decorations(false)

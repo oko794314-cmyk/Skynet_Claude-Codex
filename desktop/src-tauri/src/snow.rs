@@ -25,6 +25,7 @@ pub fn open(handle: tauri::AppHandle, url: &str) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, LABEL, tauri::WebviewUrl::External(parsed))
             .title("Skynet snow")
+            .minimizable(false)
             .position(-4000.0, -4000.0) // на місце його ставить потік
             .transparent(true)
             .decorations(false)
