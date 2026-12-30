@@ -23,3 +23,5 @@ html,body{height:100%;background:transparent;overflow:hidden;user-select:none;-w
 .btn,.pick,.sky,.wbar span{transition:transform .18s,filter .18s,background .18s;outline-offset:3px}.btn:hover,.pick:hover{filter:brightness(1.12)}.btn:active,.pick:active{transform:scale(.96)}.sky:hover{transform:translateY(-4px)}.wbar span:hover{background:#ffffff24}
 :focus{outline:none}.keys :focus-visible{outline:3px solid #fff}
 #dir{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lnk{padding:12px 8px;margin:0}#why{line-height:1.3;max-height:64px;overflow:hidden}
+.langs{display:flex;gap:2px;padding:4px;border-radius:24px;background:rgba(14,10,18,.4);white-space:nowrap;font:500 15px/1 Onest;color:#ffffffa8}
+.langs span{padding:11px 16px;border-radius:20px;cursor:pointer}.langs span.on{background:rgba(255,255,255,.18);color:#fff}

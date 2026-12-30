@@ -21,6 +21,7 @@ pub fn open(handle: tauri::AppHandle, url: &str, token: &str) {
         let Ok(parsed) = target.parse() else { return };
         let _ = tauri::WebviewWindowBuilder::new(&h, "quick", tauri::WebviewUrl::External(parsed))
             .title("Skynet quick")
+            .minimizable(false)
             .visible(false)
             .transparent(true)
             .decorations(false)

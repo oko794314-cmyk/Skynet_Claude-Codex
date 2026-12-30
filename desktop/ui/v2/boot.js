@@ -1,6 +1,9 @@
 // Start: find the core, bring the person's things from its database, then open the interface.
 // In a plain browser there is no core, and the interface opens at once with sample data.
 import { connect, ready } from './core/host.js';
+import { titlebar } from './core/titlebar.js';
+
+titlebar();
 
 const splash = document.getElementById('boot');
 const say = (text, retry) => {
