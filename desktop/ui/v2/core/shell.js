@@ -12,7 +12,7 @@ import { host } from './host.js';
 import { news, loadNews } from './news.js';
 import { profile } from './profile.js';
 import { session } from './session.js';
-import { update, short, check, install } from './update.js';
+import { update, short, check, offer } from './update.js';
 
 // id, name, icon, and (for groups) the sections inside
 const MENU = [
@@ -116,7 +116,7 @@ export function say(n) {
   drawIsle();
 }
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
-export function pin(n) { pinned = n; shown = ''; drawIsle(); }
+export function pin(n) { pinned = n; shown = ''; emit('pin', n); drawIsle(); }
 /** What the agent is doing right now, seen on every tab:
     null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}], fresh}.
     `fresh` (a new task or a question) takes the place of a message that would leave by itself anyway. */
@@ -266,7 +266,7 @@ export function startShell(list) {
     if (b.dataset.chat) emit('open-chat', b.dataset.chat);
   });
   // on the panel itself: it is redrawn whenever chats or settings change, and the button must survive that
-  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); if (e.target.closest('#upd')) install(); });
+  $('#side').addEventListener('click', (e) => { if (e.target.closest('#fold')) toggleSide(); if (e.target.closest('#upd')) offer(); });
   on('update', () => { const b = $('#upd'); if (b) { b.hidden = !update.latest; b.title = `Оновити до ${short(update.latest)}`; } });
   on('news', () => $('#side .who')?.classList.toggle('fresh', news.unread));
   loadNews();

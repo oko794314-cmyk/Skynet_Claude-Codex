@@ -32,25 +32,26 @@ const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
       await shot('1-hello');
       await press('text=Встановити'); await press('[data-pal=nich]'); await shot('2-look');
       await press('text=Далі'); await p.waitForTimeout(1500); await shot('3-run');
+      await wait('Увійти'); await shot('3b-account'); await press('text=Увійти');
       await wait('Відкрити'); await shot('4-done');
       await press('text=Разом з Windows'); await press('text=Відкрити');
-      await said({ do: 'apply', autostart: false, shortcut: true, pet: true, sky: 'nich', open: true });
+      await said({ do: 'apply', autostart: false, shortcut: true, pet: true, sky: 'nich', lang: 'uk', account: 'in', open: true });
     }),
     walk('phone', '?phone', async ({ shot, press, wait, said }) => {
       await press('text=Змінити'); await shot('0-long');
-      await press('text=Встановити'); await press('text=Далі'); await wait('Ходімо'); await shot('1');
+      await press('text=Встановити'); await press('text=Далі'); await wait('Пізніше'); await press('text=Пізніше'); await wait('Ходімо'); await shot('1');
       await press('text=Далі'); await wait('Відкрити'); await press('[data-do=close]');
-      await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', open: false });
+      await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', lang: 'uk', account: 'later', open: false });
     }),
     walk('update', '?update', async ({ p, shot, press, wait, said }) => {
       await shot('1-hello'); assert.equal(await p.locator('text=Змінити').count(), 0);
       await press('text=Оновити'); await wait('Відкрити'); await shot('2-done');
       await press('text=Відкрити');
-      await said({ do: 'apply', autostart: true, shortcut: true, pet: null, sky: null, open: true });
+      await said({ do: 'apply', autostart: true, shortcut: true, pet: null, sky: null, lang: 'uk', account: null, open: true });
     }),
     walk('space', '?space', async ({ shot, press, wait }) => {
       await press('text=Встановити'); await press('text=Далі'); await wait('Тут затісно'); await shot('1');
-      await press('text=Поставити на D'); await wait('Відкрити');
+      await press('text=Поставити на D'); await wait('Увійти');
     }),
     walk('tight', '?space=one', async ({ shot, press, wait }) => { await press('text=Встановити'); await press('text=Далі'); await wait('Тут затісно'); await shot('1'); }),
     walk('error', '?error', async ({ shot, press, wait }) => { await press('text=Встановити'); await press('text=Далі'); await wait('Спробувати ще'); await shot('1'); }),
@@ -58,6 +59,14 @@ const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
       await shot('1'); await press('text=Зберегти пам’ять'); await press('text=Видалити');
       await said({ do: 'remove', memory: false, keys: true }); await wait('кошику'); await shot('2-gone');
     }),
+    walk('english', '?phone', async ({ p, shot, press, wait }) => {
+      await press('[data-lang=en]'); await shot('1-hello'); await press('text=Install'); await shot('2-look');
+      await press('text=Next'); await p.waitForTimeout(1500); await shot('3-run'); await wait('Sign in'); await shot('4-account');
+      await press('text=Later'); await wait('Now the phone'); await shot('5'); await press('text=Next'); await wait('Open'); await shot('6-done');
+    }),
+    walk('english-space', '?space', async ({ shot, press, wait }) => { await press('[data-lang=en]'); await press('text=Install'); await press('text=Next'); await wait('Too tight'); await shot('1'); }),
+    walk('english-bye', '?bye&lang=en', async ({ p, shot, press, wait }) => { await p.evaluate(() => { now.lang = 'en'; show('bye'); }); await shot('1'); await press('text=Remove'); await wait('Come back'); await shot('2'); }),
+    walk('english-error', '?error', async ({ shot, press, wait }) => { await press('[data-lang=en]'); await press('text=Install'); await press('text=Next'); await wait('Try again'); await shot('1'); }),
     walk('small', '', async ({ shot }) => shot('1'), { width: 864, height: 528 }),
   ]);
   await browser.close(); server.close();

@@ -25,6 +25,7 @@ def client(found: dict | None) -> httpx.AsyncClient:
 def test_only_a_newer_release_of_our_own_with_a_checksum_counts():
     good = "sha256:" + hashlib.sha256(SETUP).hexdigest()
     assert updates.read(release(good))["version"] == "9.0.1"
+    assert updates.read({**release(good), "body": "## Нове\n- одне"})["notes"] == "## Нове\n- одне"
     assert updates.read(release("")) is None  # nothing to check the file against
     assert updates.read(release(good, "https://evil.example/Skynet-Setup.exe")) is None
     assert updates.read(release(good, tag="nightly")) is None

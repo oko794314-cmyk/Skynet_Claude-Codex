@@ -25,15 +25,15 @@ class Provider:
 
 PROVIDERS: list[Provider] = [
     Provider("gemini", "Google Gemini", "gemini", "gemini-3.5-flash", "GEMINI_API_KEY", True,
-             "https://aistudio.google.com/apikey", "щедрий безкоштовний ліміт"),
+             "https://aistudio.google.com/apikey", "найбільший ліміт. Поза ЄС Google може вчити моделі на розмовах"),
     Provider("openrouter", "OpenRouter (сотні моделей)", "openrouter", "google/gemini-3.5-flash", "OPENROUTER_API_KEY", True,
-             "https://openrouter.ai/keys", "моделі з :free у назві безкоштовні"),
-    Provider("cerebras", "Cerebras (дуже швидко)", "cerebras", "gpt-oss-120b", "CEREBRAS_API_KEY", True,
-             "https://cloud.cerebras.ai"),
-    Provider("groq", "Groq (дуже швидко)", "groq", "llama-3.3-70b-versatile", "GROQ_API_KEY", True,
-             "https://console.groq.com/keys"),
-    Provider("mistral", "Mistral", "mistral", "mistral-large-latest", "MISTRAL_API_KEY", True,
-             "https://console.mistral.ai/api-keys"),
+             "https://openrouter.ai/keys", "безкоштовно 50 запитів на день"),
+    Provider("cerebras", "Cerebras (дуже швидко)", "cerebras", "gpt-oss-120b", "CEREBRAS_API_KEY", False,
+             "https://cloud.cerebras.ai", "пробні $5 на 30 днів, потрібна картка"),
+    Provider("groq", "Groq (дуже швидко)", "groq", "openai/gpt-oss-120b", "GROQ_API_KEY", True,
+             "https://console.groq.com/keys", "дуже швидко, 100 запитів на день на кожну модель"),
+    Provider("mistral", "Mistral", "mistral", "mistral-large-latest", "MISTRAL_API_KEY", False,
+             "https://console.mistral.ai/api-keys", "ключ працює лише з платним планом"),
     Provider("github", "GitHub Models", "github", "gpt-4o-mini", "GITHUB_API_KEY", True,
              "https://github.com/settings/tokens", "звичайний GitHub-токен"),
     Provider("nvidia", "NVIDIA NIM", "nvidia_nim", "meta/llama-3.3-70b-instruct", "NVIDIA_NIM_API_KEY", True,
@@ -69,7 +69,7 @@ def provider_of(model: str) -> Provider | None:
 
 
 def expand(model: str) -> str:
-    """'groq' -> 'groq/llama-3.3-70b-versatile'; full model strings pass through unchanged."""
+    """'groq' -> 'groq/openai/gpt-oss-120b'; full model strings pass through unchanged."""
     p = BY_ID.get(model.strip().lower())
     return f"{p.prefix}/{p.default_model}" if p else model.strip()
 

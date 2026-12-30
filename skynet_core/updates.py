@@ -1,6 +1,6 @@
 """Updates of the installed app, from the releases of a public repository that holds only them (the code is private).
 
-A release is tagged v1.0.1 and carries Skynet-Setup.exe. The installer is taken only when the file matches the sha256
+A release is tagged v1.0.1 and carries Skynet-Setup.exe; its text is shown in the app as «what is new». The installer is taken only when the file matches the sha256
 that GitHub itself reports for it; it then installs over the running app (silently) and starts it again.
 """
 
@@ -38,7 +38,8 @@ def read(release: dict[str, Any]) -> dict[str, Any] | None:
     for a in release.get("assets") or []:
         url, digest = str(a.get("browser_download_url", "")), str(a.get("digest") or "")
         if a.get("name") == ASSET and url.lower().startswith(HOSTS) and digest.startswith("sha256:") and number(tag) > (0, 0, 0):
-            return {"version": ".".join(map(str, number(tag))), "url": url, "sha256": digest[7:].lower(), "size": int(a.get("size") or 0)}
+            return {"version": ".".join(map(str, number(tag))), "url": url, "sha256": digest[7:].lower(), "size": int(a.get("size") or 0),
+                    "notes": str(release.get("body") or "").strip()[:3000]}
     return None
 
 
@@ -77,7 +78,7 @@ class Updates:
 
     def state(self) -> dict[str, Any]:
         new = self.found if self.found and number(self.found["version"]) > number(__version__) else None
-        return {"version": __version__, "latest": new["version"] if new else "", "size": new["size"] if new else 0,
+        return {"version": __version__, "latest": new["version"] if new else "", "size": new["size"] if new else 0, "notes": new.get("notes", "") if new else "",
                 "stage": self.stage, "percent": self.percent, "error": self.error, "can_install": installed() is not None}
 
     async def fetch(self) -> Path:

@@ -17,6 +17,7 @@ splash.querySelector('button').onclick = () => location.reload();
   const slow = setTimeout(() => say('Скайнет прокидається…'), 350);
   try {
     if (await connect()) await (await import('./core/sync.js')).load();
+    await (await import('./core/i18n.js')).start();
     await import('./main.js');
     ready();
     splash.hidden = true;

@@ -227,6 +227,11 @@ fn live(window: tauri::WebviewWindow, me: u64) {
     }
 }
 
+/// Згорнуте службове вікно повернути на місце, не забираючи фокуса; `top` — ще й поставити поверх усіх.
+pub fn unfold(w: &tauri::WebviewWindow, top: bool) {
+    os::unfold(w, top);
+}
+
 /// Висунута панель завдань, яка ховається сама (тоді робоча область — увесь екран).
 fn hidden_bar(app: &tauri::AppHandle) -> Option<isize> {
     let mon = app.primary_monitor().ok().flatten()?;
@@ -287,6 +292,7 @@ pub mod os {
         fn IsWindowVisible(h: isize) -> i32;
         fn IsIconic(h: isize) -> i32;
         fn IsZoomed(h: isize) -> i32;
+        fn ShowWindow(h: isize, how: i32) -> i32;
         fn GetWindowLongW(h: isize, index: i32) -> i32;
         fn GetClassNameW(h: isize, buf: *mut u16, len: i32) -> i32;
         fn GetForegroundWindow() -> isize;
@@ -324,6 +330,17 @@ pub mod os {
     pub fn under(w: &tauri::WebviewWindow, above: isize) {
         if let Some(h) = id(w) {
             unsafe { SetWindowPos(h, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x4000) }; // NOSIZE | NOMOVE | NOACTIVATE | ASYNCWINDOWPOS
+        }
+    }
+
+    pub fn unfold(w: &tauri::WebviewWindow, top: bool) {
+        let Some(h) = id(w) else { return };
+        let folded = unsafe { IsIconic(h) } != 0;
+        if folded {
+            unsafe { ShowWindow(h, 4) }; // SW_SHOWNOACTIVATE
+        }
+        if folded || top {
+            under(w, -1); // HWND_TOPMOST
         }
     }
 
@@ -477,6 +494,7 @@ pub mod os {
         let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
     pub fn under(_w: &tauri::WebviewWindow, _above: isize) {}
+    pub fn unfold(_w: &tauri::WebviewWindow, _top: bool) {}
     pub fn bar_out(_bottom: i32) -> Option<isize> {
         None
     }

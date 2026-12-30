@@ -252,3 +252,20 @@ def test_copies_and_text(client: TestClient) -> None:
     assert client.get("/isle/clip/last").json() == {"text": "Перше"}
     assert client.post(f"/isle/clip/{x['id']}/copy").status_code == 204 and client.post("/isle/clip/999/copy").status_code == 400
     assert client.post("/isle/text", json={"text": "привіт", "do": "nothing"}).status_code == 400
+
+
+def test_no_tool_can_touch_our_helper_windows():
+    """«Згорни все» once minimized the island, the mascot and the snow, and nothing could bring them back."""
+    import re
+    from pathlib import Path
+
+    from skynet.tools.windows import is_junk
+    from skynet_core.desktop import SKIP_TITLES
+
+    rust = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).parents[1] / "desktop/src-tauri/src").glob("*.rs"))
+    ours = set(re.findall(r'\.title\("(Skynet \w+)"\)', rust))
+    assert {"Skynet island", "Skynet pet", "Skynet snow"} <= ours
+    for title in ours:
+        assert is_junk(title, "skynet-desktop.exe"), title
+        assert title.casefold() in SKIP_TITLES, title
+    assert not is_junk("Скайнет", "skynet-desktop.exe")

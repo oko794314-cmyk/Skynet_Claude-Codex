@@ -1,13 +1,15 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
-import { short, check, install } from '../core/update.js';
+import { flush } from '../core/sync.js';
+import { short, check, offer } from '../core/update.js';
 import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
 import { fresh } from './home.js';
 import { flows } from './flows.js';
 import { quickBoard, loadBinds } from './quick-set.js';
 import { petBoard } from './pet-set.js';
-import { FACES, drawFace } from '../core/faces.js';
+import { isleView, isleStage } from './isle-set.js';
+import { drawFace, heads } from '../core/faces.js';
 import { click } from '../core/click.js';
 import { $, $$, icon, esc, store, toast, on, emit, shrinkImage, sheet, calm } from '../core/lib.js';
 import { slice } from '../../ring.js';
@@ -23,6 +25,7 @@ import { pref, setPref, resetPrefs } from '../core/prefs.js';
 import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
+import { openUrl } from '../core/actions.js';
 
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Бокова панель', 'panel-right'], ['isle', 'Острівець', 'sparkles'], ['quick', 'Швидкий доступ', 'zap'], ['pet', 'Пет', 'bot'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
@@ -38,7 +41,7 @@ const NEED = '<p class="muted need">Це працює в додатку на н�
 const MARK = { 'Версія': 'download', 'Модель мови': 'cpu', 'Затримка на цьому комп’ютері': 'timer', 'Groq для розпізнавання': 'key-round', 'Субтитри': 'captions', 'Переклад субтитрів': 'globe', 'Де субтитри': 'panel-right', 'Розмір субтитрів': 'type', 'Запис': 'radio', 'Мій голос у записі': 'mic', 'Диктування': 'type', 'Розмова': 'headphones', 'Зона агента': 'maximize', 'Записи': 'film',
   'Сніг': 'cloud-snow', 'Вогники й прикраси': 'sparkles', 'Колір кнопок': 'palette', 'Затемнення фону': 'moon', 'Фон рухається': 'mouse', 'Фон за часом доби': 'sun', 'Зірки й сніг': 'sparkles', 'Сніг на екрані': 'cloud-snow', 'Скільки снігу': 'sliders-horizontal', 'Падає і над розгорнутими вікнами': 'monitor', 'Анімації': 'wand-sparkles', 'Розмір усього': 'type',
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
-  'Живі форми': 'wand-sparkles', 'Хто живе в острівці': 'bot', 'Колір острівця': 'palette', 'Рідкий край': 'wand-sparkles', 'Ховати на весь екран': 'maximize', 'Підказки гучності й режимів': 'volume-2', 'Спершу маленький плеєр': 'music', 'Слова пісні': 'captions', 'Відкривати': 'house', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
+  'Живі форми': 'wand-sparkles', 'Персонаж': 'bot', 'Стежить за курсором': 'eye', 'Колір острівця': 'palette', 'Рідкий край': 'wand-sparkles', 'Ховати на весь екран': 'maximize', 'Підказки гучності й режимів': 'volume-2', 'Спершу маленький плеєр': 'music', 'Слова пісні': 'captions', 'Відкривати': 'house', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
   'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
   'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Skynet Defense': 'shield', 'Під’єднати телефон': 'qr-code', 'Код на вхід': 'key-round', 'Замикати після паузи': 'hourglass', 'Замкнути зараз': 'shield', 'Ховати, коли ти в іншому вікні': 'eye', 'Дозволи на дії': 'sliders-horizontal', 'Теки й термінал': 'folder', 'Як відкриваються вкладки': 'wand-sparkles', 'Місто для погоди': 'cloud-sun',
@@ -64,7 +67,7 @@ function panelRows() {
 }
 
 const VIEW = {
-  look: () => `<div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
+  look: () => `<div data-own>${row('Мова · Language', '', `<div class="seg">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button type="button" data-lang="${k}" aria-pressed="${store.get('lang', 'uk') === k}">${n}</button>`).join('')}</div>`, 'мова language english англійська')}</div><div class="live mini ${pref('sideRight') ? 'right' : ''}" aria-hidden="true" style="background-image:url('${scenePic()}');--z:${pref('textSize') / 100};--glass:${pref('glass')}%"><i class="dim" style="opacity:${(scene.dim || 0) / 100}"></i><div class="rail"><i></i><i></i><i></i><i></i><i></i></div><p class="me">Увімкни музику</p><p class="bot">Вмикаю твій плейлист</p><u></u></div>
     <div class="scenes strip" data-words="фон тема картинка фото">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}"><i style="background-image:url('scenes/${k}.svg')"></i><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}"><i ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${scene.photo ? '' : icon('upload', 20)}</i><span>Своє фото</span></button></div>
     ${pcOnly(`<h3>Годинник на Головній</h3><div class="faces" data-words="годинник стрілки цифри словами горизонт">${[['digits', 'Цифри'], ['arrows', 'Стрілки'], ['words', 'Словами'], ['horizon', 'Горизонт']].map(([k, n]) => `<button type="button" data-clock="${k}" aria-pressed="${(store.get('home', null)?.face || 'digits') === k}"><span class="clock ${k}" data-mini="${k}" aria-hidden="true"></span><b>${n}</b></button>`).join('')}</div>`)}
     <h3>Колір і фон</h3>
@@ -90,28 +93,7 @@ const VIEW = {
   panel: () => `<h3>Бокова панель</h3>${row('Панель стоїть', '', seg('sideRight', [[false, 'Зліва'], [true, 'Справа']]), 'бокова сторона')}
     ${row('Відкривати при запуску', '', select('data-str="start"', pref('start'), [['last', 'Де закрив'], ...[['home', 'Головну'], ['chat', 'Чат'], ['notes', 'Нотатки'], ['flows', 'Сценарії'], ['morning', 'Ранок'], ['music', 'Музику']]]), 'старт перша вкладка')}
     <h3>Розділи в панелі</h3><p class="muted">Порядок і які показувати</p>${panelRows()}`,
-  isle: () => `<div data-try="face">${row('Хто живе в острівці', 'Дивиться на курсор, думає разом зі Скайнетом, лякається таймера', '', 'персонаж маскот обличчя')}
-    <div class="isle-faces">${Object.entries(FACES).map(([k, f]) => `<button type="button" data-pref="isleFace" data-v='"${k}"' aria-pressed="${pref('isleFace') === k}">${drawFace(k)}<span>${f[0]}</span></button>`).join('')}</div></div>
-    <div data-try="color">${row('Колір острівця', 'Або нехай іде за фоном', `<div class="swatches"><button type="button" class="auto" data-pref="isleColor" data-v='"app"' aria-pressed="${pref('isleColor') === 'app'}">за фоном</button>${[['black', '#050505', 'Чорний'], ['plum', '#3a2152', 'Сливовий'], ['sea', '#123a56', 'Морський'], ['forest', '#1b3f2b', 'Лісовий'], ['wine', '#4d1a28', 'Винний'], ['light', '#f7f2ea', 'Світлий']].map(([k, c, n]) => `<button type="button" data-pref="isleColor" data-v='"${k}"' style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${pref('isleColor') === k}"></button>`).join('')}</div>`, 'острівець тема світлий чорний')}</div>
-    <div data-try="liquid">${row('Рідкий край', 'Прогинається, коли розгортаєш, капає і танцює під музику', sw('isleLiquid'), 'острівець хвилі краплі анімація біт')}</div>
-    <h3>Коли і де</h3>
-    ${row('Острівець поверх усіх програм', 'Повний острівець на робочому столі. Поки він є, всередині вікна другого немає', sw('deskIsle'), 'робочий стіл windows динамічний')}
-    ${row('Працювати без вікна', 'Хрестик лише ховає вікно: острівець, клавіші й кнопки миші діють далі. Вийти зовсім: значок біля годинника', sw('stay'), 'трей закрити хрестик острівець фон')}
-    ${row('Показувати, коли нічого не відбувається', 'Нагадування й таймер прийдуть у будь-якому разі', sw('isle'), 'острівець сховати')}
-    ${row('Ховати на весь екран', 'У грі чи фільмі зникає. Торкнись курсором верхнього краю, і повернеться', sw('isleFull'), 'острівець гра фільм повний екран')}
-    <h3>Що на ньому</h3>
-    ${row('Годинник', '', sw('isleClock'), 'острівець час')}
-    ${row('Секунди', '', sw('isleSeconds'), 'острівець час')}
-    ${row('Погода', '', sw('isleWeather'), 'острівець температура')}
-    ${row('Батарея', '', sw('isleBattery'), 'острівець заряд')}
-    ${row('Очі', 'Стежать за курсором', sw('isleEyes'), 'острівець маскот')}
-    ${row('Підказки гучності й режимів', 'Коротко показує, що змінилося', sw('isleShapes'), 'острівець гучність')}
-    ${row('Розмір острівця', '', seg('isleSize', [['small', 'Малий'], ['normal', 'Звичний'], ['big', 'Великий']]), 'острівець масштаб')}
-    <h3>Коли наводиш</h3>
-    ${row('Спершу маленький плеєр', 'Поки грає музика. Клік відкриє все', sw('isleMini'), 'острівець музика')}
-    ${row('Слова пісні', 'Слово, що звучить, підсвічене', sw('isleLyrics'), 'острівець текст караоке музика')}
-    ${row('Відкривати', '', seg('isleTab', [['home', 'Головну'], ['last', 'Де був']]), 'острівець вкладка')}
-    <p class="muted">Плитки й блоки його Головної вмикаються олівцем просто на острівці.</p>`,
+  isle: () => isleView({ row, seg, sw }),
   chat: () => `${row('Enter надсилає', 'Інакше надсилає Ctrl+Enter, а Enter переносить рядок', sw('enterSends'), 'клавіша відправити')}
     ${row('Розмір тексту в чаті', '', range('data-num="chatSize"', pref('chatSize'), 13, 22, 1, ''), 'шрифт')}
     ${row('Ширина розмови', '', seg('chatWidth', [['normal', 'Звична'], ['wide', 'На все вікно']]), 'широкий')}
@@ -175,7 +157,7 @@ const VIEW = {
 const HINT = { look: 'фон, колір, розмір', panel: 'сторона, розділи', isle: 'персонаж, колір, рух', quick: 'кнопки, сценарії, своє', pet: 'ім’я, рухи, реакції', chat: 'Enter, текст, ширина', voice: 'як звучить і чує', alerts: 'нагадування, тиша',
   agent: 'характер і дозвіл', access: 'теки й термінал', keys: 'що натиснути', safety: 'замок і дозволи', models: 'хто думає', links: 'Telegram', data: 'копія і про програму' };
 const ART = {
-  look: () => '', panel: () => '<i></i><i></i>', isle: () => `<b>${drawFace(pref('isleFace'))}<u>${new Date().toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}</u></b><i></i>`, quick: () => `<svg viewBox="0 0 260 260">${[0, 1, 2, 3, 4, 5].map((i) => `<path style="--i:${i}" d="${slice(130, i, 6, 52, 122, 14)}"/>`).join('')}</svg>`, pet: () => '<img src="mascot.webp" alt="">', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
+  look: () => '', panel: () => '<i></i><i></i>', isle: () => `<b><i class="hd" data-head="${pref('isleFace')}">${drawFace(pref('isleFace'))}</i><u>${new Date().toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}</u></b><i></i>`, quick: () => `<svg viewBox="0 0 260 260">${[0, 1, 2, 3, 4, 5].map((i) => `<path style="--i:${i}" d="${slice(130, i, 6, 52, 122, 14)}"/>`).join('')}</svg>`, pet: () => '<img src="mascot.webp" alt="">', chat: () => '<i></i><i></i><i></i>', voice: () => '<i></i>'.repeat(7), alerts: () => `${icon('bell', 40, 1.6)}<i></i>`,
   agent: () => '<i></i>', access: () => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   keys: () => '<i></i>'.repeat(8), safety: () => `${icon('shield', 42, 1.6)}<i></i>`,
   models: () => `${icon('cpu', 42, 1.6)}<i></i>`, links: () => `${icon('smartphone', 30, 1.6)}<i></i>${icon('monitor', 34, 1.6)}`, data: () => '<svg viewBox="0 0 64 60"><g><rect x="15" y="5" width="34" height="40" rx="6"/><path d="M23 15h18M23 23h11"/></g><path class="front" d="M5 30a5 5 0 0 1 5-5h11a5 5 0 0 1 4 2l3 4h26a5 5 0 0 1 5 5v14a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6Z"/></svg>',
@@ -232,7 +214,13 @@ const FILL = {
     return row('Коли теку не чіпали', a.mode === 'all' ? 'Відкрито все, крім того, що праворуч' : 'Відкрито лише те, що ліворуч', `<div class="seg">${[['all', 'Всюди'], ['only', 'Тільки вибрані']].map(([k, n]) => `<button type="button" data-access="${k}" aria-pressed="${a.mode === k}">${n}</button>`).join('')}</div>`, 'доступ')
       + row('Термінал', 'Чи можна запускати команди, коли є закриті теки', `<label class="sw"><input type="checkbox" data-a="terminal" ${a.terminal ? 'checked' : ''}><i></i></label>`, 'команди powershell');
   },
-  providers: async () => (await api('/providers')).map((p) => row(esc(p.name), esc(p.connected && !p.builtin ? 'підключено' : p.note || 'не підключено'), p.builtin ? (p.connected ? '' : btn('Акаунт', 'user', 'data-go-tab="account"')) : btn(p.connected ? 'Від’єднати' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), 'модель ключ')).join(''),
+  providers: async () => {
+    const all = await api('/providers'), auto = all.filter((p) => p.auto), on = auto.filter((p) => p.connected).length;
+    const one = (p) => row(esc(p.name), esc(p.connected && !p.builtin ? 'підключено' : p.note || 'не підключено'), p.builtin ? (p.connected ? '' : btn('Акаунт', 'user', 'data-go-tab="account"'))
+      : (p.auto && !p.connected ? btn('Взяти ключ', 'arrow-up-right', `data-getkey="${esc(p.base_url)}"`) : '') + btn(p.connected ? 'Від’єднати' : p.auto ? 'Вставити' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), `модель ключ${p.auto ? ' авто безкоштовно' : ''}`);
+    const list = (l) => l.map(one).join('');
+    return `${list(all.filter((p) => p.builtin))}${auto.length ? `<h3>Авто, безкоштовно</h3><p class="muted" data-words="авто безкоштовно роутер">Скайнет сам вибирає модель серед твоїх безкоштовних ключів, а на ліміті бере наступну. ${on ? `Підключено ${on} з ${auto.length}. Вибери «Авто» в чаті.` : 'Досить одного ключа, картка не потрібна.'} Якщо на ключі ввімкнена оплата, сервіс може брати гроші.</p>${list(auto)}<h3>Інші моделі</h3>` : ''}${list(all.filter((p) => !p.builtin && !p.auto))}`;
+  },
   telegram: async () => {
     const t = await api('/integrations/telegram');
     const hint = t.connected ? `Бот ${esc(t.bot || '')}${t.claim_code ? `. Напиши боту код ${esc(t.claim_code)}, щоб він слухав тільки тебе` : ''}` : 'Пиши Скайнету з телефона через свого бота. Токен дає @BotFather';
@@ -322,10 +310,10 @@ export const settings = { mount(main) {
     const crumb = $('.crumb', main);
     crumb.hidden = !page || !!query.trim();
     $('b', crumb).textContent = PAGES.find((p) => p[0] === page)?.[1] || '';
-    if (!shown.length) { view().innerHTML = tiles(); return; }
+    if (!shown.length) { view().innerHTML = tiles(); heads(view()); return; }
     view().innerHTML = shown.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
     $$('[data-slot]', view()).forEach((s) => fill(s.dataset.slot));
-    boards(); faces();
+    boards(); faces(); isleStage(view());
     filter(); glide();
     if (keepScroll) main.scrollTop = top; else enter();
   }
@@ -363,7 +351,7 @@ export const settings = { mount(main) {
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
     },
     locknow: () => lock(),
-    update: () => install(),
+    update: () => offer(),
     checkupdate: () => fill('about'),
     pinon: () => sheet('Код на вхід', (b, close) => {
       b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
@@ -441,6 +429,10 @@ export const settings = { mount(main) {
       if (d.on === 'true') attempt(() => api(`/voice/cloud/${d.cloud}`, 'DELETE'), 'stt');
       else { const key = await ask('Ключ API', '', 'Встав ключ', 'Зберегти'); if (key) attempt(() => api(`/voice/cloud/${d.cloud}`, 'PUT', { key }), 'stt'); }
     }
+    else if (d.lang) {
+      if (d.lang !== store.get('lang', 'uk')) { store.set('lang', d.lang); await flush(); location.reload(); }
+    }
+    else if (d.getkey) openUrl(d.getkey);
     else if (d.prov) {
       if (d.on === 'true') attempt(() => api(`/providers/${d.prov}`, 'DELETE'), 'providers');
       else {
@@ -469,7 +461,7 @@ export const settings = { mount(main) {
   main.onchange = (e) => {
     const t = e.target, d = t.dataset;
     if (d.ears) ears.choose({ [d.ears]: t.type === 'checkbox' ? t.checked : t.value });
-    else if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); }
+    else if (t.type === 'checkbox' && d.pref) { setPref(d.pref, t.checked); if (d.pref.startsWith('isle')) isleStage(view()); }
     else if (d.str) { setPref(d.str, t.value); if (d.str === 'voice' && t.value !== 'off') speak('Тепер я звучу так.'); }
     else if (d.show) setPref('sideHidden', t.checked ? pref('sideHidden').filter((x) => x !== d.show) : [...pref('sideHidden'), d.show]);
     else if (d.a === 'bgmotion') setScene({ motion: t.checked });

@@ -26,7 +26,7 @@ HELP = """Команди:
   /tools           список інструментів
   /mode <режим>    readonly | ask | auto  (зараз: {mode})
   /providers       провайдери моделей і чи є ключ
-  /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/llama-3.3-70b-versatile)
+  /model <назва>   змінити модель: groq, openrouter, cerebras... або повна назва (groq/openai/gpt-oss-120b)
   /memory          що Скайнет пам'ятає про тебе
   /reminders       активні нагадування і задачі за розкладом
   /reset           очистити контекст (факти, історія, графік лишаються)

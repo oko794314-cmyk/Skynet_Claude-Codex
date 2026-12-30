@@ -2,13 +2,14 @@
 // The file is news.json in the releases repository; the copy shipped with the app is shown when it cannot be read.
 import { emit, store, esc, icon, sheet } from './lib.js';
 import { ICONS } from './icons.js';
+import { inEnglish } from './i18n.js';
 
 const URL_NEWS = 'https://raw.githubusercontent.com/oko794314-cmyk/skynet-releases/main/news.json';
 const https = (u) => (/^https:\/\/[^\s"'<>`\\]+$/.test(u || '') ? u : '');
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 
 /** Only what the window can show safely; anything else in the file is left out. */
-export const clean = (list) => (Array.isArray(list) ? list : []).slice(0, 20).map((x) => ({
+export const clean = (list, english = inEnglish()) => (Array.isArray(list) ? list : []).slice(0, 20).map((x) => (english && x?.en ? { ...x, ...x.en } : x)).map((x) => ({
   id: text(x?.id, 60), date: /^\d{4}-\d{2}-\d{2}$/.test(x?.date) ? x.date : '', tag: text(x?.tag, 20), title: text(x?.title, 90), text: text(x?.text, 2000),
   icon: Object.hasOwn(ICONS, x?.icon) ? x.icon : 'sparkles', image: https(x?.image), link: https(x?.link),
 })).filter((x) => x.id && x.title);
