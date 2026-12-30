@@ -12,7 +12,7 @@ use windows::{
             Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS},
             Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE},
         },
-        UI::{Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Profile, FOLDERID_Programs, IShellLinkW, SHFileOperationW, SHFILEOPSTRUCTW, SHGetKnownFolderPath, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, ShellLink, KF_FLAG_DEFAULT}, WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK}},
+        UI::{Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Profile, FOLDERID_Programs, IShellLinkW, SHFileOperationW, SHFILEOPSTRUCTW, SHGetKnownFolderPath, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, ShellLink, KF_FLAG_DEFAULT}, WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO}},
     },
 };
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -188,6 +188,10 @@ pub fn alone() -> bool {
 
 pub fn tell(text: &str, bad: bool) {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Скайнет"), MB_OK | if bad { MB_ICONERROR } else { MB_ICONINFORMATION }) };
+}
+
+pub fn ask(text: &str) -> bool {
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Скайнет"), MB_YESNO | MB_ICONQUESTION) == IDYES }
 }
 
 /// The person's own folder of Skynet, the same rules as skynet_core/datadir.py: only a folder that has our files in it.

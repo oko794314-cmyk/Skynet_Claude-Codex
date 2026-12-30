@@ -148,9 +148,15 @@ fn silent(job: &Job) -> i32 {
     r.map(|_| 0).unwrap_or(1)
 }
 
-/// WebView2 would not start. Do the work anyway and say how it ended.
+/// WebView2 would not start. Ask in a plain message, do the work and say how it ended.
 fn without_window(job: &Job, why: &str) -> i32 {
     let dir = job.dir.lock().unwrap().clone();
+    let question = match (&job.index, job.update) {
+        (None, _) => "Видалити Скайнет? Пам'ять і ключі залишаться.".to_string(),
+        (_, true) => format!("Оновити Скайнет?\n\n{}", dir.display()),
+        _ => format!("Встановити Скайнет?\n\n{}", dir.display()),
+    };
+    if !win::ask(&question) { return 0; }
     if job.index.is_none() {
         let r = uninstall(&dir, true, true);
         win::tell(r.as_ref().map(|_| "Скайнет видалено. Пам'ять і ключі лишилися.").unwrap_or_else(|e| e), r.is_err());
