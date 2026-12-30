@@ -59,30 +59,42 @@ small.addEventListener('change', screen);
 $$('.tile').forEach((a) => a.addEventListener('click', (e) => { if (small.matches) e.preventDefault(); })); // no live demo on a phone
 
 /* download: the public repository holds only the installers */
-const RELEASED = false, REPO = 'oko794314-cmyk/skynet-releases';
+const REPO = 'oko794314-cmyk/skynet-releases';
 const GET = {
   pc: { file: 'Skynet-Setup.exe', name: 'для Windows', how: [['Запусти файл', 'Windows може не впізнати новий додаток: «Докладніше», потім «Виконати однаково».'], ['Створи акаунт', 'Пошта й пароль, більше нічого.'], ['Встав ключ моделі', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Безкоштовний від Google</a> підійде.']] },
   phone: { file: 'Skynet.apk', name: 'для Android', how: [['Відкрий файл', 'Телефон спитає, чи можна ставити додатки з браузера. Дозволь один раз.'], ['Увійди у свій акаунт', 'Той самий, що й на комп’ютері.'], ['Скажи, що зробити', 'Або пиши своєму комп’ютеру з вкладки «ПК».']] },
 };
-const sizes = {};
+// what the latest release holds: nothing to set by hand, the buttons wake up when the files are uploaded
+let files = {}, state = 'wait'; // wait | ready | none (no release yet) | busy (GitHub limits us) | blind (no answer)
 let os = /Android/.test(navigator.userAgent) ? 'phone' : 'pc';
 function offer() {
-  const o = GET[os];
+  const o = GET[os], has = files[o.file] || state === 'busy';
   $$('#os button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.os === os));
   $('#install').innerHTML = o.how.map(([t, p]) => `<li><b>${t}</b><span>${p}</span></li>`).join('');
   $$('[data-download]').forEach((a) => {
     a.textContent = `Завантажити ${o.name}`;
-    a.href = RELEASED ? `https://github.com/${REPO}/releases/latest/download/${o.file}` : '#get';
+    a.href = has ? `https://github.com/${REPO}/releases/latest/download/${o.file}` : '#get';
+    a.removeAttribute('aria-disabled');
   });
-  $('#file').textContent = sizes[o.file] || '';
-  if (!RELEASED) { const a = $('.how [data-download]'); a.textContent = 'Файл з’явиться в день релізу'; a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+  const main = $('.how [data-download]');
+  if (!has) {
+    main.textContent = state === 'wait' ? 'Перевіряю файли…' : 'Файл з’явиться в день релізу';
+    main.removeAttribute('href'); main.setAttribute('aria-disabled', 'true');
+  }
+  if (state === 'blind') $('#file').innerHTML = `<a href="https://github.com/${REPO}/releases" target="_blank" rel="noopener">Усі файли на GitHub</a>`;
+  else $('#file').textContent = files[o.file] || '';
 }
 $$('[data-os]').forEach((b) => b.addEventListener('click', () => { os = b.dataset.os; offer(); }));
 offer();
-if (RELEASED) fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then((r) => r.json()).then((d) => {
-  for (const f of d.assets) sizes[f.name] = `Версія ${d.tag_name.replace(/^v/, '')}, ${Math.round(f.size / 1e6)} МБ`;
-  offer();
-}).catch(() => {}); // the links work without the size
+fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(async (r) => {
+  if (r.status === 404) state = 'none';
+  else if (!r.ok) state = 'busy';
+  else {
+    const d = await r.json();
+    for (const f of d.assets) files[f.name] = `Версія ${d.tag_name.replace(/^v/, '')}, ${Math.round(f.size / 1e6)} МБ`;
+    state = 'ready';
+  }
+}).catch(() => { state = 'blind'; }).finally(offer);
 
 /* the live app */
 let frame, ready = false, want = 'home';
