@@ -11,7 +11,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "desktop" / "ui" / "v2" / "core" / "plugins-demo.js"
-KEEP = ("id", "name", "letter", "description", "category", "icon", "color", "ideas", "steps", "kind", "trust", "secrets")
+KEEP = ("id", "name", "letter", "description", "category", "icon", "color", "ideas", "steps", "kind", "trust", "secrets", "login")
 
 
 def text() -> str:

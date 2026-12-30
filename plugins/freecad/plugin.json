@@ -1,0 +1,31 @@
+{
+ "id": "freecad",
+ "name": "FreeCAD",
+ "letter": "F",
+ "category": "Творчість",
+ "icon": "box",
+ "color": "#8fc1ee",
+ "description": "Будує 3D-деталі за описом",
+ "apps": [
+  "freecad",
+  "фрікад"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "freecad-mcp"
+  ],
+  "closed": "FreeCAD закритий або сервер у ньому не запущено. Відкрий FreeCAD, увімкни MCP Addon і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "Поклади теку addon/FreeCADMCP з github.com/neka-nat/freecad-mcp у теку доповнень FreeCAD і перезапусти його",
+  "У FreeCAD вибери верстак MCP Addon і на панелі FreeCAD MCP натисни Start RPC Server"
+ ],
+ "ideas": [
+  "Зроби коробку 60×40×20 з кришкою"
+ ],
+ "version": "1"
+}

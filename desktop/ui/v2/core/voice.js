@@ -6,7 +6,7 @@ import { pref } from './prefs.js';
 import { ears } from './ears.js';
 
 const phone = globalThis.skynetPhone; // Android speaks and listens by itself
-const plain = (t) => String(t).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'посилання').replace(/[*_#>|`~]+/g, ' ');
+const plain = (t) => String(t).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'посилання').replace(/-{3,}/g, ' ').replace(/[*_#>|`~]+/g, ' ');
 const bare = (t) => t.toLowerCase().replace(/[’ʼ`]/g, "'").match(/[\p{L}\d']+/gu) || [];
 const HALT = /^(стоп|досить|зачекай|чекай|тихо|помовч)$/;
 

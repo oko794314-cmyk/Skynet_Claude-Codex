@@ -1,0 +1,24 @@
+{
+ "id": "epicgames",
+ "name": "Epic Games",
+ "letter": "E",
+ "category": "Ігри й розваги",
+ "icon": "gamepad-2",
+ "color": "#c7c7c7",
+ "description": "Безплатні ігри тижня й запуск",
+ "apps": [
+  "epic games",
+  "epic",
+  "епік",
+  "епік геймс"
+ ],
+ "permissions": [
+  "windows",
+  "web"
+ ],
+ "ideas": [
+  "Яка гра зараз безплатна в Epic?",
+  "Запусти Fortnite"
+ ],
+ "version": "1"
+}

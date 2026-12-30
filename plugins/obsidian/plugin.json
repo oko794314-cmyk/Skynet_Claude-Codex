@@ -1,0 +1,46 @@
+{
+ "id": "obsidian",
+ "name": "Obsidian",
+ "letter": "O",
+ "category": "Робота й навчання",
+ "icon": "notebook-text",
+ "color": "#b59bf7",
+ "description": "Шукає й пише у твоїх нотатках",
+ "apps": [
+  "obsidian",
+  "обсидіан",
+  "обсідіан"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "secrets": [
+  {
+   "name": "OBSIDIAN_API_KEY",
+   "label": "Ключ із налаштувань плагіна Local REST API"
+  }
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "mcp-obsidian"
+  ],
+  "env": {
+   "OBSIDIAN_API_KEY": "${OBSIDIAN_API_KEY}",
+   "OBSIDIAN_HOST": "127.0.0.1"
+  },
+  "ask": [
+   "obsidian_put_content"
+  ],
+  "closed": "Obsidian закритий або в ньому вимкнено плагін Local REST API. Відкрий Obsidian і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "В Obsidian: Налаштування → Сторонні плагіни → встанови й увімкни «Local REST API»",
+  "У його налаштуваннях скопіюй ключ сюди"
+ ],
+ "ideas": [
+  "Знайди в Obsidian нотатку про ідеї",
+  "Допиши це в щоденну нотатку"
+ ],
+ "version": "1"
+}

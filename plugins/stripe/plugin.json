@@ -1,0 +1,35 @@
+{
+ "id": "stripe",
+ "name": "Stripe",
+ "letter": "S",
+ "category": "Для розробки",
+ "icon": "coffee",
+ "color": "#a7a1ff",
+ "description": "Платежі, рахунки й клієнти",
+ "apps": [
+  "stripe",
+  "страйп"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.stripe.com",
+  "auth": "oauth",
+  "ask": [
+   "stripe_api_write",
+   "convert_currency",
+   "setup_recipient",
+   "atlas_company_formation"
+  ]
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Stripe: увійди й дозволь доступ",
+  "Дай лише потрібні права, для проб вибери тестовий режим"
+ ],
+ "ideas": [
+  "Скільки заробили за місяць?",
+  "Знайди платіж цього клієнта"
+ ],
+ "version": "1"
+}

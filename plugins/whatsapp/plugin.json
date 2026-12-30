@@ -1,0 +1,25 @@
+{
+ "id": "whatsapp",
+ "name": "WhatsApp",
+ "letter": "W",
+ "category": "Спілкування",
+ "icon": "phone",
+ "color": "#7fdc9b",
+ "description": "Пише й перевіряє чати WhatsApp",
+ "apps": [
+  "whatsapp",
+  "вотсап",
+  "ватсап",
+  "вацап"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "messages"
+ ],
+ "ideas": [
+  "Напиши мамі у WhatsApp, що я вдома",
+  "Що нового у WhatsApp?"
+ ],
+ "version": "1"
+}

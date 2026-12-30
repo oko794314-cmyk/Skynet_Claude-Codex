@@ -1,0 +1,31 @@
+{
+ "id": "neon",
+ "name": "Neon",
+ "letter": "N",
+ "category": "Для розробки",
+ "icon": "database",
+ "color": "#8fe6c0",
+ "description": "Postgres у хмарі: проєкти, гілки, запити",
+ "apps": [
+  "neon",
+  "неон база"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.neon.tech/mcp",
+  "auth": "oauth",
+  "ask": [
+   "complete_database_migration",
+   "complete_query_tuning"
+  ]
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Neon: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Скільки користувачів у моїй базі?"
+ ],
+ "version": "1"
+}

@@ -305,6 +305,29 @@ async fn desk_window(
             }
             return Ok(());
         }
+        "shot_open" => {
+            // знімок екрана: сторінка сама бере заморожений кадр і лише тоді просить показати вікно (shot_show)
+            if let Some(s) = app.get_webview_window("shot") {
+                let _ = s.eval("window.__open&&window.__open()");
+            } else if !state.url.is_empty() {
+                open_shot(app.clone(), &state.url, &state.token);
+            }
+            return Ok(());
+        }
+        "shot_show" | "shot_hide" => {
+            if window.label() != "shot" {
+                return Err("лише для вікна shot".into());
+            }
+            if action == "shot_show" {
+                place_fullscreen(&app, &window);
+                let _ = window.show();
+                let _ = window.set_always_on_top(true);
+                let _ = window.set_focus();
+            } else {
+                let _ = window.hide();
+            }
+            return Ok(());
+        }
         "zone_hit" => {
             // режим «дивлюсь наживо»: вікно наскрізне для миші скрізь, крім скляної панелі (прямокутники від сторінки)
             if window.label() != "zone" {
@@ -579,8 +602,8 @@ fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
 /// Динамічний острівець на робочому столі: прозоре вікно ФІКСОВАНОГО розміру поверх усіх програм угорі по центру екрана.
 /// Анімації розгортання робить сама сторінка (CSS), тож вікно не змінює розмір і нічого не смикається. Прозора частина вікна
 /// наскрізна для миші: окремий потік вмикає/вимикає прийом подій залежно від того, чи курсор над самим острівцем.
-const ISLAND_W: f64 = 720.0;
-const ISLAND_H: f64 = 480.0;
+const ISLAND_W: f64 = 860.0; // найширша вкладка у великому розмірі
+const ISLAND_H: f64 = 680.0; // найвища вкладка й місце під краплі
 
 struct Hits(Mutex<HashMap<String, Vec<(i32, i32, i32, i32)>>>);
 
@@ -688,6 +711,30 @@ fn open_zone(handle: tauri::AppHandle, url: &str, token: &str, show: bool) {
         if let Ok(w) = built {
             place_fullscreen(&h, &w);
             exclude_from_capture(&w);
+        }
+    });
+}
+
+/// Знімок екрана: заморожений кадр на весь основний монітор, на якому виділяють і малюють. З'являється з першим знімком.
+fn open_shot(handle: tauri::AppHandle, url: &str, token: &str) {
+    let target = format!("{url}/ui/shot.html#skapi={url}&sktoken={token}");
+    let h = handle.clone();
+    let _ = handle.run_on_main_thread(move || {
+        if h.get_webview_window("shot").is_some() {
+            return;
+        }
+        let Ok(parsed) = target.parse() else { return };
+        let built = tauri::WebviewWindowBuilder::new(&h, "shot", tauri::WebviewUrl::External(parsed))
+            .title("Skynet shot")
+            .visible(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
+            .build();
+        if let Ok(w) = built {
+            place_fullscreen(&h, &w);
         }
     });
 }
@@ -803,7 +850,7 @@ fn main() {
                     tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                     _ => {}
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL || window.label() == snow::LABEL {
+            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "shot" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL || window.label() == snow::LABEL {
                 // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();

@@ -18,6 +18,8 @@ export const DEFAULTS = {
   learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
+  isleFace: 'sky', isleColor: 'app', isleLiquid: true, isleFull: true, isleMini: true, isleLyrics: true, isleTab: 'home',
+  isleHome: { blocks: ['player', 'clips', 'volume', 'apps'], tiles: ['area', 'screen', 'read', 'pick', 'plain', 'rec', 'zone', 'dictate'] }, // what is on the island's own Home
   pet: true, petTalk: true, petStay: false, petSize: 'm', petMenu: true, petName: 'Скай', // the mascot on the desktop
   petRules: [['flow', 'celebrate'], ['music', 'dance'], ['think', 'work'], ['idle', 'sleep']], // what happens -> its move (core/pet.js)
   snow: 'winter', snowAmount: 'normal', snowOver: true, // New Year snow over the whole screen (core/snow.js)
@@ -27,7 +29,7 @@ export const DEFAULTS = {
   clicks: 'soft', clickVol: 100, autoScene: false, chatChime: false, breakEvery: 0, greet: false, remindBefore: 0,
 };
 /** Choices that take one of a few values; the agent reads them to know what it may set. */
-export const CHOICES = { lockAfter: [0, 1, 5, 15, 60], tabAnim: ['rise', 'slide', 'zoom', 'drop'], clicks: ['soft', 'wood', 'drop', 'off'], clickVol: [60, 100, 160], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], petSize: ['s', 'm', 'l'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30], snow: ['off', 'winter', 'always'], snowAmount: ['light', 'normal', 'storm'] };
+export const CHOICES = { lockAfter: [0, 1, 5, 15, 60], tabAnim: ['rise', 'slide', 'zoom', 'drop'], clicks: ['soft', 'wood', 'drop', 'off'], clickVol: [60, 100, 160], motion: ['full', 'less', 'off'], textSize: [90, 100, 110, 125], chatWidth: ['normal', 'wide'], isleSize: ['small', 'normal', 'big'], isleFace: ['sky', 'eyes', 'moon', 'owl', 'shroom', 'cactus', 'lamp', 'cloud'], isleColor: ['app', 'black', 'plum', 'sea', 'forest', 'wine', 'light'], isleTab: ['home', 'last'], petSize: ['s', 'm', 'l'], breakEvery: [0, 25, 45, 60], remindBefore: [0, 5, 10, 30], snow: ['off', 'winter', 'always'], snowAmount: ['light', 'normal', 'storm'] };
 let all = { ...DEFAULTS, ...store.get('prefs', {}) };
 
 export const pref = (k) => all[k];

@@ -14,13 +14,13 @@ SCREEN_TOOLS = {"screenshot", "ui_elements", "click_element", "click_sequence", 
 READONLY = {"find_files", "list_folder", "read_file", "file_info", "disk_space", "largest_files", "list_windows",
             "screenshot", "ui_elements", "browser_read", "fetch_page", "web_search", "system_info", "processes",
             "network_info", "list_reminders", "list_protocols", "memory_search", "memory_read", "memory_list",
-            "capabilities", "plan", "weather", "currency_rate", "check_messages", "wait_for_user", "calculate", "audio_devices", "wait", "show_on_screen", "recall_place", "more_tools"}
+            "capabilities", "plan", "weather", "currency_rate", "check_messages", "wait_for_user", "calculate", "audio_devices", "wait", "show_on_screen", "show_picture", "show_links", "recall_place", "more_tools"}
 # How long the agent keeps trying: a failed step goes back to the model as «зміни підхід», only a dead end stops the run.
 FAILS_IN_ROW, FAILS_TOTAL, BLOCKS_IN_ROW, IDLE_LOOKS = 6, 40, 3, 3
-LOOKING = {"screenshot", "ui_elements", "browser_read", "list_windows", "wait", "more_tools"}
+LOOKING = {"screenshot", "ui_elements", "browser_read", "list_windows", "wait", "more_tools", "show_picture", "show_links"}
 CLICKS = {"click", "click_element", "click_sequence", "browser_click", "run_command"}
 
-SCREEN_WORDS = ("екран", "экран", "скрін", "скрин", "клікн", "клацн", "кликн", "натисн", "нажми", "мишк", "мышк", "курсор",
+SCREEN_WORDS = ("куди тисн", "де тисн", "куди тиц", "екран", "экран", "скрін", "скрин", "клікн", "клацн", "кликн", "натисн", "нажми", "мишк", "мышк", "курсор",
                 "перетяг", "прокрут", "гортай", "кнопк", "у вікні", "в вікні", "у програмі", "в програмі", "введи", "впиши",
                 "заповни", "керуй", "калькулятор", "що відкрито", "телеграм", "telegram", "вайбер", "viber", "discord",
                 "дискорд", "whatsapp", "месенджер", "в чат")

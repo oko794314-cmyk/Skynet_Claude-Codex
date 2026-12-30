@@ -12,8 +12,9 @@ shutil.copytree(APP, DIST / "app", ignore=shutil.ignore_patterns("solo", "README
 (DIST / "mascot").mkdir(exist_ok=True)
 shutil.copy(APP.parent / "mascot" / "mascot.js", DIST / "mascot" / "mascot.js")
 shutil.copy(APP.parent / "ring.js", DIST / "ring.js")  # v2 бере його з теки над собою
-island = (APP.parent / "skynet-island-claude-refined.html").read_text(encoding="utf-8")  # острівець угорі демо
-(DIST / "app" / "skynet-island-claude-refined.html").write_text(island.replace("v2/core/", "core/"), encoding="utf-8")
+shutil.copytree(APP.parent / "isle", DIST / "isle", dirs_exist_ok=True)  # острівець угорі демо; його сусід там зветься app, а не v2
+for f in (*(DIST / "isle").glob("*.js"), *(DIST / "isle").glob("*.css")):
+    f.write_text(f.read_text(encoding="utf-8").replace("../v2/core/", "../app/core/"), encoding="utf-8")
 for name in ("index.html", "style.css", "main.js"):
     shutil.copy(SITE / name, DIST / name)
 used = set(re.findall(r"img/([\w-]+\.webp)", (SITE / "index.html").read_text(encoding="utf-8"))) | {f.name for f in (SITE / "img").glob("home-*.webp")}

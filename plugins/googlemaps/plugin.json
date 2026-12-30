@@ -1,0 +1,25 @@
+{
+ "id": "googlemaps",
+ "name": "Google Maps",
+ "letter": "G",
+ "category": "Дім і подорожі",
+ "icon": "globe",
+ "color": "#7fc58a",
+ "description": "Маршрути, місця й час у дорозі",
+ "apps": [
+  "google maps",
+  "гугл мапи",
+  "гугл карти",
+  "мапа",
+  "маршрут",
+  "доїхати"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "ideas": [
+  "Як доїхати від дому до вокзалу?",
+  "Покажи піцерії поруч"
+ ],
+ "version": "1"
+}

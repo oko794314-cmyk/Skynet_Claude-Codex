@@ -40,7 +40,7 @@ async function firebase() {
     a.site = { url: a.server, config }; await saveSecret();
   }
   if (!a.site.config) return null;
-  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, { ...a.site.config, device: phone.id, pay: a.server === home ? ours.pay : '' }, a, saveSecret); }
+  if (fire?.url !== a.server) { fire?.quiet(); fire = connect(a.server, { ...a.site.config, device: phone.id, pay: a.server === home ? ours.pay : '', free: a.server === home ? freeAt() : '' }, a, saveSecret); }
   return fire;
 }
 async function print(email) {
@@ -70,6 +70,16 @@ async function call(method, path, body) {
   }
   if (status >= 400) { const { code, message, ...extra } = d?.error || {}; throw fail(status, code || 'server', message || 'Щось пішло не так', extra); }
   return d;
+}
+
+/** Skynet Free: the address (empty: not working yet) and a ticket, which is the key for some hours. */
+export const freeAt = () => String(ours?.free || '').replace(/\/+$/, '');
+let held = null;
+export async function freeTicket(fresh = false) {
+  const f = await firebase();
+  if (!f || f.url !== home) throw fail(400, 'signin', 'Безкоштовна модель працює з акаунтом Скайнета. Увійди в акаунт');
+  if (fresh || !held || held.acc !== secret.account.fire?.acc || held.at < Date.now() - 11 * 36e5) held = { ...await f.free(), at: Date.now() };
+  return held;
 }
 
 /** The computer's screen as it changes: fn({id, jpeg, at}) until `signal`. */

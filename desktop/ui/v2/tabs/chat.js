@@ -2,7 +2,7 @@
 // in a browser there is no model, so only things Home can do itself are done, and it says so.
 import { $, icon, esc, store, emit, on, uid, toast, sheet, calm, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
-import { host, api, stream, upload } from '../core/host.js';
+import { host, api, stream } from '../core/host.js';
 import { openTab, hasTab, pin, say as say2island } from '../core/shell.js';
 import { ears } from '../core/ears.js';
 import { log } from '../core/log.js';
@@ -14,6 +14,8 @@ import { say, hush, listen, reader } from '../core/voice.js';
 import { composer } from './composer.js';
 import { card, question, told, view } from './cards.js';
 import { pref } from '../core/prefs.js';
+import { write, flat, act as inText } from './rich.js';
+import { take, attached, fill, step as toStep, zoom } from './pictures.js';
 
 let chats = store.get('chats', []), current = chats[0]?.id || null, pending = null;
 let live = null; // the answer being produced: {chat, msg, runId, abort}
@@ -23,7 +25,14 @@ const save = () => { if (!store.set('chats', chats)) toast('Сховище за�
 chats.forEach((c) => c.messages.forEach((m) => { if (!m.busy && !m.run) return; if (m.run && host.real) api(`/runs/${m.run}/cancel`, 'POST').catch(() => {}); m.busy = false; m.stopped = true; delete m.approval; delete m.run; }));
 const touch = () => { save(); emit('chats'); };
 const byId = (id) => chats.find((c) => c.id === id);
-const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
+/** A message as the model reads it: the words, what was shown, and the files. On the phone the files carry photos too. */
+function forModel(m) {
+  const pics = host.phone ? [] : (m.files || []).map((f) => f.pic).filter((p) => p && !p.startsWith('data:'));
+  const [photos, files] = [[], []];
+  (m.paths || []).forEach((p) => (pics.includes(p.split(/[\\/]/).pop()) ? photos : files).push(p));
+  const words = m.text || m.choice?.question || (pics.length ? 'Подивись на фото' : m.files?.length ? 'Подивись на файл' : '');
+  return { role: m.role, content: words + (m.cards || []).map(told).join('') + (photos.length ? `\nФото: ${photos.join('; ')}` : '') + (files.length ? `\nФайли: ${files.join('; ')}` : ''), ...(pics.length ? { images: pics } : {}) };
+}
 
 on('chats-remote', () => { // another device added something; the answer being written now stays the same object
   chats = store.get('chats', []).map((c) => (live?.chat === c.id && byId(c.id)) || c);
@@ -58,12 +67,12 @@ function demo(msg, text) {
   return lines.length ? 'Готово.' : 'Тут, у браузері, немає моделі, тому відповісти на це я не можу. У додатку на ноутбуці це повідомлення піде справжньому агенту. Прості речі роблю й тут: «таймер 10 хв», «нагадай о 19:00 подзвонити», «зроби тихіше».';
 }
 
-async function answer(chat, text, attached) {
+async function answer(chat, text) {
   const msg = { id: uid(), role: 'assistant', text: '', steps: [], busy: true, at: Date.now() };
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
-  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); };
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); if (msg.choice) emit('choice', { chat: chat.id, ...msg.choice }); };
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;
@@ -76,8 +85,8 @@ async function answer(chat, text, attached) {
     const model = store.get('model', '') || (await api('/models'))[0]?.id;
     if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
     const persona = store.get('persona', '');
-    const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice)).map((m) => ({ role: m.role, content: (m.text || m.choice?.question || '') + (m.cards || []).map(told).join('') + (m.paths?.length ? `\nФайли: ${m.paths.join('; ')}` : '') }));
-    const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...(history.length ? history : [{ role: 'user', content: `${text}\nФайли: ${attached.join('; ')}` }])] });
+    const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice || m.files?.length)).map(forModel);
+    const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...history] });
     mine.runId = msg.run = r.id;
     if (mine.abort.signal.aborted) { await api(`/runs/${r.id}/cancel`, 'POST'); return; }
     await stream(`/runs/${r.id}/events`, mine.abort.signal, (kind, d) => {
@@ -87,7 +96,11 @@ async function answer(chat, text, attached) {
       else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
       else if (kind === 'agent.status') msg.status = d.label;
       else if (kind === 'recipe') msg.recipe = { run: r.id, steps: d.steps, keep: d.keep };
-      else if (kind === 'card') { (msg.cards ||= []).push(d); mine.view = null; }
+      else if (kind === 'card') { // the agent looked at its own marks and moved them: the same picture is not shown twice
+        const l = (msg.cards ||= []), i = d.key ? l.findIndex((x) => x.kind === d.kind && x.key === d.key) : -1;
+        if (i >= 0) l[i] = d; else l.push(d);
+        mine.view = null;
+      }
       else if (kind === 'look') mine.view = d; // only while it is being looked at, never saved
       else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
@@ -117,6 +130,11 @@ function stop() {
 }
 
 on('chat-stop', stop);
+on('chat-reply', ({ chat, text }) => { if (live) return; if (byId(chat)) current = chat; send(text); emit('chats'); }); // an option picked on the island
+on('chat-take', (messages) => { // a talk begun on the island goes on here
+  const chat = { id: uid(), title: messages[0].text.slice(0, 34), at: Date.now(), messages: messages.map((m) => ({ id: uid(), at: Date.now(), steps: [], ...m })) };
+  chats.unshift(chat); current = chat.id; touch(); openTab('chat'); emit('open-chat', chat.id);
+});
 
 /** The person's yes or no to what the agent asks right now. */
 async function decide(m, yes, rest = false, more = {}) {
@@ -133,7 +151,7 @@ function toLine() {
   const list = byId(current)?.messages || [], m = list.at(-1);
   if (m?.role !== 'assistant') return;
   const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
-  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : m.text, steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined } } });
+  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : flat(m.text) + (m.cards?.length ? '\n(картинки й картки у вікні SkyNet)' : ''), steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined } } });
 }
 if (line) line.onmessage = async ({ data: d }) => {
   if (d.ask) { await send(d.ask); }
@@ -183,16 +201,15 @@ async function send(text, files = []) {
   let chat = byId(current);
   if (!chat) { chat = { id: uid(), title: (text || files[0]?.name || 'Новий чат').slice(0, 34), messages: [] }; chats.unshift(chat); current = chat.id; }
   else chats = [chat, ...chats.filter((c) => c !== chat)];
-  const paths = [], meta = files.map((f) => ({ name: f.name, size: f.size }));
-  if (host.real) for (const f of files) { try { paths.push((await upload(f)).path); } catch (e) { toast(e.message); } }
+  const { files: meta, paths } = await take(files, toast);
+  if (!text && !meta.length) return emit('chat-changed'); // the only file did not get through, and that has been said
   chat.at = Date.now();
   chat.messages.push({ id: uid(), role: 'user', text, files: meta, paths, at: chat.at });
   touch();
-  await answer(chat, text || 'Подивись на файл', paths);
+  await answer(chat, text || 'Подивись на файл');
 }
 
 /* ---------- the view: messages are patched in place, so nothing jumps while the agent writes ---------- */
-const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
 const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date(m.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12') })}</small>` : '');
 const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad', ic: s.ok === undefined ? (busy ? 'loader' : 'square') : s.ok ? 'check' : 'x' });
 /** What exactly will be done: a letter or a list is shown whole, so «Дозволити» is never blind. */
@@ -210,10 +227,11 @@ function part(el, key, html) {
 }
 function paint(el, m) {
   if (m.role === 'user') {
-    part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
+    part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${attached(m.files)}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
+    fill(el);
     return;
   }
-  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><div class="cards"></div><div class="looking"></div><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
+  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><div class="shown"></div><div class="looking"></div><div class="said" hidden></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
   const [steps, cards, looking, said, pickEl, allow, wait, end, kept, tools, time] = el.children;
   const list = m.steps || [];
   steps.hidden = !list.length;
@@ -223,13 +241,18 @@ function paint(el, m) {
     part(li, `${x.ic}${s.label}`, `${icon(x.ic, 15, 2.4)}<span>${esc(s.label)}</span>`);
   });
   while (steps.children.length > list.length) steps.lastChild.remove();
-  part(cards, m.cards?.length ? `k${m.cards.length}` : '', (m.cards || []).map(card).join(''));
+  (m.cards || []).forEach((c, i) => { // each on its own, so a new one does not make the others blink
+    if (!cards.children[i]) cards.append(document.createElement('div'));
+    part(cards.children[i], `${c.kind}${c.file || c.path || c.items?.length || ''}`, card(c));
+  });
+  while (cards.children.length > (m.cards?.length || 0)) cards.lastChild.remove();
+  fill(cards);
   const v = m.busy && !m.approval && live?.msg === m && live.view;
   part(looking, v ? `v${v.n}` : '', v ? view(v) : '');
   said.hidden = !m.text && !m.choice;
   said.classList.toggle('writing', !!m.busy);
   const words = m.choice ? m.choice.question : m.text; // the options are buttons, not a second list
-  if (said.dataset.k !== words) { said.dataset.k = words; said.innerHTML = rich(words); }
+  if (said.dataset.k !== words) { said.dataset.k = words; write(said, words); }
   const open = m.choice && !m.busy && m === byId(current)?.messages.at(-1);
   part(pickEl, m.choice ? `c${open}` : '', m.choice && open ? `<div class="options">${m.choice.options.map((o, i) => `<button type="button" data-c="pick" data-i="${i}"><i>${i + 1}</i><span>${esc(o)}</span></button>`).join('')}</div>` : '');
   part(allow, m.approval ? m.approval.id : '', m.approval ? asking(m) : '');
@@ -258,7 +281,7 @@ function keep(m) {
   });
 }
 
-const HELLO = host.phone ? [['Подзвони', 'Подзвони на '], ['Напиши в Telegram', 'Напиши в Telegram '], ['Знайди найвигідніше', 'Знайди найвигідніше: '], ['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити']] : [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
+const HELLO = host.phone ? [['Подзвони', 'Подзвони на '], ['Напиши в Telegram', 'Напиши в Telegram '], ['Знайди найвигідніше', 'Знайди найвигідніше: '], ['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити']] : [['Куди тут натиснути?', 'Покажи на скріні, куди натиснути, щоб '], ['Порівняти в таблиці', 'Порівняй у таблиці: '], ['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу']];
 
 export function mount(main) {
   main.innerHTML = `<div class="chat">
@@ -266,15 +289,16 @@ export function mount(main) {
     <div class="feed" aria-live="polite"></div><button type="button" class="round down" data-c="down" aria-label="Униз">${icon('arrow-down', 19)}</button><div class="foot"></div></div>`;
   const feed = $('.feed', main), title = $('[data-c=list] span', main), jump = $('.down', main);
   const input = composer($('.foot', main), { send: (text, files) => { send(text, files); draw(); down(); }, stop, running: () => !!live && live.chat === current });
-  let shown = null, stick = true, frame = 0;
+  let shown = null, stick = true, frame = 0, was = 0;
   const down = () => { stick = true; feed.scrollTop = feed.scrollHeight; jump.classList.remove('on'); };
   // the feed follows the answer only while the person is at the bottom
   feed.addEventListener('error', (e) => { if (e.target.matches?.('.of-pic')) e.target.remove(); }, true); // the shop took its photo away
-  feed.onscroll = () => { stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60; jump.classList.toggle('on', !stick && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 240); };
+  feed.onscroll = () => { const at = feed.scrollTop, near = feed.scrollHeight - at - feed.clientHeight < 60; if (near) stick = true; else if (at < was - 2) stick = false; was = at; jump.classList.toggle('on', !stick && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 240); };
   const follow = () => {
     const best = live?.chat === current && [...feed.querySelectorAll('.ai:last-child .offers')].at(-1); // a card is read from its top
-    if (best && !best.dataset.seen) { best.dataset.seen = 1; stick = false; feed.scrollTo({ top: best.closest('.cards').offsetTop - feed.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' }); return; }
+    if (best && !best.dataset.seen) { best.dataset.seen = 1; stick = false; feed.scrollTo({ top: best.closest('.shown').offsetTop - feed.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' }); return; }
     if (stick) feed.scrollTop = feed.scrollHeight; };
+  feed.addEventListener('load', follow, true); // a photo that has just opened makes the feed longer
   const watch = new ResizeObserver(follow);
   watch.observe(feed);
 
@@ -282,7 +306,7 @@ export function mount(main) {
     const chat = byId(current), msgs = chat?.messages || [];
     title.textContent = chat?.title || 'Новий чат';
     if (!msgs.length) {
-      if (shown !== '') feed.innerHTML = `<div class="hello"><h1>${host.phone ? 'Скажи, далі я сам' : 'Дай мені файл, далі я сам'}</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
+      if (shown !== '') feed.innerHTML = `<div class="hello"><h1>${host.phone ? 'Скажи, далі я сам' : 'Дай мені файл чи фото, далі я сам'}</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
       shown = '';
     } else {
       const fresh = shown !== chat.id;
@@ -328,19 +352,25 @@ export function mount(main) {
   main.onclick = async (e) => {
     const s = e.target.closest('[data-say]');
     if (s) { input.set(s.dataset.say); return; }
-    const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+    const c = e.target.closest('[data-c]')?.dataset.c; if (!c || inText(c, e)) return;
     const chat = byId(current), id = e.target.closest('[data-id]')?.dataset.id, m = chat?.messages.find((x) => x.id === id);
+    const box = e.target.closest('.shown>*'), shown_ = box && m?.cards?.[[...box.parentNode.children].indexOf(box)]; // the card that was pressed
     if (c === 'say') say(m.text);
+    else if (c === 'zoom') zoom($('img', e.target.closest('.sent-pic')));
+    else if (c === 'big') zoom($('.sp-in', box), shown_);
+    else if (c === 'mark') toStep(box, shown_, +e.target.closest('[data-i]').dataset.i);
+    else if (c === 'pic-url') openUrl(shown_.url);
+    else if (c === 'open-file') { if (host.real) api('/chat/open-file', 'POST', { path: shown_.path }).catch((err) => toast(err.message)); else toast('Файл відкриється в додатку на комп’ютері'); }
     else if (c === 'talk') { if (talk.on) { stop(); endTalk(); } else converse(); }
     else if (c === 'new') { current = null; draw(); input.focus(); }
     else if (c === 'list') list();
     else if (c === 'down') feed.scrollTo({ top: feed.scrollHeight, behavior: calm() ? 'auto' : 'smooth' });
     else if (c === 'pick') { const o = m?.choice?.options[+e.target.closest('[data-i]').dataset.i]; if (o && !live) { send(o); draw(); down(); } }
     else if (c === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
-    else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл', q.paths || []); } }
+    else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл'); } }
     else if (c === 'keep') keep(m);
     else if (c === 'flows') openTab('flows');
-    else if (c === 'link') { const box = e.target.closest('.offers'), x = m?.cards?.[[...box.parentNode.children].indexOf(box)]?.items?.[+e.target.closest('[data-i]').dataset.i]; if (x) openUrl(x.url); }
+    else if (c === 'link') { const x = shown_?.items?.[+e.target.closest('[data-i]').dataset.i]; if (x) openUrl(x.url); }
     else if (c === 'yes' || c === 'no' || c === 'all') { const a = e.target.closest('.allow'), t = $('[data-edit]', a); decide(m, c !== 'no', c === 'all', t ? { text: t.value, way: a.dataset.way } : {}); }
     else if (c === 'way') { const a = e.target.closest('.allow'); a.dataset.way = e.target.closest('[data-way]').dataset.way; a.querySelectorAll('.ways button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.way === a.dataset.way)); }
     else if (c === 'redo') decide(m, false, false, { redo: e.target.closest('[data-how]').dataset.how, text: $('[data-edit]', e.target.closest('.allow')).value });

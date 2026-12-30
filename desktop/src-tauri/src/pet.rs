@@ -235,7 +235,7 @@ fn hidden_bar(app: &tauri::AppHandle) -> Option<isize> {
 
 /// Власні службові вікна (острівець, сповіщення, оверлеї, сніг, сам маскот) — не меблі.
 pub fn helpers(app: &tauri::AppHandle) -> Vec<isize> {
-    ["pet", "island", "toast", "overlay", "zone", "quick", "snow"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect()
+    ["pet", "island", "toast", "overlay", "zone", "shot", "quick", "snow"].iter().filter_map(|l| app.get_webview_window(l)).filter_map(|w| os::id(&w)).collect()
 }
 
 fn world(app: &tauri::AppHandle, window: &tauri::WebviewWindow, pet: (i32, i32)) -> Option<String> {

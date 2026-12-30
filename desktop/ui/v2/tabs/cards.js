@@ -2,6 +2,7 @@
 // so a chat written on the phone looks the same on the computer.
 import { esc, icon } from '../core/lib.js';
 import { btn } from '../core/page.js';
+import { picture } from './pictures.js';
 
 const facts = (x) => `<div class="of-facts">${x.facts.map((f) => `<span>${esc(f)}</span>`).join('')}</div>`;
 const pic = (x) => (/^https:\/\//.test(x.pic) ? `<img class="of-pic" src="${esc(x.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '');
@@ -23,9 +24,15 @@ function offers(c) {
 }
 /** The site the agent is on right now, as it looks. */
 export const view = (v) => `<section class="look"><header>${icon('globe', 20)}<span><b>Дивлюсь сайт</b><small>${v.n > 1 ? `уже ${v.n}-й` : 'перший'}</small></span></header><div class="pages${v.n > 1 ? ' many' : ''}"><i></i><i></i><figure><figcaption>${icon('lock', 13)}${esc(v.host)}</figcaption><img src="data:image/jpeg;base64,${v.jpeg}" alt="Сторінка ${esc(v.host)}"></figure></div></section>`;
-export const card = (c) => (c.kind === 'offers' && c.items?.length ? offers(c) : '');
+/** Links the agent has opened itself: what the page is, with its own picture. */
+const links = (c) => `<section class="lks">${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.items.map((x, i) => `<button type="button" class="lk" data-c="link" data-i="${i}" title="${esc(x.url)}" aria-label="Відкрити: ${esc(x.title)}"><i class="lk-pic">${x.file ? `<img data-pic="${esc(x.file)}" alt="">` : icon('globe', 20)}</i><span><small>${esc(x.site)}</small><b>${esc(x.title)}</b>${x.note ? `<em>${esc(x.note)}</em>` : ''}</span>${icon('arrow-up-right', 18)}</button>`).join('')}</section>`;
+const KIND = { xlsx: ['file-spreadsheet', 'Таблиця'], docx: ['file-text', 'Документ'], pptx: ['presentation', 'Презентація'] };
+const made = (c) => { const [ic, what] = KIND[c.name.split('.').pop().toLowerCase()] || ['file', 'Файл']; return `<section class="sfile"><i>${icon(ic, 24)}</i><span><b>${esc(c.name)}</b><small>${what} · ${c.size > 1e6 ? `${(c.size / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(c.size / 1e3))} КБ`}</small></span>${btn('Відкрити', 'arrow-up-right', 'data-c="open-file"')}</section>`; };
+const LOOK = { offers, links, picture, file: made };
+export const card = (c) => ((c.kind === 'offers' || c.kind === 'links') && !c.items?.length ? '' : LOOK[c.kind]?.(c) || '');
 /** What the model remembers of a card in the next turns. */
-export const told = (c) => (c.items ? `\n[Показана картка «${c.title}»: ${c.items.map((x, i) => `${i + 1}. ${x.name}, ${x.price}, ${x.facts.join(', ')}, ${x.url}`).join('; ')}]` : '');
+export const told = (c) => (c.kind === 'picture' ? `\n[Показана картинка${c.title ? ` «${c.title}»` : ''}${c.marks?.length ? `, мітки: ${c.marks.map((m, i) => `${i + 1}. ${m.note}`).join('; ')}` : ''}]`
+  : c.kind === 'file' ? `\n[Зроблено файл: ${c.path}]` : c.kind === 'links' ? `\n[Показані посилання: ${c.items.map((x, i) => `${i + 1}. ${x.title}, ${x.url}`).join('; ')}]` : c.items ? `\n[Показана картка «${c.title}»: ${c.items.map((x, i) => `${i + 1}. ${x.name}, ${x.price}, ${x.facts.join(', ')}, ${x.url}`).join('; ')}]` : '');
 
 /* ---------- questions with a face of their own ---------- */
 const face = (name) => `<i class="who">${esc(name.replace(/[^\p{L}\d ]/gu, '').split(' ').filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase() || '?')}</i>`;

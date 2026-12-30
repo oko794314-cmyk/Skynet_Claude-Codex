@@ -1,0 +1,24 @@
+{
+ "id": "viber",
+ "name": "Viber",
+ "letter": "V",
+ "category": "Спілкування",
+ "icon": "phone",
+ "color": "#a99af5",
+ "description": "Пише й перевіряє чати Viber",
+ "apps": [
+  "viber",
+  "вайбер",
+  "вайбері"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "messages"
+ ],
+ "ideas": [
+  "Напиши у Viber класному чату",
+  "Що нового у Viber?"
+ ],
+ "version": "1"
+}

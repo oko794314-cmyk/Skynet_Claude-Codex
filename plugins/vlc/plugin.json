@@ -1,0 +1,25 @@
+{
+ "id": "vlc",
+ "name": "VLC",
+ "letter": "V",
+ "category": "Комп’ютер",
+ "icon": "play",
+ "color": "#ffb066",
+ "description": "Вмикає відео з ПК, субтитри й швидкість",
+ "apps": [
+  "vlc",
+  "влс",
+  "відеоплеєр"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "media",
+  "files"
+ ],
+ "ideas": [
+  "Увімкни останнє завантажене відео",
+  "Перемотай на 20-ту хвилину"
+ ],
+ "version": "1"
+}

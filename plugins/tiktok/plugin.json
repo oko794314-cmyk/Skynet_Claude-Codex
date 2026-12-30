@@ -1,0 +1,25 @@
+{
+ "id": "tiktok",
+ "name": "TikTok",
+ "letter": "T",
+ "category": "Творчість",
+ "icon": "smartphone",
+ "color": "#8ff0ec",
+ "description": "Готує ролики, описи й хештеги до публікації",
+ "apps": [
+  "tiktok",
+  "тікток",
+  "тік ток",
+  "тіктоку"
+ ],
+ "permissions": [
+  "web",
+  "browser",
+  "files"
+ ],
+ "ideas": [
+  "Придумай опис і хештеги до ролика",
+  "Відкрий завантаження відео в TikTok"
+ ],
+ "version": "1"
+}

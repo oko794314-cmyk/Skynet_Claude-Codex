@@ -139,3 +139,37 @@ def test_telegram_claim_code(monkeypatch, tmp_path):
     assert bot.claim(77, "/start 4821") and bot.users == {77}
     assert not bot.claim(88, "/start 4821")  # the code works once
     assert "TELEGRAM_ALLOWED_USERS=77" in (tmp_path / ".env").read_text(encoding="utf-8")
+
+
+def test_chat_pictures_come_only_from_uploads(cfg, tmp_path):
+    with make(cfg, tmp_path) as c:
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+        kept = c.post("/attachments/upload?name=screen.png", content=png).json()
+        name = kept["path"].replace("\\", "/").split("/")[-1]
+        r = c.get("/attachments/picture", params={"name": name})
+        assert r.content == png and r.headers["content-type"] == "image/png"
+        note = c.post("/attachments/upload?name=a.txt", content=b"text").json()["path"].replace("\\", "/").split("/")[-1]
+        (tmp_path / "secret.png").write_bytes(png)
+        for bad in (note, "none.png", str(tmp_path / "secret.png"), "../secret.png", "..", ""):
+            assert c.get("/attachments/picture", params={"name": bad}).status_code == 404, bad
+
+
+def test_table_of_an_answer_becomes_excel_without_formulas(cfg, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    from skynet.tools import office
+
+    opened = []
+    monkeypatch.setattr(office, "_out", lambda title, ext, cfg: tmp_path / f"{title}.{ext}")
+    monkeypatch.setattr(office, "_open", lambda p, on: opened.append((p.name, on)))
+    with make(cfg, tmp_path) as c:
+        r = c.post("/chat/table", json={"title": "Ціни", "headers": ["Що", "Ціна"], "rows": [["=HYPERLINK(1)", "5"], ["Сир"]]}).json()
+        cells = [x for row in load_workbook(r["path"]).active.iter_rows() for x in row]
+        assert r["name"] == "Ціни.xlsx" and "Сир" in [x.value for x in cells]
+        assert not [x for x in cells if x.data_type == "f"]
+
+        (tmp_path / "run.bat").write_text("x")
+        assert c.post("/chat/open-file", json={"path": r["path"]}).json() == {"ok": True}
+        for bad in (str(tmp_path / "run.bat"), str(tmp_path / "none.xlsx"), "a.xlsx", ""):
+            assert c.post("/chat/open-file", json={"path": bad}).status_code == 404, bad
+        assert opened == [("Ціни.xlsx", True), ("Ціни.xlsx", True)]
