@@ -168,12 +168,12 @@ function drawAsk() {
 }
 
 /* ---------- open and close ---------- */
-let unmount = null, hovering = false, enter = 0, leave = 0;
+let born = 0, unmount = null, hovering = false, enter = 0, leave = 0;
 const typing = () => { const a = document.activeElement; return document.hasFocus() && /INPUT|TEXTAREA/.test(a?.tagName) && (a.value || S.tab === 'chat'); };
 export function open(tab = S.tab) {
   if (away) return;
   clearTimeout(off); if (shown?.kind === 'mini') shown = null;
-  const first = !S.open; S.open = true; S.tab = TABS[tab] ? tab : 'home'; S.unseen = S.tab === 'events' ? 0 : S.unseen;
+  const first = !S.open; if (first) born = Date.now(); S.open = true; S.tab = TABS[tab] ? tab : 'home'; S.unseen = S.tab === 'events' ? 0 : S.unseen;
   tabs(); drawAsk();
   unmount?.(); unmount = null;
   const old = view.firstElementChild, v = document.createElement('div'), order = Object.keys(TABS), dir = Math.sign(order.indexOf(S.tab) - order.indexOf(open.was ?? S.tab));
@@ -228,6 +228,8 @@ isle.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && inside
 isle.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && inside(false));
 window.__skIn = () => inside(true); window.__skOut = () => inside(false); // the window lets the mouse through, so the shell says it
 isle.addEventListener('pointermove', (e) => { const r = window.__isle.rect(); if (r && e.clientY > r.bottom - 22 && Math.random() < 0.3) ink.push((e.clientX - r.left) / (r.right - r.left), 46, 0.05); });
+// it opens under the cursor: the click that was meant for the pill must not press what has just appeared there
+panel.addEventListener('click', (e) => { if (e.detail && Date.now() - born < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
 pill.onclick = (e) => { if (e.target.closest('[data-p=recstop]')) return void fire('rec-stop'); clearTimeout(enter); if (S.ask) return showAsk(); open(); };
 pill.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
 card.onclick = (e) => { if (shown?.kind === 'mini' && !e.target.closest('button,input')) open('home'); };
