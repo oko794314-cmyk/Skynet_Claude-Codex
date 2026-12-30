@@ -27,6 +27,7 @@ from .tools.base import STOP, ToolError
 RETRY_STATUS = {429, 500, 502, 503, 504}
 PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base"),
              "hands": ("sky_hands_key", "sky_hands_base"),
+             "auto": ("", ""),  # the person's own free keys together (skynet/auto.py)
              "skynet": ("skynet_key", "skynet_base")}  # Skynet Free (skynet_core/free.py): the key is a ticket for one run
 # Own Qwen servers (llama.cpp): no cloud key needed, thinking switch, prompt cache, started on demand.
 OWN = {"local", "hands"}
@@ -178,6 +179,8 @@ def _status(e: Exception) -> int:
 
 
 class Gemini:
+    tries = 2  # more tries after a busy server; «Авто» sets 0 and goes to another service
+
     def __init__(self, key: str, timeout: float = 40):
         self.key = key
         self.timeout = timeout
@@ -242,7 +245,7 @@ class Gemini:
                 if code == 429 and "ліміт ключа" in str(e):  # the provider's daily/minute limit of this key
                     m = re.search(r"ліміт ключа[^\"}]*", str(e))
                     raise ModelError(f"gemini: {m.group(0) if m else 'ліміт ключа'}") from None
-                if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
+                if code in RETRY_STATUS and retries < self.tries and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: модель перевантажена, пробую ще раз"}
                     await asyncio.sleep(retries)
@@ -354,6 +357,8 @@ async def start_local(base: str, script: str, wait: float = 180, key: str = "") 
 
 
 class OpenAICompat:
+    tries = 2
+
     def __init__(self, provider: str, key: str, base: str, timeout: float = 40, start: str = ""):
         self.provider, self.key, self.base, self.timeout = provider, key, base.rstrip("/"), timeout
         self.local = provider in OWN
@@ -482,7 +487,7 @@ class OpenAICompat:
                 if self.provider == "skynet" and code in (401, 413, 429, 503):  # our own server says it in the person's words
                     said = re.search(r'"message":\s*"([^"]+)', str(e))
                     raise ModelError(said.group(1) if said else "безкоштовна модель не відповідає, спробуй пізніше") from None
-                if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
+                if code in RETRY_STATUS and retries < self.tries and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: {self.provider} перевантажений або ліміт, пробую ще раз"}
                     await asyncio.sleep(retries * 1.5)
@@ -503,7 +508,7 @@ class OpenAICompat:
                     raise ModelError(f"overloaded {code}: {self.provider}/{model} {str(e)[:150]}") from None
                 raise ModelError(f"{self.provider} {code}: {str(e)[:300]}") from None
             except httpx.HTTPError as e:
-                if got_any or retries >= 1 or STOP.is_set():
+                if got_any or retries >= min(1, self.tries) or STOP.is_set():
                     raise ModelError(f"немає зв'язку з {self.provider}: {str(e)[:150]}") from None
                 retries += 1
                 await asyncio.sleep(1)
@@ -723,6 +728,10 @@ class Router:
     def stream(self, model: str, thinking: str | None, system: str, history: list[dict[str, Any]],
                tools: list[dict[str, Any]]):
         provider, name = split_model(model)
+        if provider == "auto":
+            from . import auto
+
+            return auto.stream(self, name, thinking, system, history, tools)
         return self._for(provider).stream(name, thinking, system, history, tools)
 
 
@@ -731,6 +740,7 @@ async def grounded_search(cfg: dict[str, Any], query: str) -> str:
     from google.genai import types
 
     c = client(cfg.get("gemini_key", ""))
+    name = cfg["chat_model"] if split_model(cfg["chat_model"])[0] == "gemini" else "gemini-3.5-flash-lite"
 
     def conf(level):
         extra = {"thinking_config": types.ThinkingConfig(thinking_level=level)} if level else {}
@@ -742,7 +752,7 @@ async def grounded_search(cfg: dict[str, Any], query: str) -> str:
     r = None
     for level in (cfg.get("chat_thinking") or None, None):
         try:
-            r = await asyncio.wait_for(c.aio.models.generate_content(model=cfg["chat_model"], contents=query, config=conf(level)), 30)
+            r = await asyncio.wait_for(c.aio.models.generate_content(model=name, contents=query, config=conf(level)), 30)
             break
         except asyncio.TimeoutError:
             raise ToolError("пошук не відповів за 30 с") from None

@@ -17,7 +17,7 @@ def test_every_provider_prefix_is_known_to_litellm():
 
 
 def test_expand_and_keys(monkeypatch):
-    assert expand("groq") == "groq/llama-3.3-70b-versatile"
+    assert expand("groq") == "groq/openai/gpt-oss-120b"
     assert expand("openrouter") == "openrouter/google/gemini-3.5-flash"
     assert expand("cerebras/qwen-3-32b") == "cerebras/qwen-3-32b"
     monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
