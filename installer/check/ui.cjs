@@ -44,7 +44,7 @@ const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
       await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', lang: 'uk', account: 'later', open: false });
     }),
     walk('update', '?update', async ({ p, shot, press, wait, said }) => {
-      await shot('1-hello'); assert.equal(await p.locator('text=Змінити').count(), 0);
+      await press('text=Змінити'); await shot('1-hello'); await said({ do: 'pick' });
       await press('text=Оновити'); await wait('Відкрити'); await shot('2-done');
       await press('text=Відкрити');
       await said({ do: 'apply', autostart: true, shortcut: true, pet: null, sky: null, lang: 'uk', account: null, open: true });
