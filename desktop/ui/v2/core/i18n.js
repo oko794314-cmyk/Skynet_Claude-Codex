@@ -83,6 +83,7 @@ export async function start() {
     const dict = await (await fetch(new URL('../lang-en.json', import.meta.url))).json();
     dates();
     document.documentElement.lang = 'en';
-    watch(translator(dict));
+    const tr = translator(dict); watch(tr);
+    globalThis.skynetSay = (t) => tr(String(t)) ?? t; // for what is shown outside of the page: Android's own messages
   } catch (e) { console.warn('lang', e.message); }
 }
