@@ -1,5 +1,5 @@
 // Winter on the phone: the same snow as over the desktop (ui/skynet-snow.js), and a string of lights with toys on Home.
-// It lies on the cards of Home and can be brushed off with a finger; elsewhere it falls behind the content, in the chat it rests.
+// It always falls behind the content: on Home it lies on the upper edges of the cards and can be brushed off with a finger, in the chat it rests.
 import { $, $$, on, calm } from '../core/lib.js';
 import { pref } from '../core/prefs.js';
 import { snowing } from '../core/snow.js';
@@ -26,14 +26,18 @@ document.addEventListener('click', (e) => { // a touched toy swings
 export function startWinter() {
   const box = document.createElement('div'), html = document.documentElement;
   box.id = 'snow'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<canvas></canvas><canvas></canvas>';
-  let show = null, tab = 'home', charging = false, soon = 0, keys = false;
+  let show = null, tab = 'home', charging = false, soon = 0, moved = 0, keys = false;
   /** The cards the snow lies on, by a number of their own. */
   const cards = () => {
+    if (!show) return;
     const list = tab === 'home' ? [['#bar', 3], ['.next', 1], ['.line', 2]] : [];
     show.windows(list.flatMap(([q, id]) => { const r = $(q)?.getBoundingClientRect(); return r?.width ? [[id, r.x, r.y, r.width, r.height]] : []; }));
   };
   const later = () => { if (!show || box.hidden) return; clearTimeout(soon); soon = setTimeout(cards, 60); };
   const sizes = new ResizeObserver(later);
+  // a section slides in: where a card is seen halfway is not where it stays
+  for (const e of ['animationend', 'transitionend']) document.addEventListener(e, (x) => { if (tab === 'home' && x.target.closest?.('#main')) later(); }, true);
+  const along = () => { if (show && !box.hidden && tab === 'home') moved ||= requestAnimationFrame(() => { moved = 0; cards(); }); };
   function apply() {
     const yes = snowing(pref('snow')) && !calm();
     if (yes && !show) { document.body.append(box); show = globalThis.SkynetSnowDraw(...$$('canvas', box)); show.saving(!charging); }
@@ -50,7 +54,7 @@ export function startWinter() {
   on('prefs', (k) => { if (['*', 'snow', 'snowAmount', 'motion'].includes(k)) apply(); });
   document.addEventListener('visibilitychange', apply);
   new MutationObserver(() => { const now = html.classList.contains('keys'); if (now !== keys) { keys = now; apply(); } }).observe(html, { attributes: true, attributeFilter: ['class'] });
-  addEventListener('scroll', later, { capture: true, passive: true });
+  addEventListener('scroll', along, { capture: true, passive: true });
   const brush = (p) => { if (show && tab === 'home' && !box.hidden) show.cursor(p.clientX, p.clientY); };
   addEventListener('pointermove', brush, { passive: true });
   addEventListener('touchmove', (e) => brush(e.touches[0]), { passive: true }); // while the page scrolls there are no pointer events

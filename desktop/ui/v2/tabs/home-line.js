@@ -57,7 +57,7 @@ function showLevels(text, marks, acts, done) {
   d.onclick = (e) => {
     const b = e.target.closest('[data-do]')?.dataset.do; if (!b) return;
     kept = b !== 'back';
-    if (b === 'always') { evening.set(Object.fromEntries(acts.map((a) => [a.key, levels.get(a.key)]))); say({ icon: 'sun', text: 'Щовечора о 19:00 буде так само' }); }
+    if (b === 'always') { evening.set(Object.fromEntries(acts.map((a) => [a.key, levels.get(a.key)]))); say({ icon: 'sun', text: `Щовечора о ${evening.at} буде так само` }); }
     d.close();
   };
   d.onkeydown = (e) => { if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); kept = true; d.close(); } };

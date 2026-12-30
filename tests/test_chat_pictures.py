@@ -189,3 +189,57 @@ async def test_made_file_becomes_a_card(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "documents_dir", lambda cfg: tmp_path)
     _, cards = await tool("make_spreadsheet", {"open_files": False}, title="Ціни", headers=["Що", "Скільки"], rows=[["Кава", "80"]])
     assert cards[0]["kind"] == "file" and cards[0]["name"] == "Ціни.xlsx" and cards[0]["size"] > 0
+
+
+# ---- «покажи, куди натиснути» is always shown ----
+
+@pytest.mark.parametrize("said", [
+    "куди тут натиснути?", "покажи на фото куди нажимати", "а що мені тут тиснути", "де ця кнопка", "де тут налаштування",
+    "покажи де тут звук", "яку кнопку натиснути щоб зберегти", "обведи на скріні кнопку", "куди клацнути, щоб вийти", "покажи мені кнопку входу"])
+def test_asks_to_see_the_place(said):
+    assert runguard.wants_showing(said), said
+
+
+@pytest.mark.parametrize("said", [
+    "натисни кнопку зберегти", "покажи фото котів", "де поїсти біля мене", "куди поїхати влітку", "покажи погоду", "що робити ввечері",
+    "покажи, як виглядає ейфелева вежа", "що ти думаєш про тиск у шинах", "яка погода завтра"])
+def test_other_requests_are_left_alone(said):
+    assert not runguard.wants_showing(said), said
+
+
+def test_howto_about_programs_only():
+    for said in ("як увімкнути темну тему в дискорді", "де змінити мову в стім", "як тут додати сторінку"):
+        assert runguard.wants_howto(said), said
+    for said in ("як зварити борщ", "як справи", "куди поїхати влітку", "як змінити колесо"):
+        assert not runguard.wants_howto(said), said
+
+
+async def ask(engine, script, text, images=()):  # noqa: F811
+    model = FakeModel(script)
+    engine.agent.model_factory = lambda cfg: model
+    run = Run(id="r", model="m", title="t")
+    await engine.execute(run, text, {"chat_model": "x", "task_model": "x"}, list(images))
+    return model, events(run)
+
+
+async def test_words_instead_of_a_picture_are_sent_back(engine, folder):  # noqa: F811
+    (folder / "a.png").write_bytes(png())
+    model, ev = await ask(engine, ["Кнопка справа вгорі.", ("show_picture", {"source": "photo", "marks": [{"box": [800, 100, 900, 160], "note": "Сюди"}]}),
+                                   "Натисни 1."], "де тут кнопка входу?", ["a.png"])
+    first = model.calls[0]["history"][-1]["text"]
+    assert "ПОКАЗАТИ" in first and "Це розмова" not in first
+    assert "лише словами" in model.calls[1]["history"][-1]["text"]
+    assert [d for k, d in ev if k == "card"]
+    assert "справа вгорі" not in "".join(d.get("text", "") for k, d in ev if k == "message.delta")
+
+
+async def test_asked_to_show_only_once(engine, folder):  # noqa: F811
+    (folder / "a.png").write_bytes(png())
+    model, ev = await ask(engine, ["Її тут нема.", "На цьому фото входу не видно."], "де тут кнопка входу?", ["a.png"])
+    assert len(model.calls) == 2 and [d for k, d in ev if k == "message.completed"][-1]["text"].startswith("На цьому фото")
+
+
+async def test_no_screen_no_photo_answers_in_words(engine, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(screen, "IS_WIN", False)
+    model, _ = await ask(engine, ["У меню Файл."], "де кнопка зберегти?")
+    assert len(model.calls) == 1 and "ПОКАЗАТИ" not in model.calls[0]["history"][-1]["text"]

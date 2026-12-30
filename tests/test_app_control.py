@@ -320,3 +320,47 @@ def test_plan_item_is_found_in_any_case(plan):
     assert dayplan.find("зйомку")["title"] == "Зйомка в студії"
     with pytest.raises(base.ToolError, match="Є: .*Залік"):
         dayplan.find("лікар")
+
+
+# ---- the agent's own chat and talk ----
+
+async def test_talk_and_chats_go_to_the_window(window, monkeypatch):
+    sent = []
+
+    async def ask(kind, args, wait=8.0):
+        sent.append((kind, args))
+        return "ok"
+    monkeypatch.setattr(appctl, "ask_window", ask)
+    await appctl.app_control("talk_end")
+    await appctl.app_control("chat_new")
+    await appctl.app_control("chat_rename", value=" Подорож ")
+    with pytest.raises(base.ToolError):
+        await appctl.app_control("chat_open")
+    assert sent == [("app.talk", {"on": False}), ("chat.new", {"name": ""}), ("chat.rename", {"name": "Подорож"})]
+
+
+def test_model_knows_it_is_a_talk(window):
+    assert "talk_end" not in appctl.window_note()
+    window.CONTEXT["talk"] = True
+    assert "talk_end" in appctl.window_note()
+
+
+def test_goodbye_ends_the_talk():
+    """The real function of the window, run by Node."""
+    import json
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    src = (Path(__file__).parent.parent / "desktop/ui/v2/tabs/chat.js").read_text("utf-8")
+    fn = re.search(r"export function farewell\(text\) \{.*?\n\}", src, re.S)[0].removeprefix("export ")
+    want = {"Пока.": "bye", "пока": "bye", "Поки!": "bye", "Ну все, дякую, пока": "bye", "Скайнет, бувай": "bye", "Па-па": "bye", "до зустрічі": "bye",
+            "на добраніч, скайнет": "bye", "окей, до завтра": "bye", "заверши розмову": "end", "закінчуй розмову": "end", "вимкни голосовий чат": "end", "Стоп": "end",
+            "закрий голосовий чат": "end", "все, досить": "end",
+            "поки що ні": "", "пока не треба": "", "дякую": "", "добре": "", "закрий хром": "", "поки я їм, увімкни музику": "", "скажи Саші бувай": "", "вимкни музику": "", "": ""}
+    js = f"{fn}\nconsole.log(JSON.stringify({json.dumps(list(want))}.map(farewell)))"
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert dict(zip(want, json.loads(out.stdout))) == want

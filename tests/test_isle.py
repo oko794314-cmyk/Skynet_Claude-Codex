@@ -269,3 +269,11 @@ def test_no_tool_can_touch_our_helper_windows():
         assert is_junk(title, "skynet-desktop.exe"), title
         assert title.casefold() in SKIP_TITLES, title
     assert not is_junk("Скайнет", "skynet-desktop.exe")
+
+
+def test_the_island_always_folds():
+    """Лишається відкритим лише там, де людина пише або приколола: повзунок і порожній чат його не тримають."""
+    page = (Path(__file__).resolve().parent.parent / "desktop" / "ui" / "isle" / "isle.js").read_text(encoding="utf-8")
+    assert "input:not([type=range])" in page and "S.tab === 'chat')" not in page
+    assert page.count("!byShell() && inside(") == 2  # над столом про курсор знає лише оболонка
+    assert "linger(n)" in page and "alone" in page

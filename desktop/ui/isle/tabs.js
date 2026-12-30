@@ -168,7 +168,7 @@ function text(box) {
 /* ---------- chat ---------- */
 let talk = [], live = null;
 function chat(box) {
-  box.innerHTML = `<div class="talk scroll"></div><form class="ask"><textarea rows="1" placeholder="Напиши Скайнету" aria-label="Повідомлення"></textarea><button class="round main" aria-label="Надіслати"></button></form>`;
+  box.innerHTML = `<div class="talk scroll"></div><form class="ask"><textarea rows="1" placeholder="Напиши Скайнету" aria-label="Повідомлення">${esc(S.unsent || '')}</textarea><button class="round main" aria-label="Надіслати"></button></form>`;
   const list = $('.talk', box), f = $('form', box), a = $('textarea', box), b = $('button.main', f);
   const draw = () => {
     box.classList.toggle('blank', !talk.length);
@@ -193,9 +193,9 @@ function chat(box) {
     } catch (e) { if (e.name !== 'AbortError') m.error = e.message; else m.text ||= 'Зупинено'; }
     live = null; fire('talk');
   };
-  f.onsubmit = (e) => { e.preventDefault(); if (live) { if (live.id) run(api(`/runs/${live.id}/cancel`, 'POST')); live.abort.abort(); return; } const t = a.value; a.value = ''; grow(); send(t); };
+  f.onsubmit = (e) => { e.preventDefault(); if (live) { if (live.id) run(api(`/runs/${live.id}/cancel`, 'POST')); live.abort.abort(); return; } const t = a.value; a.value = S.unsent = ''; grow(); send(t); };
   const grow = () => { a.style.height = 'auto'; a.style.height = `${Math.min(110, a.scrollHeight)}px`; };
-  a.oninput = grow; a.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
+  a.oninput = () => { S.unsent = a.value; grow(); }; a.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
   list.onclick = (e) => { const o = e.target.closest('[data-o]'), w = e.target.closest('[data-w]')?.dataset.w; if (o) send(o.dataset.o); else if (w === 'new') { if (!live) { talk = []; draw(); } } else if (w) { tell({ type: 'isle-chat', messages: talk.filter((x) => x.text).map(({ role, text: t }) => ({ role, text: t })) }); talk = []; fire('close'); } };
   draw(); setTimeout(() => a.focus({ preventScroll: true }), 260);
   return on('talk', draw);
@@ -214,10 +214,11 @@ function todo(box, most = 99) {
 }
 function day(box) {
   box.innerHTML = `<div class="cols"><div class="col"><div class="box rows scroll" id="dList"></div><form class="bar" id="dAdd"><input placeholder="Нова справа" aria-label="Нова справа" maxlength="120"><input type="time" aria-label="Час"><button class="round main" aria-label="Додати">${icon('plus', 17, 2.2)}</button></form></div>
-    <div class="col slim"><div class="box clock" id="dTimer"></div><form class="box jot"><textarea placeholder="Швидка нотатка" aria-label="Швидка нотатка"></textarea><button class="word">У нотатки</button></form></div></div>`;
+    <div class="col slim"><div class="box clock" id="dTimer"></div><form class="box jot"><textarea placeholder="Швидка нотатка" aria-label="Швидка нотатка">${esc(S.jot || '')}</textarea><button class="word">У нотатки</button></form></div></div>`;
   const off = [todo($('#dList', box)), on('act', () => timer())];
   $('#dAdd', box).onsubmit = (e) => { e.preventDefault(); const [t, h] = $$('input', e.target); if (!t.value.trim()) return t.focus(); run(api('/tasks', 'POST', { title: t.value.trim(), date: today(), time: h.value || null }), () => { tell({ type: 'skynet-tasks-changed' }); t.value = h.value = ''; }); };
-  $('.jot', box).onsubmit = (e) => { e.preventDefault(); const t = $('textarea', e.target); if (!t.value.trim()) return t.focus(); tell({ type: 'isle-note', text: t.value.trim() }); t.value = ''; note({ mood: 'glad', title: 'Збережено в Нотатки', ms: 2000 }); };
+  $('.jot textarea', box).oninput = (e) => { S.jot = e.target.value; };
+  $('.jot', box).onsubmit = (e) => { e.preventDefault(); const t = $('textarea', e.target); if (!t.value.trim()) return t.focus(); tell({ type: 'isle-note', text: t.value.trim() }); t.value = S.jot = ''; note({ mood: 'glad', title: 'Збережено в Нотатки', ms: 2000 }); };
   let min = S.min || 5;
   const T = $('#dTimer', box);
   function timer() {

@@ -21,7 +21,8 @@ import { notes } from '../tabs/notes.js';
 import * as modesTab from '../tabs/modes.js';
 import { fresh as homeStart } from '../tabs/home.js';
 import { WIDGETS } from '../tabs/home-widgets.js';
-import { sendToChat } from '../tabs/chat.js';
+import { sendToChat, own } from '../tabs/chat.js';
+import { PAGES } from '../tabs/settings.js';
 import { showDay } from '../tabs/morning.js';
 import { flows, runRemote } from '../tabs/flows.js';
 
@@ -57,6 +58,13 @@ const DO = {
     return knobs.put([{ key: 'accent', value: hex(hue) }]);
   },
   'app.open': ({ tab }) => {
+    const inner = /^(?:налаштування|settings)\s*[:/>→]?\s+(.+)$/.exec(low(tab))?.[1]; // «Налаштування: Голос»
+    if (inner) {
+      const p = PAGES.find(([k, n]) => k === inner || low(n) === inner) || PAGES.find(([, n]) => low(n).includes(inner.slice(0, 6)));
+      if (!p) return { ok: false, message: `Такої сторінки налаштувань немає. Є: ${PAGES.map((x) => x[1]).join(', ')}` };
+      sessionStorage.setItem('sk-settings', p[0]); openTab('settings'); emit('settings-page');
+      return { ok: true, message: `Відкрив «Налаштування: ${p[1]}»` };
+    }
     const id = ALIAS[low(tab)] || tabIds().find((i) => i === low(tab)) || tabIds().find((i) => low(tabName(i)) === low(tab))
       || tabIds().find((i) => low(tabName(i)).includes(low(tab)));
     if (!id || !low(tab)) return { ok: false, message: `Вкладки «${tab}» немає. Є: ${tabIds().filter((i) => !GROUPS.has(i)).map((i) => tabName(i)).join(', ')}` };
@@ -92,6 +100,10 @@ const DO = {
     openTab('home');
     return { ok: true, message: `${action === 'add' ? 'Додав на Головну' : 'Прибрав з Головної'} «${t.name}»` };
   },
+  'app.talk': ({ on: yes }) => own.talk(yes),
+  'chat.new': () => own.fresh(),
+  'chat.open': ({ name }) => own.open(name),
+  'chat.rename': ({ name }) => own.rename(name),
   'app.scenario': ({ name }) => {
     const l = flows.all(), sc = l.find((x) => low(x.name) === low(name)) || l.find((x) => low(x.name).includes(low(name)));
     if (!sc || !low(name)) return { ok: false, message: `Сценарію «${name}» немає. Є: ${l.map((x) => x.name).join(', ') || 'жодного'}` };
@@ -236,7 +248,7 @@ let told = '', wait = 0;
 function context() {
   clearTimeout(wait);
   wait = setTimeout(() => {
-    const now = { tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? music.now.title : '', proactive: !!pref('proactive') && !quiet.on && !sleeping(), warns: pref('remindBefore') > 0, city: weather.city || '', learn: !!pref('learnMe'), modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
+    const now = { talk: own.talking, tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? music.now.title : '', proactive: !!pref('proactive') && !quiet.on && !sleeping(), warns: pref('remindBefore') > 0, city: weather.city || '', learn: !!pref('learnMe'), modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
     if (JSON.stringify(now) === told) return;
     api('/ui/context', 'POST', now).then(() => { told = JSON.stringify(now); }).catch(() => {});
   }, 150);
@@ -244,5 +256,5 @@ function context() {
 on('host', () => {
   if (!host.real || host.phone) return; // on the phone the agent lives in the same page
   listen(); context();
-  ['tab', 'modes', 'music', 'prefs', 'quiet'].forEach((e) => on(e, context));
+  ['tab', 'modes', 'music', 'prefs', 'quiet', 'talk'].forEach((e) => on(e, context));
 });

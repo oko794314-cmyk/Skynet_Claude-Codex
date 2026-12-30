@@ -55,7 +55,7 @@ pub fn register(dir: &Path, version: &str, size: u64, lang: &str) -> io::Result<
     let text = |p: PathBuf| p.display().to_string();
     k.set_value("DisplayName", &"Скайнет")?;
     k.set_value("DisplayIcon", &text(dir.join("Skynet.ico")))?;
-    k.set_value("Publisher", &"SkyNet")?;
+    k.set_value("Publisher", &"DevOops")?;
     k.set_value("DisplayVersion", &version)?;
     if !lang.is_empty() {
         k.set_value("Language", &lang)?;

@@ -53,7 +53,7 @@ export function petBoard(box) {
       } catch { host.remove(); one = null; stage.classList.add('flat'); return; } // no WebGL: the page works without the picture
       const gone = setInterval(() => { if (one && !one.host.isConnected) { clearInterval(gone); one.view?.dispose(); one = null; } }, 1500);
     } else stage.prepend(one.host);
-    if (one.view) Object.assign(one.view.view, { zoom: .84, y: 6.2 }); // room for the hat and the moon on its staff
+    if (one.view) Object.assign(one.view.view, { zoom: .76, y: 7 }); // room for the hat, the moon on its staff and the palm
     fit(); show('wave');
   }
   box.innerHTML = `<div class="qtwo pet-two"><div><div class="pstage"><div class="psay" role="status"></div></div>
