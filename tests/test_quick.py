@@ -438,3 +438,53 @@ def test_scenario_button_asks_shows_its_step_and_stops(client, monkeypatch):
         time.sleep(0.02)
     assert client.get(f"/runs/{run}").json()["status"] == "cancelled" and client.get("/quick/live").json()["live"] is None
     assert news == [("quick.run", {"id": sid})]
+
+
+# ---- the menu is arranged in the settings ----
+
+
+def _page(s: dict, page: str) -> list[str]:
+    return [x["id"] for x in next(p for p in s["pages"] if p["id"] == page)["slots"]]
+
+
+def test_pages_of_the_menu_are_arranged_without_deleting_anything(client):
+    own = [{"id": f"m{i}", "name": f"Дія {i}", "icon": "star", "color": "#f0b486", "kind": "type", "value": "а", "menu": True, "pet": False} for i in range(1, 4)]
+    assert _page(client.put("/quick/settings", json={"mine": own}).json(), "my") == ["my:m1", "my:m2", "my:m3"]
+    s = client.put("/quick/settings", json={"pages": {"my": ["my:m3", "my:m1"]}}).json()
+    assert _page(s, "my") == ["my:m3", "my:m1"]
+    assert [d["id"] for d in s["mine"]] == ["m1", "m2", "m3"] and not s["mine"][1]["menu"]
+    s = client.put("/quick/settings", json={"pages": {"my": ["my:m3", "my:m2", "my:m1"]}}).json()
+    assert _page(s, "my") == ["my:m3", "my:m2", "my:m1"]
+    assert _page(client.put("/quick/settings", json={"pages": {"my": []}}).json(), "my") == []
+    assert client.put("/quick/settings", json={"pages": {"do": []}}).status_code == 400
+
+
+def test_a_scenario_leaves_the_menu_and_stays_a_scenario(client):
+    q = client.app.state.quick
+    q.scenarios = lambda: [{"id": 1, "name": "Граю", "nodes": []}, {"id": 2, "name": "Вчуся", "nodes": []}]
+    s = client.put("/quick/settings", json={"pages": {"sc": ["sc:2"]}}).json()
+    assert _page(s, "sc") == ["sc:2"] and [f["id"] for f in s["flows"]] == ["1", "2"]
+    q.set = q._load()  # as after a restart
+    assert [x["id"] for x in q.pages()[1]["slots"]] == ["sc:2"]
+
+
+def test_wrong_layout_is_put_right():
+    assert text.other_layout("ghbdsn? zr cghfdb") == "привіт, як справи"
+    assert text.other_layout("руддщ") == "hello"
+
+
+def test_new_buttons_take_the_selection(client, monkeypatch):
+    from skynet.tools import appctl
+
+    q, told, put = client.app.state.quick, [], []
+    monkeypatch.setattr(win, "front", lambda: {"hwnd": 7, "title": "", "app": "telegram"})
+    monkeypatch.setattr(win, "grab", lambda: {"text": "ghbdsn", "files": []})
+    monkeypatch.setattr(win, "put_text", put.append)
+    monkeypatch.setattr(win, "paste", lambda hwnd, fill: (fill(), True)[-1])
+    monkeypatch.setattr(appctl, "tell", lambda kind, data: told.append((kind, data)))
+    q.act("layout"), q.act("save"), q.act("read"), q.act("focus")
+    assert put == ["привіт"]
+    assert told == [("quick.save", {"text": "ghbdsn"}), ("quick.read", {"text": "ghbdsn"}), ("act", {"kind": "timer", "value": 25})]
+    monkeypatch.setattr(win, "grab", lambda: {"text": " ", "files": []})
+    with pytest.raises(QuickError):
+        q.act("save")

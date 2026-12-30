@@ -1,4 +1,4 @@
-"""Те, що людина обрала у вікні встановлення (installer/window): тло і чи показувати маскота.
+"""Те, що людина обрала у вікні встановлення (installer/window): тло, маскот, мова і чи входити в акаунт.
 
 Встановлювач лишає %LOCALAPPDATA%\\Skynet\\first.json, програма читає його один раз при першому запуску.
 Уже збережене в програмі важливіше, воно не змінюється.
@@ -30,6 +30,12 @@ def take(store: ChatStore, file: Path | None) -> None:
             new["v2.scene"] = json.dumps({"name": got["scene"]})
         if got.get("pet") is False and "v2.prefs" not in saved:
             new["v2.prefs"] = json.dumps({"pet": False})
+        if got.get("lang") in ("uk", "en") and "v2.lang" not in saved:
+            new["v2.lang"] = json.dumps(got["lang"])
+        if got.get("account") == "in" and "v2.welcomed" not in saved:
+            new["v2.welcomed"] = "true"  # програма одразу відкриє вхід, без вітання перед ним
+        if got.get("account") == "later" and "v2.join-asked" not in saved:
+            new["v2.join-asked"] = "true"  # уже відповіли «Пізніше»
         store.set_state(new, [])
     except (OSError, ValueError, AttributeError, TypeError):
         pass  # без вибору програма просто відкриється зі звичайним виглядом

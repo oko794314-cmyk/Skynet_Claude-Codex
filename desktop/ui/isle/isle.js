@@ -6,7 +6,7 @@ import { Face } from '../v2/core/faces.js';
 import { TABS } from './tabs.js';
 import { position, line, words, wantLyrics, player } from './music.js';
 
-const isle = $('#isle'), pill = $('#pill'), card = $('#card'), panel = $('#panel'), view = $('#view'), asks = $('#asks');
+const isle = $('#isle'), pill = $('#pill'), card = $('#card'), panel = $('#panel'), view = $('#view'), asks = $('#asks'), job = $('#work');
 const K = { small: 0.88, normal: 1, big: 1.14 };
 const scale = () => K[S.look.size] || 1;
 const ink = new Liquid($('#ink'), (w, h, y) => {
@@ -37,6 +37,7 @@ function dress() {
   document.documentElement.classList.toggle('light', S.look.color === 'light' || (!!own && bright(own[0]) > 150));
   document.documentElement.classList.toggle('calm', !!S.look.calm);
   ink.color.rim = fg; ink.on = S.look.liquid !== false && !S.look.calm && !matchMedia('(prefers-reduced-motion: reduce)').matches; ink.g.fillStyle = bg; base = ink.g.fillStyle;
+  for (const f of [face, big]) { f.calm = !!S.look.calm; if (f.head) { f.head.calm = f.calm; f.head.wake(); } }
   mood(); layout();
 }
 let base = '#120f0d';
@@ -44,10 +45,10 @@ function bright(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) *
 const blend = (a, b, k) => { const c = document.createElement('canvas').getContext('2d'); const rgb = (x) => { c.fillStyle = x; const n = parseInt(c.fillStyle.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }; const A = rgb(a), B = rgb(b); return `rgb(${A.map((v, i) => Math.round(v * (1 - k) + B[i] * k)).join()})`; };
 
 /* ---------- the face ---------- */
-const face = new Face(30), big = new Face(44);
+const face = new Face(32, 1.12), big = new Face(50, 1.05);
 let glad = 0;
 function mood() {
-  const playing = S.media?.playing, m = shown ? shown.mood || 'look' : S.ask ? 'ask' : Date.now() < glad ? 'glad' : S.act?.kind === 'agent' ? (S.act.done ? 'glad' : 'think') : playing ? 'music' : new Date().getHours() < 6 && new Date().getHours() >= 1 ? 'sleep' : 'calm';
+  const playing = S.media?.playing, m = shown ? shown.mood || 'look' : S.ask ? 'ask' : Date.now() < glad ? 'glad' : S.act?.kind === 'agent' ? (S.act.done ? 'glad' : S.act.quiet ? 'look' : 'think') : playing ? 'music' : new Date().getHours() < 6 && new Date().getHours() >= 1 ? 'sleep' : 'calm';
   face.set(S.look.face, m); big.set(S.look.face, m);
   // the edge of the island says the same as the face
   ink.color.a = ink.color.b = base;
@@ -86,14 +87,24 @@ const clock = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d
 const WX = { sun: '#ffc94d', 'cloud-sun': '#ffd98a', cloud: '#c9d3e0', 'cloud-fog': '#c9d3e0', 'cloud-rain': '#86b8f0', 'cloud-snow': '#d7ebff', 'cloud-lightning': '#d9b3ff' };
 const ring = (k, inner = '') => `<span class="ring" style="--k:${clamp(k, 0, 1)}"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="15" pathLength="100"/></svg>${inner}</span>`;
 const bars = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const actBtn = () => `<button type="button" class="stop ${S.act.bad ? '' : 'ok'}" data-p="act">${S.act.bad ? icon('stopf', 13) : ''}${esc(S.act.btn)}</button>`;
+/** What the agent does, in the open island: the step now, those before it, and Stop. */
+function drawWork() {
+  const a = S.act?.kind === 'agent' && !S.act.done ? S.act : null, steps = a?.steps || [];
+  const html = a ? `<div class="job"><i class="${a.quiet ? '' : 'turn'}"></i><span class="tx"><b>${esc(a.label)}</b>${a.title ? `<small>${esc(a.title)}</small>` : ''}</span>${a.btn ? actBtn() : ''}${steps.length > 1 ? `<ol>${steps.slice(-4).map((s) => `<li class="${s.ok === undefined ? 'run' : s.ok ? 'ok' : 'bad'}">${s.ok === undefined ? '<i></i>' : icon(s.ok ? 'check' : 'x', 12, 2.6)}<span>${esc(s.label)}</span></li>`).join('')}</ol>` : ''}</div>` : '';
+  if (html === drawWork.html) return;
+  drawWork.html = html; job.innerHTML = html;
+}
+job.onclick = (e) => { if (e.target.closest('[data-p=act]')) tell({ type: 'isle-act' }); };
 let kind = '';
 function drawPill() {
+  drawWork();
   const L = S.look, m = S.media, w = S.weather, bits = [], time = L.clock ? `<time>${clock()}</time>` : '';
   const sky = L.weather && w && !w.sample ? `<span class="wx">${`<i style="color:${WX[w.icon]}">${icon(w.icon, 17, 2)}</i>`}<b>${w.t}°</b></span>` : '';
   let k;
   if (S.rec) { k = 'rec'; bits.push('<i class="dot"></i>', `<b class="num">${mmss(Date.now() / 1000 - S.rec.at)}</b>`, '<small>MP4</small>', `<button type="button" class="stop" data-p="recstop">${icon('stopf', 13)}Стоп</button>`); }
   else if (S.ask && !shown) { k = 'ask'; bits.push('<span class="slot"></span>', '<b>Чекаю на твою відповідь</b>'); }
-  else if (S.act?.kind === 'agent') { k = 'agent'; bits.push('<span class="slot"></span>', `<span class="say ${S.act.done ? '' : 'shine'}">${esc(S.act.label)}</span>`, time); }
+  else if (S.act?.kind === 'agent') { k = 'agent'; bits.push('<span class="slot"></span>', `<span class="say ${S.act.done || S.act.quiet ? '' : 'shine'}">${esc(S.act.label)}</span>`, S.act.btn ? actBtn() : time); }
   else if (S.act) { k = 'timer'; bits.push('<span class="slot"></span>', `<b class="num big">${esc(S.act.time || '')}</b>`, ring(S.act.left && S.act.total ? S.act.left / S.act.total : 1, icon('timer', 11, 2.2))); }
   else if (S.load) { k = 'load'; bits.push(`<span class="spin">${icon('download', 15, 2.2)}</span>`, `<span class="say">${esc(S.load.name)}</span>`, `<small class="num">${size(S.load.size)}${S.load.speed ? ` · ${size(S.load.speed)}/с` : ''}</small>`); }
   else if (m?.playing) { k = 'music'; bits.push(`<span class="cov" style="${m.cover ? `background-image:url('${m.cover}')` : ''}">${m.cover ? '' : icon('music', 15)}</span>`, `<span class="say ly">${words() || esc(m.title)}</span>`, bars); }
@@ -115,7 +126,7 @@ function layout() {
   if (shown) { const b = card.firstElementChild; if (b) go(b.offsetWidth, b.offsetHeight, 28); return; }
   const r = pill.firstElementChild; if (r) go(clamp(r.offsetWidth, 96, 470), 40, 20);
 }
-new ResizeObserver(() => S.open && layout()).observe(panel);
+new ResizeObserver(() => { if (!S.open) return; view.style.setProperty('--over', `${view.offsetTop - $('#tabs').offsetTop - $('#tabs').offsetHeight - 8}px`); layout(); }).observe(panel);
 
 /* ---------- a message ---------- */
 const queue = [];
@@ -230,7 +241,7 @@ window.__skIn = () => inside(true); window.__skOut = () => inside(false); // the
 isle.addEventListener('pointermove', (e) => { const r = window.__isle.rect(); if (r && e.clientY > r.bottom - 22 && Math.random() < 0.3) ink.push((e.clientX - r.left) / (r.right - r.left), 46, 0.05); });
 // it opens under the cursor: the click that was meant for the pill must not press what has just appeared there
 panel.addEventListener('click', (e) => { if (e.detail && Date.now() - born < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
-pill.onclick = (e) => { if (e.target.closest('[data-p=recstop]')) return void fire('rec-stop'); clearTimeout(enter); if (S.ask) return showAsk(); open(); };
+pill.onclick = (e) => { if (e.target.closest('[data-p=recstop]')) return void fire('rec-stop'); if (e.target.closest('[data-p=act]')) return void tell({ type: 'isle-act' }); clearTimeout(enter); if (S.ask) return showAsk(); open(); };
 pill.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
 card.onclick = (e) => { if (shown?.kind === 'mini' && !e.target.closest('button,input')) open('home'); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { S.pinned = false; close(true); } });

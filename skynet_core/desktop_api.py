@@ -34,6 +34,9 @@ from .tools.base import SENSITIVE_PREFIX
 LOCAL_ENV = "SKYNET_UI_LOCAL_PROVIDERS"
 QWEN = "qwen"  # the local Qwen4-35B (llama.cpp) of the new core, also through the laptop's token tunnel  # keyless providers the person switched on in the window (ollama, lmstudio)
 
+AUTO_MODEL = "auto/free"  # «Авто»: the free tiers of the person's own keys as one model (skynet/auto.py)
+AUTO = ("gemini", "groq", "openrouter")
+
 OPENAI_STYLE = {
     "openai": "https://api.openai.com/v1/models",
     "groq": "https://api.groq.com/openai/v1/models",
@@ -61,6 +64,12 @@ class MessageIn(BaseModel):
     role: str
     content: str = Field(default="", max_length=200_000)
     images: list[str] = Field(default_factory=list, max_length=12)  # names of attached pictures (/attachments/upload)
+
+
+class NameIn(BaseModel):
+    model: str = Field(max_length=200)
+    text: str = Field(max_length=4000)
+    answer: str = Field(default="", max_length=4000)
 
 
 class RunIn(BaseModel):
@@ -238,7 +247,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     @router.get("/providers")
     async def providers_list() -> list[dict[str, Any]]:
         out = [{"id": p.id, "name": p.title, "connected": is_connected(p), "key_required": bool(p.key_env) and p.id != "custom",
-                "base_url": p.url, "free": p.free, "note": p.note}
+                "base_url": p.url, "free": p.free, "note": p.note, "auto": p.id in AUTO}
                for p in PROVIDERS if p.id != "custom"]  # the window has its own "＋ Свій провайдер" entry
         qwen = qwen_entry()
         free = run_state.get("free")
@@ -319,6 +328,11 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             for n in names:
                 out.append({"id": f"{p.prefix}/{n}", "provider": p.id, "name": n, "context_window": 0, "reasoning": False,
                             "reasoning_levels": [], "tool_calling": True, "vision": False})
+        on = {m["provider"] for m in out}
+        if on & set(AUTO):  # the free tiers together; first only for a person who has nothing but them
+            both = {"id": AUTO_MODEL, "provider": "auto", "name": "Авто, безкоштовно", "context_window": 0, "reasoning": False,
+                    "reasoning_levels": [], "tool_calling": True, "vision": True}
+            out = [both, *out] if on <= set(AUTO) and on != {"openrouter"} else [*out, both]
         return out + ours
 
     # ---------------- runs ----------------
@@ -391,6 +405,12 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         if hit is not None and hit:
             return (await hit).out()  # a scenario's chat phrase: it runs without the model
         given: dict[str, Any] = {}
+        if body.model == AUTO_MODEL and (free := run_state.get("free")) and free.address:
+            try:  # Skynet Free stands behind the person's own keys; without it the others still work
+                mine = await asyncio.wait_for(free.settings(), 6)
+                given = {k: v for k, v in mine.items() if k.startswith("skynet_")}
+            except (AccountError, asyncio.TimeoutError, httpx.HTTPError):
+                pass
         if body.model == "skynet/free":
             free = run_state.get("free")
             if not (free and free.address):
@@ -558,6 +578,25 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             return {"message": await music.play(str(body.get("query") or "")[:120])}
         except ToolError as e:
             raise HTTPException(400, {"message": str(e)}) from None
+
+    @router.post("/chat/name")
+    async def chat_name(body: NameIn) -> dict[str, str]:
+        """What a conversation is about, in a few words. The window keeps its own name when this fails."""
+        from . import chatname
+
+        try:
+            given, free = {}, run_state.get("free")
+            if free and free.address and body.model in ("skynet/free", AUTO_MODEL):
+                try:
+                    given = await asyncio.wait_for(free.settings(), 6)
+                except Exception:  # noqa: BLE001
+                    if body.model != AUTO_MODEL:  # the person's own free keys still work without it
+                        raise
+                if body.model == AUTO_MODEL:
+                    given = {k: v for k, v in given.items() if k.startswith("skynet_")}
+            return {"name": await chatname.make(body.model, body.text, body.answer, given)}
+        except Exception as e:  # noqa: BLE001 - no key, no network, a limit: the chat itself is not touched
+            raise HTTPException(502, {"message": f"Назву не придумав: {type(e).__name__}"}) from None
 
     @router.post("/music/folder", status_code=204)
     async def music_folder() -> None:

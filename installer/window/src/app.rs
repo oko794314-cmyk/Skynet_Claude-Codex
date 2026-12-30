@@ -46,6 +46,7 @@ struct Job {
     index: Option<Index>, // None when uninstalling
     dir: Mutex<PathBuf>,
     update: bool,
+    lang: Mutex<String>,
     stage: AtomicU8,
     progress: Progress,
 }
@@ -58,8 +59,8 @@ enum Ask {
     Min,
     Close,
     Pick,
-    Install { disk: Option<char> },
-    Apply { autostart: bool, shortcut: bool, pet: Option<bool>, sky: Option<String>, open: bool },
+    Install { disk: Option<char>, lang: Option<String> },
+    Apply { autostart: bool, shortcut: bool, pet: Option<bool>, sky: Option<String>, lang: Option<String>, account: Option<String>, open: bool },
     Remove { memory: bool, keys: bool },
 }
 
@@ -99,7 +100,7 @@ pub fn main() -> i32 {
     let asked = args.iter().find_map(|a| a.strip_prefix("/D=")).map(PathBuf::from);
     let update = bye.is_none() && asked.is_none() && there.is_some();
     let dir = bye.clone().or(asked).or(there).unwrap_or_else(win::default_folder);
-    let job = Arc::new(Job { setup, index, dir: dir.into(), update, stage: IDLE.into(), progress: Default::default() });
+    let job = Arc::new(Job { setup, index, dir: dir.into(), update, lang: win::language().unwrap_or_default().into(), stage: IDLE.into(), progress: Default::default() });
 
     let code = if quiet { silent(&job) } else { window(job.clone()).unwrap_or_else(|e| without_window(&job, &e)) };
     if bye.is_some() {
@@ -203,7 +204,7 @@ fn install(job: &Job, dir: &Path, say: impl Fn(f64) + Sync) -> Result<(), String
         keep_old_keys(dir);
         let me = env::current_exe().map_err(|e| e.to_string())?;
         fs::copy(me, dir.join("Uninstall.exe")).map_err(|e| e.to_string())?;
-        win::register(dir, &index.version, index.size).map_err(|e| e.to_string())?;
+        win::register(dir, &index.version, index.size, &job.lang.lock().unwrap()).map_err(|e| e.to_string())?;
         if !job.update {
             // a missing shortcut is no reason to call the installation failed
             let _ = win::start_menu(dir);
@@ -240,10 +241,10 @@ fn uninstall(dir: &Path, memory: bool, keys: bool) -> Result<(), String> {
 }
 
 /// The choices made in the installer, for the first start of the app (skynet_core/firstrun.py).
-fn leave_choices(sky: Option<String>, pet: Option<bool>) {
+fn leave_choices(choices: Value) {
     let dir = win::local().join("Skynet");
     let _ = fs::create_dir_all(&dir);
-    let _ = fs::write(dir.join("first.json"), json!({"scene": sky, "pet": pet}).to_string());
+    let _ = fs::write(dir.join("first.json"), choices.to_string());
 }
 
 fn no_space(job: &Job, dir: &Path) -> Option<Value> {
@@ -285,7 +286,7 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
     let mut context = WebContext::new(near);
     let start = json!({
         "bye": job.index.is_none(), "update": job.update, "version": job.index.as_ref().map(|i| i.version.clone()),
-        "dir": shown(&job.dir.lock().unwrap()), "autostart": !job.update || win::autostart(), "shortcut": !job.update || win::has_desktop_link(),
+        "dir": shown(&job.dir.lock().unwrap()), "lang": job.lang.lock().unwrap().clone(), "autostart": !job.update || win::autostart(), "shortcut": !job.update || win::has_desktop_link(),
     });
     let ask = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
@@ -362,8 +363,9 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                         }
                     }
                 }
-                Ask::Install { disk } => {
+                Ask::Install { disk, lang } => {
                     if job.index.is_some() && job.stage.load(SeqCst) == IDLE {
+                        if let Some(l) = lang { *job.lang.lock().unwrap() = l; }
                         if let Some(l) = disk.filter(|l| l.is_ascii_alphabetic() && !job.update) {
                             *job.dir.lock().unwrap() = work::own_folder(Path::new(&format!("{l}:\\")));
                         }
@@ -388,11 +390,11 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                         }
                     }
                 }
-                Ask::Apply { autostart, shortcut, pet, sky, open } => {
+                Ask::Apply { autostart, shortcut, pet, sky, lang, account, open } => {
                     let dir = job.dir.lock().unwrap().clone();
                     let _ = win::set_autostart(autostart.then_some(dir.as_path()));
                     if shortcut != win::has_desktop_link() { let _ = win::desktop(shortcut.then_some(dir.as_path())); }
-                    if !job.update { leave_choices(sky, pet); }
+                    if !job.update { leave_choices(json!({"scene": sky, "pet": pet, "lang": lang, "account": account})); }
                     if open { let _ = win::open_app(&dir); }
                     quit = true;
                 }

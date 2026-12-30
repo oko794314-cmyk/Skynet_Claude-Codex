@@ -113,6 +113,8 @@ def route(model: str) -> dict[str, Any] | None:
     prov, name = model.split("/", 1)
     if prov in ("local", "sky", "skynet"):  # sky/1.0: Svat's own model (small Qwen hands + big Qwen brain)
         return {"chat_model": model, "task_model": model}
+    if prov == "auto":  # the person's own free keys together (skynet/auto.py)
+        return auto_settings()
     if prov == "gemini":
         out: dict[str, Any] = {"chat_model": name, "task_model": name}
         if os.environ.get("GEMINI_API_KEY"):
@@ -138,6 +140,17 @@ def route(model: str) -> dict[str, Any] | None:
     llm.PROVIDERS[pid] = (f"{pid}_key", f"{pid}_base")
     full = f"{pid}/{name}"
     return {"chat_model": full, "task_model": full, f"{pid}_key": key, f"{pid}_base": base}
+
+
+def auto_settings() -> dict[str, Any]:
+    from skynet import auto
+
+    from .desktop_api import AUTO
+
+    out: dict[str, Any] = {"gemini_key": ""}
+    for pid in AUTO:
+        out.update(route(f"{pid}/x") or {})
+    return {**out, "chat_model": auto.LIGHT, "task_model": auto.WORK}
 
 
 def label(tool: str) -> tuple[str, str]:

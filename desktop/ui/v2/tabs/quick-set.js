@@ -35,17 +35,24 @@ const said = (d) => (d.kind === 'sound' ? SOUNDS[d.value] || 'Свій файл'
 const stepName = (n) => n.name || plain({ type: n.type, label: 'Крок' }).label;
 
 /* In a browser there is no core: the board still answers, nothing is registered. */
-const DO = [['ring', 'Меню', 'circle-dot', 'Меню швидких дій'], ['zone', 'Зона', 'scan', 'Виділити місце на екрані й спитати'], ['captions', 'Субтитри', 'captions', 'Живі субтитри'], ['dictate', 'Диктувати', 'mic', 'Диктувати в будь-яке вікно'], ['record', 'Запис', 'circle-stop', 'Записати розмову з підсумком'], ['ask', 'Спитати', 'sparkles', 'Рядок поверх усього'], ['text', 'Текст', 'type', 'Переписати виділений текст'], ['clips', 'Копії', 'copy', 'Усе, що копіював'], ['silent', 'Тиша', 'volume-x', 'Вимкнути звук'], ['app', 'SkyNet', 'app-window', 'Показати чи сховати SkyNet'], ['pause', 'Пауза', 'pause', 'Музика: пауза']]
+const DO = [['ring', 'Меню', 'circle-dot', 'Меню швидких дій'], ['zone', 'Зона', 'scan', 'Виділити місце на екрані й спитати'], ['captions', 'Субтитри', 'captions', 'Живі субтитри'], ['dictate', 'Диктувати', 'mic', 'Диктувати в будь-яке вікно'], ['record', 'Запис', 'circle-stop', 'Записати розмову з підсумком'], ['ask', 'Спитати', 'sparkles', 'Рядок поверх усього'], ['text', 'Текст', 'type', 'Переписати виділений текст'], ['clips', 'Копії', 'copy', 'Усе, що копіював'], ['silent', 'Тиша', 'volume-x', 'Вимкнути звук'], ['app', 'SkyNet', 'app-window', 'Показати чи сховати SkyNet'], ['pause', 'Пауза', 'pause', 'Музика: пауза'], ['next', 'Далі', 'skip-forward', 'Музика: наступна'], ['louder', 'Гучніше', 'volume-2', 'Гучніше'], ['quieter', 'Тихіше', 'volume-1', 'Тихіше'], ['layout', 'Розкладка', 'languages', 'Виправити «ghbdsn» на «привіт»'], ['save', 'У нотатки', 'notebook-text', 'Виділений текст у нотатки'], ['read', 'Вголос', 'headphones', 'Прочитати виділене вголос'], ['top', 'Поверх', 'pin', 'Закріпити вікно поверх усіх'], ['boss', 'Сховати', 'eye-off', 'Згорнути все й поставити музику на паузу'], ['focus', 'Фокус', 'timer', 'Таймер на 25 хвилин']]
   .map(([id, name, ic, long]) => ({ id, name, icon: ic, long }));
-let sample = null, sampleFlows = {};
+let sample = null, sampleFlows = {}, sampleOrder = { sc: [], my: [] };
 const demo = () => (sample ||= { binds: [['mouse:forward:hold', 'ring'], ['mouse:back:hold', 'zone'], ['mouse:middle:hold', 'my:m1'], ['ctrl+alt+q', 'ring'], ['ctrl+alt+z', 'zone'], ['ctrl+alt+c', 'captions'], ['ctrl+alt+d', 'dictate'], ['ctrl+alt+r', 'record'], ['ctrl+alt+space', 'ask'], ['ctrl+alt+w', 'text'], ['ctrl+alt+v', 'clips'], ['f9', 'my:m2']].map(([on, d]) => ({ on, do: d })),
   mine: [['m1', 'Мут у Discord', 'mic', 4, 'keys', 'ctrl+shift+m'], ['m2', 'Барабани', 'music', 5, 'sound', 'drum'], ['m3', 'Швидка відповідь', 'send', 3, 'type', 'Дякую, гляну ввечері'], ['m4', 'Танцюй', 'bot', 1, 'pet', 'dance']].map(([id, name, ic, c, kind, value]) => ({ id, name, icon: ic, color: COLORS[c], kind, value, menu: true, pet: false })),
   do: DO, history: true, keep: false, hold: 170, games: false, size: 'normal', slots: DO.slice(1, 9).map((d) => ({ ...d, id: `do:${d.id}` })) });
-const shape = (list) => ({ ...structuredClone(demo()), flows: list().map((f, i) => ({ id: String(f.id), name: f.name, icon: 'workflow', color: COLORS[(i + 1) % 6], menu: true, twice: true, show: true, sure: false, risky: false, live: false, enabled: f.enabled !== false, steps: (f.nodes || []).filter((n) => !['start', 'hotkey', 'comment'].includes(n.type)).map((n) => ({ name: n.name || '', type: n.type })), ...sampleFlows[f.id] })) });
+const paged = (x) => {
+  const of = (p, all) => { const o = sampleOrder[p], at = (d) => { const i = o.indexOf(`${p}:${d.id}`); return i < 0 ? 8 : i; }; return all.filter((d) => d.menu && d.enabled !== false).sort((a, b) => at(a) - at(b)).slice(0, 8).map((d) => ({ ...d, id: `${p}:${d.id}` })); };
+  return { ...x, pages: [{ id: 'do', slots: x.slots }, { id: 'sc', slots: of('sc', x.flows) }, { id: 'my', slots: of('my', x.mine) }] };
+};
+const shape = (list) => paged({ ...structuredClone(demo()), flows: list().map((f, i) => ({ id: String(f.id), name: f.name, icon: 'workflow', color: COLORS[(i + 1) % 6], menu: true, twice: true, show: true, sure: false, risky: false, live: false, enabled: f.enabled !== false, steps: (f.nodes || []).filter((n) => !['start', 'hotkey', 'comment'].includes(n.type)).map((n) => ({ name: n.name || '', type: n.type })), ...sampleFlows[f.id] })) });
 const get = (list) => (host.real ? api('/quick/settings') : shape(list));
 const put = async (change, list) => {
   if (host.real) return api('/quick/settings', 'PUT', change);
-  const { flows = {}, ...rest } = change;
+  const { flows = {}, pages = {}, ...rest } = change;
+  Object.assign(sampleOrder, pages);
+  if (pages.sc) for (const f of list()) sampleFlows[f.id] = { ...sampleFlows[f.id], menu: pages.sc.includes(`sc:${f.id}`) };
+  if (pages.my) demo().mine.forEach((d) => { d.menu = pages.my.includes(`my:${d.id}`); });
   for (const [id, f] of Object.entries(flows)) sampleFlows[id] = { ...sampleFlows[id], ...f };
   Object.assign(demo(), rest);
   if (rest.ring) sample.slots = (rest.ring.length ? rest.ring : DO.slice(1, 9).map((d) => `do:${d.id}`)).map((id) => ({ ...DO.find((x) => `do:${x.id}` === id), id })).filter((x) => x.name);
@@ -145,17 +152,19 @@ export function quickBoard(box, { flows }) {
   }
 
   /* ---------- 2. the menu, three pages the way they open ---------- */
-  function wheel(slots, edit) {
-    const n = slots.length;
-    return `<div class="ri ${edit ? '' : 'still'}"><svg viewBox="0 0 260 260" aria-hidden="true">${slots.map((x, i) => `<path ${edit ? `data-at="${i}"` : ''} style="--i:${i};--c:${esc(x.color || 'var(--p)')}" d="${slice(130, i, n, 52, 122, 11)}"/>`).join('')}</svg>
-      ${slots.map((x, i) => { const [l, t] = spot(130, i, n, 88), in_ = `${icon(x.icon, 20)}<span>${esc(x.name)}</span>`, at = `style="left:${(l / 2.6).toFixed(2)}%;top:${(t / 2.6).toFixed(2)}%;--c:${esc(x.color || 'var(--p)')}"`; return edit ? `<button type="button" data-at="${i}" ${at} aria-label="${esc(x.name)}: змінити">${in_}</button>` : `<div class="sl" ${at}>${in_}</div>`; }).join('')}
-      ${edit && n < 8 ? `<button type="button" class="mid" data-add aria-label="Додати в меню">${icon('plus', 24)}</button>` : ''}</div>`;
+  const PAGES = { do: ['Дії', 'Перша сторінка'], sc: ['Сценарії', 'Запускаються звідси'], my: ['Моє', 'Твої власні дії'] };
+  const page = (p) => s.pages.find((x) => x.id === p).slots;
+  const arrange = (p, ids) => set(p === 'do' ? { ring: ids } : { pages: { [p]: ids } });
+  function wheel(p) {
+    const slots = page(p), n = slots.length;
+    if (!n) return `<button type="button" class="rnone" data-add="${p}">${icon('plus', 26)}<b>Додати</b></button>`;
+    return `<div class="ri" data-page="${p}"><svg viewBox="0 0 260 260" aria-hidden="true">${slots.map((x, i) => `<path data-at="${i}" style="--i:${i};--c:${esc(x.color || 'var(--p)')}" d="${slice(130, i, n, 52, 122, 11)}"/>`).join('')}</svg>
+      ${slots.map((x, i) => { const [l, t] = spot(130, i, n, 86), in_ = `${icon(x.icon, 20)}<span>${esc(x.name)}</span>`, at = `style="left:${(l / 2.6).toFixed(2)}%;top:${(t / 2.6).toFixed(2)}%;--c:${esc(x.color || 'var(--p)')}"`; const [a, b] = spot(130, i + Math.min(.35, 28 * n / 360), n, 119); /* the corner of its slice, away from the name */ return `<button type="button" data-at="${i}" ${at} aria-label="${esc(x.name)}: змінити">${in_}</button>${p === 'do' && n < 2 ? '' : `<button type="button" class="rx" data-rx="${i}" style="left:${(a / 2.6).toFixed(2)}%;top:${(b / 2.6).toFixed(2)}%" aria-label="Прибрати з меню: ${esc(x.name)}">${icon('x', 13, 2.6)}</button>`}`; }).join('')}
+      ${n < 8 ? `<button type="button" class="mid" data-add="${p}" aria-label="Додати в меню">${icon('plus', 24)}</button>` : `<span class="mid full">8 з 8</span>`}</div>`;
   }
   function menu() {
-    const fl = s.flows.filter((f) => f.menu && f.enabled).slice(0, 8), my = s.mine.filter((d) => d.menu).slice(0, 8);
-    const page = (name, hint, body, go) => `<div class="rpage"><b>${name}</b><small>${hint}</small>${body || `<div class="rnone"><button type="button" class="btn" data-view-go="${go}">${icon('plus', 18)}Додати</button></div>`}</div>`;
-    return `<p class="muted">Меню відкривається біля курсора. Коліщатко гортає сторінки, цифри 1–8 натискають пункт.</p>
-      <div class="rpages">${page('Дії', 'Натисни пункт, щоб змінити', wheel(s.slots, true))}${page('Сценарії', 'Які тут є, обираєш у «Сценарії»', fl.length && wheel(fl), 'flows')}${page('Моє', 'Те, що ти зробив у «Свої дії»', my.length && wheel(my), 'mine')}</div>
+    return `<p class="muted">Плюс посередині додає, хрестик прибирає, а перетягнути можна на будь-яке місце. Сам сценарій чи дія при цьому не видаляється.</p>
+      <div class="rpages">${Object.entries(PAGES).map(([p, [name, hint]]) => `<div class="rpage"><b>${name}</b><small>${hint}</small>${wheel(p)}</div>`).join('')}</div>
       ${row('Розмір меню', '', seg('size', s.size, [['small', 'Мале'], ['normal', 'Звичне'], ['big', 'Велике']]), 'circle-dot')}`;
   }
 
@@ -166,7 +175,7 @@ export function quickBoard(box, { flows }) {
   const looks = (x) => `<div class="qlook"><button type="button" class="qpic" data-pic style="--c:${esc(x.color)}" aria-label="Змінити значок">${icon(x.icon, 30)}<i>${icon('pencil', 13)}</i></button><div>`;
   const dots = (x) => `<div class="qdots" role="group" aria-label="Колір">${COLORS.map((c, i) => `<button type="button" data-color="${c}" style="--c:${c}" aria-label="Колір ${i + 1}" aria-pressed="${x.color === c}"></button>`).join('')}</div></div></div>`;
   const button = (id) => row('Кнопка', '', `${keysOf(id).map(cap).join('')}<button type="button" class="${keysOf(id).length ? 'round' : 'btn small'}" data-give="${esc(id)}" aria-label="Призначити кнопку">${icon('plus', 18)}${keysOf(id).length ? '' : 'Призначити'}</button>`);
-  const crowd = (list, x) => x.menu && list.filter((y) => y.menu && y.enabled !== false).indexOf(x) >= 8;
+  const crowd = (p, x) => x.menu && x.enabled !== false && !page(p).some((y) => y.id === `${p}:${x.id}`);
 
   function flowsView() {
     if (!s.flows.length) return `<div class="qnone">${icon('workflow', 34, 1.5)}<b>Сценаріїв ще немає</b><p class="muted">Збери перший, і він стане на кнопку.</p><button type="button" class="btn main" data-go-flows>${icon('plus', 18)}До сценаріїв</button></div>`;
@@ -175,7 +184,7 @@ export function quickBoard(box, { flows }) {
       <div class="qcard" style="--c:${esc(x.color)}">${looks(x)}<h2>${esc(x.name)}</h2>${dots(x)}
       <ol class="qsteps">${x.steps.slice(0, 6).map((n) => `<li>${esc(stepName(n))}</li>`).join('')}${x.steps.length > 6 ? `<li class="muted">і ще ${x.steps.length - 6}</li>` : ''}</ol>
       <div>${button(`sc:${x.id}`)}
-      ${row('У меню', crowd(s.flows, x) ? '<span class="err">Там лише 8 місць, цей не вліз</span>' : 'На сторінці «Сценарії»', sw('f:menu', x.menu, 'У меню'))}
+      ${row('У меню', crowd('sc', x) ? '<span class="err">Там лише 8 місць, цей не вліз</span>' : 'На сторінці «Сценарії»', sw('f:menu', x.menu, 'У меню'))}
       ${row('Ще раз зупиняє', 'Та сама кнопка', sw('f:twice', x.twice, 'Ще раз зупиняє'))}
       ${row('Показувати хід', 'Кроки в острівці', sw('f:show', x.show, 'Показувати хід'))}
       ${row('Перепитати', x.risky ? 'Він може вимкнути ПК, видалити чи надіслати, тому питаю завжди' : 'Щоб не запустити випадково', sw('f:sure', x.sure || x.risky, 'Перепитати', x.risky))}</div>
@@ -199,7 +208,7 @@ export function quickBoard(box, { flows }) {
       <div class="qcard" style="--c:${esc(x.color)}">${looks(x)}<input class="field qname" maxlength="40" data-name aria-label="Назва" value="${esc(x.name)}">${dots(x)}
       <div class="qkinds" role="group" aria-label="Що робить">${kinds(x.kind)}</div>${value(x)}
       <div>${button(`my:${x.id}`)}
-      ${row('У меню', crowd(s.mine, x) ? '<span class="err">Там лише 8 місць, ця не влізла</span>' : 'На сторінці «Моє»', sw('m:menu', x.menu, 'У меню'))}
+      ${row('У меню', crowd('my', x) ? '<span class="err">Там лише 8 місць, ця не влізла</span>' : 'На сторінці «Моє»', sw('m:menu', x.menu, 'У меню'))}
       ${x.kind === 'pet' ? '' : row('І пет реагує', 'Зрадіє, коли натиснеш', sw('m:pet', x.pet, 'І пет реагує'))}</div>
       <div class="qgo"><button type="button" class="btn main" data-try="my:${esc(x.id)}">${icon('play', 17)}Спробувати</button><button type="button" class="round" data-del aria-label="Видалити «${esc(x.name)}»">${icon('trash-2', 19)}</button></div></div></div>`;
   }
@@ -267,15 +276,53 @@ export function quickBoard(box, { flows }) {
   }
   /** Every action, scenario and own action, for a list to choose from. */
   const list = (extra = []) => [...extra, ...s.do.map((x) => ({ ...x, name: x.long })), ...s.flows.map((f) => ({ id: `sc:${f.id}`, name: f.name, icon: f.icon, note: 'сценарій' })), ...s.mine.map((d) => ({ id: `my:${d.id}`, name: d.name, icon: d.icon, note: 'своє' }))];
-  function slot(at) {
-    const now = s.slots.map((x) => x.id);
-    const items = list().filter((x) => x.id !== 'ring').map((x) => ({ ...x, id: x.id.includes(':') ? x.id : `do:${x.id}` })).filter((x) => !now.includes(x.id));
-    if (at != null && now.length > 2) items.unshift({ id: 'none', name: 'Прибрати з меню', icon: 'x' });
-    choose(at == null ? 'Додати в меню' : s.slots[at].name, items, (id) => {
-      if (at == null) now.push(id); else if (id === 'none') now.splice(at, 1); else now[at] = id;
-      set({ ring: now });
+  const kindSheet = () => sheet('Що вона робитиме?', (q, close) => { q.innerHTML = tiles(); q.onclick = (ev) => { const k = ev.target.closest('[data-make]')?.dataset.make; if (k) { close(); make(k); } }; });
+  /** One place of the menu: `at` is the one to change, without it a new one is added. */
+  function slot(p, at) {
+    const now = page(p).map((x) => x.id), cur = now[at], full = (x) => (x.id.includes(':') ? x.id : `do:${x.id}`);
+    const off = new Set(s.flows.filter((f) => f.enabled === false).map((f) => `sc:${f.id}`));
+    const items = list().map((x) => ({ ...x, id: full(x), ...(p === 'do' ? {} : { note: '' }) })).filter((x) => x.id !== 'do:ring' && !now.includes(x.id) && !off.has(x.id) && (p === 'do' || x.id.startsWith(p)));
+    if (cur && !cur.startsWith('do:')) items.unshift({ id: 'edit', name: 'Змінити саму дію', icon: 'pencil' });
+    if (cur && (p !== 'do' || now.length > 1)) items.unshift({ id: 'none', name: 'Прибрати з меню', icon: 'x' });
+    if (!cur && p !== 'do') items.unshift(p === 'my' ? { id: 'new', name: 'Нова дія', icon: 'plus' } : { id: 'new', name: 'Новий сценарій', icon: 'plus' });
+    choose(cur ? page(p)[at].name : 'Додати в меню', items, (id) => {
+      if (id === 'none') return off_(p, at);
+      if (id === 'new') return p === 'my' ? kindSheet() : openTab('flows');
+      if (id === 'edit') { if (cur.startsWith('sc:')) { pickF = cur.slice(3); view = 'flows'; } else { pickM = cur.slice(3); view = 'mine'; } return draw(); }
+      if (cur) now[at] = id; else now.push(id);
+      arrange(p, now);
     });
   }
+  /** Taken off the menu. «Повернути» puts back this one alone: other places may have changed since. */
+  const off_ = (p, at) => { const x = page(p)[at], ids = () => page(p).map((y) => y.id).filter((id) => id !== x.id); arrange(p, ids()).then((ok) => ok && toast(`«${x.name}» більше не в меню`, { label: 'Повернути', run: () => { const now = ids(); if (now.length >= 8) return toast('У меню вже 8 пунктів'); now.splice(at, 0, x.id); return arrange(p, now); } })); };
+  function move(p, from, to) { const ids = page(p).map((x) => x.id); if (from === to || to < 0 || to >= ids.length) return null; ids.splice(to, 0, ids.splice(from, 1)[0]); return arrange(p, ids); }
+  /** A slot follows the mouse, and the place it would take lights up. */
+  let dragged = 0;
+  box.onpointerdown = (e) => {
+    const el = e.target.closest('[data-at]'), ri = el?.closest('.ri'); if (!ri || e.button || e.pointerType === 'touch') return;
+    const p = ri.dataset.page, from = +el.dataset.at, n = page(p).length, b = $(`button[data-at="${from}"]`, ri), paths = $$('path[data-at]', ri);
+    let to = from, on = false;
+    const go = (ev) => {
+      const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+      if (!on && Math.hypot(dx, dy) < 7) return;
+      on = true; ri.classList.add('drag'); b.classList.add('held'); b.style.transform = `translate(${dx}px,${dy}px) scale(1.12)`;
+      const r = ri.getBoundingClientRect(), a = Math.atan2(ev.clientX - r.left - r.width / 2, r.top + r.height / 2 - ev.clientY) * 180 / Math.PI;
+      to = Math.round(((a + 360) % 360) / (360 / n)) % n;
+      paths.forEach((x, i) => x.classList.toggle('to', i === to && i !== from));
+    };
+    const end = (ev) => {
+      removeEventListener('pointermove', go); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      if (!on) return;
+      dragged = Date.now();
+      if (ev.type === 'pointercancel' || !move(p, from, to)) { ri.classList.remove('drag'); b.classList.remove('held'); b.style.transform = ''; paths.forEach((x) => x.classList.remove('to')); }
+    };
+    addEventListener('pointermove', go); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  };
+  box.onkeydown = (e) => { // the same with the keyboard: arrows carry the slot around
+    const b = e.target.closest?.('button[data-at]'), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!b || !d) return;
+    e.preventDefault(); const p = b.closest('.ri').dataset.page, to = +b.dataset.at + d;
+    move(p, +b.dataset.at, to)?.then(() => $(`.ri[data-page="${p}"] button[data-at="${to}"]`, box)?.focus());
+  };
   function picture() {
     const x = view === 'flows' ? s.flows.find((f) => f.id === pickF) : one();
     sheet('Значок', (b, close) => {
@@ -293,15 +340,15 @@ export function quickBoard(box, { flows }) {
   }
   box.onclick = (e) => {
     e.stopPropagation(); // the button may be redrawn by now, and the settings around would not know it was from here
-    const b = e.target.closest('button,[data-at]'); if (!b || !s) return;
+    const b = e.target.closest('button,[data-at]'); if (!b || !s || Date.now() - dragged < 80) return;
     const d = b.dataset;
-    if (d.view || d.viewGo) { view = d.view || d.viewGo; draw(); }
+    if (d.view) { view = d.view; draw(); }
     else if (d.pick) { if (view === 'flows') pickF = d.pick; else pickM = d.pick; draw(); if (innerWidth < 900) $('.qcard', box)?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }
     else if ('pic' in d) picture();
     else if (d.color) change({ color: d.color });
     else if (d.kind) { if (d.kind !== one().kind) own({ kind: d.kind, value: KINDS[d.kind][4], ...(one().icon === KINDS[one().kind][1] ? { icon: KINDS[d.kind][1] } : {}) }); }
     else if (d.make) make(d.make);
-    else if ('new' in d) sheet('Що вона робитиме?', (q, close) => { q.innerHTML = tiles(); q.onclick = (ev) => { const k = ev.target.closest('[data-make]')?.dataset.make; if (k) { close(); make(k); } }; });
+    else if ('new' in d) kindSheet();
     else if ('keys' in d) capture(one().name, () => '', { send: true }).then((on) => on && own({ value: on }));
     else if ('file' in d) file();
     else if (d.try) attempt(d.try, b);
@@ -310,8 +357,9 @@ export function quickBoard(box, { flows }) {
     else if (d.give) give(d.give);
     else if (d.drop) { const old = bare(); bind(d.drop, '').then((ok) => ok && toast('Кнопку звільнено', { label: 'Повернути', run: () => set({ binds: old }) })); }
     else if (d.on) choose(parts(d.on).join(': '), list(s.binds.some((x) => x.on === d.on) ? [{ id: '', name: 'Як завжди', icon: 'x' }] : []), (id) => bind(d.on, id));
-    else if (d.at) slot(+d.at);
-    else if ('add' in d) slot();
+    else if (d.rx) off_(b.closest('.ri').dataset.page, +d.rx);
+    else if (d.at) slot(b.closest('.ri').dataset.page, +d.at);
+    else if (d.add) slot(d.add);
     else if (d.seg) set({ [d.seg]: d.seg === 'hold' ? +d.v : d.v });
     else if ('more' in d) { more = !more; draw(); }
     else if ('reset' in d) { const old = bare(), ring = s.slots.map((x) => x.id); set({ binds: s.usual || bare(), ring: [] }).then((ok) => ok && toast('Повернув звичні кнопки', { label: 'Скасувати', run: () => set({ binds: old, ring }) })); }

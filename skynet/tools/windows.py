@@ -160,8 +160,12 @@ JUNK_PROCS = ("textinputhost.exe", "nvidia overlay.exe", "shellexperiencehost.ex
               "startmenuexperiencehost.exe", "lockapp.exe")
 
 
+# Skynet's helper windows: they have no button on the taskbar, so once minimised nobody can bring them back.
+OWN_HELPERS = ("skynet island", "skynet pet", "skynet snow", "skynet overlay", "skynet zone", "skynet shot", "skynet toast", "skynet quick")
+
+
 def is_junk(title: str, pname: str) -> bool:
-    return title.strip().lower() in JUNK_TITLES or pname.lower() in JUNK_PROCS
+    return title.strip().lower() in JUNK_TITLES + OWN_HELPERS or pname.lower() in JUNK_PROCS
 
 
 def window_rect(hwnd: int) -> tuple[int, int, int, int]:

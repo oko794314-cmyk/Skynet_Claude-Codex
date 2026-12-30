@@ -1,7 +1,7 @@
 // «Музика»: spin the record to wind the song; on the right, what you listen to most.
 import { $, $$, icon, esc, store, toast, clamp, pad, calm, sheet } from '../core/lib.js';
 import { head, btn } from '../core/page.js';
-import { music } from '../core/music.js';
+import { music, lookSoon } from '../core/music.js';
 import { levels } from '../core/sound.js';
 import { host, api } from '../core/host.js';
 
@@ -62,9 +62,12 @@ export const musicTab = { mount(main) {
       <label class="volrow">${icon('volume-2', 18)}<input type="range" class="vol" min="0" max="100" aria-label="Гучність"></label></div>
     <aside><h2>Постав іншу</h2><div class="songs"></div><p class="muted"></p>${host.real ? `<div class="link">${btn('Під’єднати браузер', 'link', 'data-m="link"')}</div>` : ''}</aside></div></div>`;
   const v = $('.vinyl', main), vol = $('.vol', main), knob = $('.knob', main), bar = $('.seek', main);
-  let angle = 0, last = performance.now(), raf, spinning = false, was = '';
+  let angle = 0, last = performance.now(), raf, spinning = false, was = '', drawn = 0, turned = null;
+  const disc = $('.disc', main), prog = $('.prog', main), small = $('.label small', main), at = $('.at', main), whole = $('.all', main), row = $('.seekrow', main), table = $('.turntable', main);
+  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   const link = (s) => { const el = $('.link', main); if (el) el.innerHTML = s.connected ? `<button type="button" class="chip" data-m="link">${icon('check', 16)}<span>${s.tabs ? 'Граю у твоїй вкладці SoundCloud' : 'Браузер під’єднано'}</span></button>` : btn('Під’єднати браузер', 'link', 'data-m="link"'); };
   if (host.real) api('/music/link').then(link).catch(() => {});
+  let seen;
   const songs = () => {
     const l = often();
     $('.songs', main).innerHTML = l.map((s, i) => `<button type="button" data-song="${i}" style="--i:${i}" aria-pressed="${music.now?.title === s.title}"><i ${s.cover ? `style="background-image:url('${s.cover}')"` : ''}>${s.cover ? '' : icon('music', 30)}<em></em><em></em><em></em></i><span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>`).join('');
@@ -73,16 +76,20 @@ export const musicTab = { mount(main) {
   function frame(t) {
     const n = music.now, dt = t - last; last = t;
     if (n?.playing && !spinning && !calm()) angle += dt * .03;
-    $('.disc', main).style.rotate = `${angle}deg`;
+    if (angle !== turned) { turned = angle; disc.style.rotate = `${angle}deg`; }
+    raf = requestAnimationFrame(frame);
+    if (t - drawn < 90 && !spinning && n === seen) return; // only the record needs every frame
+    drawn = t; seen = n;
     const frac = n?.duration ? clamp(music.position / n.duration, 0, 1) : 0, a = frac * 6.2832;
-    $('.prog', main).style.strokeDasharray = `${frac * L} ${L}`;
+    prog.style.strokeDasharray = `${frac * L} ${L}`;
     knob.setAttribute('cx', 50 + R * Math.cos(a)); knob.setAttribute('cy', 50 + R * Math.sin(a));
-    $('.label small', main).textContent = n ? clock(music.position) : '';
-    $('.seekrow', main).classList.toggle('off', !music.canSeek);
+    put(small, n ? clock(music.position) : '');
+    row.classList.toggle('off', !music.canSeek);
+    table.classList.toggle('wait', music.waiting);
     bar.disabled = !music.canSeek;
     if (!bar.matches(':active')) {
       bar.value = frac * 1000; bar.style.setProperty('--v', `${frac * 100}%`);
-      $('.at', main).textContent = clock(n ? music.position : 0); $('.all', main).textContent = clock(n?.duration || 0);
+      put(at, clock(n ? music.position : 0)); put(whole, clock(n?.duration || 0));
     }
     const k = `${n?.title}|${n?.playing}|${n?.cover}|${likes().join()}`;
     if (k !== was) {
@@ -93,12 +100,11 @@ export const musicTab = { mount(main) {
       $('.label', main).style.backgroundImage = n?.cover || own ? `url("${n.cover || own}")` : '';
       $('[data-m=toggle]', main).innerHTML = icon(n?.playing ? 'pause' : 'play', 26, 2.2);
       $('[data-m=toggle]', main).setAttribute('aria-label', n?.playing ? 'Пауза' : 'Грати');
-      $('.turntable', main).classList.toggle('on', !!n?.playing);
+      table.classList.toggle('on', !!n?.playing);
       $('.like', main).setAttribute('aria-pressed', likes().includes(n?.title));
       songs();
     }
     if (!vol.matches(':active')) { vol.value = levels.get('volume'); vol.style.setProperty('--v', `${vol.value}%`); }
-    raf = requestAnimationFrame(frame);
   }
   // while it is dragged only the numbers move; the song jumps once, when it is let go
   bar.oninput = () => { bar.style.setProperty('--v', `${bar.value / 10}%`); $('.at', main).textContent = clock((music.now?.duration || 0) * bar.value / 1000); };
@@ -116,7 +122,11 @@ export const musicTab = { mount(main) {
     const s = e.target.closest('[data-song]');
     if (s) {
       const x = often()[s.dataset.song];
-      if (host.real) { toast(`Вмикаю «${x.title}»`); api('/music/play', 'POST', { query: `${x.artist} ${x.title}`.trim() }).then((r) => toast(r.message)).catch((e) => toast(e.message)); return; }
+      if (host.real) { if (s.ariaBusy === 'true') return;
+        s.ariaBusy = 'true';
+        api('/music/play', 'POST', { query: `${x.artist} ${x.title}`.trim() }).then(() => lookSoon()).catch((err) => toast(err.message)).finally(() => $$('[data-song]', main).forEach((b) => { b.ariaBusy = 'false'; }));
+        return;
+      }
       for (let i = 0; i < DEMO.length && music.now?.title !== x.title; i++) music.next();
       music.play(); return;
     }

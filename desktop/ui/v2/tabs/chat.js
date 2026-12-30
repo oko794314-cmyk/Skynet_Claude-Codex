@@ -1,5 +1,6 @@
 // Chat with the agent. In the app a message starts a real run of the Skynet core (steps, approvals, Stop);
 // in a browser there is no model, so only things Home can do itself are done, and it says so.
+import { inEnglish } from '../core/i18n.js';
 import { $, icon, esc, store, emit, on, uid, toast, sheet, calm, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
@@ -25,6 +26,24 @@ const save = () => { if (!store.set('chats', chats)) toast('Сховище за�
 chats.forEach((c) => c.messages.forEach((m) => { if (!m.busy && !m.run) return; if (m.run && host.real) api(`/runs/${m.run}/cancel`, 'POST').catch(() => {}); m.busy = false; m.stopped = true; delete m.approval; delete m.run; }));
 const touch = () => { save(); emit('chats'); };
 const byId = (id) => chats.find((c) => c.id === id);
+/** The name before the model has thought of one: the person's own words, cut between words. */
+function nameOf(text) {
+  const t = text.replace(/https?:\/\/(www\.)?([^\s/]+)\S*/g, '$2').replace(/^\s*((привіт|вітаю|слухай|чуєш|скайнет|будь ласка|можеш|skynet|please|hey|hi)(?![\p{L}\d])[\s,!.]*)+/iu, '').replace(/\s+/g, ' ').trim() || text.trim();
+  const s = t.length > 40 ? `${t.slice(0, 40).replace(/\s+\S*$/, '').replace(/[\s,.:;-]+$/, '')}…` : t.replace(/[.!]+$/, '');
+  return s ? s[0].toUpperCase() + s.slice(1) : 'Новий чат';
+}
+/** After an answer the chat names itself, once. A name the person gave is never touched. */
+async function nameIt(chat, msg) {
+  if (!chat.auto || !host.real || msg.stopped || msg.error || !(msg.text || msg.choice)) return;
+  const words = chat.messages.filter((m) => m.role === 'user').map((m) => m.text || m.files?.map((f) => f.name).join(', ') || '').join('\n');
+  if (words.length < 12) return; // «привіт»: what it is about comes with the next message
+  chat.auto -= 1; // two tries: a chat without a network keeps the person's words
+  try {
+    const { name } = await api('/chat/name', 'POST', { model: store.get('model', '') || (await api('/models'))[0]?.id || '', text: words.slice(0, 1500), answer: (msg.text || msg.choice?.question || '').slice(0, 800) });
+    const now = byId(chat.id); if (!now || now.auto === undefined || !name) return; // deleted or renamed meanwhile
+    now.title = name; delete now.auto; touch(); emit('chat-changed');
+  } catch { if (!chat.auto) delete chat.auto; }
+}
 /** A message as the model reads it: the words, what was shown, and the files. On the phone the files carry photos too. */
 function forModel(m) {
   const pics = host.phone ? [] : (m.files || []).map((f) => f.pic).filter((p) => p && !p.startsWith('data:'));
@@ -72,7 +91,7 @@ async function answer(chat, text) {
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
-  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); if (msg.choice) emit('choice', { chat: chat.id, ...msg.choice }); };
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); if (msg.choice) emit('choice', { chat: chat.id, ...msg.choice }); nameIt(chat, msg); };
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;
@@ -84,7 +103,7 @@ async function answer(chat, text) {
     talk.loud = loud;
     const model = store.get('model', '') || (await api('/models'))[0]?.id;
     if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
-    const persona = store.get('persona', '');
+    const persona = [store.get('persona', ''), inEnglish() ? 'Answer in English.' : ''].filter(Boolean).join('\n');
     const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice || m.files?.length)).map(forModel);
     const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...history] });
     mine.runId = msg.run = r.id;
@@ -132,7 +151,7 @@ function stop() {
 on('chat-stop', stop);
 on('chat-reply', ({ chat, text }) => { if (live) return; if (byId(chat)) current = chat; send(text); emit('chats'); }); // an option picked on the island
 on('chat-take', (messages) => { // a talk begun on the island goes on here
-  const chat = { id: uid(), title: messages[0].text.slice(0, 34), at: Date.now(), messages: messages.map((m) => ({ id: uid(), at: Date.now(), steps: [], ...m })) };
+  const chat = { id: uid(), title: nameOf(messages[0].text), auto: 2, at: Date.now(), messages: messages.map((m) => ({ id: uid(), at: Date.now(), steps: [], ...m })) };
   chats.unshift(chat); current = chat.id; touch(); openTab('chat'); emit('open-chat', chat.id);
 });
 
@@ -199,7 +218,7 @@ async function converse() {
 async function send(text, files = []) {
   if (live) stop();
   let chat = byId(current);
-  if (!chat) { chat = { id: uid(), title: (text || files[0]?.name || 'Новий чат').slice(0, 34), messages: [] }; chats.unshift(chat); current = chat.id; }
+  if (!chat) { chat = { id: uid(), title: nameOf(text || files[0]?.name || ''), auto: 2, messages: [] }; chats.unshift(chat); current = chat.id; }
   else chats = [chat, ...chats.filter((c) => c !== chat)];
   const { files: meta, paths } = await take(files, toast);
   if (!text && !meta.length) return emit('chat-changed'); // the only file did not get through, and that has been said
@@ -304,7 +323,11 @@ export function mount(main) {
 
   function draw() {
     const chat = byId(current), msgs = chat?.messages || [];
-    title.textContent = chat?.title || 'Новий чат';
+    const name = chat?.title || 'Новий чат';
+    if (title.textContent !== name) {
+      if (title.textContent && shown === chat?.id && !calm()) title.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+      title.textContent = name;
+    }
     if (!msgs.length) {
       if (shown !== '') feed.innerHTML = `<div class="hello"><h1>${host.phone ? 'Скажи, далі я сам' : 'Дай мені файл чи фото, далі я сам'}</h1><div>${mascot(210)}<div class="ideas">${HELLO.map(([n, t], i) => `<button type="button" data-say="${t}" style="--i:${i}">${n}</button>`).join('')}<span class="muted">або скажи своїми словами</span></div></div></div>`;
       shown = '';
@@ -341,7 +364,7 @@ export function mount(main) {
         const x = e.target.closest('button'); if (!x) return;
         const { o, r, d } = x.dataset;
         if (o) { current = o; close(); draw(); }
-        else if (r) { const c = byId(r), n = await ask('Назва чату', c.title); if (n) { c.title = n.slice(0, 34); touch(); paintList(); draw(); } }
+        else if (r) { const c = byId(r), n = await ask('Назва чату', c.title); if (n) { c.title = n.slice(0, 44); delete c.auto; touch(); paintList(); draw(); } }
         else if (d) { if (live?.chat === d) stop(); const i = chats.findIndex((c) => c.id === d), [c] = chats.splice(i, 1); if (current === d) current = null; touch(); close(); draw(); toast('Чат видалено', { label: 'Повернути', run: () => { chats.splice(i, 0, c); touch(); draw(); } }); }
       };
     });

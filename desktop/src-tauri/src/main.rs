@@ -241,6 +241,7 @@ async fn desk_window(
         "island_show" => {
             if let Some(i) = app.get_webview_window("island") {
                 let _ = i.show();
+                pet::unfold(&i, true);
             } else if !state.url.is_empty() {
                 open_island(app.clone(), &state.url, &state.token);
             }
@@ -379,8 +380,8 @@ async fn desk_window(
     match action.as_str() {
         "close" | "minimize" | "toggle_max" | "drag" | "rect" => {
             // керування вікном без системної рамки: сторінка сама малює заголовок, а оболонка виконує рух, зміну розміру тощо
-            if !window.label().starts_with("pop-") {
-                return Err("лише для винесеного вікна".into());
+            if !window.label().starts_with("pop-") && window.label() != "main" {
+                return Err("лише для головного й винесених вікон".into());
             }
             match action.as_str() {
                 "close" => window.close().map_err(|e| e.to_string()),
@@ -581,6 +582,7 @@ fn open_overlay(handle: tauri::AppHandle, url: &str, token: &str) {
         let Some(monitor) = h.primary_monitor().ok().flatten() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "overlay", tauri::WebviewUrl::External(parsed))
             .title("Skynet overlay")
+            .minimizable(false)
             .transparent(true)
             .decorations(false)
             .always_on_top(true)
@@ -626,8 +628,19 @@ fn watch_island(handle: tauri::AppHandle) {
     }
     std::thread::spawn(move || {
         let mut ignoring: HashMap<&'static str, Option<bool>> = HashMap::new();
+        let mut tick = 0u32;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(30));
+            tick = tick.wrapping_add(1);
+            if tick % 8 == 0 {
+                // «згорнути все» (Win+M, Win+D, агент чи інша програма) — про вікна програм. Острівець, пет і сніг кнопки
+                // «розгорнути» не мають, тож повертаються самі; сховати їх можна лише в Налаштуваннях.
+                for label in ["island", pet::LABEL, snow::LABEL] {
+                    if let Some(w) = handle.get_webview_window(label).filter(|w| w.is_visible().unwrap_or(false)) {
+                        pet::unfold(&w, label == "island" && tick % 40 == 0);
+                    }
+                }
+            }
             for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), (pet::LABEL, 0.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
@@ -699,6 +712,7 @@ fn open_zone(handle: tauri::AppHandle, url: &str, token: &str, show: bool) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "zone", tauri::WebviewUrl::External(parsed))
             .title("Skynet zone")
+            .minimizable(false)
             .visible(show)
             .transparent(true)
             .decorations(false)
@@ -726,6 +740,7 @@ fn open_shot(handle: tauri::AppHandle, url: &str, token: &str) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "shot", tauri::WebviewUrl::External(parsed))
             .title("Skynet shot")
+            .minimizable(false)
             .visible(false)
             .decorations(false)
             .always_on_top(true)
@@ -763,6 +778,7 @@ fn open_toast(handle: tauri::AppHandle, url: &str, token: &str) {
         let Ok(parsed) = target.parse() else { return };
         let built = tauri::WebviewWindowBuilder::new(&h, "toast", tauri::WebviewUrl::External(parsed))
             .title("Skynet toast")
+            .minimizable(false)
             .inner_size(TOAST_W, TOAST_H)
             .visible(false)
             .transparent(true)
@@ -792,6 +808,7 @@ fn open_island(handle: tauri::AppHandle, url: &str, token: &str) {
         let built = tauri::WebviewWindowBuilder::new(&h, "island", tauri::WebviewUrl::External(parsed))
             .disable_drag_drop_handler()
             .title("Skynet island")
+            .minimizable(false)
             .inner_size(ISLAND_W, ISLAND_H)
             .transparent(true)
             .decorations(false)
@@ -840,7 +857,11 @@ fn main() {
         .manage(Hits(Mutex::new(HashMap::new())))
         .on_window_event(|window, event| {
             // оверлей і винесені вікна — окремі: коли закривається головне, закриваємо весь застосунок
-            if window.label() == "main" {
+            if ["island", pet::LABEL, snow::LABEL].contains(&window.label()) {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close(); // Alt+F4 чи агент: їх вимикають лише в Налаштуваннях
+                }
+            } else if window.label() == "main" {
                 match event {
                     tauri::WindowEvent::CloseRequested { api, .. } if tray::stays(window.app_handle()) => {
                         api.prevent_close();
@@ -850,8 +871,8 @@ fn main() {
                     tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                     _ => {}
                 }
-            } else if window.label() == "island" || window.label() == "toast" || window.label() == "zone" || window.label() == "shot" || window.label() == "overlay" || window.label() == "quick" || window.label() == pet::LABEL || window.label() == snow::LABEL {
-                // острівець і вікно сповіщень — службові вікна: його закриття (Alt+F4) не має впливати на застосунок
+            } else if window.label() == "toast" || window.label() == "zone" || window.label() == "shot" || window.label() == "overlay" || window.label() == "quick" {
+                // службові вікна: їх закриття (Alt+F4) не має впливати на застосунок
             } else if window.label().starts_with("pop-") {
                 let pops = window.state::<Pops>();
                 match event {

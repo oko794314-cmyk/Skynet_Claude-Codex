@@ -1,5 +1,5 @@
-// Who lives in the island. Every one is our own drawing: a body (or none) and the same living face on it, so each of
-// them can look at the cursor, think, take fright at the timer and be glad.
+// Who lives in the island: our own eight, in 3D (cast.js, built from desktop/mascot/src/cast.js). Until it loads, or where
+// there is no WebGL, the same ones are drawn flat here, with the same looks and moods.
 
 // id: [name, body, centre x, centre y and size of the face, colour of the face]
 export const FACES = {
@@ -27,21 +27,35 @@ const MOOD = {
   look: `<g class="look">${eye(-6, 5, 8)}${eye(6, 5, 8)}</g>${arc('M-2.200 7q2.200 1.600 4.400 0', 1.6)}`,
 };
 
+let cast = null;
+/** The 3D module, or null where it cannot work. */
+export const solid = () => (cast ??= import('./cast.js').then((m) => (m.Head.ok ? m : null)).catch(() => null));
+
 export class Face {
-  constructor(size = 30) {
+  constructor(size = 30, zoom = 1) {
     this.el = document.createElement('span'); this.el.className = 'face'; this.el.setAttribute('aria-hidden', 'true'); this.el.style.setProperty('--sz', `${size}px`);
     this.id = 'sky'; this.mood = ''; this.set('sky', 'calm');
+    solid().then((m) => { if (!m) return; const h = new m.Head(size, this.id, zoom); h.set(this.id, this.mood); h.calm = !!this.calm; this.el.classList.add('solid'); this.el.replaceChildren(h.el); this.head = h; });
   }
   set(id = this.id, mood = this.mood) {
     if (!FACES[id]) id = 'sky';
     if (id === this.id && mood === this.mood) return;
+    if (this.head) { this.id = id; this.mood = mood; this.el.dataset.mood = mood; this.head.set(id, mood); return; }
     const [, body, x, y, k, ink] = FACES[id], turned = id !== this.id;
     if (turned || !this.el.firstChild) this.el.innerHTML = `<svg viewBox="0 0 40 40"><g class="bodyg">${body}</g><g transform="translate(${x} ${y}) scale(${k})"><g class="fc" style="color:${ink}" fill="currentColor"></g></g></svg>`;
     this.el.querySelector('.fc').innerHTML = MOOD[mood] || MOOD.calm;
     this.el.dataset.mood = mood; this.id = id; this.mood = mood;
   }
   /** Where the cursor is from here, -1..1. */
-  look(x, y) { this.el.style.setProperty('--lx', x.toFixed(2)); this.el.style.setProperty('--ly', y.toFixed(2)); }
+  look(x, y) { if (this.head) return this.head.look(x, y); this.el.style.setProperty('--lx', x.toFixed(2)); this.el.style.setProperty('--ly', y.toFixed(2)); }
+}
+
+/** Real heads in place of the still pictures `[data-head]` of a page. Returns them; they go away with their canvas. */
+export async function heads(root, zoom = 1) {
+  const m = await solid(), out = []; if (!m) return out;
+  for (const el of root.querySelectorAll('[data-head]')) { const h = new m.Head(el.clientWidth || 46, el.dataset.head, zoom); el.replaceChildren(h.el); h.from = el; out.push(h); }
+  const gone = setInterval(() => { if (out.some((h) => h.el.isConnected)) return; clearInterval(gone); out.forEach((h) => h.drop()); }, 2000);
+  return out;
 }
 
 /** A still picture of one of them, for Settings. */

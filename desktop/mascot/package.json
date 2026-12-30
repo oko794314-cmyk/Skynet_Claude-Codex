@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/mascot.js --bundle --minify --format=esm --charset=utf8 --legal-comments=inline --outfile=../ui/mascot/mascot.js"
+    "build": "esbuild src/mascot.js --bundle --minify --format=esm --charset=utf8 --legal-comments=inline --outfile=../ui/mascot/mascot.js && esbuild src/cast.js --bundle --minify --format=esm --charset=utf8 --legal-comments=inline --outfile=../ui/v2/core/cast.js"
   },
   "devDependencies": { "esbuild": "0.28.2", "three": "0.188.0" }
 }
