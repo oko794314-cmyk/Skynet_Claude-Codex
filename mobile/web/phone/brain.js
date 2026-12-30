@@ -5,6 +5,7 @@ import { secret, saveSecret, data, saveData, one } from './keep.js';
 import { plan, facts, dayKey, ring } from './plan.js';
 import { tools } from './hands.js';
 import { notice, busy } from './notice.js';
+import { freeAt, freeTicket } from './account.js';
 
 /* every one of them answers in the OpenAI shape; the names and first models are those of skynet_core/providers.py */
 const PROVIDERS = [
@@ -18,6 +19,8 @@ const PROVIDERS = [
   ['xai', 'xAI Grok', 'https://api.x.ai/v1', 'grok-4', ''],
   ['custom', 'Свій сервер або Qwen', '', '', 'встав адресу і ключ через пробіл: https://…/v1 ключ'],
 ].map(([id, name, base, model, note]) => ({ id, name, base, model, note }));
+/* every account has it: no key and no choice of a model (deploy/free) */
+const FREE = { id: 'skynet', name: 'Skynet Free', model: 'free' };
 const NOT_CHAT = /embed|whisper|tts|image|imagen|veo|audio|live|robotics|computer|moderation|dall|realtime|transcribe|guard|aqa|lyria|sora/i;
 const names = new Map();
 const refuse = (status, message) => Object.assign(new Error(message), { status });
@@ -33,7 +36,13 @@ async function listModels(p, base, key) {
   return all.sort((a, b) => (b === p.model) - (a === p.model) || a.localeCompare(b));
 }
 export const providers = {
-  list: () => PROVIDERS.map((p) => ({ id: p.id, name: p.name, note: p.note, connected: !!secret.keys[p.id], key_required: true, free: false })),
+  async list() {
+    const own = PROVIDERS.map((p) => ({ id: p.id, name: p.name, note: p.note, connected: !!secret.keys[p.id], key_required: true, free: false }));
+    if (!freeAt()) return own;
+    const ours = { id: FREE.id, name: FREE.name, connected: true, key_required: false, free: true, builtin: true };
+    try { const { left } = await freeTicket(true); ours.note = left ? `для кожного акаунта, лишилось ${left}% на сьогодні` : 'частку на сьогодні використано, нова о 00:00 UTC'; } catch (e) { ours.connected = false; ours.note = e.message; }
+    return [ours, ...own];
+  },
   async connect(id, text) {
     const p = PROVIDERS.find((x) => x.id === id); if (!p) throw refuse(404, 'Немає такого провайдера');
     let key = String(text || '').trim(), base = p.base;
@@ -54,6 +63,7 @@ export const providers = {
       if (!names.has(p.id)) { try { names.set(p.id, await listModels(p, baseOf(p), secret.keys[p.id].key)); } catch { /* offline: the tested one is offered */ } }
       for (const n of names.get(p.id) || (p.model ? [p.model] : [])) out.push({ id: `${p.id}/${n}`, provider: p.id, name: n });
     }
+    if (freeAt()) out.push({ id: `${FREE.id}/${FREE.model}`, provider: FREE.id, name: FREE.name }); // last: the person's own models come first
     return out;
   },
 };
@@ -121,8 +131,8 @@ async function withFiles(text) {
 const STEPS = 30;
 const runs = new Map();
 export function start({ model, messages }) {
-  const [pid, ...rest] = String(model).split('/'), p = PROVIDERS.find((x) => x.id === pid), id = `run${Date.now()}`;
-  if (!p || !secret.keys[pid]) throw refuse(400, 'Цю модель не під’єднано. Додай ключ у Налаштуваннях → Моделі');
+  const [pid, ...rest] = String(model).split('/'), p = pid === FREE.id && freeAt() ? FREE : PROVIDERS.find((x) => x.id === pid), id = `run${Date.now()}`;
+  if (!p || (p !== FREE && !secret.keys[pid])) throw refuse(400, 'Цю модель не під’єднано. Додай ключ у Налаштуваннях → Моделі');
   const mine = messages.filter((m) => m.role === 'user').slice(-2).map((m) => String(m.content)).join('\n');
   const run = { id, events: [], ears: new Set(), over: false, abort: new AbortController(), asks: new Map(), links: {}, pics: {}, marks: 0, seen: '', said: mine, dirty: false, private: false, web: false, page: '', picked: false,
     card: (card) => tell(run, 'card', card), look: (v) => tell(run, 'look', v), sites: 0, choice: (question, options) => { run.picked = true; tell(run, 'choice', { question, options }); }, ask: (what) => ask(run, what) };
@@ -162,7 +172,8 @@ const SAY = { 401: 'Ключ моделі не підійшов. Перевір 
 async function turn(run, p, model, messages) {
   const out = { text: '', calls: [], usage: null }; let buf = '';
   const extras = { stream_options: { include_usage: true }, ...(p.id === 'gemini' ? { reasoning_effort: 'low' } : {}) };
-  const send = (more) => httpStream(`${baseOf(p)}/chat/completions`, { method: 'POST', signal: run.abort.signal, headers: { 'Content-Type': 'application/json', ...auth(p) },
+  const [at, key] = p === FREE ? [`${freeAt()}/v1`, (await freeTicket()).ticket] : [baseOf(p)];
+  const send = (more) => httpStream(`${at}/chat/completions`, { method: 'POST', signal: run.abort.signal, headers: { 'Content-Type': 'application/json', ...auth(p, key) },
     body: JSON.stringify({ model, messages, stream: true, tools: Object.entries(TOOLS).map(([name, t]) => ({ type: 'function', function: { name, ...t.spec } })), ...more }) }, (piece) => {
     buf += piece;
     for (let at; (at = buf.indexOf('\n')) >= 0;) {
@@ -185,6 +196,7 @@ async function turn(run, p, model, messages) {
   if (run.abort.signal.aborted) return out;
   if (r.status !== 200) {
     let said = ''; try { const j = JSON.parse(r.text); said = [j].flat()[0]?.error?.message || ''; } catch { /* not a message */ }
+    if (p === FREE && said) throw new Error(said); // our own server says it in the person's words
     throw new Error(SAY[r.status] || `Модель відповіла помилкою ${r.status}${said ? `: ${said.slice(0, 200)}` : ''}`);
   }
   return out;

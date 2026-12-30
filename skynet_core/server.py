@@ -25,6 +25,7 @@ from . import __version__, updates
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
 from .accounts.far import Desk, by_hand, screen_glance, screen_jpeg
 from .accounts.store import AccountError
+from .free import Free
 from .accounts.local_data import LocalData, local_router
 from .chatstore import ChatStore, chats_router
 from .config import CORE_DIR, Config
@@ -286,6 +287,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     app.include_router(plugin_router(lambda: app.state.agent.plugins))
     accounts = AccountClient(cfg.data_dir)
     app.state.accounts = accounts
+    state["free"] = Free(accounts)
     app.include_router(account_router(accounts))
 
     async def from_phone(text: str, past: list[dict[str, str]]) -> Any:
