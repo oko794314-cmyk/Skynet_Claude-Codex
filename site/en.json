@@ -109,7 +109,6 @@
  "Комп’ютер": "Computer",
  "QR-код для завантаження на телефон": "QR code to download on your phone",
  "Ставиш на телефон?": "Installing on your phone?",
- "Наведи камеру на код, і завантаження почнеться.": "Point the camera at the code and the download starts.",
  "Робить команда DevOops": "Made by team DevOops",
  "Ми розробники SkyNet. Придумуємо, пишемо й доводимо до ладу помічника, яким хочеться користуватися щодня.": "We build SkyNet. We design, write and polish an assistant you want to use every day.",
  "Коротко про головне": "The short version",
@@ -139,5 +138,6 @@
  "секунд": "seconds",
  "Завантаження відкриється 1 січня 2027 о 00:00 за Києвом": "Downloads open on 1 January 2027 at 00:00 Kyiv time",
  "Чи потрібен ключ моделі?": "Do I need a model key?",
- "Ні, безкоштовна модель уже є в кожному акаунті, з часткою на день. Свій ключ можна додати в Налаштуваннях → Моделі.": "No, every account already has a free model with a daily share. You can add your own key in Settings → Models."
+ "Ні, безкоштовна модель уже є в кожному акаунті, з часткою на день. Свій ключ можна додати в Налаштуваннях → Моделі.": "No, every account already has a free model with a daily share. You can add your own key in Settings → Models.",
+ "Наведи камеру на код, і сайт відкриється на телефоні.": "Point the camera at the code and this site opens on your phone."
 }

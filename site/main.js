@@ -90,25 +90,80 @@ const early = () => Date.now() < LAUNCH;
 // what the latest release holds: nothing to set by hand, the buttons wake up when the files are uploaded
 let files = {}, state = 'wait'; // wait | ready | none (no release yet) | busy (GitHub limits us) | blind (no answer)
 let os = /Android/.test(navigator.userAgent) ? 'phone' : 'pc';
+let pack = null, busy = false; // the installers lying on the site itself, encrypted until the release moment
+const mb = (n) => Math.round(n / 1e6);
 function offer() {
-  const o = GET[os], open = !early(), has = open && (files[o.file] || state === 'busy');
+  const o = GET[os], open = !early(), own = (file) => pack?.files[file];
+  const note = (file) => (own(file) ? t(`Версія ${pack.version}, ${mb(own(file).size)} МБ`, `Version ${pack.version}, ${mb(own(file).size)} MB`) : files[file]);
+  const has = open && (note(o.file) || state === 'busy');
   $$('#os button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.os === os));
   $('#install').innerHTML = o.how.map(([t, p]) => `<li><b>${t}</b><span>${p}</span></li>`).join('');
-  const link = (file) => `https://github.com/${REPO}/releases/latest/download/${file}`;
+  const link = (file) => (own(file) ? '#get' : `https://github.com/${REPO}/releases/latest/download/${file}`);
   $$('[data-download]').forEach((a) => {
     a.textContent = open ? t(`Завантажити ${o.name}`, `Download ${o.name}`) : t('Реліз 1 січня о 00:00', 'Out on 1 January, 00:00');
     a.href = has ? link(o.file) : '#get';
+    a.dataset.file = has && own(o.file) ? o.file : '';
   });
   // both files are always offered here, whatever this device is; the chosen one is highlighted
   $$('[data-get]').forEach((a) => {
-    const kind = a.dataset.get, g = GET[kind], here = open && (files[g.file] || state === 'busy');
+    const kind = a.dataset.get, g = GET[kind], here = open && (note(g.file) || state === 'busy');
     a.textContent = here ? t(`Завантажити ${g.name}`, `Download ${g.name}`) : !open ? t(`${g.short}: з 1 січня`, `${g.short}: from 1 January`) : state === 'wait' ? t('Перевіряю файли…', 'Checking the files…') : t(`${g.short}: ось-ось`, `${g.short}: any minute`);
     a.classList.toggle('main', !!here && kind === os);
+    a.dataset.file = here && own(g.file) ? g.file : '';
     if (here) { a.href = link(g.file); a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
   });
-  $('#qr').hidden = !(open && (files[GET.phone.file] || state === 'busy'));
-  if (state === 'blind') $('#file').innerHTML = `<a href="https://github.com/${REPO}/releases" target="_blank" rel="noopener">${t('Усі файли на GitHub', 'All files on GitHub')}</a>`;
-  else $('#file').textContent = (open && files[o.file]) || '';
+  $('#qr').hidden = !(open && (note(GET.phone.file) || state === 'busy'));
+  if (busy) return; // the line under the buttons shows the download
+  if (state === 'blind' && !pack) $('#file').innerHTML = `<a href="https://github.com/${REPO}/releases" target="_blank" rel="noopener">${t('Усі файли на GitHub', 'All files on GitHub')}</a>`;
+  else $('#file').textContent = (open && note(o.file)) || '';
+}
+/* a file from the site: fetch the parts, open them with the released key, hand the result to the browser */
+const raw = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+async function save(name) {
+  if (busy) return;
+  busy = true;
+  const line = $('#file'), { size, parts } = pack.files[name], out = [];
+  let got = 0;
+  try {
+    for (const part of parts) {
+      const r = await fetch(`${ROOT}dl/${part}`);
+      if (!r.ok) throw new Error(r.status);
+      const reader = r.body.getReader(), bits = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bits.push(value); got += value.length;
+        line.textContent = t(`Завантажую: ${Math.min(99, Math.round(got / size * 100))}%. Не закривай сторінку.`, `Downloading: ${Math.min(99, Math.round(got / size * 100))}%. Keep this page open.`);
+      }
+      const all = await new Blob(bits).arrayBuffer();
+      out.push(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, pack.key, all.slice(12)));
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(out, { type: name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/octet-stream' }));
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    line.textContent = t('Готово, файл у завантаженнях.', 'Done, the file is in your downloads.');
+  } catch (e) {
+    console.warn('download failed:', e.message);
+    line.textContent = t('Не вийшло завантажити. Натисни ще раз.', 'The download failed. Press again.');
+  }
+  busy = false;
+}
+addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[data-file]');
+  if (!a?.dataset.file) return;
+  e.preventDefault();
+  $('#file').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  save(a.dataset.file);
+});
+// the key appears on the site at the release moment; until then there is nothing that could open the files
+async function unlock() {
+  const get = async (name) => { const r = await fetch(`${ROOT}dl/${name}?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
+  try {
+    const [list, key] = await Promise.all([get('index.json'), get('key.json')]);
+    if (list.id !== key.id) throw new Error('old key');
+    pack = { ...list, key: await crypto.subtle.importKey('raw', raw(key.k), 'AES-GCM', false, ['decrypt']) };
+    offer();
+  } catch { setTimeout(unlock, 15000); }
 }
 $$('[data-os]').forEach((b) => b.addEventListener('click', () => { os = b.dataset.os; offer(); }));
 offer();
@@ -132,7 +187,7 @@ function tick() {
     for (const [k, v] of [['h', left / 3600 % 24], ['m', left / 60 % 60], ['s', left % 60]]) c.querySelector(`[data-${k}]`).textContent = String(Math.floor(v)).padStart(2, '0');
   });
   if (left) setTimeout(tick, 1000 - Date.now() % 1000);
-  else { offer(); look(); }
+  else { offer(); look(); unlock(); }
 }
 tick();
 
