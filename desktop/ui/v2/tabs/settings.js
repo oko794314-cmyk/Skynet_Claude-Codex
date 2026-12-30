@@ -27,7 +27,7 @@ import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
 import { openUrl } from '../core/actions.js';
 
-const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Бокова панель', 'panel-right'], ['isle', 'Острівець', 'sparkles'], ['quick', 'Швидкий доступ', 'zap'], ['pet', 'Пет', 'bot'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
+export const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Бокова панель', 'panel-right'], ['isle', 'Острівець', 'sparkles'], ['quick', 'Швидкий доступ', 'zap'], ['pet', 'Пет', 'bot'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
   .filter(([k]) => !host.phone || !['panel', 'isle', 'quick', 'pet', 'access', 'keys', 'safety', 'links'].includes(k));
 // rows about the computer itself; the phone app leaves them out
