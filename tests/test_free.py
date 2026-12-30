@@ -54,7 +54,7 @@ def window(cfg, monkeypatch, address: str, fire: Fire | None) -> TestClient:
     monkeypatch.setattr(mod, "HARDWARE", Hardware([("tpm", Chip)]))
     monkeypatch.delenv("SKYNET_ENGINE", raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    for key in ("GEMINI_API_KEY", "GROQ_API_KEY", "SKYNET_LOCAL_PROVIDERS"):
+    for key in ("GEMINI_API_KEY", "GROQ_API_KEY", "SKYNET_UI_LOCAL_PROVIDERS"):
         monkeypatch.delenv(key, raising=False)
     app = create_app(cfg, token="")
 
