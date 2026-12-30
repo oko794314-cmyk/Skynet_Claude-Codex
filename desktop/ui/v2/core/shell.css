@@ -7,6 +7,8 @@
 #bg .dots i{position:absolute;width:var(--s);height:var(--s);border-radius:9px;background:hsl(calc(var(--h) + 6) calc(100% * var(--sat)) 95.9%);opacity:.5}
 .twinkle{animation:twinkle 5s ease-in-out infinite}.fall{animation:fall 12s linear infinite}
 @keyframes twinkle{50%{opacity:.05}}
+/* the window is not the one in use (a game, another program): the ornaments stand still */
+.away :is(.twinkle,.fall,.year .now,.star i){animation-play-state:paused}
 @keyframes fall{to{transform:translate(40px,108vh)}}
 #bg.still .dots,#bg[data-scene=photo] .dots{display:none}#bg.paused .dots i{animation-play-state:paused}
 #warm{position:fixed;inset:0;z-index:90;pointer-events:none;background:#ff9a3c;mix-blend-mode:multiply;opacity:0;transition:opacity .3s}
