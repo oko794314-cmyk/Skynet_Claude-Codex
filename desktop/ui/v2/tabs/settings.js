@@ -1,6 +1,6 @@
 // «Налаштування». Every row does something at once: choices about the window live in core/prefs.js,
 // everything about the agent goes straight to the Skynet core.
-import { short, check, install } from '../core/update.js';
+import { short, check, offer } from '../core/update.js';
 import { folderBoard, toolBoard, keyBoard } from './boards.js';
 import { drawClock } from './home-clock.js';
 import { fresh } from './home.js';
@@ -363,7 +363,7 @@ export const settings = { mount(main) {
       if (token) attempt(() => api('/integrations/telegram', 'PUT', { token }), 'telegram');
     },
     locknow: () => lock(),
-    update: () => install(),
+    update: () => offer(),
     checkupdate: () => fill('about'),
     pinon: () => sheet('Код на вхід', (b, close) => {
       b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
