@@ -7,7 +7,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 // Поза з оригінальної картинки
 export const REST = {
-  y: 0, x: 0, yaw: 0, roll: 0, squash: 0,
+  y: 0, x: 0, yaw: 0, roll: 0, flip: 0, squash: 0, // flip: оберт навколо середини тіла
   tx: -0.15, ty: 2.3, tz: 0, tRoll: -0.227, tYaw: 0.2, tPitch: 0.02,
   hx: -0.21, hy: 4.88, hz: 0.12, hRoll: -0.16, hYaw: 0.02, hPitch: 0.03, skullYaw: 0, skullPitch: 0,
   ax: -1.5, ay: 0, az: 0.35, aYaw: -0.15, aPitch: 0,
@@ -182,7 +182,53 @@ function startle(t) {
   };
 }
 
-export const ANIMATIONS = { idle, walk, wave, think, celebrate, run, sit, sleep, work, dance, cast, held, fall, land, startle };
+// ---------- рухи з речами (самі речі — props.js) ----------
+const wide = { lidA: 0.72, slopeA: 0, bendA: 0, lidB: 0.72, slopeB: 0, mx: 0, mw: 0.2, mc: 0.08, mt: 0, spark: 0 };
+const glad = { lidA: 0.12, slopeA: 0, bendA: 1, lowA: 0.1, lidB: 0.12, slopeB: 0, bendB: 1, lowB: 0.1, gx: 0, mx: 0, mw: 0.26, mc: 0.09, mt: 0, mo: 0.2, spark: 0 };
+const closed = { lidA: -0.1, slopeA: 0, bendA: -0.35, lowA: -0.12, lidB: -0.1, slopeB: 0, bendB: -0.35, lowB: -0.12, mx: 0, mt: 0 };
+const ready = { ...wide, wx: 2.6, wy: 3.6, wz: 1.3, fx: 0.8, fy: 0.1, fz: 0.4, nx: 0, ny: 0.4, nz: 0.8 };
+// рух за ключовими позами: [секунда, поза]
+const track = (list, T) => {
+  const full = list.map(([t, p]) => [t, { ...REST, ...p }]);
+  return (t) => { t %= T; let i = 0; while (i < full.length - 2 && t >= full[i + 1][0]) i++; const [a, A] = full[i], [b, B] = full[i + 1], k = smooth(a, b, t), o = {}; for (const n in A) o[n] = mix(A[n], B[n], k); return o; };
+};
+
+// Відпустка: сидить на піску під пальмою в окулярах і потягує кокос
+function palm(t) {
+  const b = sin(t * 1.3), s = sit(t, { ledge: false }), sip = smooth(2.2, 2.9, t % 7) - smooth(4.4, 5.1, t % 7);
+  return {
+    ...s, y: 0.42, tPitch: -0.16 + sip * 0.06, tRoll: -0.04 + b * 0.02, hRoll: -0.1 + sin(t * 0.9) * 0.05, hPitch: -0.04 + sip * 0.1, squash: b * 0.012,
+    ax: -0.85, bx: 1.05, aYaw: -0.25, bYaw: 0.25,
+    wx: mix(2.35, 1.35, sip), wy: mix(2.7, 3.0, sip) + b * 0.04, wz: mix(1.9, 2.75, sip), fx: 0.1, fy: 0.55, fz: 0.75, nx: -0.2, ny: 0.7, nz: -0.6, curl: 0.55, ex: 0.9, ey: -1, ez: -0.2,
+    ...wide, mw: mix(0.24, 0.1, sip), mc: mix(0.1, 0, sip), mt: 0.03 * (1 - sip),
+  };
+}
+function fish(t, c) {
+  const p = t % 6, bite = smooth(3.55, 3.7, p) - smooth(5.5, 5.9, p), s = sit(t, { ledge: !!(c && c.ledge) });
+  return {
+    ...s, ...wide, lidA: mix(0.4, 0.74, bite), lidB: mix(0.36, 0.74, bite), gx: 0.9, gy: -0.7 + bite * 0.6, mo: bite * 0.22, mw: mix(0.16, 0.24, bite),
+    hRoll: -0.14 + sin(t * 0.8) * 0.03, hYaw: 0.25, wx: 2.3, wy: 3 + bite * 0.35, wz: 1.6, fx: 0.5, fy: 0.5, fz: 0.4, nx: 0.3, ny: 0.2, nz: 0.8, curl: 0.7, ex: 0.6, ey: -1, ez: -0.2,
+  };
+}
+const low = { ...ready, tPitch: 0.35, hPitch: 0.3, ty: 1.8, wx: 2.7, wy: 1.85, wz: 1.8, fx: 0.3, fy: -0.8, fz: 0.4, gy: -1 };
+const aimed = { ...glad, tRoll: 0.16, tYaw: -0.25, hRoll: 0.05, wx: 2.9, wy: 6.4, wz: 0.4, fx: 0.3, fy: 0.9, fz: 0.2, nx: -0.3, ny: 0.3, nz: 0.8, curl: 0.4, ex: 0.8, ey: -0.6, ez: -0.6, ay: 0.1 };
+const snow = track([[0, ready], [0.5, low], [0.8, low], [1.35, aimed], [1.6, aimed], [1.75, { ...glad, tRoll: -0.22, tYaw: 0.25, wx: 3.5, wy: 4.6, wz: 1.6, fx: 0.9, fy: 0.1, fz: 0.3 }], [2.2, { ...glad, tRoll: -0.16, tYaw: 0.2, wx: 3.2, wy: 4.2, wz: 1.4, fx: 0.8, fy: 0.2, fz: 0.3 }], [3, ready]], 3);
+const tuck = { ...glad, tRoll: 0, ax: -0.95, ay: 1.1, az: 1.3, aPitch: -0.8, bx: 0.95, by: 1.2, bz: 1.3, bPitch: -0.8, wx: 2.7, wy: 3.5, wz: 1.3, fx: 0.9, fy: 0, fz: 0.2, nx: 0, ny: 0, nz: 1 };
+const leap = track([[0, { ...glad, ty: 2.3 }], [0.45, { ...glad, ty: 1.75, squash: -0.1, tPitch: 0.12 }], [0.7, { ...glad, ty: 2.4, ax: -1, bx: 1 }], [1, tuck], [1.45, tuck], [1.75, { ...glad, ty: 1.9, squash: -0.1 }], [2.2, { ...glad, wx: 2.8, wy: 5.5, wz: 1.3, fx: 0.4, fy: 1, fz: 0, nx: -0.1, ny: 0, nz: 1, sy: 6.1 }], [3, { ...glad, ty: 2.3 }]], 3);
+function flip(t) { const k = min(1, max(0, ((t % 3) - 0.6) / 1.05)); return { ...leap(t), y: 4 * k * (1 - k) * 3.4, flip: k >= 1 ? 0 : -TAU * smooth(0, 1, k) }; }
+function float(t) {
+  const b = sin((t * TAU) / 3.4);
+  return { ...sit(1, { ledge: false }), ...closed, y: 1.9 + b * 0.5, hRoll: 0, tRoll: 0, hPitch: 0.04 + b * 0.03, wx: 2.5, wy: 2.1, wz: 1.9, fx: 0.6, fy: -0.1, fz: 0.7, nx: -0.2, ny: 1, nz: 0.2, aYaw: 0.5, bYaw: -0.5, ax: -0.75, bx: 0.75, mw: 0.16, mc: 0.06, mo: 0, sRoll: b * 0.05 };
+}
+const hachoo = { ...wide, lidA: 0.04, slopeA: -0.2, bendA: 0.3, lidB: 0.04, slopeB: -0.2, bendB: 0.3, mo: 0.4, mw: 0.16, mc: 0.02, hPitch: 0.35, hy: 4.7, hz: 0.5, tPitch: 0.16, squash: -0.06, hRoll: 0, hYaw: 0.2, wx: 2.7, wy: 3.6, wz: 1, fx: 0.7, fy: 0.3, fz: 0.3, nx: 0, ny: 0, nz: 1 };
+const sneeze = track([[0, ready], [0.5, { ...ready, lidA: 0.35, lidB: 0.35, hPitch: -0.12, mo: 0.1 }], [1.15, { ...ready, ...closed, hPitch: -0.3, hRoll: -0.1, tPitch: -0.12, ty: 2.45, mo: 0.3, wx: 2, wy: 4.6, wz: 1.9, fx: -0.2, fy: 0.9 }], [1.3, hachoo], [1.55, hachoo], [2.1, { ...ready, lidA: 0.4, lidB: 0.3, hRoll: 0.08, gy: -0.4 }], [3, ready]], 3);
+function sweep(t) { // коса — теж мітла
+  const s = sin((t * TAU) / 1.5);
+  return { ...wide, lidA: 0.45, slopeA: 0.2, lidB: 0.45, slopeB: 0.2, gx: -0.6, gy: -0.5, tRoll: 0.13 + s * 0.05, tYaw: -0.2 + s * 0.35, hRoll: 0.02, hYaw: -0.15 + s * 0.1, sx: -1.5 + s * 0.45, sy: 3.6, sz: 2.3 + abs(s) * 0.2, sRoll: 1.5 - s * 0.16, wx: 2.2, wy: 3.7, wz: 1.7, fx: 0.4, fy: 0.5, fz: 0.5, nx: 0.2, ny: 0, nz: 1, ax: -1.2, bx: 1.25 };
+}
+const dj = (t, c) => ({ ...dance(t, c), ...glad });
+
+export const ANIMATIONS = { idle, walk, wave, think, celebrate, run, sit, sleep, work, dance, cast, held, fall, land, startle, palm, fish, snow, flip, float, sneeze, sweep, dj };
 
 // Емоції лягають поверх будь-якої пози: змінюють обличчя, трохи нахиляють голову й показують піксельний значок.
 const open = { lidA: 0.72, slopeA: 0, bendA: 0, lowA: -1, lidB: 0.72, slopeB: 0, bendB: 0, lowB: -1, gx: 0, gy: 0 };

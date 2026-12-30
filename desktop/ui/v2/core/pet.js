@@ -9,7 +9,8 @@ import { openTab } from './shell.js';
 import { sendToChat } from '../tabs/chat.js';
 
 /** Its moves, for buttons and rules: id -> [name, how long one takes in ms]. */
-export const MOVES = { dance: ['Танець', 6000], wave: ['Привітатись', 2700], celebrate: ['Святкує', 3000], think: ['Думає', 4000], sleep: ['Спить', 6000], sit: ['Сідає', 5000], work: ['Працює', 6000] };
+export const MOVES = { dance: ['Танець', 6000], wave: ['Привітатись', 2700], celebrate: ['Святкує', 3000], think: ['Думає', 4000], sleep: ['Спить', 6000], sit: ['Сідає', 5000], work: ['Працює', 6000],
+  palm: ['Під пальмою', 9000], fish: ['Рибалить', 9000], dj: ['Діджей', 6000], snow: ['Сніжка', 6000], flip: ['Сальто', 3000], float: ['Медитує', 7000], sneeze: ['Чхає', 3000], sweep: ['Підмітає', 6000] };
 /** What it can react to. */
 export const WHEN = { flow: 'Сценарій завершився', music: 'Грає музика', think: 'Агент думає', idle: 'Ніхто не торкався 10 хв', battery: 'Сідає батарея', due: 'Настав час справи', game: 'Відкрилась гра' };
 
