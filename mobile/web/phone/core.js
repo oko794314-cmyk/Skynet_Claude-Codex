@@ -1,7 +1,7 @@
 // The small core of the phone app. The interface is the one from the computer (desktop/ui/v2) and asks the same questions;
 // on a computer the Skynet core answers them over HTTP, here this file does.
 import { native, heard } from './native.js';
-import { openSecret, openData, read, write, data } from './keep.js';
+import { openSecret, openData, read, write, data, one } from './keep.js';
 import { plan, facts, shown, alarms, ring } from './plan.js';
 import * as account from './account.js';
 import * as brain from './brain.js';
@@ -78,6 +78,7 @@ globalThis.skynetPhone = {
     return none();
   },
   async blob(path) {
+    const photo = path.match(/^\/attachments\/picture\?name=(.*)$/)?.[1]; if (photo) return (await one('files', decodeURIComponent(photo).replace(/^phone:/, '')))?.url || none();
     const name = path.match(/^\/system\/app-icon\?name=(.*)$/)?.[1]; if (!name) none();
     const png = await native('app.icon', { id: decodeURIComponent(name) });
     return png ? `data:image/png;base64,${png}` : none();

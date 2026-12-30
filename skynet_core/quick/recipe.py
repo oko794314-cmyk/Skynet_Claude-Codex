@@ -17,7 +17,7 @@ REPEAT = {"open_app", "close_app", "open_url", "window", "press_keys", "set_volu
           "copy_path", "move_path", "zip_files", "unzip_file", "app_mode", "app_settings", "set_reminder", "notify", "wait",
           "message_send", "save_screenshot", "clipboard", "listen"}
 # looking around on the way to the goal: the replay does not need it
-LOOK = {"ui_elements", "screenshot", "огляд", "list_windows", "find_files", "list_folder", "file_info", "read_file", "system_info",
+LOOK = {"show_picture", "show_links", "ui_elements", "screenshot", "огляд", "list_windows", "find_files", "list_folder", "file_info", "read_file", "system_info",
         "processes", "network_info", "disk_space", "largest_files", "audio_devices", "list_reminders", "list_protocols", "plan", "more_tools",
         "capabilities", "memory_search", "memory_read", "memory_list", "my_taste", "remember", "memory_write", "note", "calculate", "recall_place",
         "show_on_screen", "briefing", "browser_read", "message_draft"}

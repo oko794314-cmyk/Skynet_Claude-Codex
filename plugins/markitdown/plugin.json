@@ -1,0 +1,28 @@
+{
+ "id": "markitdown",
+ "name": "Читач документів",
+ "letter": "Ч",
+ "category": "Комп’ютер",
+ "icon": "file",
+ "color": "#b9c8a8",
+ "description": "Читає PDF, Word, Excel, слайди й картинки",
+ "apps": [
+  "markitdown",
+  "прочитай pdf",
+  "перетвори документ"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "markitdown-mcp"
+  ]
+ },
+ "ideas": [
+  "Перекажи цей PDF",
+  "Витягни таблицю з цього файлу"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,37 @@
+{
+ "id": "perplexity",
+ "name": "Perplexity",
+ "letter": "P",
+ "category": "Пошук і знання",
+ "icon": "sparkles",
+ "color": "#7fd0da",
+ "description": "Відповіді з джерелами й глибокі дослідження",
+ "apps": [
+  "perplexity",
+  "перплексіті"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "PERPLEXITY_API_KEY",
+   "label": "Ключ Perplexity API (платний)",
+   "url": "https://www.perplexity.ai/account/api"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@perplexity-ai/mcp-server"
+  ],
+  "env": {
+   "PERPLEXITY_API_KEY": "${PERPLEXITY_API_KEY}"
+  }
+ },
+ "ideas": [
+  "Спитай Perplexity, що нового в AI"
+ ],
+ "version": "1"
+}

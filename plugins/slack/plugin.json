@@ -1,0 +1,46 @@
+{
+ "id": "slack",
+ "name": "Slack",
+ "letter": "S",
+ "category": "Спілкування",
+ "icon": "message-square",
+ "color": "#d9a3dd",
+ "description": "Канали, пошук і відповіді у Slack",
+ "apps": [
+  "slack",
+  "слак",
+  "слаку"
+ ],
+ "permissions": [
+  "web",
+  "messages"
+ ],
+ "secrets": [
+  {
+   "name": "SLACK_MCP_XOXP_TOKEN",
+   "label": "User OAuth Token (починається з xoxp-)",
+   "url": "https://api.slack.com/apps"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "slack-mcp-server",
+   "--transport",
+   "stdio"
+  ],
+  "env": {
+   "SLACK_MCP_XOXP_TOKEN": "${SLACK_MCP_XOXP_TOKEN}"
+  }
+ },
+ "steps": [
+  "На api.slack.com створи застосунок → OAuth & Permissions → User Token Scopes: channels:history, channels:read, groups:history, groups:read, im:history, im:read, users:read, search:read",
+  "Натисни Install to Workspace і скопіюй User OAuth Token"
+ ],
+ "ideas": [
+  "Що я пропустив у Slack?",
+  "Знайди, де обговорювали реліз"
+ ],
+ "version": "1"
+}

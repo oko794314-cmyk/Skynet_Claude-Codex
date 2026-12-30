@@ -1,0 +1,36 @@
+{
+ "id": "supabase",
+ "name": "Supabase",
+ "letter": "S",
+ "category": "Для розробки",
+ "icon": "database",
+ "color": "#7fe0b0",
+ "description": "Бази, таблиці й логи Supabase",
+ "apps": [
+  "supabase",
+  "супабейс"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.supabase.com/mcp",
+  "auth": "oauth",
+  "ask": [
+   "apply_migration",
+   "create_project",
+   "create_branch",
+   "pause_project",
+   "restore_project",
+   "deploy_edge_function"
+  ]
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Supabase: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Які таблиці в моїй базі?",
+  "Покажи помилки за сьогодні"
+ ],
+ "version": "1"
+}

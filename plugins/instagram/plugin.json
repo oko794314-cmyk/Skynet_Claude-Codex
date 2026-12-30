@@ -1,0 +1,25 @@
+{
+ "id": "instagram",
+ "name": "Instagram",
+ "letter": "I",
+ "category": "Спілкування",
+ "icon": "camera",
+ "color": "#ff8fb4",
+ "description": "Готує дописи й відкриває потрібне",
+ "apps": [
+  "instagram",
+  "інстаграм",
+  "інста",
+  "інсту"
+ ],
+ "permissions": [
+  "web",
+  "browser",
+  "messages"
+ ],
+ "ideas": [
+  "Підготуй підпис до цього фото",
+  "Відкрий мої повідомлення в Instagram"
+ ],
+ "version": "1"
+}

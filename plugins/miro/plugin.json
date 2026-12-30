@@ -1,0 +1,28 @@
+{
+ "id": "miro",
+ "name": "Miro",
+ "letter": "M",
+ "category": "Робота й навчання",
+ "icon": "sticky-note",
+ "color": "#f7dc6f",
+ "description": "Читає дошки й малює на них схеми",
+ "apps": [
+  "miro",
+  "міро"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.miro.com",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Miro: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Перекажи, що на цій дошці Miro",
+  "Намалюй у Miro схему проєкту"
+ ],
+ "version": "1"
+}

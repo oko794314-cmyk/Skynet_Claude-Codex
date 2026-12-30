@@ -1,0 +1,23 @@
+{
+ "id": "deepwiki",
+ "name": "DeepWiki",
+ "letter": "D",
+ "category": "Для розробки",
+ "icon": "book-open",
+ "color": "#9fc3f0",
+ "description": "Пояснює будь-який відкритий код на GitHub",
+ "apps": [
+  "deepwiki",
+  "діпвікі"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.deepwiki.com/mcp"
+ },
+ "ideas": [
+  "Поясни, як влаштований репозиторій React"
+ ],
+ "version": "1"
+}

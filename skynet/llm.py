@@ -26,7 +26,8 @@ from .tools.base import STOP, ToolError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
 PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base"),
-             "hands": ("sky_hands_key", "sky_hands_base")}
+             "hands": ("sky_hands_key", "sky_hands_base"),
+             "skynet": ("skynet_key", "skynet_base")}  # Skynet Free (skynet_core/free.py): the key is a ticket for one run
 # Own Qwen servers (llama.cpp): no cloud key needed, thinking switch, prompt cache, started on demand.
 OWN = {"local", "hands"}
 # Sky 1.0: Svat's own model = small Qwen "hands" + big Qwen "brain"; the agent picks one of them for every step.
@@ -104,7 +105,8 @@ def to_gemini(history: list[dict[str, Any]]) -> list[Any]:
     out = []
     for m in history:
         if m["role"] == "user":
-            out.append(types.Content(role="user", parts=[types.Part(text=m["text"])]))
+            out.append(types.Content(role="user", parts=[types.Part(text=m["text"])] + [
+                types.Part.from_bytes(data=i, mime_type="image/jpeg") for i in m.get("images") or []]))
         elif m["role"] == "assistant":
             if m.get("provider") == "gemini" and m.get("raw") is not None:
                 out.append(m["raw"])  # keeps Gemini's thought signatures
@@ -256,11 +258,17 @@ class Gemini:
 
 # ---- OpenAI-compatible (Coarena) ----------------------------------------------
 
+def image_parts(images: list[bytes]) -> list[dict[str, Any]]:
+    import base64
+
+    return [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}} for i in images]
+
+
 def to_openai(system: str, history: list[dict[str, Any]], model: str = "") -> list[dict[str, Any]]:
     msgs: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for m in history:
         if m["role"] == "user":
-            msgs.append({"role": "user", "content": m["text"]})
+            msgs.append({"role": "user", "content": [{"type": "text", "text": m["text"]}] + image_parts(m["images"]) if m.get("images") else m["text"]})
         elif m["role"] == "assistant":
             a: dict[str, Any] = {"role": "assistant", "content": m.get("text") or None}
             if m.get("calls"):
@@ -282,11 +290,7 @@ def to_openai(system: str, history: list[dict[str, Any]], model: str = "") -> li
                 if r.get("image"):
                     images.append(r["image"])
             if images:  # tool messages are text-only in this API: the picture goes in a user message
-                import base64
-
-                msgs.append({"role": "user", "content": [{"type": "text", "text": "Скрін екрана:"}] + [
-                    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}}
-                    for i in images]})
+                msgs.append({"role": "user", "content": [{"type": "text", "text": "Скрін екрана:"}] + image_parts(images)})
     return msgs
 
 
@@ -475,6 +479,9 @@ class OpenAICompat:
                 code = e.response.status_code
                 if got_any:
                     raise ModelError(f"обрив відповіді: {code}") from None
+                if self.provider == "skynet" and code in (401, 413, 429, 503):  # our own server says it in the person's words
+                    said = re.search(r'"message":\s*"([^"]+)', str(e))
+                    raise ModelError(said.group(1) if said else "безкоштовна модель не відповідає, спробуй пізніше") from None
                 if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: {self.provider} перевантажений або ліміт, пробую ще раз"}
@@ -595,6 +602,7 @@ def estimate_tokens(system: str, history: list[dict[str, Any]], tools: list[dict
     images = 0
     for m in history:
         chars += len(m.get("text") or "") + 8
+        images += len(m.get("images") or [])
         for c in m.get("calls", []):
             chars += len(c["name"]) + len(json.dumps(c["args"], ensure_ascii=False)) + 20
         for r in m.get("results", []):

@@ -3,7 +3,8 @@
 Усередині програма, власний Python з усіма бібліотеками і ядро, тож на комп'ютері, куди його ставлять,
 не потрібні ні Python, ні Rust, ні батники. Збирати можна на Windows або на Linux (крос-збірка).
 
-Потрібно: cargo (на Linux ще ціль x86_64-pc-windows-gnu і mingw-w64), uv, makensis (NSIS), інтернет.
+Вікно встановлення своє, код у теці installer/. Потрібно: cargo (на Linux ще ціль x86_64-pc-windows-gnu
+і mingw-w64), uv, інтернет.
 
     python scripts/build_release.py [--out тека]
 """
@@ -13,13 +14,16 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import lzma
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import urllib.request
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,12 +41,17 @@ def run(*cmd: object, **kw) -> None:
     subprocess.run([str(c) for c in cmd], check=True, **kw)
 
 
-def build_window(stage: Path, target_dir: Path) -> None:
+def cargo(project: Path, target_dir: Path) -> Path:
+    """Збирає проєкт Rust для Windows, вертає теку з готовими файлами."""
     cross = os.name != "nt"
     triple = ["--target", "x86_64-pc-windows-gnu"] if cross else []
-    run("cargo", "build", "--release", *triple, cwd=ROOT / "desktop" / "src-tauri",
+    run("cargo", "build", "--release", "--locked", *triple, cwd=project,
         env={**os.environ, "CARGO_TARGET_DIR": str(target_dir)})
-    built = target_dir / ("x86_64-pc-windows-gnu/release" if cross else "release")
+    return target_dir / ("x86_64-pc-windows-gnu/release" if cross else "release")
+
+
+def build_window(stage: Path, target_dir: Path) -> None:
+    built = cargo(ROOT / "desktop" / "src-tauri", target_dir)
     shutil.copy2(built / "skynet-desktop.exe", stage / "Skynet.exe")
     if (built / "WebView2Loader.dll").exists():  # лише для збірки mingw
         shutil.copy2(built / "WebView2Loader.dll", stage)
@@ -115,6 +124,51 @@ def add_core(stage: Path) -> None:
         shutil.copy2(ROOT / name, dest)
 
 
+def _pack(job: tuple[Path, list[str], Path]) -> tuple[Path, int]:
+    """Один .tar.xz і скільки в ньому байтів до стискання."""
+    stage, names, dest = job
+    with lzma.open(dest, "wb", format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
+                   filters=[{"id": lzma.FILTER_X86}, {"id": lzma.FILTER_LZMA2, "preset": 9, "dict_size": 1 << 26}]) as z:
+        with tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+            for name in names:
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = (stage / name).stat().st_size, 0o644
+                with open(stage / name, "rb") as f:
+                    tar.addfile(info, f)
+        size = z.tell()
+    return dest, size
+
+
+def pack_setup(stage: Path, setup: Path, target_dir: Path, work: Path, packs: int = 4) -> None:
+    """Skynet-Setup.exe: маленька програма, до кінця якої дописано вікно і стиснуті файли (installer/window/src/work.rs).
+    Архівів кілька, щоб і стискати, і розпаковувати їх одночасно."""
+    built = cargo(ROOT / "installer", target_dir)
+    # поруч лягають схожі файли (за типом), так вони стискаються краще
+    files = sorted((p for p in stage.rglob("*") if p.is_file()), key=lambda p: (p.suffix.lower(), p.as_posix()))
+    share = sum(f.stat().st_size for f in files) / packs + 1
+    groups: list[list[str]] = [[] for _ in range(packs)]
+    passed = 0
+    for f in files:  # порівну за розміром, порядок зберігається
+        groups[int(passed / share)].append(f.relative_to(stage).as_posix())
+        passed += f.stat().st_size
+    work.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(packs) as pool:
+        done = list(pool.map(_pack, [(stage, g, work / f"{i}.tar.xz") for i, g in enumerate(groups) if g]))
+    index = {"version": version(), "size": sum(size for _, size in done), "files": [], "packs": []}
+    with open(setup, "wb") as out:
+        out.write((built / "stub.exe").read_bytes())
+        # бібліотека вікна та сама, що й у програми; без неї вікно зі збірки mingw не запуститься
+        extra = [built / "window.exe", *(p for p in [stage / "WebView2Loader.dll"] if p.exists())]
+        for kind, files in (("files", extra), ("packs", [f for f, _ in done])):
+            for f in files:
+                index[kind].append({"name": f.name, "at": out.tell(), "len": f.stat().st_size})
+                with open(f, "rb") as part:
+                    shutil.copyfileobj(part, out, 1 << 20)
+        text = json.dumps(index).encode()
+        out.write(text + len(text).to_bytes(8, "little") + b"SKYNET01")
+    shutil.rmtree(work)
+
+
 def version() -> str:
     return re.search(r'__version__ = "([^"]+)"', (ROOT / "skynet_core" / "__init__.py").read_text(encoding="utf-8"))[1]
 
@@ -123,9 +177,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=ROOT / "dist")
     out = ap.parse_args().out.resolve()
-    for tool in ("cargo", "uv", "git", "makensis"):
+    for tool in ("cargo", "uv", "git"):
         if not shutil.which(tool):
-            sys.exit(f"Немає {tool}: cargo з https://rustup.rs, uv: pip install uv, makensis: https://nsis.sourceforge.io")
+            sys.exit(f"Немає {tool}: cargo з https://rustup.rs, uv: pip install uv")
     stage = out / "stage"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
@@ -134,10 +188,9 @@ def main() -> None:
     add_vc_runtime(stage, out / "cache")
     slim(stage)
     add_core(stage)
-    shutil.copy2(ROOT / "desktop" / "src-tauri" / "icons" / "icon.ico", stage / "Skynet.ico")
+    shutil.copy2(ROOT / "installer" / "icon.ico", stage / "Skynet.ico")
     setup = out / "Skynet-Setup.exe"
-    run("makensis", "-V2", "-INPUTCHARSET", "UTF8", f"-DSTAGE={stage}", f"-DVERSION={version()}", f"-DOUT={setup}",
-        ROOT / "scripts" / "installer.nsi")
+    pack_setup(stage, setup, out / "target-installer", out / "packs")
     print(f"Готово: {setup} ({setup.stat().st_size // 2**20} МБ)")
 
 

@@ -1,0 +1,29 @@
+{
+ "id": "airbnb",
+ "name": "Airbnb",
+ "letter": "A",
+ "category": "Дім і подорожі",
+ "icon": "house",
+ "color": "#ff8f93",
+ "description": "Шукає житло на дати й за ціною",
+ "apps": [
+  "airbnb",
+  "ейрбнб",
+  "житло",
+  "квартира подобово"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@openbnb/mcp-server-airbnb"
+  ]
+ },
+ "ideas": [
+  "Знайди житло у Львові на вихідні"
+ ],
+ "version": "1"
+}

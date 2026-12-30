@@ -1,0 +1,51 @@
+{
+ "id": "elevenlabs",
+ "name": "ElevenLabs",
+ "letter": "E",
+ "category": "Творчість",
+ "icon": "mic",
+ "color": "#d8d2c8",
+ "description": "Озвучка, голоси, звуки й розшифровка",
+ "apps": [
+  "elevenlabs",
+  "елевенлабс",
+  "озвуч",
+  "озвучка",
+  "озвучку"
+ ],
+ "permissions": [
+  "web",
+  "files",
+  "media"
+ ],
+ "secrets": [
+  {
+   "name": "ELEVENLABS_API_KEY",
+   "label": "Ключ ElevenLabs",
+   "url": "https://elevenlabs.io/app/settings/api-keys"
+  }
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "elevenlabs-mcp"
+  ],
+  "env": {
+   "ELEVENLABS_API_KEY": "${ELEVENLABS_API_KEY}",
+   "ELEVENLABS_MCP_BASE_PATH": "${DOWNLOADS}"
+  },
+  "ask": [
+   "make_outbound_call",
+   "voice_clone",
+   "create_voice_from_preview",
+   "create_agent",
+   "compose_music",
+   "video_to_music"
+  ]
+ },
+ "ideas": [
+  "Озвуч цей текст українською",
+  "Зроби звук дощу на 10 секунд"
+ ],
+ "version": "1"
+}

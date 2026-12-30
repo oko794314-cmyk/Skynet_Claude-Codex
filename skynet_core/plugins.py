@@ -65,7 +65,7 @@ class Plugin:
     steps: list[str] = field(default_factory=list)      # what the person has to do once, in words
     trust: dict[str, str] = field(default_factory=dict)
     native: str = ""
-    mcp: dict[str, Any] | None = None  # {"command", "args", "env"} or {"url", "headers", "auth"}; "prefer": [tool names]
+    mcp: dict[str, Any] | None = None  # {"command", "args", "env"} or {"url", "headers", "auth"}; "prefer": [tool names], "ask": [tool names that always ask]
     source: str = ""                   # the registry entry it came from
     site: str = ""
     own: bool = False
@@ -263,6 +263,7 @@ class Plugins:
                "permissions": [CATEGORIES[c] for c in p.permissions], "installed": self.installed(p.id),
                "enabled": self.enabled(p.id), "scenarios": [s.get("name", "") for s in p.scenarios()],
                "kind": "native" if p.native else "mcp" if p.mcp else "skill", "trust": self.trust(p.id) if running else None,
+               "login": bool(p.mcp and p.mcp.get("auth") == "oauth"),
                "status": self.status.get(p.id, "") if self.enabled(p.id) else "", "error": self.errors.get(p.id, ""), "info": self.info.get(p.id, ""),
                "secrets": [{"name": s["name"], "label": s.get("label", s["name"]), "url": s.get("url", ""), "optional": bool(s.get("optional")),
                             "secret": s.get("secret", True), "default": s.get("default", ""), "set": bool(self.vault.get(p.id, s["name"]))} for s in p.secrets],
@@ -434,10 +435,14 @@ class Plugins:
         self._offer(p)
 
     def _from_server(self, p: Plugin, link: Link) -> list[PTool]:
+        always = set(_texts((p.mcp or {}).get("ask")))
+
         def one(t: Any) -> PTool:
             a = getattr(t, "annotations", None)
             kind = kind_of(re.sub(rf"^{re.escape(p.id)}[-_]", "", t.name), getattr(a, "read_only_hint", None), getattr(a, "destructive_hint", None) and not getattr(a, "read_only_hint", None),
                            vetted=not p.own)
+            if t.name in always:  # money, doors, live databases: the name alone does not show how much it can do
+                kind = SEND
 
             async def fn(**kw: Any) -> Any:
                 return result_of(await link.call(t.name, kw, again=kind == READ))

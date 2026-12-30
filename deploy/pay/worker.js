@@ -1,19 +1,13 @@
 // The pay desk of SkyNet: a Cloudflare Worker between plata by mono and the Firebase base.
 // It alone writes the tariff (a/<account>/info). A notice of the bank is only a reason to ask the bank itself what was paid.
-import { createHash, createPublicKey, createSign, createVerify, randomBytes } from 'node:crypto';
+import { createSign, createVerify, randomBytes } from 'node:crypto';
+import { device, Fail, member, reply, safe } from '../common.js';
 
 const DAY = 864e5, HOUR = 36e5, UAH = 980;
 const GRACE = 3 * DAY;       // the bank may charge a little later; a paying person does not lose the tariff for that
 const LINK_LIFE = 23 * HOUR; // the payment page of mono lives 24 hours
 const MOVES = 3;             // how many times in 30 days the devices of one account may turn up on other hardware
 const PER_RUN = 6;           // the free plan of Cloudflare allows 50 outgoing requests per run
-
-class Fail extends Error {
-  constructor(status, code, text) { super(text); Object.assign(this, { status, code }); }
-}
-
-const reply = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
-const safe = (id) => typeof id === 'string' && /^[A-Za-z0-9]{6,128}$/.test(id);
 
 export function nextMonth(at) {
   const d = new Date(at), day = d.getUTCDate();
@@ -81,25 +75,9 @@ async function base(env, path, patch, query = '') {
   return res.json();
 }
 
-// Who asks. The base decides by its own rules: only a device in one of the three slots of a not frozen account may read this.
-async function member(env, body) {
-  if (!safe(body?.acc) || typeof body.token !== 'string') throw new Fail(401, 'signin', 'Увійди в акаунт');
-  const res = await fetch(`${env.BASE}/a/${body.acc}/live/rev.json?auth=${encodeURIComponent(body.token)}`);
-  if (!res.ok) throw new Fail(401, 'signin', 'Увійди в акаунт');
-  return body.acc;
-}
-
-// Which hardware asks. The private half of `hw.pub` lies in the TPM or the phone's keystore and cannot be copied out,
-// so a copied session on another computer signs with another key. The app itself says what kind of store it is: that part is a hint.
+// The hardware of this sign-in is remembered: one session copied to many computers is noticed.
 async function hardware(env, body, path) {
-  const acc = await member(env, body), hw = body.hw || {}, no = new Fail(401, 'hardware', 'Не вдалося впізнати цей пристрій. Онови Скайнета');
-  if (typeof hw.pub !== 'string' || typeof hw.sig !== 'string' || !(Math.abs(Date.now() - hw.at) < 3e5)) throw no;
-  const der = Buffer.from(hw.pub, 'base64');
-  try {
-    const key = createPublicKey({ key: der, format: 'der', type: 'spki' });
-    if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' || !createVerify('SHA256').update(`skynet|${path}|${acc}|${hw.at}`).verify(key, hw.sig, 'base64')) throw no;
-  } catch { throw no; }
-  const id = createHash('sha256').update(der).digest('hex').slice(0, 32);
+  const { acc, id, no } = await device(env, body, path), hw = body.hw;
   const uid = JSON.parse(Buffer.from(body.token.split('.')[1] || '', 'base64url')).sub; // the base has just accepted this token
   if (!safe(uid)) throw no;
   const [ban, was] = await Promise.all([base(env, `pay/ban/${id}`), base(env, `pay/d/${acc}/${uid}`)]);

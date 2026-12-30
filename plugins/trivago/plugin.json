@@ -1,0 +1,25 @@
+{
+ "id": "trivago",
+ "name": "trivago",
+ "letter": "T",
+ "category": "Дім і подорожі",
+ "icon": "home",
+ "color": "#f0928f",
+ "description": "Порівнює ціни на готелі",
+ "apps": [
+  "trivago",
+  "тріваго",
+  "готель",
+  "готелі"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.trivago.com/mcp"
+ },
+ "ideas": [
+  "Готель в Одесі на два дні до 2000 грн"
+ ],
+ "version": "1"
+}

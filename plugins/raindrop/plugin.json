@@ -1,0 +1,29 @@
+{
+ "id": "raindrop",
+ "name": "Raindrop.io",
+ "letter": "R",
+ "category": "Робота й навчання",
+ "icon": "link",
+ "color": "#86b9f5",
+ "description": "Закладки: пошук і впорядкування",
+ "apps": [
+  "raindrop",
+  "рейндроп",
+  "закладки"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://api.raindrop.io/rest/v2/ai/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Raindrop.io: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Знайди мою закладку про рецепт піци",
+  "Збережи це посилання в закладки"
+ ],
+ "version": "1"
+}

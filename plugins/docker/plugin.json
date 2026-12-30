@@ -1,0 +1,37 @@
+{
+ "id": "docker",
+ "name": "Docker",
+ "letter": "D",
+ "category": "Для розробки",
+ "icon": "box",
+ "color": "#8fb6f7",
+ "description": "Контейнери: стан, логи, запуск",
+ "apps": [
+  "docker",
+  "докер",
+  "контейнер",
+  "контейнери"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "mcp-server-docker"
+  ],
+  "ask": [
+   "recreate_container",
+   "push_image"
+  ],
+  "closed": "Docker Desktop закритий. Відкрий його і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "Встанови й запусти Docker Desktop"
+ ],
+ "ideas": [
+  "Які контейнери запущені?",
+  "Чому впав контейнер бази?"
+ ],
+ "version": "1"
+}
