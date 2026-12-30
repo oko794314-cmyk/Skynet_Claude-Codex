@@ -314,6 +314,10 @@ def create_accounts_app(store: Accounts, public_url: Callable[[], str] = lambda:
         store.change_password(*w, body.old, body.new)
         return store.me(*w)
 
+    @app.post("/v1/unlock")
+    def unlock(body: Password, w: tuple[str, str] = Depends(who)) -> dict[str, Any]:
+        return store.unlock(w[0], body.password)
+
     @app.post("/v1/recovery")
     def recovery(body: Password, w: tuple[str, str] = Depends(who)) -> dict[str, Any]:
         return {"recovery": store.new_recovery(w[0], body.password)}

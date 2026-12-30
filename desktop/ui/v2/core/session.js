@@ -34,18 +34,41 @@ export async function refresh() {
 }
 export function entered(d) { session.signed = true; session.me = d.me; session.problem = ''; adopt(); tell(); beat(); }
 
-/** The profile saved in the account wins over the one on this computer, when it is filled in. */
+/** The profile saved in the account wins over the one on this computer, except for a change it has not received yet. */
 function adopt() {
   const p = session.signed && session.me?.profile;
   if (!p?.name) return;
-  const mine = store.get('profile', {}), next = { ...mine, name: p.name, photo: p.avatar || mine.photo || '' };
-  if (next.name === mine.name && next.photo === mine.photo) return;
-  store.set('profile', next); emit('profile');
+  const mine = store.get('profile', {}), own = mine.acc === session.me.id, met = !!mine.acc; // met: this profile has been in an account, so an empty picture there means «taken off»
+  const late = own ? store.get('profile-late', []) : [];
+  if (!own) store.set('profile-late', []); // what was meant for another account stays there
+  const theirs = { name: p.name, photo: p.avatar || (met ? '' : mine.photo || ''), banner: (p.banner?.kind === 'image' && p.banner.value) || (met ? '' : mine.banner || '') };
+  late.forEach((k) => delete theirs[k]);
+  if (late.length) pushProfile(late);
+  if (own && Object.keys(theirs).every((k) => theirs[k] === (mine[k] || ''))) return;
+  store.set('profile', { ...mine, ...theirs, acc: session.me.id }); emit('profile');
 }
-export function pushProfile() {
+let sending = false;
+/** Sends the named parts to the account. What did not get through is remembered and goes with the next look at it. */
+export async function pushProfile(keys = ['name', 'photo', 'banner']) {
   if (!session.signed) return;
-  const p = store.get('profile', {});
-  v1('me', { name: p.name || '', avatar: p.photo || '' }, 'PATCH').then((r) => { if (session.me) session.me.profile = r; }).catch((e) => toast(e.message));
+  store.set('profile-late', [...new Set([...store.get('profile-late', []), ...keys])]);
+  if (sending) return;
+  sending = true;
+  try {
+    for (let late; (late = store.get('profile-late', [])).length;) {
+      const p = store.get('profile', {}), body = {};
+      if (late.includes('name')) body.name = p.name || '';
+      if (late.includes('photo')) body.avatar = p.photo || '';
+      if (late.includes('banner')) body.banner = p.banner ? { kind: 'image', value: p.banner } : null;
+      const r = await v1('me', body, 'PATCH'), now = store.get('profile', {});
+      if (session.me) session.me.profile = r;
+      store.set('profile-late', store.get('profile-late', []).filter((k) => !late.includes(k) || now[k] !== p[k])); // changed again meanwhile: once more
+    }
+  } catch (e) {
+    if (e.code === 'picture') store.set('profile-late', []); // it will not take this one later either
+    toast(e.message);
+  }
+  sending = false;
 }
 
 /* ---------- somebody is signing in ---------- */

@@ -45,6 +45,12 @@ function cleanProfile(old, patch) {
     if (a && (a.length > PICTURE || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a))) throw new Refusal(400, 'picture', 'Не вдалося зберегти фото: візьми менше зображення');
     out.avatar = a;
   }
+  if ('banner' in patch) { // only a picture of their own; a ready background is a setting
+    const v = patch.banner?.value;
+    if (!patch.banner) delete out.banner;
+    else if (patch.banner.kind !== 'image' || typeof v !== 'string' || v.length > PICTURE || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) throw new Refusal(400, 'picture', 'Не вдалося зберегти банер: візьми інше зображення');
+    else out.banner = { kind: 'image', value: v };
+  }
   return out;
 }
 
@@ -621,7 +627,7 @@ export function connect(url, cfg, box, save) {
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
-    'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
+    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
     'GET plans': plans, 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,

@@ -261,6 +261,7 @@ class Fire:
             ("POST", "delete"): lambda: self.delete(b["password"]),
             ("POST", "logout"): lambda: self.logout(),
             ("POST", "password"): lambda: self.change_password(b["old"], b["new"]),
+            ("POST", "unlock"): lambda: self.unlock(b["password"]),
             ("POST", "recovery"): lambda: self.new_recovery(b["password"]),
             ("GET", "defense"): lambda: self.defense(),
             ("POST", "invite"): lambda: self.invite(),
@@ -626,6 +627,10 @@ class Fire:
             if exc.code == "wrong":
                 raise AccountError(403, "wrong", "Пароль не підійшов") from None
             raise
+
+    async def unlock(self, password: str) -> dict[str, Any]:
+        await self._again(password)
+        return {"ok": True}
 
     async def _new_secret(self, *gone: str) -> dict[str, Any]:
         """After devices are taken out, the codes they could still show must stop working, and so must their own way back."""

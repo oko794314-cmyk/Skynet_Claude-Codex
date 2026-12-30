@@ -23,14 +23,17 @@ export function mountPlans(box) {
   const now = () => (session.signed && session.me?.plan.active ? session.me.plan : null);
   function draw() {
     const have = now(), p = PLANS.find((x) => x.name === have?.title);
-    box.innerHTML = `<button type="button" class="tariff" style="--c:${p?.c || 'var(--p)'};background-image:url('scenes/${p?.view || 'hory'}.svg')"><span><small>Тариф</small><b>${esc(have?.title || 'Безкоштовний')}</b><em>${have?.until ? `діє до ${day(have.until * 1000)}` : 'обери свій, від $5 на місяць'}</em></span><i>${have ? 'Змінити' : 'Обрати'}${icon('chevron-right', 18)}</i></button>`;
-    $('.tariff', box).onclick = choose;
+    box.innerHTML = `<button type="button" class="tariff" style="--c:${p?.c || 'var(--p)'};background-image:url('scenes/${p?.view || 'hory'}.svg')"><span><small>Тариф</small><b>${esc(have?.title || 'Безкоштовний')}</b><em>${have?.until ? `діє до ${day(have.until * 1000)}` : 'обери свій, від $5 на місяць'}</em></span><i>${have ? 'Змінити' : 'Обрати'}${icon('chevron-right', 18)}</i></button>
+      <div class="prices">${PLANS.map((x) => `<button type="button" data-see="${x.id}" style="--c:${x.c}" ${x === p ? 'aria-current="true"' : ''}><b>${x.name}</b><small>${x === p ? 'твій' : `$${x.usd} / міс`}</small></button>`).join('')}</div>`;
+    $('.tariff', box).onclick = () => choose();
+    $$('[data-see]', box).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); choose(b.dataset.see); }; });
   }
   draw();
   return on('session', draw);
 }
 
-function choose() {
+/** `see`: the card to begin with. */
+function choose(see) {
   sheet('Обери тариф', async (b, close) => {
     b.closest('dialog').classList.add('plans');
     let d = { open: false, plans: {}, sub: null, device: { id: '' } };
@@ -45,7 +48,8 @@ function choose() {
         ${d.sub ? `<div class="row"><span>Наступна оплата<small>${uah(d.sub.amount)}, ${day(d.sub.next)}</small></span>${btn('Скасувати підписку', 'x', 'data-stop')}</div>` : ''}
         ${d.problem ? `<p class="err">${esc(d.problem)}</p>` : ''}
         ${d.device.id ? `<p class="hwid">${icon('shield', 18)}<span>ID цього пристрою: <b>${spell(d.device.id)}</b><small>${KIND[d.device.kind] || ''}</small></span></p>` : ''}`;
-      const at = $('.pcard.on', b) || $$('.pcard', b)[1]; // on a phone the cards are swiped, the middle one first
+      const at = $$('.pcard', b)[PLANS.findIndex((p) => p.id === see)] || $('.pcard.on', b) || $$('.pcard', b)[1]; // on a phone the cards are swiped, the middle one first
+      if (see) at.classList.add('see');
       at.parentElement.scrollLeft = at.offsetLeft - (at.parentElement.clientWidth - at.clientWidth) / 2;
     };
     cards(true);

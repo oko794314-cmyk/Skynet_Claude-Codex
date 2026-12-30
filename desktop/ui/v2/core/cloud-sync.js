@@ -51,7 +51,7 @@ function here() {
   for (const k of SETTINGS) {
     let v = store.get(k, null);
     if (v === null) continue;
-    if (k === 'profile') { v = { ...v }; delete v.name; delete v.photo; } // those two are the account's profile
+    if (k === 'profile') { v = { ...v }; for (const x of ['name', 'photo', 'banner', 'acc']) delete v[x]; } // those are the account's profile
     put('setting', k, v);
   }
   for (const kind of Object.keys(CORE)) for (const [lid, data] of Object.entries(core[kind] || {})) put(kind, M?.ids?.[`${kind}/${lid}`] || `?${lid}`, data);
@@ -98,7 +98,7 @@ export function forget(kind, lid) {
 }
 
 /* ---------- what came from the account ---------- */
-const FREE = new Set(['title', 'text', 'tab', 'name', 'nick', 'bio', 'note', 'persona', 'label', 'error', 'items', 'likes']); // shown escaped
+const FREE = new Set(['title', 'artist', 'text', 'tab', 'name', 'nick', 'bio', 'note', 'persona', 'label', 'error', 'items', 'likes']); // shown escaped
 const LINK = new Set(['src', 'photo', 'cover', 'url']);
 /** The interface writes some fields into the page as they are, so nothing that looks like markup may arrive in them. */
 function safe(v, key = '') {
@@ -283,7 +283,8 @@ export async function syncNow() {
     if (M.acc !== me.id) {
       const first = !M.acc, now = here();
       M = { acc: me.id, rev: 0, seen: {}, gone: {}, unfit: {}, ids: M.ids, skip: first ? {} : { ...M.skip, ...Object.fromEntries([...now].map(([k, v]) => [k, v.sig])) } };
-      if (first && !me.profile.avatar && store.get('profile', {}).photo) pushProfile();
+      const mine = store.get('profile', {}), add = [!me.profile.avatar && mine.photo && 'photo', !me.profile.banner && mine.banner && 'banner'].filter(Boolean);
+      if (first && add.length) pushProfile(add);
     }
     if (!alive.size) { // the first look after a start: a chat we agreed on is not here, so the last write was cut short
       const now = here();

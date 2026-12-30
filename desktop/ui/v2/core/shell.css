@@ -32,6 +32,7 @@
 .me{display:flex;align-items:center;padding-top:10px;flex:none}
 .who{display:flex;align-items:center;gap:12px;flex:1;height:46px;padding:0 5px;border-radius:14px;font-weight:600;text-align:left}
 .who i,.who+.round{flex:none}.who i{background-size:cover!important;background-position:center!important;width:38px;height:38px;border-radius:19px;display:grid;place-items:center;font-style:normal;font-weight:700;background:linear-gradient(180deg,var(--p1),var(--p2));color:var(--on)}
+.who span{min-width:0;display:grid;line-height:1.25}.who span :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.who span small{font-size:12px;font-weight:400;color:var(--dim)}.who{min-width:0}
 .brand b,.it span,.it .ic:last-child:not(:first-child),.find span,.find kbd,.who span{transition:opacity .22s}
 @media(min-width:761px){
   .folded #app{padding-left:84px}
