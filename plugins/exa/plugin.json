@@ -1,0 +1,34 @@
+{
+ "id": "exa",
+ "name": "Exa",
+ "letter": "E",
+ "category": "Пошук і знання",
+ "icon": "search",
+ "color": "#8fb4ff",
+ "description": "Розумний пошук в інтернеті, працює без ключа",
+ "apps": [
+  "exa",
+  "екса"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "EXA_API_KEY",
+   "label": "Ключ Exa (можна без нього)",
+   "url": "https://dashboard.exa.ai/api-keys",
+   "optional": true
+  }
+ ],
+ "mcp": {
+  "url": "https://mcp.exa.ai/mcp",
+  "headers": {
+   "x-api-key": "${EXA_API_KEY}"
+  }
+ },
+ "ideas": [
+  "Знайди через Exa сайти на кшталт Pinterest"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,40 @@
+{
+ "id": "mongodb",
+ "name": "MongoDB",
+ "letter": "M",
+ "category": "Для розробки",
+ "icon": "leaf",
+ "color": "#8fd08d",
+ "description": "Шукає й рахує в базі MongoDB",
+ "apps": [
+  "mongodb",
+  "mongo",
+  "монго"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "MDB_MCP_CONNECTION_STRING",
+   "label": "Адреса бази: mongodb+srv://…",
+   "url": "https://cloud.mongodb.com"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "mongodb-mcp-server",
+   "--readOnly"
+  ],
+  "env": {
+   "MDB_MCP_CONNECTION_STRING": "${MDB_MCP_CONNECTION_STRING}",
+   "MDB_MCP_TELEMETRY": "disabled"
+  }
+ },
+ "ideas": [
+  "Скільки замовлень за тиждень?"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,22 @@
+{
+ "id": "netflix",
+ "name": "Netflix",
+ "letter": "N",
+ "category": "Ігри й розваги",
+ "icon": "film",
+ "color": "#f07a7f",
+ "description": "Знаходить фільми й керує переглядом",
+ "apps": [
+  "netflix",
+  "нетфлікс"
+ ],
+ "permissions": [
+  "web",
+  "media"
+ ],
+ "ideas": [
+  "Знайди щось смішне на Netflix",
+  "Пропусти заставку"
+ ],
+ "version": "1"
+}

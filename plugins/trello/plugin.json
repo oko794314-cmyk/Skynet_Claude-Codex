@@ -1,0 +1,62 @@
+{
+ "id": "trello",
+ "name": "Trello",
+ "letter": "T",
+ "category": "Робота й навчання",
+ "icon": "list-checks",
+ "color": "#84b2f5",
+ "description": "Дошки, картки й чеклісти",
+ "apps": [
+  "trello",
+  "трелло",
+  "трело"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "TRELLO_API_KEY",
+   "label": "Ключ Trello",
+   "url": "https://trello.com/app-key"
+  },
+  {
+   "name": "TRELLO_TOKEN",
+   "label": "Токен Trello (кнопка Token на тій самій сторінці)",
+   "url": "https://trello.com/app-key"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@delorenj/mcp-server-trello"
+  ],
+  "env": {
+   "TRELLO_API_KEY": "${TRELLO_API_KEY}",
+   "TRELLO_TOKEN": "${TRELLO_TOKEN}"
+  },
+  "prefer": [
+   "list_boards",
+   "get_lists",
+   "get_cards_by_list_id",
+   "get_my_cards",
+   "get_card",
+   "add_card_to_list",
+   "move_card",
+   "add_comment",
+   "create_checklist",
+   "add_checklist_item"
+  ],
+  "ask": [
+   "archive_card",
+   "archive_list",
+   "perform_system_repair"
+  ]
+ },
+ "ideas": [
+  "Що в мене на дошці сьогодні?",
+  "Додай картку «Зняти ролик»"
+ ],
+ "version": "1"
+}

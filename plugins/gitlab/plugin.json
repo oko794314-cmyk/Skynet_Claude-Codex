@@ -1,0 +1,46 @@
+{
+ "id": "gitlab",
+ "name": "GitLab",
+ "letter": "G",
+ "category": "Для розробки",
+ "icon": "git-branch",
+ "color": "#ff9f73",
+ "description": "Проєкти, задачі й merge requests",
+ "apps": [
+  "gitlab",
+  "гітлаб"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "GITLAB_PERSONAL_ACCESS_TOKEN",
+   "label": "Токен GitLab (права: api або read_api)",
+   "url": "https://gitlab.com/-/user_settings/personal_access_tokens"
+  },
+  {
+   "name": "GITLAB_API_URL",
+   "label": "Адреса API",
+   "secret": false,
+   "optional": true,
+   "default": "https://gitlab.com/api/v4"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@zereight/mcp-gitlab"
+  ],
+  "env": {
+   "GITLAB_PERSONAL_ACCESS_TOKEN": "${GITLAB_PERSONAL_ACCESS_TOKEN}",
+   "GITLAB_API_URL": "${GITLAB_API_URL}"
+  }
+ },
+ "ideas": [
+  "Які merge request чекають на мене?",
+  "Чому впав пайплайн?"
+ ],
+ "version": "1"
+}

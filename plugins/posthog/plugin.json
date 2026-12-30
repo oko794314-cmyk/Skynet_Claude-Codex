@@ -1,0 +1,31 @@
+{
+ "id": "posthog",
+ "name": "PostHog",
+ "letter": "P",
+ "category": "Для розробки",
+ "icon": "gauge",
+ "color": "#f5c469",
+ "description": "Статистика користувачів сайту й програм",
+ "apps": [
+  "posthog",
+  "постхог"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.posthog.com/mcp",
+  "auth": "oauth",
+  "ask": [
+   "update-feature-flag",
+   "create-feature-flag"
+  ]
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка PostHog: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Скільки людей зайшло на сайт цього тижня?"
+ ],
+ "version": "1"
+}

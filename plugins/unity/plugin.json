@@ -1,0 +1,42 @@
+{
+ "id": "unity",
+ "name": "Unity",
+ "letter": "U",
+ "category": "Творчість",
+ "icon": "box",
+ "color": "#e6e6e6",
+ "description": "Сцени, об’єкти й скрипти в Unity",
+ "apps": [
+  "unity",
+  "юніті"
+ ],
+ "permissions": [
+  "files"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "--from",
+   "mcpforunityserver",
+   "mcp-for-unity",
+   "--transport",
+   "stdio"
+  ],
+  "env": {
+   "DISABLE_TELEMETRY": "1"
+  },
+  "ask": [
+   "batch_execute"
+  ],
+  "closed": "Unity закрита або без пакета MCP for Unity. Відкрий проєкт і натисни «Спробувати ще»"
+ },
+ "steps": [
+  "В Unity: Window → Package Manager → + → Add package from git URL → https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
+  "Вибери у вікні MCP for Unity зв’язок stdio і тримай проєкт відкритим"
+ ],
+ "ideas": [
+  "Створи сцену з підлогою і гравцем",
+  "Чому помилка в консолі Unity?"
+ ],
+ "version": "1"
+}
