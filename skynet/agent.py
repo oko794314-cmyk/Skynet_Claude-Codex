@@ -18,7 +18,7 @@ from . import about, catalog, config, dataset, health, llm, memory, modes, plugs
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, choice, daily, dayplan, ears, files, games, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, sysinfo, system, terminal, video, web, windows  # noqa: F401
+from .tools import appctl, browser, choice, daily, dayplan, ears, files, games, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, show, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -40,7 +40,8 @@ SYSTEM = """Ти Скайнет, особистий секретар і друг
 - Свіже (ціни, люди, заклади, моделі, тайм-коди): web_search з джерелом.
 - Вхід, реєстрація, капча: wait_for_user і далі сам. Презентація, таблиця, документ: make_*.
 - Особисті вікна людини (браузер, ключі, паролі, банк) не чіпай. Сайти: fetch_page або browser_open, далі browser_click / browser_type за номерами.
-- «Покажи», «де …»: show_on_screen, не клікає. Екран: завжди спершу ui_elements або screenshot. Відкриті вікна: лише з рядка «Відкриті вікна зараз».
+- «Куди натиснути», «де …»: ui_elements, тоді show_picture source=screen з мітками (на фото людини: photo); «обведи на екрані»: show_on_screen. Екран: завжди спершу ui_elements або screenshot. Відкриті вікна: лише з рядка «Відкриті вікна зараз».
+- Порівняння, ціни, розклад: таблиця markdown. Посилання, товари: show_links, адреси лише з інструментів.
 - Файл: find_files (text = за вмістом) → read_file → відповідь з назвою.
 - Сам SkyNet: app_settings («бос», «коротше» = Як Скайнет говорить), app_mode, app_control. «Більше», «темніше», «тихі години» = SkyNet, не Windows. План: day_plan, briefing. Рахуй: calculate. Нагадати: set_reminder. Чого немає під рукою: more_tools.
 - Купити чи оплатити: дійди до останньої кнопки й клич pay із точною сумою з сторінки; людина сама підтвердить повзунком або відмінить. Паролі й дані картки не вводь: сайт просить їх, клич wait_for_user. Скачати файл можна без запиту, запустити скачане лише з дозволу.
@@ -111,6 +112,7 @@ GROUPS: dict[str, set[str]] = {
     "reminders": {"set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
     "protocols": {"save_protocol", "list_protocols"},
     "taste": {"my_taste", "my_games"},
+    "show": {"show_picture", "show_links"},
     "misc": {"save_screenshot", "forget", "list_windows", "capabilities", "memory_read", "memory_list", "memory_search", "memory_write"},
 }
 GROUP_HELP = {
@@ -129,6 +131,7 @@ GROUP_HELP = {
     "reminders": "таймери",
     "protocols": "сценарії",
     "taste": "смаки",
+    "show": "скрін",
     "misc": "пам'ять",
 }
 KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -157,6 +160,8 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
     "reminders": ("нагада", "будильник", "таймер", "сповіщ", "нотатк", "запиши думку", "занотуй", "reminder"),
     "protocols": ("протокол", "сценарі", "режим"),
     "taste": ("ігр", "стім", "steam", "музик", "пісн", "трек", "відео", "ролик", "подивит", "подивлюс", "фільм", "серіал", "кіно", "пограт", "гру", "грати", "поїсти", "їсти", "вечер", "порад", "запропонуй", "щось", "нудно", "відпочи", "втомл", "куди піти"),
+    "show": ("куди", "покажи", "де знаход", "де тут", "де саме", "кнопк", "натисн", "скрін", "скрин", "фото", "картин", "зображ", "посилан", "лінк", "ссил",
+             "сайт", "купи", "магазин", "порад", "порівня", "підбери", "ціна", "ціни", "як виглядає"),
     "misc": ("скрін", "забудь", "вікна", "вмієш", "можеш", "можливост", "нотатк", "пам'ят", "памʼят", "запам", "згадай", "минулого разу", "раніше"),
 }
 SHORT_NAMES = {"messages": re.compile(r"\b(дс|тг|вк|tg|ds|sms|смс)\b")}  # too short for a substring search
@@ -207,7 +212,7 @@ def local_level(cfg: dict[str, Any], level: str | None, step: int, history: list
 
 
 @base.tool("more_tools", "Додати групу: "
-           + "; ".join(f"{g} ({h})" for g, h in GROUP_HELP.items()) + ".",
+           + "; ".join(f"{g}({h})" for g, h in GROUP_HELP.items()) + ".",
            {"group": {"type": "string", "enum": list(GROUPS)}}, ["group"], timeout=2, category="internal")
 def more_tools(group: str) -> str:
     return "додано: " + ", ".join(sorted(GROUPS[group])) + plugs.instructions(group)
@@ -241,6 +246,7 @@ class Agent:
     def __init__(self, model_factory: Callable[[dict[str, Any]], Any] | None = None):
         self.model_factory = model_factory or llm.Router
         self.history: list[dict[str, Any]] = []
+        self.photos: list[bytes] = []  # what the person sent last, for marks on it
         self.choice: dict[str, Any] | None = None  # options shown to the person, waiting for the answer
         self.session_allowed = False
         self.autonomy = "auto"
@@ -379,6 +385,8 @@ class Agent:
                 out, ok = f"помилка: {type(e).__name__}: {short(e, 200)}", False
         if isinstance(out, str) and out.startswith("помилка: зупинено"):
             base.STOP.set()
+        for card in ctx.extra.pop("cards", []):  # what a tool shows in the chat
+            await emit({"type": "card", "card": card})
         ev = {"type": "step_done", "id": sid, "tool": name, "ok": ok, "ms": int((time.perf_counter() - t0) * 1000),
               "status": runguard.classify(name, out)}  # success | error | refused | unknown
         self.did.append((name, clean if clean is not None else args, ok and ev["status"] in ("success", "unknown")))
@@ -418,7 +426,7 @@ class Agent:
 
         hist = []
         for m in self.history[-60:]:
-            m2 = {k: v for k, v in m.items() if k != "raw"}
+            m2 = {k: v for k, v in m.items() if k not in ("raw", "images")}
             if m2["role"] == "tool":
                 m2["results"] = [{k: v for k, v in r.items() if k != "image"} for r in m2["results"]]
             hist.append(m2)
@@ -494,12 +502,26 @@ class Agent:
                     if r.pop("image", None) is not None:
                         r["output"] = f"{r['output']} (старий скрін прибрано)"
 
+    def _limit_photos(self, keep: int = 4) -> None:
+        """The person's photos stay for follow-up questions, only the newest few: each is paid for on every call."""
+        for m in reversed(self.history):
+            if m.get("images"):
+                if keep <= 0:
+                    m.pop("images")
+                    m["text"] += "\n(старе фото прибрано)"
+                else:
+                    m["images"] = m["images"][-keep:]
+                    keep -= len(m["images"])
+
     def reset(self) -> None:
+        self.photos = []
         self.history = []
         self.choice = None
 
     def _strip_images(self, why: str) -> None:
         for m in self.history:
+            if m.pop("images", None):
+                m["text"] += f"\n({why})"
             if m["role"] == "tool":
                 for r in m["results"]:
                     if r.pop("image", None) is not None:
@@ -516,8 +538,10 @@ class Agent:
 
     # ---- main ----------------------------------------------------------------
 
-    async def handle(self, text: str, emit: Emit, overrides: dict[str, Any] | None = None) -> None:
-        """overrides: settings for this request only (the main window picks the model and the persona)."""
+    async def handle(self, text: str, emit: Emit, overrides: dict[str, Any] | None = None,
+                     images: list[bytes] | None = None) -> None:
+        """overrides: settings for this request only (the main window picks the model and the persona).
+        images: photos the person sent with this message (JPEG)."""
         async with self.busy:
             started = time.perf_counter()
             cfg = config.load()
@@ -529,6 +553,10 @@ class Agent:
             emit = tr.wrap(emit)
             ctx = base.Context(cfg=cfg, emit=emit)
             ctx.extra["human"] = lambda what, passed: self.wait_human(what, passed, emit)
+            if images:
+                self.photos = list(images)
+            ctx.extra["photos"] = self.photos
+            ctx.extra["new_photos"] = list(images or [])
             base.STOP.clear()
             self.answer_text, self.used_tools, self.finished = "", [], True
             self.did: list[tuple[str, dict[str, Any], bool]] = []  # every tool call of this task, whole, for «Зберегти як команду»
@@ -606,7 +634,8 @@ class Agent:
                 await emit({"type": "route", "how": f"Обрано: {chosen['label']}"})
         self._asked = f"{text} {chosen['label'] if chosen else ''}".lower()
         self._sources: list[str] = []  # files read for this answer
-        proto = protocols.match(text)
+        sent = ctx.extra.get("new_photos") or []
+        proto = None if sent else protocols.match(text)
         if proto:
             await emit({"type": "route", "how": "протокол", "name": proto["name"]})
             failed = []
@@ -622,7 +651,7 @@ class Agent:
             return
 
         done_note = ""
-        q = [chosen["do"]] if chosen and chosen.get("do") else None if chosen else protocols.quick(text)
+        q = [chosen["do"]] if chosen and chosen.get("do") else None if chosen or sent else protocols.quick(text)
         if q == [("music", {"action": "play"})]:  # «включи музику»: which one is the person's choice, not a random mix
             await emit({"type": "route", "how": "Згадую, що ти любиш"})
             await self._offer(await choice.music_options(), text, emit)
@@ -687,7 +716,7 @@ class Agent:
             note += "\n[Виконуй лише це повідомлення; попередні завдання не продовжуй]"
         if re.search(r"перемот|на момент|з моменту", goal.lower()):
             note += "\n[Момент у відео: знайди тайм-код через web_search, увімкни відео, потім video_seek]"
-        fresh = not follow and runguard.needs_fresh(text)
+        fresh = not follow and not sent and runguard.needs_fresh(text)
         searched = False
         if fresh:
             note += (f"\n[Питання про свіжі дані: твоя пам'ять застаріла. Спершу web_search (рік {now.year}), "
@@ -724,10 +753,13 @@ class Agent:
         screen_mod._state["local_width"] = int(cfg.get("local_screen_width") or screen_mod.MAX_W_LOCAL)
         screen_mod._state["local_crop"] = str(cfg.get("local_screen_crop") or "screen")
         self.episode_start = len(self.history)
-        self.history.append({"role": "user", "text": text + note})
+        if sent:
+            note += f"\n[Людина надіслала фото: {len(sent)}. Ти їх бачиш у цьому повідомленні, відповідай з них. Показати місце на фото: show_picture source=photo]"
+        self.history.append({"role": "user", "text": text + note, **({"images": sent} if sent else {})})
+        self._limit_photos()
         self.rec.user(text + note)
         model = self.model_factory(cfg)
-        groups = pick_groups(goal, self.history)
+        groups = pick_groups(goal, self.history) | ({"show"} if sent else set())
         name, level = cfg["chat_model"], cfg.get("chat_thinking") or None
         pilot = sky.Pilot(cfg) if llm.is_sky(name) or llm.is_sky(cfg.get("task_model", "")) else None
         self.pilot = pilot
@@ -817,10 +849,12 @@ class Agent:
                     await emit({"type": "stopped"})
                     return
                 if (name not in self.blind and llm.rejects_images(msg)
-                        and any(r.get("image") for m in self.history if m["role"] == "tool" for r in m["results"])):
+                        and any(m.get("images") or any(r.get("image") for r in m.get("results", [])) for m in self.history)):
                     self.blind.add(name)  # the action already happened: only the picture is dropped, nothing is redone
-                    self._strip_images("ця модель не приймає картинки: дивись текстом через ui_elements")
-                    await emit({"type": "note", "text": "Модель не приймає скріншоти, далі дивлюсь текстом"})
+                    photo = any(m.get("images") for m in self.history)
+                    self._strip_images("ця модель не бачить картинок: фото людини ти НЕ бачив, скажи це і порадь модель із зором; екран дивись через ui_elements" if photo
+                                       else "ця модель не приймає картинки: дивись текстом через ui_elements")
+                    await emit({"type": "note", "text": "Ця модель не бачить картинок" if photo else "Модель не приймає скріншоти, далі дивлюсь текстом"})
                     continue
                 if pilot and name == pilot.hands and pilot.hands_ok:
                     pilot.hands_down(msg)  # the small model is off or broken: the big one carries on

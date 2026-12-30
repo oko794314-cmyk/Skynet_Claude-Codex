@@ -109,6 +109,17 @@ class AccessIn(BaseModel):
     terminal: bool = False
 
 
+PICTURES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"}
+DOCUMENTS = {".xlsx", ".docx", ".pptx", ".pdf", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".webp"}
+
+
+class TableIn(BaseModel):
+    title: str = Field(default="Таблиця", max_length=80)
+    headers: list[str] = Field(min_length=1, max_length=40)
+    rows: list[list[str]] = Field(max_length=5000)
+    open: bool = True
+
+
 def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | None], None]) -> APIRouter:
     router = APIRouter()
     uploads: dict[str, dict[str, Any]] = {}
@@ -764,6 +775,41 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
         item = {"id": fid, "name": target.name, "path": str(target), "mime": mime, "kind": kind, "size": len(data)}
         uploads[fid] = item
         return item
+
+    @router.get("/attachments/picture")
+    def picture(name: str) -> Response:
+        """A photo of the chat by its file name, also after a restart; nothing outside the uploads folder."""
+        root = upload_dir().resolve()
+        p = (root / Path(name.replace("\\", "/")).name).resolve()
+        mime = mimetypes.guess_type(p.name)[0] or ""
+        if p.parent != root or not p.is_file() or mime not in PICTURES:
+            raise HTTPException(404, {"message": "Фото вже немає на цьому комп'ютері"})
+        return Response(p.read_bytes(), media_type=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+    @router.post("/chat/table")
+    def table(body: TableIn) -> dict[str, Any]:
+        """A table of an answer as an Excel file, by the person's own button."""
+        from skynet import config
+        from skynet.tools import office
+
+        n = len(body.headers)
+        rows = [(r + [""] * n)[:n] for r in body.rows]
+        # the text is from a model or a site: a cell may not become a formula
+        safe = [[" " + c if c[:1] in ("=", "@", "\t") else c for c in r] for r in [body.headers, *rows]]
+        p = office.build_spreadsheet(body.title, safe[0], safe[1:], office._out(body.title, "xlsx", config.load()))
+        office._open(p, body.open)
+        return {"name": p.name, "path": str(p), "size": p.stat().st_size}
+
+    @router.post("/chat/open-file")
+    def open_file(body: dict[str, str]) -> dict[str, bool]:
+        """«Відкрити» on a file card: documents only, never a program or a script."""
+        p = Path(body.get("path", ""))
+        if p.suffix.lower() not in DOCUMENTS or not p.is_absolute() or not p.is_file() or ACCESS.denied(p):
+            raise HTTPException(404, {"message": "Файлу вже немає на місці"})
+        from skynet.tools import office
+
+        office._open(p, True)
+        return {"ok": True}
 
     @router.get("/attachments/{fid}")
     async def attachment(fid: str) -> Response:

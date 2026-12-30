@@ -11,6 +11,8 @@ from pathlib import Path
 from .. import config, winenv
 from .base import Context, SESSION, ToolError, section, tool
 
+from .show import file_card  # noqa: E402
+
 section(__name__, "office")
 
 
@@ -111,6 +113,7 @@ def make_presentation(title: str, slides: list, ctx: Context, subtitle: str = ""
         raise ToolError("потрібен список слайдів")
     p = build_presentation(title, slides, _out(title, "pptx", ctx.cfg), subtitle)
     _open(p, ctx.extra.get("open_files", True))
+    file_card(ctx, p)
     return f"презентація збережена ({len(slides) + 1} слайдів): {p}. Відкриття запущено; чи відкрилась, не перевірено."
 
 
@@ -177,6 +180,7 @@ def make_spreadsheet(title: str, headers: list, rows: list, ctx: Context, totals
     rows = fix_rows(headers, rows)
     p = build_spreadsheet(title, headers, rows, _out(title, "xlsx", ctx.cfg), totals)
     _open(p, ctx.extra.get("open_files", True))
+    file_card(ctx, p)
     return f"таблиця збережена ({len(rows)} рядків): {p}. Відкриття запущено; чи відкрилась, не перевірено."
 
 
@@ -210,6 +214,7 @@ def build_document(title: str, body: str, path: Path) -> Path:
 def make_document(title: str, text: str, ctx: Context) -> str:
     p = build_document(title, text, _out(title, "docx", ctx.cfg))
     _open(p, ctx.extra.get("open_files", True))
+    file_card(ctx, p)
     return f"документ збережено: {p}. Відкриття запущено; чи відкрилась, не перевірено."
 
 

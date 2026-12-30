@@ -59,7 +59,7 @@ class ConnectIn(BaseModel):
 class MessageIn(BaseModel):
     role: str
     content: str = Field(default="", max_length=200_000)
-    images: list[str] = Field(default_factory=list)
+    images: list[str] = Field(default_factory=list, max_length=12)  # names of attached pictures (/attachments/upload)
 
 
 class RunIn(BaseModel):
@@ -394,7 +394,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             run.engine = "full"
             overrides["persona"] = persona[:2000]
             dialog = [m for m in body.messages if m.role in ("user", "assistant")]
-            run.task = asyncio.create_task(execute_full(engine, run, dialog, user.content, overrides))
+            run.task = asyncio.create_task(execute_full(engine, run, dialog, user, overrides))
         else:
             run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
@@ -404,13 +404,16 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                          "models": lambda: models(), "cancel": lambda rid: cancel(rid),
                          "answer": lambda rid, call, yes: approve(rid, call, ApprovalIn(approved=yes))}
 
-    async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: str, overrides: dict[str, Any]) -> None:
+    async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: MessageIn, overrides: dict[str, Any]) -> None:
         try:
             async with lock:  # one task at a time: the agent owns the PC
+                from skynet import pictures
+
+                pictures.FOLDER = get_agent().cfg.workspace / "uploads"
                 engine.follow_chat(dialog)
                 run_state["run"] = run
                 try:
-                    await engine.execute(run, task, overrides)
+                    await engine.execute(run, task.content, overrides, task.images)
                 finally:
                     run_state["run"] = None
         except asyncio.CancelledError:  # Stop while still waiting for the previous task: the chat must not hang
