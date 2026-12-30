@@ -3366,7 +3366,6 @@
 "Сканувати QR з комп’ютера": "Scan the QR on the computer",
 "Ввести код": "Enter a code",
 "QR показує Скайнет на комп’ютері: Акаунт, Додати пристрій.": "Skynet on the computer shows the QR: Account, Add a device.",
-"Вибери це число на комп’ютері": "Choose this number on the computer",
 "Так видно, що це справді твій телефон.": "This proves it is really your phone.",
 "Чекаю на «так»": "Waiting for a “yes”",
 "Акаунт не відповідає": "The account does not answer",
@@ -3561,7 +3560,9 @@
 "У тарифі «Про» лише один пристрій. Щоб перейти на інший, вийди з акаунта на тому": "The “Pro” plan allows one device. To move to another one, sign out on the first",
 "Це може лише адміністратор": "Only the administrator can do this",
 "Немає такого тарифу": "No such plan",
-"Потягни, щоб впустити →": "Drag to let in →",
-"Потягни до кінця, щоб впустити": "Drag to the end to let in",
-"На пристрої з кодом вибери це число.": "Pick this number on the device that shows the code."
+"Впустити, число {0}": "Let in, number {0}",
+"Потягни щит на число з його екрана": "Pull the shield onto the number on its screen",
+"На комп’ютері потягни щит на це число": "On the computer, pull the shield onto this number",
+"На пристрої з кодом потягни щит на це число.": "On the device with the code, pull the shield onto this number.",
+"Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.": "Open Skynet on a device already in the account and pull the shield onto this number."
 }

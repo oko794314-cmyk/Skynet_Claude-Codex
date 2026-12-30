@@ -1,12 +1,13 @@
 // «Захист»: Skynet Defense in the hand. What goes on in the account, the lock of the computer, the devices, who came in,
-// the code that changes every 30 seconds, and the lock of the app itself. It answers «це ти?» with a number and a slider.
-import { $, $$, esc, icon, on, emit, toast, sheet, plural } from '../core/lib.js';
+// the code that changes every 30 seconds, and the lock of the app itself. It answers «це ти?» with a shield pulled onto a number.
+import { $, esc, icon, on, emit, toast, sheet, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { session, refresh, entered, watch, asking, decide, v1 } from '../core/session.js';
 import { again, addDevice, EVENT } from '../tabs/cloud.js';
 import { native } from './native.js';
 import { secret, saveSecret } from './keep.js';
 import { sha } from './seal.js';
+import { pull, pullHtml } from '../core/pull.js';
 import { readCode, join, joined, back } from './account.js';
 
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone', web: 'globe' };
@@ -46,42 +47,25 @@ export function guardApp() {
   });
 }
 
-/* ---------- somebody signs in: a number and a slider ---------- */
-function slider(root, done) {
-  const s = $('.df-slide', root), b = $('button', s), fill = $('i', s); let from = null, x = 0, max = 1;
-  const put = (v) => { x = v; b.style.transform = `translateX(${v}px)`; fill.style.width = `${v + 60}px`; s.style.setProperty('--gone', v / max); };
-  const home = () => { s.classList.add('ease'); put(0); setTimeout(() => s.classList.remove('ease'), 320); };
-  b.onpointerdown = (e) => { if (s.classList.contains('off')) return; from = e.clientX - x; max = s.clientWidth - 62; b.setPointerCapture(e.pointerId); };
-  b.onpointermove = (e) => { if (from !== null) put(Math.max(0, Math.min(max, e.clientX - from))); };
-  b.onpointerup = () => { if (from === null) return; from = null; if (x > max * .9) { put(max); done(); } else home(); };
-  b.onpointercancel = () => { from = null; home(); };
-  b.onkeydown = (e) => { if (e.key === 'Enter' && !s.classList.contains('off')) done(); };
-  return home;
-}
+/* ---------- somebody signs in: the shield is pulled onto the number of the other device ---------- */
 asking.with = (r) => {
-  let number = null, busy = false;
+  let busy = false;
   native('buzz').catch(() => {});
-  return sheet('Хтось входить у твій акаунт', (b, close) => {
+  return sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
     b.closest('dialog').classList.add('df-ask');
-    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div><p>Яке число видно на його екрані?</p>
-      <div class="df-nums">${r.choices.map((n) => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
-      <div class="df-slide off"><i></i><span>Потягни, щоб впустити</span><button type="button" aria-label="Впустити">${icon('arrow-right', 22, 2.2)}</button></div>
+    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div>${pullHtml(r.choices)}
       <p class="err" role="alert"></p><button type="button" class="df-no" data-no>Це не я</button>`;
-    const send = async (ok) => {
+    const send = async (ok, number) => {
       if (busy) return; busy = true;
       try {
-        if (ok && !await itsMe(`Впустити «${r.device}»`)) return home();
+        if (ok && !await itsMe(`Впустити «${r.device}»`)) return back();
         const a = await decide(r.id, ok, number);
         close(); native('buzz', { short: true }).catch(() => {});
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустив. Якщо це був чужий, зміни пароль в Акаунті');
-      } catch (e) { $('.err', b).textContent = e.message; home(); } finally { busy = false; }
+      } catch (e) { $('.err', b).textContent = e.message; back(); } finally { busy = false; }
     };
-    const home = slider(b, () => send(true));
-    b.onclick = (e) => {
-      const n = e.target.closest('[data-n]');
-      if (n) { number = +n.dataset.n; $('.df-slide', b).classList.remove('off'); $$('[data-n]', b).forEach((x) => x.setAttribute('aria-pressed', x === n)); }
-      else if (e.target.closest('[data-no]')) send(false);
-    };
+    const back = pull(b, (number) => send(true, number));
+    $('[data-no]', b).onclick = () => send(false);
   });
 };
 
@@ -98,7 +82,7 @@ export const defense = { mount(main) {
     <span class="or">або акаунт уже є на комп’ютері</span>
     <button type="button" class="btn" data-df="scan">${icon('camera', 20)}Сканувати QR з комп’ютера</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>
     <p class="muted df-note">QR показує Скайнет на комп’ютері: Акаунт, Додати пристрій.</p>`;
-  const waitingFor = () => `<div class="df-wait"><p>Вибери це число на комп’ютері</p><b class="df-big">${+held.number}</b><p class="muted">Там, де ти взяв код, уже з’явилось запитання.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
+  const waitingFor = () => `<div class="df-wait"><p>На комп’ютері потягни щит на це число</p><b class="df-big">${+held.number}</b><p class="muted">Так видно, що це справді твій телефон.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
   const lost = () => `<div class="box df-lost"><b>${icon('triangle-alert', 19)}Акаунт не відповідає</b><p class="muted">${esc(session.problem)}. Якщо Скайнет на комп’ютері запускали заново, його адреса змінилась: натисни там «Додати пристрій» і наведи камеру на новий QR.</p>${btn('Сканувати новий QR', 'camera', 'data-df="scan"')}</div>`;
   const when = (at) => { const d = new Date(at * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5), t = d.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' }); return days < 1 ? `сьогодні о ${t}` : days < 2 ? `учора о ${t}` : d.toLocaleDateString('uk', { day: 'numeric', month: 'long' }); };
   const BAD = ['denied', 'bad_code'];

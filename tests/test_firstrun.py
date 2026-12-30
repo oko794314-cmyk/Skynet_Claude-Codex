@@ -39,3 +39,10 @@ def test_language_and_account(tmp_path):
     other = ChatStore(tmp_path / "other.db")
     take(other, left(tmp_path, '{"lang": "fr", "account": "later"}'))
     assert other.state() == {"v2.join-asked": "true"}
+
+
+def test_a_language_pressed_in_the_installer_wins(tmp_path):
+    store = ChatStore(tmp_path / "chats.db")
+    store.set_state({"v2.lang": '"uk"'}, [])
+    take(store, left(tmp_path, '{"lang": "en"}'))
+    assert store.state() == {"v2.lang": '"en"'}

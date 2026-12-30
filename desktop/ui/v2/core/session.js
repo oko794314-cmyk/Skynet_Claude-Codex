@@ -2,6 +2,7 @@
 // rolling code fresh and, when somebody signs in on another device, asks the person on top of any tab.
 import { $, $$, esc, on, emit, toast, store, sheet } from './lib.js';
 import { host, api } from './host.js';
+import { pull, pullHtml } from './pull.js';
 
 export const session = { ready: false, signed: false, me: null, server: '', shared: '', info: {}, device: null, problem: '', defense: null, moved: false };
 
@@ -86,7 +87,7 @@ export async function pushProfile(keys = ['name', 'photo', 'banner']) {
 
 /* ---------- somebody is signing in ---------- */
 const open = new Map();
-/** The phone shows the same question in its own way: numbers and a slider (mobile/web/phone/defense.js). */
+/** The phone shows the same question in its own way: a handle pulled onto a number (mobile/web/phone/defense.js). */
 export const asking = { with: null };
 export const decide = async (id, ok, number) => {
   const a = await v1(`defense/${id}`, { ok, number });
@@ -96,28 +97,19 @@ export const decide = async (id, ok, number) => {
 };
 function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
-  let number = null, shut;
+  let shut;
   open.set(r.id, () => shut());
-  shut = sheet('Це ти входиш?', (b, close) => {
-    b.innerHTML = `<p><b>${esc(r.device)}</b></p><p>Яке число видно на його екрані?</p>
-      <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
-      <div class="slide"><span>Потягни, щоб впустити →</span><input type="range" min="0" max="100" value="0" aria-label="Потягни до кінця, щоб впустити" disabled></div>
-      <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn" data-no>Це не я</button></div>`;
-    const drag = $('input', b);
-    const send = async (ok) => {
+  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
+    b.innerHTML = `<p><b>${esc(r.device)}</b></p>${pullHtml(r.choices)}<p class="err" role="alert"></p><button type="button" class="btn" data-no>Це не я</button>`;
+    const send = async (ok, number) => {
       try {
         const a = await decide(r.id, ok, number);
         close();
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
-      } catch (e) { $('.err', b).textContent = e.message; drag.disabled = false; drag.value = 0; }
+      } catch (e) { $('.err', b).textContent = e.message; back(); }
     };
-    drag.onchange = () => { if (!drag.disabled) drag.value = 0; };
-    drag.oninput = () => { if (drag.disabled || +drag.value < 96) return; drag.disabled = true; drag.value = 100; send(true); };
-    b.onclick = (e) => {
-      const x = e.target.closest('button'); if (!x) return;
-      if (x.dataset.n) { number = +x.dataset.n; drag.disabled = false; drag.value = 0; $$('[data-n]', b).forEach((n) => n.setAttribute('aria-pressed', n === x)); }
-      else send(false);
-    };
+    const back = pull(b, (number) => send(true, number));
+    $('[data-no]', b).onclick = () => send(false);
   });
 }
 

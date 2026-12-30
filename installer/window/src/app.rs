@@ -414,7 +414,11 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                     let dir = job.dir.lock().unwrap().clone();
                     let _ = win::set_autostart(autostart.then_some(dir.as_path()));
                     if shortcut != win::has_desktop_link() { let _ = win::desktop(shortcut.then_some(dir.as_path())); }
-                    if !job.update { leave_choices(json!({"scene": sky, "pet": pet, "lang": lang, "account": account})); }
+                    if !job.update {
+                        leave_choices(json!({"scene": sky, "pet": pet, "lang": lang, "account": account}));
+                    } else if lang.is_some() {
+                        leave_choices(json!({"lang": lang}));
+                    }
                     if open { let _ = win::open_app(&dir); }
                     quit = true;
                 }
