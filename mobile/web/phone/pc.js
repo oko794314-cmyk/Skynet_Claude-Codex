@@ -10,6 +10,7 @@ import { itsMe } from './defense.js';
 import { watchPc } from './account.js';
 import { notice, busy } from './notice.js';
 import { pref, setPref } from '../core/prefs.js';
+import { ARROW, TOOLS, cur, fingers, keys, lockIt, mouse, reach, sound } from './hand.js';
 
 const PICS = 12, SAYS = 40, IDEAS = [['Підготуй ПК до роботи', 'zap'], ['Що зараз відкрито?', 'search'], ['Увімкни музику', 'music']];
 let far = null; // {pc, tip, says: [...], pics: {task: jpeg}}
@@ -107,11 +108,24 @@ async function gaze() {
   emit('eye');
   for (let rest = 1000; !ctl.signal.aborted; rest = Math.min(rest * 2, 15000)) {
     const from = Date.now();
-    try { await watchPc(id, ctl.signal, (p) => { eye.pic = { ...p, pc: id, got: Date.now() }; eye.note = ''; emit('eye'); }); } catch { /* the line broke, once more below */ }
+    try { await watchPc(id, ctl.signal, (p) => { if (p.note && p.id !== eye.said) { eye.said = p.id; toast(p.note); } eye.pic = p.jpeg ? { ...p, pc: id, got: Date.now() } : null; eye.note = p.dark ? 'Екран заблокований або вимкнений' : ''; emit('eye'); }); } catch { /* the line broke, once more below */ }
     if (Date.now() - from > 30000) rest = 1000;
     if (!ctl.signal.aborted) await new Promise((r) => setTimeout(r, rest));
   }
 }
+/** The finger of the owner opens the mouse and the keys; five quiet minutes or leaving the app close them. */
+const grip = { ok: false, at: 0 };
+async function hold() {
+  if (grip.ok && Date.now() - grip.at < 300000) { grip.at = Date.now(); return true; }
+  grip.ok = await itsMe('Керувати мишкою й клавіатурою ПК'); grip.at = Date.now(); return grip.ok;
+}
+const touch = async (acts) => {
+  if (!grip.ok || Date.now() - grip.at > 300000) { grip.ok = false; emit('grip'); throw new Error('Минуло п’ять хвилин. Відкрий мишку ще раз'); }
+  if (!pc()?.online) throw new Error('ПК не на зв’язку');
+  grip.at = Date.now(); await v1('far/tell', { pc: far.pc, do: 'hand', acts });
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && grip.ok) { grip.ok = false; emit('grip'); } });
+
 function blink() { if (!eye.ctl) return; eye.ctl.abort(); eye.ctl = null; if (session.signed) v1('far/tell', { pc: eye.pc, do: 'live', on: false }).catch(() => {}); emit('eye'); }
 document.addEventListener('visibilitychange', () => (document.hidden ? blink() : gaze()));
 
@@ -132,23 +146,43 @@ function answer(s, last) {
     ${busy && s.approval ? question(s.approval) : ''}${busy && !s.approval ? `<span class="typing"><i></i><i></i><i></i>${esc(late ? 'ПК ще не відповів' : s.sent ? 'Передаю на ПК' : s.doing || 'Роблю')}</span>` : ''}
     ${s.status === 'stopped' ? `<span class="stopped">${icon('square', 13)}Зупинено</span>` : ''}${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}`;
 }
-/** The whole screen: opens large, a double tap brings it closer, a finger moves it. */
-function zoom(id) { // without an id: the live picture, which goes on moving
+/** The whole screen: opens large, a double tap brings it closer. The live one has a mouse too: a finger on the screen is the pointer. */
+function zoom(id, main) { // without an id: the live picture, which goes on moving
   const p = id ? far.pics[id] : eye.pic; if (!p) return;
-  const d = document.createElement('dialog'); d.className = `pc-big${innerHeight > innerWidth ? ' side' : ''}`;
-  d.innerHTML = `<div><img alt="Екран комп’ютера" src="${jpeg(p)}"></div><button type="button" class="round" aria-label="Закрити">${icon('x', 22)}</button>`;
+  const d = document.createElement('dialog'), side = innerHeight > innerWidth; d.className = `pc-big${side ? ' side' : ''}${id ? '' : ' railed'}`;
+  d.innerHTML = `<div><b class="lens"><img alt="Екран комп’ютера" src="${jpeg(p)}">${id ? '' : ARROW}</b></div>${id ? `<button type="button" class="round" data-b="x" aria-label="Закрити">${icon('x', 22)}</button>`
+    : `<nav><button type="button" data-b="x" aria-label="Закрити">${icon('x', 24)}</button><i class="pad">${icon('mouse-pointer-click', 30, 1.5)}<b>Тачпад</b></i><button type="button" data-b="mouse" aria-label="Мишка" aria-pressed="false">${icon('mouse', 26)}</button><button type="button" data-b="keys" aria-label="Клавіатура">${icon('keyboard', 26)}</button></nav>`}`;
   document.body.append(d); d.showModal();
-  const box = $('div', d); let near = false, tap = 0;
-  $('button', d).onclick = () => d.close();
-  const off = id ? null : on('eye', () => { if (eye.pic) $('img', d).src = jpeg(eye.pic); });
-  d.onclose = () => { off?.(); d.remove(); };
+  const box = $('div', d), img = $('img', d), pad = $('.pad', d); let near = false, tap = 0;
+  const spot = (e) => { const r = img.getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v)); return side ? { x: k((e.clientY - r.top) / r.height), y: k((r.right - e.clientX) / r.width) } : { x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height) }; };
+  const offs = id ? [] : [on('eye', () => { if (eye.pic) img.src = jpeg(eye.pic); }), on('hand', () => point(d)), on('grip', () => grab(false))];
+  async function grab(yes) {
+    if (yes && !await hold()) return;
+    d.classList.toggle('steer', yes); $('[data-b=mouse]', d).setAttribute('aria-pressed', yes);
+    if (yes) { near = false; d.classList.remove('near'); reach(touch); fingers(box, { spot }); fingers(pad, { side: () => side, size: () => 420 }); point(d); }
+    else for (const el of [box, pad]) el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
+  }
+  d.onclick = async (e) => {
+    const b = e.target.closest('[data-b]')?.dataset.b;
+    if (b === 'x') d.close();
+    else if (b === 'mouse') grab(!d.classList.contains('steer'));
+    else if (b === 'keys') { d.close(); main?.('keys'); }
+  };
+  d.onclose = () => { offs.forEach((x) => x()); d.remove(); };
   box.onclick = (e) => {
+    if (d.classList.contains('steer')) return;
     if (e.timeStamp - tap > 320) { tap = e.timeStamp; return; }
     tap = 0; near = !near;
-    const r = $('img', d).getBoundingClientRect(), side = d.classList.contains('side'), x = side ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width, y = side ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height;
+    const { x, y } = spot(e);
     d.classList.toggle('near', near);
     if (near) box.scrollTo(x * box.scrollWidth - box.clientWidth / 2, y * box.scrollHeight - box.clientHeight / 2);
   };
+}
+/** Puts the drawn pointer where it is on the computer. */
+function point(root) {
+  const lens = $('.lens', root), c = $('.pc-cur', root); if (!lens || !c) return;
+  lens.style.setProperty('--x', cur.x); lens.style.setProperty('--y', cur.y);
+  if (cur.press && cur.press !== +c.dataset.press) { c.dataset.press = cur.press; c.getAnimations().forEach((a) => a.cancel()); c.animate([{ scale: 1 }, { scale: .72 }, { scale: 1 }], 260); }
 }
 
 const how = () => sheet('Увімкни на комп’ютері', (b) => {
@@ -159,16 +193,29 @@ const how = () => sheet('Увімкни на комп’ютері', (b) => {
 export const pcTab = { mount(main) {
   mounted += 1; pulsed = 0;
   main.innerHTML = `<div class="pcs"><header><h1>Мій ПК</h1><button type="button" class="pc-who" data-f="which" hidden></button><button type="button" class="round" data-f="screen" aria-label="Показати екран наживо" hidden>${icon('monitor', 21)}</button></header>
-    <section class="pc-live" hidden><button type="button" class="pc-pic" data-f="big" aria-label="Екран на весь телефон"><img alt="Екран комп’ютера зараз" hidden><span></span><small><i></i>наживо</small>${icon('maximize-2', 20)}</button><button type="button" class="round" data-f="live"></button></section>
+    <section class="pc-live" hidden><button type="button" class="pc-pic" data-f="big" aria-label="Екран на весь телефон"><b class="lens"><img alt="Екран комп’ютера зараз" hidden>${ARROW}</b><span></span><small><i></i>наживо</small>${icon('maximize-2', 20)}</button><button type="button" class="round" data-f="live"></button></section>
+    <div class="pc-tools" role="group" aria-label="Керувати самостійно" hidden>${TOOLS.map(([k, i, t]) => `<button type="button" data-f="tool" data-k="${k}" aria-pressed="false">${icon(i, 21)}<span>${t}</span></button>`).join('')}</div>
+    <section class="pc-hand" hidden></section>
     <div class="feed" aria-live="polite"></div>
     <form class="line" hidden><input aria-label="Що зробити на ПК" placeholder="Що зробити на ПК?" autocomplete="off" enterkeyhint="send" maxlength="2000"><button type="button" class="round" data-f="mic" aria-label="Сказати голосом">${icon('mic', 20)}</button><button class="go" aria-label="Надіслати"></button></form></div>`;
   const feed = $('.feed', main), form = $('form', main), input = $('input', form), go = $('.go', form), who = $('.pc-who', main);
   let stick = true, alive = true, rec = null, ready = false;
-  const drawn = new WeakMap(), scene = $('.pc-live', main), img = $('img', scene);
+  const drawn = new WeakMap(), scene = $('.pc-live', main), img = $('img', scene), tools = $('.pc-tools', main), hand = $('.pc-hand', main); let tool = '';
+  /** Under the picture is either the talk or one of the panels of the person's own hand. */
+  async function take(k) {
+    if (k === tool) k = '';
+    if (k && !await hold()) return;
+    if (!alive) return;
+    if (k === 'lock') { reach(touch); return lockIt(pc()?.name || 'ПК'); }
+    tool = k; main.firstChild.classList.toggle('by-hand', !!k); hand.hidden = !k; scene.classList.toggle('near', k === 'mouse');
+    for (const b of tools.children) b.setAttribute('aria-pressed', b.dataset.k === k);
+    if (k) { reach(touch); hand.onclick = hand.onpointerdown = null; ({ mouse, keys, sound })[k](hand, { size: () => scene.clientWidth * 1.3 }); point(scene); }
+  }
   /** The live picture above the talk. */
   function see() {
     const c = pc(), show = !!(c?.online && c.allowed && pref('pcLive') && !main.querySelector('.pc-wall')), p = eye.pic?.pc === far?.pc ? eye.pic : null, late = eye.ctl && Date.now() - eye.began > 12000;
     if (show) gaze(); else blink();
+    tools.hidden = !show || !ready; if (tool && tools.hidden) take('');
     scene.hidden = !show; if (!show) return;
     img.hidden = !p; if (p && img.dataset.id !== p.id) { img.dataset.id = p.id; img.src = jpeg(p); }
     const fresh = !!p && p.got > eye.began && !eye.note; scene.classList.toggle('on', fresh);
@@ -182,7 +229,7 @@ export const pcTab = { mount(main) {
   function draw() {
     if (!alive) return;
     const c = pc(), off = c && !c.online;
-    who.hidden = !c; $('[data-f=screen]', main).hidden = !c?.online || !c.allowed || pref('pcLive'); see();
+    who.hidden = !c; $('[data-f=screen]', main).hidden = !c?.online || !c.allowed || pref('pcLive'); ready = !!(c?.online && c.allowed); see();
     if (c) who.innerHTML = `<i class="${c.online ? 'on' : ''}"></i><span>${esc(c.name)}</span>${list.length > 1 ? icon('chevron-down', 15) : ''}`;
     if (!session.ready) return wall('q', 'Хвилинку', 'Перевіряю акаунт');
     if (!session.signed) return wall('out', 'Керуй ПК звідси', 'Телефон і комп’ютер знаходять одне одного через твій акаунт. Створи його або увійди.', btn('Створити акаунт або увійти', 'user-round', 'data-go="account"', true));
@@ -225,7 +272,8 @@ export const pcTab = { mount(main) {
     const f = b.dataset.f, id = b.closest('[data-id]')?.dataset.id.slice(1), s = far?.says.find((x) => x.id === id);
     if (f === 'how') how();
     else if (f === 'screen' || f === 'live') { setPref('pcLive', f === 'screen'); draw(); }
-    else if (f === 'big') zoom();
+    else if (f === 'tool') take(b.dataset.k);
+    else if (f === 'big') zoom('', (k) => { if (tool !== k) take(k); });
     else if (f === 'idea') { const n = +b.dataset.n; send(IDEAS[n][0]); }
     else if (f === 'zoom') zoom(id);
     else if (f === 'pick') { if (!working()) send(s.choice.options[+b.dataset.i]); }
@@ -243,9 +291,9 @@ export const pcTab = { mount(main) {
       box.onclick = async (ev) => { const x = ev.target.closest('[data-id]')?.dataset.id; if (!x) return; close(); if (x !== far.pc) { blink(); eye.pic = null; await choose(x); feed.innerHTML = ''; } pulsed = 0; draw(); beat(); };
     });
   };
-  const offs = [on('eye', see), on('far', draw), on('session', () => { draw(); beat(); })], slow = setInterval(() => (working() ? draw() : see()), 5000);
+  const offs = [on('eye', see), on('hand', () => point(scene)), on('grip', () => take('')), on('far', draw), on('session', () => { draw(); beat(); })], slow = setInterval(() => (working() ? draw() : see()), 5000);
   if (!session.signed) { list = null; far = null; }
   draw(); beat();
-  return () => { alive = false; mounted -= 1; blink(); rec?.cancel(); clearInterval(slow); offs.forEach((x) => x()); main.onclick = null; };
+  return () => { alive = false; mounted -= 1; blink(); reach(null); rec?.cancel(); clearInterval(slow); offs.forEach((x) => x()); main.onclick = null; };
 } };
 on('session', () => { if (session.ready && !session.signed) { list = null; far = null; } });

@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from . import usage
 from . import __version__, updates
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
-from .accounts.far import Desk, screen_glance, screen_jpeg
+from .accounts.far import Desk, by_hand, screen_glance, screen_jpeg
 from .accounts.store import AccountError
 from .accounts.local_data import LocalData, local_router
 from .chatstore import ChatStore, chats_router
@@ -298,7 +298,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         run = await state["desk"]["start"](model, [*manner, *past, {"role": "user", "content": text}])
         return state["runs"][run["id"]]
 
-    accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg, screen_glance)
+    accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg, screen_glance, by_hand)
     app.include_router(local_router(LocalData(lambda: app.state.agent, scenarios.service)))
     app.include_router(chats_router(cfg.data_dir))
     if ui_dir is not None and ui_dir.is_dir():

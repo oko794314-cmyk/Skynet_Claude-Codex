@@ -182,6 +182,36 @@ def test_phone_runs_the_computer() -> None:
             await asyncio.sleep(.1)
         assert far.watch and far.watch.done()
 
+        # the person's own hand: in order, an old touch is thrown away, the answer of the computer comes with the picture
+        acts: list[Any] = []
+        far.desk.hand = lambda got: acts.extend(got) or ("Відмовлено" if got[0]["k"] == "lock" else "")  # type: ignore[union-attr,func-returns-value]
+        for n in range(4):
+            await phone.go("POST", "far/tell", {"pc": me, "do": "hand", "acts": [{"k": "key", "t": str(n)}]})
+        for _ in range(40):
+            if len(acts) == 4:
+                break
+            await asyncio.sleep(.05)
+        assert [x["t"] for x in acts] == ["0", "1", "2", "3"]
+        await phone.go("POST", "far/tell", {"pc": me, "do": "hand", "acts": [{"k": "lock"}]})
+        for _ in range(60):
+            pic = await phone.go("POST", "far/screen", {"pc": me})
+            if pic.get("note"):
+                break
+            await asyncio.sleep(.05)
+        assert pic["note"] == "Відмовлено" and pic["jpeg"]
+        at = far._at(pc.fire, "ask")
+        late = pc.fire.keys.seal({"id": "late", "do": "hand", "acts": [{"k": "key", "t": "late"}], "at": pc.fire.now() - 30}, at, True)
+        await far._take(pc.fire, "9", late)
+        assert "запізнився" in (far.note or "запізнився") and acts[-1] == {"k": "lock"}
+        far.desk.glance = lambda: 1 / 0  # type: ignore[union-attr,assignment,return-value]
+        far.tell("")
+        for _ in range(60):
+            pic = await phone.go("POST", "far/screen", {"pc": me})
+            if pic.get("dark"):
+                break
+            await asyncio.sleep(.05)
+        assert pic["dark"] and "jpeg" not in pic
+
         # money: «yes» from the phone is not enough, «stop» works
         await phone.go("POST", "far/tell", {"pc": me, "do": "task", "text": "оплати"})
         say = await hear(lambda s: s.get("approval"))
