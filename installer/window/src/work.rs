@@ -203,6 +203,50 @@ fn is_empty(dir: &Path) -> bool {
     fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true)
 }
 
+/// The person's files that live inside the program's folder.
+const THEIRS: [&str; 2] = ["core/.env", "core/mcp_servers.json"];
+
+/// Takes them along when the program moves to another folder. What is already there is not overwritten.
+pub fn carry(old: &Path, new: &Path) -> io::Result<()> {
+    for name in THEIRS {
+        let (from, to) = (old.join(name), new.join(name));
+        if from.is_file() && !to.exists() {
+            fs::create_dir_all(new.join("core"))?;
+            fs::copy(from, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Where one folder is to the other. Windows does not tell small and capital letters apart, and one folder may have
+/// several spellings, so both are resolved first: removing the «old» one must never remove the new one.
+#[derive(Debug, PartialEq)]
+pub enum Place {
+    Same,
+    Inside,
+    Apart,
+}
+
+pub fn place_of(a: &Path, b: &Path) -> Place {
+    // a folder that does not exist yet: resolve the part that does
+    let real = |p: &Path| -> Vec<String> {
+        let found = p.ancestors().find_map(|up| fs::canonicalize(up).ok().map(|c| (c, up)));
+        let full = match found {
+            Some((c, up)) => c.join(p.strip_prefix(up).unwrap_or(Path::new(""))),
+            None => p.to_path_buf(),
+        };
+        full.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).filter(|c| !c.is_empty()).collect()
+    };
+    let (a, b) = (real(a), real(b));
+    if a == b {
+        Place::Same
+    } else if a.starts_with(&b) || b.starts_with(&a) {
+        Place::Inside
+    } else {
+        Place::Apart
+    }
+}
+
 /// May we install here? A full folder that is not our program is refused.
 pub fn check_folder(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() || dir.components().any(|c| c == Component::ParentDir) {
@@ -314,6 +358,23 @@ mod tests {
         p.cancel.store(true, Ordering::Relaxed);
         assert!(unpack(&s, &index(&s).unwrap(), &d.join("app"), &p).is_err());
         assert!(!d.join("app/.new").exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn moving_takes_the_keys_and_never_confuses_folders() {
+        let d = temp("move");
+        put(&d, "old/core/.env", "KEY");
+        put(&d, "old/core/mcp_servers.json", "old");
+        put(&d, "new/core/mcp_servers.json", "new");
+        carry(&d.join("old"), &d.join("new")).unwrap();
+        let read = |n: &str| fs::read_to_string(d.join(n)).unwrap();
+        assert_eq!((read("new/core/.env"), read("new/core/mcp_servers.json")), ("KEY".into(), "new".into()));
+        assert_eq!(place_of(&d.join("old"), &d.join("new")), Place::Apart);
+        assert_eq!(place_of(&d.join("old"), &d.join("new/../old")), Place::Same);
+        assert_eq!(place_of(&d.join("old"), &d.join("OLD")), Place::Same);
+        assert_eq!(place_of(&d.join("old"), &d.join("old/core/Skynet")), Place::Inside);
+        assert_eq!(place_of(&d.join("old/x"), &d.join("old")), Place::Inside);
         fs::remove_dir_all(d).unwrap();
     }
 
