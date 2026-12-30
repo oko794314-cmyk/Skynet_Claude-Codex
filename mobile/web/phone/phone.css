@@ -89,7 +89,7 @@ html.phone,html.phone body{overscroll-behavior:none;user-select:none;-webkit-use
 .df-ring circle.t{stroke:var(--p);stroke-linecap:round;stroke-dasharray:100}
 @keyframes df-drain{to{stroke-dashoffset:100}}
 .df-ring>span{flex:1;min-width:0;display:grid;gap:2px}.df-ring small{color:var(--dim);font-size:13px}.df-ring>.ic{color:var(--dim)}
-.df .ph{margin-bottom:0}.df-ring .code{padding:0;background:none;font-size:27px;line-height:1.15;letter-spacing:.12em;color:var(--ink);font-variant-numeric:tabular-nums}.df-ring .code.new{animation:df-new .5s var(--ease)}
+.df .ph{margin-bottom:0}.df-ring .code{padding:0;border:0;background:none;font-size:27px;line-height:1.15;letter-spacing:.12em;color:var(--ink);font-variant-numeric:tabular-nums}.df-ring .code.new{animation:df-new .5s var(--ease)}
 @keyframes df-new{from{opacity:0;filter:blur(8px);translate:0 8px}}
 .df-ring.shut circle.t{stroke:var(--l)}
 .df-state{display:flex;align-items:center;gap:16px;padding:6px 2px}.df-state>i{flex:none;width:64px;height:64px;border-radius:24px;display:grid;place-items:center;color:#16240f;background:linear-gradient(180deg,#c2e2b4,#8fbd80);box-shadow:0 12px 30px #0006;animation:df-in .7s var(--jelly)}

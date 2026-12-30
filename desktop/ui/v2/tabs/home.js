@@ -1,11 +1,12 @@
 // Home: clock, command line, apps and two columns of widgets the person arranges.
 import { appIcon } from '../core/appicon.js';
-import { $, $$, icon, esc, on, emit, store, toast, sheet, uid, clamp, calm, shrinkImage } from '../core/lib.js';
+import { $, $$, icon, esc, on, emit, store, toast, uid, clamp, calm, shrinkImage } from '../core/lib.js';
 import { needRoom, pin } from '../core/shell.js';
 import { SCENES, scene, setScene, restoreScene } from '../core/scene.js';
 import { evening } from '../core/sound.js';
 import { host } from '../core/host.js';
 import { apps } from '../core/apps.js';
+import { addApp } from './add-app.js';
 import { WIDGETS } from './home-widgets.js';
 import { drawClock } from './home-clock.js';
 import { mountLine } from './home-line.js';
@@ -77,7 +78,7 @@ export function mount(main) {
   function drawApps() {
     appBox.hidden = !st.apps;
     const tile = (a) => `<i>${appIcon(a.core?.split(':').pop() || a.n, a.i, 24)}</i><span>${esc(a.n)}</span>`;
-    appBox.innerHTML = apps.all().slice(0, 6).map((a) => `<div data-id="${a.id}">${!host.real && a.url ? `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener">${tile(a)}</a>` : `<button type="button" class="app">${tile(a)}</button>`}<button type="button" class="kill" aria-label="Прибрати ${esc(a.n)}">${icon('x', 14, 2.4)}</button></div>`).join('') + `<div><button type="button" class="app" data-add><i>${icon('plus', 24)}</i><span>Додати</span></button></div>`;
+    appBox.innerHTML = apps.row(15).map((a) => `<div data-id="${a.id}">${!host.real && a.url ? `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener">${tile(a)}</a>` : `<button type="button" class="app">${tile(a)}</button>`}<button type="button" class="kill" aria-label="Прибрати ${esc(a.n)}">${icon('x', 14, 2.4)}</button></div>`).join('') + `<div><button type="button" class="app" data-add><i>${icon('plus', 24)}</i><span>Додати</span></button></div>`;
     line?.redraw();
   }
   appBox.onclick = (e) => {
@@ -88,28 +89,6 @@ export function mount(main) {
     if (editing) { e.preventDefault(); return; }
     if (e.target.closest('.app')) setTimeout(() => apps.open(a)); // after the link itself has been followed
   };
-  function addApp() {
-    sheet('Додати програму', async (b, close) => {
-      if (host.real) {
-        b.innerHTML = '<input class="field" type="search" aria-label="Пошук програми" placeholder="Знайти програму"><div class="found">Шукаю програми</div>';
-        try {
-          const all = await apps.installed(), box = $('.found', b), inp = $('input', b);
-          const draw = () => { const q = inp.value.toLowerCase(), hit = all.filter((x) => x.name.toLowerCase().includes(q)).slice(0, 40); box.innerHTML = hit.map((x) => `<button type="button" class="pick" data-id="${esc(x.id)}">${icon('app-window', 20)}<span>${esc(x.name)}</span></button>`).join('') || 'Такої програми немає'; };
-          inp.oninput = draw; draw(); inp.focus();
-          box.onclick = (e) => { const x = all.find((y) => y.id === e.target.closest('[data-id]')?.dataset.id); if (x) { apps.add({ n: x.name, id: x.id }); close(); } };
-        } catch (e) { $('.found', b).textContent = e.message; }
-        return;
-      }
-      b.innerHTML = '<form><input class="field" name="n" maxlength="20" required aria-label="Назва" placeholder="Назва, наприклад YouTube"><input class="field" name="u" inputmode="url" required aria-label="Адреса сайту" placeholder="youtube.com"><button class="btn main">Додати</button></form><p class="sub2">На ноутбуці тут буде список усіх твоїх програм.</p>';
-      $('form', b).onsubmit = (e) => {
-        e.preventDefault();
-        let u; try { u = new URL(/^https?:\/\//i.test(e.target.u.value) ? e.target.u.value.trim() : `https://${e.target.u.value.trim()}`); } catch { /* checked below */ }
-        if (!u || !u.hostname.includes('.')) return toast('Перевір адресу сайту');
-        apps.add({ n: e.target.n.value.trim(), url: u.href }); close();
-      };
-    });
-  }
-
   /* ---------- editing ---------- */
   const panel = document.createElement('aside');
   panel.className = 'palette'; panel.setAttribute('aria-label', 'Налаштування Головної');
@@ -122,7 +101,7 @@ export function mount(main) {
       <hr><h3>Годинник</h3><div class="seg">${Object.entries(FACES).map(([k, n]) => `<button type="button" data-face="${k}" aria-pressed="${st.face === k}">${n}</button>`).join('')}</div>
       <h3>Фон</h3><div class="scenes">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-scene="${k}" aria-pressed="${scene.name === k}" style="background-image:url('scenes/${k}.svg')"><span>${s[0]}</span></button>`).join('')}<button type="button" data-scene="photo" aria-pressed="${scene.name === 'photo'}" ${scene.photo ? `style="background-image:url('${scene.photo}')"` : ''}>${icon('image-plus', 20)}<span>Своє фото</span></button></div>
       <hr>${[['apps', 'Програми внизу', st.apps], ['seconds', 'Секунди на годиннику', st.seconds], ['motion', 'Рух на фоні', scene.motion]].map(([k, n, v]) => `<label class="row"><span>${n}</span><input type="checkbox" class="tog" data-tog="${k}" ${v ? 'checked' : ''}></label>`).join('')}
-      ${e ? `<div class="row"><span>Щовечора: ${[e.volume != null && `гучність ${e.volume}`, e.warmth != null && `тепло ${e.warmth}`].filter(Boolean).join(', ')}</span><button type="button" class="round" data-p="noevening" aria-label="Прибрати вечірнє правило">${icon('x', 18, 2)}</button></div>` : ''}
+      ${e ? `<div class="row"><span>Щовечора о ${evening.at}: ${[e.volume != null && `гучність ${e.volume}`, e.warmth != null && `тепло ${e.warmth}`].filter(Boolean).join(', ')}</span><button type="button" class="round" data-p="noevening" aria-label="Прибрати вечірнє правило">${icon('x', 18, 2)}</button></div>` : ''}
       <button type="button" class="reset" data-p="reset">${icon('rotate-ccw', 17)}Повернути як було спочатку</button></div>
       <footer><button type="button" class="btn" data-p="cancel">Скасувати</button><button type="button" class="btn main" data-p="done">Готово</button></footer>`;
     $('.scroll', panel).scrollTop = top;

@@ -684,9 +684,12 @@ class Agent:
             if before:
                 vault.add_lesson(before, text, cfg)
         goal = runguard.goal_of(text, self.history) if follow else text
-        talk = hello or (not follow and runguard.is_talk(text))
+        show = not hello and runguard.wants_showing(goal)
+        howto = not hello and not show and runguard.wants_howto(goal)
+        talk = hello or (not follow and not show and not howto and runguard.is_talk(text))
         act = runguard.wants_action(goal)
-        screen_open = not talk and runguard.needs_screen(goal, self.history)
+        screen_open = not talk and (show or howto or runguard.needs_screen(goal, self.history))
+        can_show = bool(sent) or screen.IS_WIN  # marks need a photo or the Windows screen
         screen.new_run()
         now = datetime.now()  # in the message, not the system prompt: a stable prompt keeps the local model's cache
         note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M}]" + ("" if hello else await open_windows_note() + appctl.window_note())
@@ -721,6 +724,16 @@ class Agent:
         if fresh:
             note += (f"\n[Питання про свіжі дані: твоя пам'ять застаріла. Спершу web_search (рік {now.year}), "
                      "відповідай тільки з результатів]")
+        if show and can_show:
+            note += ("\n[Людина просить ПОКАЗАТИ місце. Самих слів мало: клич show_picture з marks (по одній мітці з note на крок, по порядку). "
+                     + ("Вона надіслала фото: source=photo, box з фото" if sent else
+                        ("Мова про фото, надіслане раніше: source=photo. Інакше " if self.photos else "")
+                        + "екран: ui_elements потрібного вікна, тоді source=screen. Потрібного не видно: спершу сам відкрий програму, налаштування чи сторінку")
+                     + ". Питають про сам SkyNet: відкрий місце через app_control open_tab. За людину кнопку не натискай]")
+        elif howto and can_show:
+            note += ("\n[Питають, як щось зробити в програмі. " + ("Це видно на фото: покажи show_picture source=photo з мітками" if sent else
+                     "Програма серед відкритих вікон: ui_elements, тоді show_picture source=screen з мітками кроків, і коротко словами")
+                     + ". Немає її: поясни словами й запропонуй відкрити та показати. За людину не натискай]")
         if runguard.wants_message(goal) and "p_mail" not in plugs.match(goal):
             note += ("\n[Повідомлення людині: message_draft (відкриє чат і набере), звір на екрані, що чат саме той, "
                      "тоді message_send. Кільком людям: спершу message_batch (одне підтвердження на всіх), далі по черзі "
@@ -759,7 +772,7 @@ class Agent:
         self._limit_photos()
         self.rec.user(text + note)
         model = self.model_factory(cfg)
-        groups = pick_groups(goal, self.history) | ({"show"} if sent else set())
+        groups = pick_groups(goal, self.history) | ({"show"} if sent or show or howto else set()) | ({"app"} if appctl.CONTEXT.get("talk") else set())
         name, level = cfg["chat_model"], cfg.get("chat_thinking") or None
         pilot = sky.Pilot(cfg) if llm.is_sky(name) or llm.is_sky(cfg.get("task_model", "")) else None
         self.pilot = pilot
@@ -767,6 +780,7 @@ class Agent:
         switched = False
         seen: dict[str, int] = {}
         captures = idle_looks = nudges = 0
+        reminded = False
         overflow_retry = False
         net_retries = 0
         empty_retry = False
@@ -818,7 +832,9 @@ class Agent:
             warn = state.warning()  # a doubtful result: the answer is held back until the warning is in front of it
             open_plan = plan_tool.unfinished(ctx.extra.get("plan", []))
             # words instead of work are not shown: the model is sent back to the task first
-            nudge = nudges < 2 and bool(open_plan or (act and not nudges and not self.used_tools))
+            unshown = (show and can_show and not reminded and not (sent and name in self.blind)
+                       and not any(n in ("show_picture", "show_on_screen", "app_control") and ok for n, _, ok in self.did))
+            nudge = nudges < 2 and bool(open_plan or unshown or (act and not nudges and not self.used_tools))
             hold = fresh and not searched  # an answer from memory to a question about now must not reach the person
             try:
                 async with asyncio.timeout(max(1.0, self._deadline - time.monotonic())):
@@ -911,6 +927,10 @@ class Agent:
             if nudge and not turn.calls:
                 nudges += 1
                 left = ("Не зроблено: " + "; ".join(open_plan) + ". " if open_plan else "")
+                if unshown:
+                    reminded = True
+                    left += ("Людина просила показати місце, а ти відповів лише словами: клич show_picture з мітками. "
+                             "Місця справді не видно або треба щось уточнити: так і скажи. ")
                 self.history += [{"role": "assistant", "text": turn.text, "calls": [], "raw": turn.raw,
                                   "provider": llm.split_model(name)[0]},
                                  {"role": "user", "auto": True, "text": f"[Перевірка ядра: людина ще не бачила цієї відповіді. {left}"

@@ -111,7 +111,7 @@
 
 | Інструмент | Що робить | Рівень | Ліміт |
 |---|---|---|---|
-| `app_control` | Керувати самим застосунком SkyNet: state (що відкрито), open_tab, color, scene (фон), timer, quiet (тиша), run_scenario, widget_add, widget_remove, widgets (Головна); нотатки людини: note_write, note_read, note_list. | 🟢 | 15 с |
+| `app_control` | Керувати самим застосунком SkyNet: state (що відкрито), open_tab, color, scene (фон), timer, quiet (тиша), run_scenario, widget_add, widget_remove, widgets (Головна), talk_start, talk_end (голосова розмова), chat_new, chat_open, chat_rename; нотатки людини: note_write, note_read, note_list. | 🟢 | 15 с |
 | `app_settings` | Будь-яке налаштування вікна SkyNet: list (query: знайти назву й можливі значення), set (items), undo (повернути, як було до останньої зміни). Дозволи, теки, ключі, акаунт і чи показувати острівець міняє лише людина: про острівець поясни, де це. | 🟢 | 15 с |
 | `app_mode` | Режими SkyNet (Робота, Гра, Чіл, Ніч, Навчання, Кіно…): on (name) увімкнути, off вимкнути, list, save (name і що змінити) створити чи налаштувати. | 🟢 | 15 с |
 

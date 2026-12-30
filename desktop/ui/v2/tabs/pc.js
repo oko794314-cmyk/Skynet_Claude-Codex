@@ -1,8 +1,9 @@
 // «Комп’ютер»: apps as bubbles, a swipe that tidies the desktop.
 import { appIcon } from '../core/appicon.js';
-import { $, $$, icon, esc, store, uid, toast, on, clamp, calm, plural, sheet } from '../core/lib.js';
-import { head, btn, mascot, choose, ask } from '../core/page.js';
+import { $, $$, icon, esc, store, toast, on, clamp, calm, plural, sheet } from '../core/lib.js';
+import { head, btn, mascot, choose } from '../core/page.js';
 import { apps } from '../core/apps.js';
+import { addApp } from './add-app.js';
 import { run } from '../core/actions.js';
 import { log } from '../core/log.js';
 import { host, api } from '../core/host.js';
@@ -29,17 +30,12 @@ export const appsTab = { mount(main) {
       <div class="bubbles ${o ? 'opened' : ''}" style="height:${H}px">${o ? `<div class="hub" style="--s:${Math.min(170, W * .36)}px">${appIcon(o.a.core?.split(':').pop() || o.a.n, o.a.i, 40)}<b>${esc(o.a.n)}</b></div>${[['open', 'play', 'Відкрити'], ['pin', 'pin', pins().includes(o.a.id) ? 'Відкріпити' : 'Закріпити'], ['time', 'trophy', `${o.a.count} ${plural(o.a.count, 'раз', 'рази', 'разів')}`], ['mode', 'sliders-horizontal', 'У режим'], ['key', 'keyboard', 'Фраза'], ['rm', 'trash-2', 'Прибрати']].map(([k, i, n], j) => `<button type="button" class="sat ${j ? '' : 'go'}" data-s="${k}" style="--x:${Math.cos(j / 6 * 6.283 - 1.571) * Math.min(190, W * .34)}px;--y:${Math.sin(j / 6 * 6.283 - 1.571) * Math.min(190, W * .34)}px">${icon(i, 22)}<span>${n}</span></button>`).join('')}<button type="button" class="chip back" data-p="back">${icon('arrow-left', 16)}Назад</button>`
       : placed.map((p, i) => `<button type="button" class="bubble ${i ? '' : 'fav'}" data-a="${p.a.id}" style="--s:${p.size}px;--x:${p.x}px;--y:${p.y}px;animation-delay:-${i * .7}s;--i:${i}">${appIcon(p.a.core?.split(':').pop() || p.a.n, p.a.i, p.size > 100 ? 34 : 24)}<span>${esc(p.a.n)}</span></button>`).join('')}</div></div>`;
   }
-  async function add() {
-    if (host.real) { try { const all = await apps.installed(); choose('Додати програму', all.slice(0, 300).map((x) => ({ id: x.id, name: x.name, icon: 'app-window' })), (id) => { apps.add({ n: all.find((x) => x.id === id).name, id }); draw(); }); } catch (e) { toast(e.message); } return; }
-    const n = await ask('Адреса сайту', '', 'youtube.com'); if (!n) return;
-    try { const u = new URL(/^https?:/.test(n) ? n : `https://${n}`); if (!u.hostname.includes('.')) throw new Error(); apps.add({ n: u.hostname.replace(/^www\./, '').split('.')[0].replace(/^./, (c) => c.toUpperCase()), url: u.href }); draw(); } catch { toast('Перевір адресу сайту'); }
-  }
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const a = apps.all().find((x) => x.id === (b.dataset.a || open));
     if (b.dataset.a) { open = b.dataset.a; draw(); }
     else if (b.dataset.p === 'back') { open = null; draw(); }
-    else if (b.dataset.p === 'add') add();
+    else if (b.dataset.p === 'add') addApp(() => main.isConnected && draw());
     else if (b.dataset.p === 'pins') sheet('Свої програми', (s) => { const paint = () => { s.innerHTML = `<p class="muted">Закріплені відкриваються разом у режимі «Своя».</p>${apps.all().map((x) => `<button type="button" class="pick" data-id="${esc(x.id)}" aria-pressed="${pins().includes(x.id)}">${icon(x.i, 20)}<span>${esc(x.n)}</span>${pins().includes(x.id) ? icon('check', 18) : ''}</button>`).join('')}`; }; s.onclick = (ev) => { const id = ev.target.closest('[data-id]')?.dataset.id; if (!id) return; const l = pins(); store.set('pins', l.includes(id) ? l.filter((x) => x !== id) : [...l, id]); paint(); }; paint(); });
     else if (b.dataset.s === 'open') { run({ kind: 'app', value: a.id }); draw(); }
     else if (b.dataset.s === 'pin') { const p = pins(); store.set('pins', p.includes(a.id) ? p.filter((x) => x !== a.id) : [...p, a.id]); toast(p.includes(a.id) ? `${a.n} відкріплено` : `${a.n} закріплено: відкривається в режимі «Своя»`); draw(); }
