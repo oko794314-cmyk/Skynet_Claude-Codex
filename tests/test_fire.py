@@ -436,6 +436,66 @@ def test_full_account_is_told_so() -> None:
     run(go())
 
 
+@emulator
+def test_pro_is_one_device_without_sync() -> None:
+    async def go() -> None:
+        pc, email, _ = await newcomer()
+        acc, fire = pc.state["fire"]["acc"], pc.fire
+        async with httpx.AsyncClient(trust_env=False, headers={"Authorization": "Bearer owner"}) as http:
+            await http.put(f"{BASE}/a/{acc}/info.json", params={"ns": NS}, json={"plan": "Про", "until": 9e12})
+        me = await pc.go("GET", "me")
+        assert me["max_devices"] == 1 and me["plan"]["title"] == "Про" and not me["admin"]
+        item = {"kind": "note", "id": "a", "data": {"t": 1}, "base": 0}
+        assert (await pc.go("POST", "sync", {"items": [item]}, ok=False))["code"] == "plan"
+        second = Pc("Другий")
+        held = await second.go("POST", "login", {"email": email, "password": PASSWORD})
+        ask = await asked(pc)
+        assert (await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]}, ok=False))["code"] == "device_limit"
+        assert (await pc.go("POST", "invite", {}, ok=False))["code"] == "device_limit"
+        # and past the program the rules say the same
+        if not isinstance(fire, Fire):  # the phone's own client runs in Node; the rules are asked through a computer
+            return
+        mine = pc.state["fire"]
+        now = {".sv": "timestamp"}
+        for method, path, body in (("PUT", f"a/{acc}/devices/2", {"uid": "abcdefgh", "name": "x", "kind": "pc", "at": now}),
+                                   ("PUT", f"a/{acc}/info/plan", "Ультра"), ("PUT", "admins/" + acc, True), ("GET", "who", None),
+                                   ("PATCH", f"a/{acc}", {"items/" + "a" * 40: {"rev": 1, "size": 3, "d": "abc"}, "last": "a" * 40, "used": 3, "live/rev": 1})):
+            with pytest.raises(Denied):
+                await fire.db(method, path, mine, body)
+        assert (await pc.go("POST", "tariff", {"plan": "Ультра"}, ok=False))["code"] == "denied"
+    run(go())
+
+
+@emulator
+def test_admin_switches_own_tariff_and_blocks_others() -> None:
+    async def go() -> None:
+        boss, _, _ = await newcomer("Мій ПК")
+        acc = boss.state["fire"]["acc"]
+        other, mail, _ = await newcomer()
+        theirs = other.state["fire"]["acc"]
+        async with httpx.AsyncClient(trust_env=False, headers={"Authorization": "Bearer owner"}) as http:
+            assert (await http.put(f"{BASE}/admins/{acc}.json", params={"ns": NS}, json=True)).status_code == 200
+        assert (await boss.go("GET", "me"))["admin"]
+        for plan, seats in (("Про", 1), ("Макс", 3), ("Ультра", 3)):
+            me = await boss.go("POST", "tariff", {"plan": plan})
+            assert me["plan"]["title"] == plan and me["plan"]["active"] and me["max_devices"] == seats
+        assert not (await boss.go("POST", "tariff", {"plan": ""}))["plan"]["active"]
+        # the admin's own page signs in as the person, not as a device
+        address = (await boss.go("GET", "me"))["email"]
+        async with httpx.AsyncClient(trust_env=False) as http:
+            token = (await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword", params={"key": "k"}, json={"email": address, "password": PASSWORD, "returnSecureToken": True})).json()["idToken"]
+            look, url = {"ns": NS, "auth": token}, f"{BASE}/a/{theirs}"
+            assert (await http.get(f"{BASE}/who.json", params=look)).json()[theirs]["email"] == mail
+            assert len(table((await http.get(f"{url}/devices.json", params=look)).json())) == 1
+            assert (await http.get(f"{url}/profile.json", params=look)).status_code == 401
+            assert (await http.patch(f"{url}/info.json", params=look, json={"frozen": True})).status_code == 200
+            assert (await other.go("GET", "me", ok=False))["code"] == "frozen"
+            assert (await http.patch(f"{url}/info.json", params=look, json={"frozen": False})).status_code == 200
+            assert (await http.delete(f"{url}/devices/1.json", params=look)).status_code == 200
+        assert (await other.go("GET", "me", ok=False))["code"] == "signed_out"
+    run(go())
+
+
 def test_code_is_the_same_as_on_the_phone_page() -> None:
     """The value is made by `rolling` in web/fire.js; a change on one side only would lock people out."""
     assert rolling("a" * 40, 59934393) == "7QCJ4"

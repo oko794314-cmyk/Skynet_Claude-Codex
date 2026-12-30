@@ -15,6 +15,8 @@ import { say, hush, listen, reader } from '../core/voice.js';
 import { composer } from './composer.js';
 import { card, question, told, view } from './cards.js';
 import { pref } from '../core/prefs.js';
+import { session } from '../core/session.js';
+import { tier, TASKS } from './plans.js';
 import { write, flat, act as inText } from './rich.js';
 import { take, attached, fill, step as toStep, zoom } from './pictures.js';
 
@@ -92,6 +94,15 @@ async function answer(chat, text) {
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
   const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); if (msg.choice) emit('choice', { chat: chat.id, ...msg.choice }); nameIt(chat, msg); };
+  // The month's tasks of «Про» and «Макс». Counted on this device only.
+  const most = TASKS[tier()];
+  if (most) {
+    const month = new Date().toISOString().slice(0, 7), key = `tasks-month:${session.me.id}`;
+    let used = store.get(key, {});
+    if (used.month !== month) used = { month, n: 0 };
+    if (used.n >= most) { msg.text = `У тарифі «${tier()}» ${most} завдань на місяць, і вони закінчились. Нові будуть з 1 числа, або обери вищий тариф в Акаунті.`; return finish(); }
+    store.set(key, { month, n: used.n + 1 });
+  }
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;

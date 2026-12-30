@@ -1,4 +1,5 @@
 """Збирає сайт у site/dist: сторінка + справжній інтерфейс з desktop/ui/v2 як демо. Запуск: python site/build.py [тека]"""
+import json
 import re
 import shutil
 import sys
@@ -26,5 +27,12 @@ boot = '<script type="module" src="boot.js">'
 assert boot in page, "desktop/ui/v2/index.html змінився: демо не знає, де запуск"
 page = page.replace(boot, '<script>try { localStorage.setItem("sk2.welcomed", "true") } catch {}</script>\n' + boot)
 (DIST / "app" / "demo.html").write_text(page.replace("</body>", '<script type="module" src="demo.js"></script>\n</body>'), encoding="utf-8")
+# Пульт адміністратора: ніде не згаданий і не в пошуку. Захищає його не адреса, а правила бази (deploy/firebase/rules.py).
+home = json.loads((SITE.parent / "skynet_core" / "accounts" / "home.json").read_text(encoding="utf-8"))
+desk = (SITE / "pult-7k3m9x" / "index.html").read_text(encoding="utf-8")
+for mark, value in (("__APIKEY__", home["apiKey"]), ("__DATABASE__", home["databaseURL"]), ("__DBHOST__", home["databaseURL"]), ("__AUTH__", "https://identitytoolkit.googleapis.com")):
+    desk = desk.replace(mark, value)
+(DIST / "pult-7k3m9x").mkdir(exist_ok=True)
+(DIST / "pult-7k3m9x" / "index.html").write_text(desk, encoding="utf-8")
 files = [f for f in DIST.rglob("*") if f.is_file()]
 print(f"{len(files)} файлів, {sum(f.stat().st_size for f in files) / 1e6:.1f} МБ → {DIST}")

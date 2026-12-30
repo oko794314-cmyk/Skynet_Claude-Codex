@@ -31,6 +31,7 @@ from .store import (CODE_STEP, FREE, INVITE_TTL, KINDS, LOGIN_TTL, MAX_DEVICES, 
 log = logging.getLogger("skynet.accounts")
 NOW = {".sv": "timestamp"}
 PAGE = 25
+TARIFFS = ("Про", "Макс", "Ультра")
 LETTER_TTL = 3600
 SLOTS = ("1", "2", "3")
 LISTEN = 90  # seconds without a question from the window, after which the line to Google is closed: a free project has 100 of them
@@ -92,6 +93,22 @@ async def find_config(url: str) -> dict[str, Any] | None:
         return cfg if r.status_code == 200 and cfg.get("apiKey") and cfg.get("databaseURL") else None
     except (ValueError, AttributeError):
         return None
+
+
+def tariff(info: Any, now: float) -> tuple[str, float]:
+    """The paid tariff that is on, and when it ends. ("", 0): none. The date is typed as seconds or milliseconds."""
+    info = info or {}
+    until = float(info.get("until") or 0)
+    until = until / 1000 if until > 1e11 else until
+    return (str(info["plan"])[:30], until) if info.get("plan") and until > now else ("", 0)
+
+
+def seats(info: Any, now: float) -> int:
+    return 1 if tariff(info, now)[0] == "Про" else MAX_DEVICES
+
+
+def only_one(keys: "Keys", devices: list[dict[str, Any]]) -> AccountError:
+    return AccountError(409, "device_limit", "У тарифі «Про» лише один пристрій. Щоб перейти на інший, вийди з акаунта на тому", devices=devices)
 
 
 class Fire:
@@ -268,6 +285,7 @@ class Fire:
             ("DELETE", "invite"): lambda: self.cancel_invite(),
             ("GET", "events"): lambda: self.events(),
             ("GET", "plans"): lambda: self.plans(),
+            ("POST", "tariff"): lambda: self.set_tariff(str(b.get("plan") or "")),
             ("POST", "buy"): lambda: self.desk("subscribe", {"plan": b["plan"]}),
             ("POST", "unsubscribe"): lambda: self.desk("cancel", {}, proof=False),
             ("GET", "sync"): lambda: self.pull(int(q.get("since") or 0)),
@@ -410,7 +428,8 @@ class Fire:
         if not public:  # registered with Firebase, but the program was closed at that moment
             return await self.create(person, "", device, password=password)
         slot = next((s for s in SLOTS if rows.get(s, {}).get("uid") == me["uid"]), "") or next((s for s in SLOTS if short(rows.get(s, {}).get("uid", "")) == replace), "") \
-            or next((s for s in SLOTS if s not in rows), "")
+            or (next((s for s in SLOTS if s not in rows), "") if len(rows) < seats(info, self.now()) else "")
+        await self._who(person)
         key = unb64(self.state["keys"].get(acc, ""))
         sure = len(rows) == 1 and await self._confirmed(person)
         # every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
@@ -484,7 +503,33 @@ class Fire:
                 await asyncio.sleep(2)
         return {**held, "number": number, "ttl": LOGIN_TTL}
 
+    async def _who(self, person: dict[str, Any]) -> None:
+        """The address of the account, for the admin's list. A base with older rules has no such place."""
+        if person.get("email"):
+            try:
+                await self.db("PUT", f"who/{person['uid']}", person, {"email": person["email"], "at": NOW})
+            except (Denied, AccountError):
+                pass
+
+    async def _boss(self) -> bool:
+        try:
+            return await self.db("GET", f"admins/{self.state['acc']}", self.state) is True
+        except (Denied, AccountError):
+            return False
+
+    async def set_tariff(self, title: str) -> dict[str, Any]:
+        """For the admin's own account only (the rules refuse everybody else): to try how each tariff works."""
+        if title and title not in TARIFFS:
+            raise AccountError(422, "plan", "Немає такого тарифу")
+        try:
+            await self.mine("PATCH", "info", {"plan": title or None, "until": round((self.now() + 30 * 86400) * 1000) if title else None})
+        except Denied:
+            raise AccountError(403, "denied", "Це може лише адміністратор") from None
+        return await self.me()
+
     def _full(self, keys: Keys, rows: dict[str, Any]) -> AccountError:
+        if len(rows) < MAX_DEVICES:  # there is room, the tariff does not give it
+            return only_one(keys, self._devices(keys, rows))
         return AccountError(409, "device_limit", f"На акаунті вже {MAX_DEVICES} пристрої. Прибери один, щоб додати новий", devices=self._devices(keys, rows))
 
     def _devices(self, keys: Keys, rows: dict[str, Any], seen: Any = None) -> list[dict[str, Any]]:
@@ -559,10 +604,11 @@ class Fire:
         card, until = keys.open(card, "card"), float(info.get("until") or 0)  # in the console the date is typed as seconds or milliseconds
         until = until / 1000 if until > 1e11 else until
         active = bool(info.get("plan")) and until > self.now()
-        return {"id": self.state["acc"], "email": card["email"], "email_ok": True, "google": bool(card.get("google")),
+        await self._who({"uid": self.state["acc"], "email": card["email"], "refresh": self.state["refresh"]})
+        return {"id": self.state["acc"], "admin": await self._boss(), "email": card["email"], "email_ok": True, "google": bool(card.get("google")),
                 "profile": keys.open(profile, "profile", pack=True), "created": created / 1000,
                 "plan": {"title": str(info["plan"])[:30] if active else FREE, "until": until if active else None, "active": active},
-                "devices": self._devices(keys, table(rows), seen), "max_devices": MAX_DEVICES, "recovery_left": len(spare)}
+                "devices": self._devices(keys, table(rows), seen), "max_devices": seats(info, self.now()), "recovery_left": len(spare)}
 
     # --- tariffs: the pay desk (deploy/pay) knows prices, the bank and the hardware
     @property
@@ -827,7 +873,7 @@ class Fire:
     async def _admit(self, ask: dict[str, Any], more: dict[str, Any] | None = None) -> None:
         rows, old = table(await self.mine("GET", "devices")), await self.mine("GET", "burned", shallow="true") or {}
         slot = next((s for s, d in rows.items() if d["uid"] == ask["uid"] or (ask["replace"] and short(d["uid"]) == ask["replace"])), "") \
-            or next((s for s in SLOTS if s not in rows), "")
+            or (next((s for s in SLOTS if s not in rows), "") if len(rows) < seats(await self.mine("GET", "info"), self.now()) else "")
         if not slot:
             raise self._full(self.keys, rows)
         put: dict[str, Any] = {f"devices/{slot}": self._row(self.keys, ask["uid"], ask["name"], ask["kind"]), f"seen/{slot}": None,
@@ -868,7 +914,7 @@ class Fire:
         from .server import qr_svg
 
         rows = table(await self.mine("GET", "devices"))
-        if len(rows) >= MAX_DEVICES:
+        if len(rows) >= seats(await self.mine("GET", "info"), self.now()):
             raise self._full(self.keys, rows)
         if self.invited:
             await self._burn_invite()
@@ -937,6 +983,8 @@ class Fire:
         revs: dict[str, int] = {}
         stale: list[str] = []
         keys = self.keys
+        if tariff(await self.mine("GET", "info"), self.now())[0] == "Про":
+            raise AccountError(403, "plan", "У тарифі «Про» синхронізації немає: усе лишається на цьому пристрої")
         async with self.pushing:
             rev, used = await self._counters()
             for it in items[:200]:

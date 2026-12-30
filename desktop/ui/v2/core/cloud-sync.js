@@ -272,6 +272,8 @@ export async function syncNow() {
   clearTimeout(timer);
   const me = session.signed && session.me;
   if (!me || !store.onwrite) return; // signed out, or the window is about to reload with other data
+  cloud.off = me.plan?.active && me.plan.title === 'Про';
+  if (cloud.off) { cloud.error = ''; emit('synced'); return; }
   if (cloud.busy) { timer = setTimeout(syncNow, 1000); return; }
   cloud.busy = true;
   let again = 0;

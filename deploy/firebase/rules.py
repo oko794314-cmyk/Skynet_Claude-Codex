@@ -25,6 +25,16 @@ def trusted(p: str) -> str:
     return f"(auth != null && root.child('a/' + {p} + '/info/frozen').val() !== true && {slots(p)})"
 
 
+# the person who runs the service: `admins/<their account id>: true`, added by hand in the console
+BOSS = "(auth != null && root.child('admins/' + auth.uid).val() === true)"
+
+
+def pro(p: str) -> str:
+    """The «Про» tariff is on: one device, no sync, no phone control. The date may be in seconds or milliseconds."""
+    plan, until = f"root.child('a/' + {p} + '/info/plan').val()", f"root.child('a/' + {p} + '/info/until').val()"
+    return f"({plan} === 'Про' && (({until} > now) || ({until} < 100000000000 && {until} * 1000 > now)))"
+
+
 def build() -> dict:
     T, PERSON = trusted("$p"), "(auth != null && auth.uid === $p)"
     # a new account: there is nothing under this id yet
@@ -43,24 +53,29 @@ def build() -> dict:
 
     text = lambda n: STR.format(n)  # noqa: E731
     no = {".validate": False}
+    PRO = pro("$p")
+    OWNER = f"(root.child('admins/' + $p).val() === true && {slots('$p')})"  # an admin's own device, to try the tariffs
+    empty = " && ".join(f"!{was(f'devices/{x}')}.exists()" for x in (1, 2, 3))
     account = {
         ".read": T, ".write": f"!newData.exists() && ({T} || {ALONE} || {LETTER})",  # below only what the person themselves may read, or a frozen device
         "created": {".read": PERSON, ".write": NEW,
                     ".validate": "newData.val() === now && newData.parent().hasChildren(['pub', 'live', 'card', 'recovery']) && newData.parent().child('devices/1/uid').isString()"},
-        # plan, until, limit, frozen: only by hand in the Firebase console
-        "info": {".read": f"{PERSON} || (auth != null && {slots('$p')})"},
+        # plan, until, limit, frozen: written by the console, by the service's admin, or by an admin for their own account
+        "info": {".read": f"{PERSON} || (auth != null && {slots('$p')}) || {BOSS}", ".write": f"{BOSS} || {OWNER}",
+                 "plan": {".validate": "newData.isString() && newData.val().length <= 30"}, "until": {".validate": "newData.isNumber()"},
+                 "frozen": {".validate": "newData.isBoolean()"}, "limit": {".validate": "newData.isNumber()"}, "$other": no},
         "pub": {".read": PERSON, ".write": NEW, ".validate": text(200)},
         "card": {".write": f"{T} || {NEW}", ".validate": text(1000)},
         "profile": {".write": f"{T} || {NEW}", ".validate": text(4_500_000)},
         "log": {".write": f"{T} || {NEW}", ".validate": text(30_000)},
         "devices": {
-            ".read": PERSON,
+            ".read": f"{PERSON} || {BOSS}",
             "$slot": {
-                ".write": f"{T} || {NEW} || (({ALONE} || {LETTER}) && newData.exists() && {was('pass')}.exists()) || ({PERSON} && newData.exists() && {was('info/frozen')}.val() !== true && ("
+                ".write": f"({BOSS} && !newData.exists()) || {T} || {NEW} || (({ALONE} || {LETTER}) && newData.exists() && {was('pass')}.exists()) || ({PERSON} && newData.exists() && {was('info/frozen')}.val() !== true && ("
                           "root.child('a/' + $p + '/known/' + newData.child('uid').val()).val() === true || "
                           "(newData.child('via').isString() && root.child('a/' + $p + '/recovery/' + newData.child('via').val()).exists() "
                           "&& !newData.parent().parent().child('recovery/' + newData.child('via').val()).exists())))",
-                ".validate": "$slot.matches(/^[123]$/) && newData.hasChildren(['uid', 'name', 'kind', 'at'])",
+                ".validate": f"$slot.matches(/^[123]$/) && newData.hasChildren(['uid', 'name', 'kind', 'at']) && (!{PRO} || data.exists() || ({empty}))",
                 "uid": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9]{6,128}$/)"},
                 "name": {".validate": text(600)},
                 "kind": {".validate": "newData.isString() && newData.val().matches(/^(pc|laptop|phone|web)$/)"},
@@ -69,7 +84,7 @@ def build() -> dict:
                 "$other": no,
             },
         },
-        "seen": {"$slot": {".write": f"{T} && (!newData.exists() || ($slot.matches(/^[123]$/) && newData.val() === now))"}},
+        "seen": {".read": BOSS, "$slot": {".write": f"{T} && (!newData.exists() || ($slot.matches(/^[123]$/) && newData.val() === now))"}},
         # devices that may come back with the password alone after «Вийти»
         "known": {"$uid": {".write": f"{T} || {NEW}", ".validate": "newData.val() === true"}},
         # the account key, closed with a recovery code; its name is made from the same code, so without the code it is not found
@@ -100,7 +115,7 @@ def build() -> dict:
         "last": {".write": f"{T} && newData.isString()", ".validate": "newData.val().matches(/^[0-9a-f]{40}$/) && newData.parent().child('items/' + newData.val()).exists()"},
         "items": {
             ".indexOn": "rev",
-            "$k": {".write": f"{T} && newData.exists()",
+            "$k": {".write": f"{T} && newData.exists() && !{PRO}",
                    ".validate": "newData.hasChildren(['rev', 'size', 'd']) && newData.parent().parent().child('last').val() === $k"
                                 f" && newData.parent().parent().child('live/rev').val() === {REV} + 1 && newData.child('rev').val() === {REV} + 1"
                                 f" && newData.parent().parent().child('used').val() === {USED} + newData.child('size').val() - {size('$k')}"
@@ -112,12 +127,12 @@ def build() -> dict:
         # that are used again and again, so this cannot grow. Only the computer itself speaks in its own name
         "far": {
             "$pc": {
-                ".write": f"{T} && (auth.uid === $pc || !newData.exists())",
+                ".write": f"{T} && (!newData.exists() || (auth.uid === $pc && !{PRO}))",
                 "on": {".validate": "newData.val() === now"},
                 "tip": {".validate": "newData.isNumber()"},
                 "pic": {".validate": text(900_000)},
                 "say": {"$n": {".validate": "$n.matches(/^[0-9]{1,2}$/) && " + text(30_000)}},
-                "ask": {"$n": {".write": f"{T} && (!newData.exists() || (!data.exists() && data.parent().parent().child('on').exists()))", ".validate": "$n.matches(/^[0-9]$/) && " + text(30_000)}},
+                "ask": {"$n": {".write": f"{T} && (!newData.exists() || (!data.exists() && data.parent().parent().child('on').exists() && !{PRO}))", ".validate": "$n.matches(/^[0-9]$/) && " + text(30_000)}},
                 "$other": no,
             },
         },
@@ -139,7 +154,11 @@ def build() -> dict:
                    "box": {".validate": text(2000)}, "no": {".validate": text(40)}, "$other": no},
         "$other": no,
     }
-    return {"rules": {".read": False, ".write": False, "a": {"$p": account}, "invites": {"$h": invite}}}
+    admins = {"$p": {".read": f"(auth != null && (auth.uid === $p || {slots('$p')}))"}}  # written only in the console
+    # who is who, for the admin's list: the address of an account, written by itself
+    who = {".read": BOSS, "$p": {".write": f"(auth != null && auth.uid === $p && newData.child('email').val() === auth.token.email) || (auth != null && {slots('$p')})",
+                                 ".validate": "newData.hasChildren(['email', 'at'])", "email": {".validate": text(200)}, "at": {".validate": "newData.val() === now"}, "$other": no}}
+    return {"rules": {".read": False, ".write": False, "a": {"$p": account}, "invites": {"$h": invite}, "admins": admins, "who": who}}
 
 
 def tight(rule: Any) -> Any:
