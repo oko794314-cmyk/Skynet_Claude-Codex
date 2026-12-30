@@ -1,4 +1,5 @@
-// Notes: write a thought at once, see every card on one wall, open one and it grows into the editor.
+// Notes: a stack of cards. The front one is open and is written on in place, the others stand behind it and stick out by
+// their tabs: a click pulls one out. «Усі картки» lays the whole stack out on a wall.
 import { $, $$, icon, esc, store, uid, toast, shrinkImage, on, calm } from '../core/lib.js';
 import { head, btn, ask } from '../core/page.js';
 import { sendToChat } from './chat.js';
@@ -22,134 +23,163 @@ const TINTS = ['#f0b486', '#bba0dc', '#a9cf9a', '#a9cbea', '#f0a3b8', '#e8d18a']
 const tint = (tab) => TINTS[[...String(tab)].reduce((a, c) => a + c.codePointAt(0), 0) % TINTS.length];
 const JELLY = () => getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
 
+const BEHIND = 4; // cards seen behind the front one
+let order = []; // ids, the front card first: the stack stays as it was left while the app is open
+
 export function mount(main) {
-  let list = notes.all(), folder = '', editing = null;
-  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках">${host.phone ? '' : btn('Записи', 'film', 'data-n="records"')}`)}
-    <form class="capture" autocomplete="off"><input name="t" placeholder="Запиши думку й натисни Enter" aria-label="Нова нотатка" maxlength="200"><button type="button" class="round" data-n="blank" aria-label="Порожня картка" title="Порожня картка">${icon('maximize-2', 18)}</button><button class="go" aria-label="Зберегти">${icon('plus', 20, 2.4)}</button></form>
-    <div class="nt-folders" role="tablist"></div><div class="nt-wall"></div></div>`;
-  const wall = $('.nt-wall', main), find = $('.seek', main), folders = $('.nt-folders', main), capture = $('.capture', main);
+  let list = notes.all(), folder = '', wide = store.get('notes-view', 'stack') === 'wall', typed = 0, turned = 0;
+  main.innerHTML = `<div class="page notes">${head('Нотатки', '', `<input class="field seek" type="search" placeholder="Знайти" aria-label="Пошук у нотатках"><button type="button" class="btn" data-n="view"></button>${host.phone ? '' : btn('Записи', 'film', 'data-n="records"')}<button type="button" class="btn main" data-n="new">${icon('plus', 19)}Нова картка</button>`)}<div class="nd-body"></div></div>`;
+  const body = $('.nd-body', main), find = $('.seek', main);
   const save = () => notes.save(list);
   const byId = (id) => list.find((n) => n.id === id);
-  const hits = () => { const q = find.value.toLowerCase().trim(); return list.filter((n) => (!folder || n.tab === folder) && (!q || `${n.tab} ${n.title} ${n.text} ${n.items.map((i) => i[0]).join(' ')}`.toLowerCase().includes(q))); };
+  const empty = (n) => !n.title && !n.text && !n.items.length && !n.photo;
+  const fits = (n) => { const q = find.value.toLowerCase().trim(); return !q || `${n.tab} ${n.title} ${n.text} ${n.items.map((i) => i[0]).join(' ')}`.toLowerCase().includes(q); };
+  /** The stack in its order; cards it has not seen yet (the agent, another device) stand first. */
+  const stack = () => {
+    const known = new Set(order), here = new Set(list.map((n) => n.id));
+    order = [...list.filter((n) => !known.has(n.id)).map((n) => n.id), ...order.filter((id) => here.has(id))];
+    return order.map(byId).filter(fits);
+  };
+  const front = () => (wide ? null : stack()[0]);
+  const none = () => `<div class="nd-none">${list.length ? `<p class="muted">Нічого не знайшов</p>` : `<b>Стос порожній</b><p class="muted">Запиши першу думку, і вона стане карткою.</p>${btn('Нова картка', 'plus', 'data-n="new"', 'main')}`}</div>`;
 
-  const face = (n) => `<span class="nt-tag">${esc(n.tab)}</span>${n.photo ? `<img src="${n.photo}" alt="">` : ''}${n.title ? `<h3>${esc(n.title)}</h3>` : ''}${n.text ? `<p>${esc(n.text.slice(0, 220))}</p>` : ''}${n.items.length ? `<ul>${n.items.slice(0, 4).map(([t, d], i) => `<li class="${d ? 'done' : ''}"><button type="button" role="checkbox" aria-checked="${d}" data-ck="${i}" aria-label="${esc(t)}">${icon('check', 12, 3)}</button><span>${esc(t)}</span></li>`).join('')}</ul>${n.items.length > 4 ? `<small>ще ${n.items.length - 4}</small>` : ''}` : ''}${!n.title && !n.text && !n.items.length && !n.photo ? '<p>Порожня картка</p>' : ''}`;
+  /* ---------- the stack ---------- */
+  const paper = (n) => `<div class="nd-acts"><button type="button" class="round" data-n="photo" aria-label="Додати фото" title="Додати фото">${icon('image-plus', 19)}</button><button type="button" class="round" data-n="del" aria-label="Видалити картку" title="Видалити картку">${icon('trash-2', 19)}</button></div>
+    <textarea class="title" rows="1" maxlength="200" aria-label="Назва" placeholder="Назва">${esc(n.title)}</textarea>
+    <textarea class="text" rows="1" aria-label="Текст" placeholder="Пиши тут">${esc(n.text)}</textarea>
+    <div class="nd-in"><div><ul>${n.items.map(([t, done], i) => `<li class="${done ? 'done' : ''}"><button type="button" role="checkbox" aria-checked="${!!done}" data-ck="${i}" aria-label="${esc(t)}">${icon('check', 16, 3)}</button><textarea rows="1" data-it="${i}" aria-label="Пункт">${esc(t)}</textarea><button type="button" class="x" data-rm="${i}" aria-label="Прибрати пункт">${icon('x', 15)}</button></li>`).join('')}</ul>
+      <label class="nd-add">${icon('plus', 17)}<input class="add" placeholder="Додати пункт" aria-label="Новий пункт" enterkeyhint="done"></label></div>
+      ${n.photo ? `<figure><img src="${n.photo}" alt="Фото"><button type="button" class="x" data-n="nophoto" aria-label="Прибрати фото">${icon('x', 15)}</button></figure>` : ''}</div>
+    <button type="button" class="btn nd-go" data-n="agent">${icon('sparkles', 19)}Напиши сценарій за цим</button>`;
+  /** What the tab says: its folder, or the title when that folder is already on a card in front of it. */
+  function label(n, i, show) { return i && show.slice(0, i).some((x) => x.tab === n.tab) && n.title ? n.title : n.tab; }
+  const grow = () => $$('.nd-paper textarea', body).forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; });
 
-  /** Cards glide from where they were to where they are now; new ones pop in. */
-  function draw() {
+  /** `from`: where the cards were a moment ago; `pull`: the one that comes out of the stack. */
+  function deck(from, pull) {
+    const all = stack(), show = all.slice(0, BEHIND + 1), back = show.length - 1, more = all.length - show.length;
+    if (!show.length) { body.innerHTML = none(); return; }
+    body.innerHTML = `<div class="nd" style="--b:${back}">${show.map((n, i) => (i
+      ? `<button type="button" class="nd-card" data-id="${n.id}" style="--i:${i}" aria-label="Дістати картку: ${esc(n.title || n.tab)}"><span class="nd-tab" data-own>${esc(label(n, i, show))}</span></button>`
+      : `<article class="nd-card nd-paper" data-id="${n.id}" style="--i:0"><button type="button" class="nd-tab" data-n="tab" title="Змінити напис на корінці"><span data-own>${esc(n.tab)}</span></button>${paper(n)}</article>`)).reverse().join('')}</div>
+      ${all.length > 1 ? `<div class="nd-turn"><button type="button" class="round" data-turn="-1" aria-label="Попередня картка">${icon('chevron-left', 20)}</button><span>${more ? `ще ${more} у стосі` : `${all.length} у стосі`}</span><button type="button" class="round" data-turn="1" aria-label="Наступна картка">${icon('chevron-right', 20)}</button></div>` : ''}`;
+    grow();
+    if (!from || calm()) return;
+    $$('.nd-card', body).forEach((c) => {
+      const id = c.dataset.id, a = from.get(id), b = c.getBoundingClientRect(), z = getComputedStyle(c).zIndex;
+      if (!a) { c.animate([{ opacity: 0, transform: 'translateY(-34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: JELLY() }); return; }
+      const start = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top - b.top}px) scale(${a.width / b.width})`;
+      if (id === pull) c.animate([{ transform: start, zIndex: 0 }, { transform: `translate(0,${Math.min(a.top - b.top, 0) - 90}px) scale(${(a.width / b.width + 1) / 2})`, zIndex: 0, offset: .36, easing: JELLY() }, { transform: 'none', zIndex: z }], { duration: 720, easing: 'cubic-bezier(.3,0,.3,1)' });
+      else c.animate([{ transform: start }, { transform: 'none' }], { duration: 560, easing: JELLY() });
+    });
+  }
+  const places = () => new Map($$('.nd-card,.nt', body).map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  /** A card nobody wrote on does not stay in the stack. */
+  const sweep = (keep) => { const n = list.length; list = list.filter((x) => x.id === keep || !empty(x)); if (list.length !== n) save(); };
+  function bring(id) { const was = places(); typed = 0; sweep(id); stack(); order = [id, ...order.filter((x) => x !== id)]; deck(was, id); }
+  function turn(d) {
+    const ids = stack().map((n) => n.id); if (ids.length < 2) return;
+    if (d < 0) return bring(ids.at(-1));
+    const was = places(); typed = 0; order = [...order.filter((x) => x !== ids[0]), ids[0]]; sweep(); deck(was);
+  }
+
+  /* ---------- the wall ---------- */
+  const face = (n) => `<span class="nt-tag">${esc(n.tab)}</span>${n.photo ? `<img src="${n.photo}" alt="">` : ''}${n.title ? `<h3>${esc(n.title)}</h3>` : ''}${n.text ? `<p>${esc(n.text.slice(0, 220))}</p>` : ''}${n.items.length ? `<ul>${n.items.slice(0, 4).map(([t, d], i) => `<li class="${d ? 'done' : ''}"><button type="button" role="checkbox" aria-checked="${!!d}" data-ck="${i}" aria-label="${esc(t)}">${icon('check', 12, 3)}</button><span>${esc(t)}</span></li>`).join('')}</ul>${n.items.length > 4 ? `<small>ще ${n.items.length - 4}</small>` : ''}` : ''}${empty(n) ? '<p>Порожня картка</p>' : ''}`;
+  function wall(from) {
     const names = [...new Set(list.map((n) => n.tab))];
     if (folder && !names.includes(folder)) folder = '';
-    folders.innerHTML = names.length > 1 ? ['', ...names].map((f) => `<button type="button" role="tab" aria-selected="${f === folder}" data-folder="${esc(f)}" style="--t:${f ? tint(f) : 'var(--p)'}">${f ? esc(f) : 'Усі'}</button>`).join('') : '';
-    const was = new Map($$('.nt', wall).map((c) => [c.dataset.id, c.getBoundingClientRect()]));
-    const show = hits();
-    wall.innerHTML = show.map((n) => `<article class="nt" tabindex="0" data-id="${n.id}" style="--t:${tint(n.tab)}">${face(n)}</article>`).join('') || `<p class="muted none">${list.length ? 'Нічого не знайшов' : 'Тут поки порожньо. Запиши першу думку вгорі.'}</p>`;
-    if (calm()) return;
-    $$('.nt', wall).forEach((c, i) => {
-      const a = was.get(c.dataset.id), b = c.getBoundingClientRect();
+    const show = list.filter((n) => fits(n) && (!folder || n.tab === folder));
+    body.innerHTML = `${names.length > 1 ? `<div class="nt-folders" role="tablist">${['', ...names].map((f) => `<button type="button" role="tab" aria-selected="${f === folder}" data-folder="${esc(f)}" style="--t:${f ? tint(f) : 'var(--p)'}">${f ? esc(f) : 'Усі'}</button>`).join('')}</div>` : ''}
+      ${show.length ? `<div class="nt-wall">${show.map((n) => `<article class="nt" data-own tabindex="0" data-id="${n.id}" style="--t:${tint(n.tab)}">${face(n)}</article>`).join('')}</div>` : none()}`;
+    if (calm() || !from) return;
+    $$('.nt', body).forEach((c, i) => {
+      const a = from.get(c.dataset.id), b = c.getBoundingClientRect();
       if (!a) c.animate([{ opacity: 0, transform: 'translateY(18px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: Math.min(i, 12) * 40, easing: JELLY(), fill: 'backwards' });
       else if (Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1) c.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 480, easing: JELLY() });
     });
   }
 
-  /* ---------- the editor grows out of its card and goes back into it ---------- */
-  function open(id, focus) {
-    const n = byId(id); if (!n || editing) return;
-    const from = $(`.nt[data-id="${id}"]`, wall);
-    const d = editing = document.createElement('dialog');
-    d.className = 'sheet nt-edit';
-    d.style.setProperty('--t', tint(n.tab));
-    document.body.append(d);
-    const paint = () => {
-      d.innerHTML = `<div class="top"><button type="button" class="nt-tag" data-n="tab">${esc(n.tab)}</button><span class="grow"></span><button type="button" class="round" data-n="photo" aria-label="Додати фото" title="Фото">${icon('image-plus', 19)}</button><button type="button" class="round" data-n="del" aria-label="Видалити" title="Видалити">${icon('trash-2', 19)}</button><button type="button" class="round" data-n="close" aria-label="Закрити">${icon('x', 19)}</button></div>
-        ${n.photo ? `<figure><img src="${n.photo}" alt="Фото"><button type="button" class="x" data-n="nophoto" aria-label="Прибрати фото">${icon('x', 14)}</button></figure>` : ''}
-        <input class="title" aria-label="Назва" value="${esc(n.title)}" placeholder="Назва">
-        <textarea class="text" aria-label="Текст" placeholder="Пиши тут">${esc(n.text)}</textarea>
-        <ul>${n.items.map(([t, done], i) => `<li class="${done ? 'done' : ''}"><button type="button" role="checkbox" aria-checked="${done}" data-ck="${i}" aria-label="${esc(t)}">${icon('check', 14, 3)}</button><input data-it="${i}" value="${esc(t)}" aria-label="Пункт"><button type="button" class="x" data-rm="${i}" aria-label="Прибрати пункт">${icon('x', 14)}</button></li>`).join('')}</ul>
-        <input class="add" placeholder="＋ Додати пункт" aria-label="Новий пункт" enterkeyhint="done">
-        ${btn('Напиши сценарій за цим', 'sparkles', 'data-n="agent"')}`;
-      grow();
-    };
-    const grow = () => { const t = $('.text', d); if (!t) return; t.style.height = 'auto'; t.style.height = `${Math.min(320, Math.max(76, t.scrollHeight))}px`; };
-    const offset = () => {
-      const a = $(`.nt[data-id="${n.id}"]`, wall)?.getBoundingClientRect(), b = d.getBoundingClientRect();
-      return a ? `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width},${a.height / b.height})` : 'scale(.9)';
-    };
-    const close = () => {
-      if (editing !== d) return;
-      editing = null;
-      if (!n.title && !n.text && !n.items.length && !n.photo) { list = list.filter((x) => x !== n); save(); }
-      draw();
-      const end = () => d.remove();
-      if (calm()) return end();
-      d.classList.add('out');
-      d.animate([{ transform: 'none', opacity: 1 }, { transform: offset(), opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = end;
-    };
-    d.note = n; d.paint = paint;
-    paint(); d.showModal();
-    if (!calm() && from) d.animate([{ transform: offset(), opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: JELLY() });
-    (focus ? $(focus, d) : null)?.focus();
-    d.oncancel = (e) => { e.preventDefault(); close(); };
-    d.oninput = (e) => {
-      d.typed = Date.now();
-      if (e.target.matches('.title')) n.title = e.target.value;
-      else if (e.target.matches('.text')) { n.text = e.target.value; grow(); }
-      else if (e.target.dataset.it) n.items[e.target.dataset.it][0] = e.target.value;
-      else return;
-      save();
-    };
-    d.onkeydown = (e) => {
-      if (e.key === 'Enter' && e.target.matches('.add') && e.target.value.trim()) { n.items.push([e.target.value.trim(), false]); save(); paint(); $('.add', d).focus(); }
-      else if (e.key === 'Enter' && e.target.matches('.title')) $('.text', d).focus();
-    };
-    d.onclick = async (e) => {
-      if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); return; }
-      const t = e.target.closest('button'); if (!t) return;
-      const k = t.dataset.n;
-      if (t.dataset.ck !== undefined) { n.items[t.dataset.ck][1] = !n.items[t.dataset.ck][1]; save(); paint(); }
-      else if (t.dataset.rm !== undefined) { n.items.splice(t.dataset.rm, 1); save(); paint(); }
-      else if (k === 'close') close();
-      else if (k === 'photo') photo.click();
-      else if (k === 'nophoto') { delete n.photo; save(); paint(); }
-      else if (k === 'tab') { const v = await ask('Тека', n.tab); if (v) { n.tab = v.slice(0, 24); d.style.setProperty('--t', tint(n.tab)); save(); paint(); } }
-      else if (k === 'agent') { close(); sendToChat(`Напиши сценарій за нотаткою «${n.title}». ${n.text} ${n.items.map((i) => i[0]).join('; ')}`.trim()); }
-      else if (k === 'del') {
-        const i = list.indexOf(n); list.splice(i, 1); save();
-        editing = null; d.remove(); draw();
-        toast('Картку видалено', { label: 'Повернути', run: () => { list.splice(i, 0, n); save(); if (main.contains(wall)) draw(); } });
-      }
-    };
-    photo.onchange = async () => { if (!photo.files[0]) return; try { n.photo = await shrinkImage(photo.files[0], 640); save(); paint(); } catch { toast('Це фото не відкрилося'); } photo.value = ''; };
-  }
-  const photo = document.createElement('input'); photo.type = 'file'; photo.accept = 'image/*';
-
-  function add(title) {
-    const n = { id: uid(), tab: folder || 'Нове', title, text: '', items: [] };
-    list.unshift(n); find.value = ''; save(); log.add('notebook-text', 'Нова картка в нотатках'); draw();
-    return n;
-  }
-  capture.onsubmit = (e) => { e.preventDefault(); const v = capture.t.value.trim(); if (!v) return capture.t.focus(); capture.reset(); add(v); };
-  find.oninput = draw;
-  main.onclick = (e) => {
-    if (e.target.closest('[data-n=records]')) { openRecords(); return; }
-    if (e.target.closest('[data-n=blank]')) { const v = capture.t.value.trim(); capture.reset(); open(add(v).id, v ? '.text' : '.title'); return; }
-    const f = e.target.closest('[data-folder]');
-    if (f) { folder = f.dataset.folder; draw(); return; }
-    const card = e.target.closest('.nt'); if (!card) return;
-    const ck = e.target.closest('[data-ck]');
-    if (ck) { const n = byId(card.dataset.id), it = n.items[ck.dataset.ck]; it[1] = !it[1]; save(); ck.setAttribute('aria-checked', it[1]); ck.closest('li').classList.toggle('done', it[1]); return; }
-    open(card.dataset.id);
+  const draw = (from) => {
+    $('[data-n=view]', main).innerHTML = wide ? `${icon('layers', 19)}Стос` : `${icon('layout-grid', 19)}Усі картки`;
+    if (wide) wall(from); else deck(from);
   };
-  wall.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('.nt')) open(e.target.dataset.id, '.title'); };
+  const view = (w) => { wide = w; store.set('notes-view', w ? 'wall' : 'stack'); };
+  function add() {
+    const n = { id: uid(), tab: (wide && folder) || 'Нове', title: '', text: '', items: [] };
+    sweep(); list.unshift(n); find.value = ''; save(); log.add('notebook-text', 'Нова картка в нотатках');
+    const was = places(); view(false); order = [n.id, ...order]; draw(was); $('.title', body)?.focus({ preventScroll: true });
+  }
+
+  /* ---------- writing on the front card ---------- */
+  const photo = document.createElement('input'); photo.type = 'file'; photo.accept = 'image/*';
+  photo.onchange = async () => { const n = byId(photo.of); if (!photo.files[0] || !n) return; try { n.photo = await shrinkImage(photo.files[0], 640); save(); if (main.contains(body)) draw(); } catch { toast('Це фото не відкрилося'); } photo.value = ''; };
+  const again = (focus) => { draw(); if (focus) $(focus, body)?.focus(); };
+  body.oninput = (e) => {
+    const n = front(), t = e.target; if (!n) return;
+    typed = Date.now();
+    if (t.matches('textarea')) { const line = t.matches('.text') ? t.value : t.value.replace(/\n+/g, ' '); if (line !== t.value) t.value = line; t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; }
+    if (t.matches('.title')) n.title = t.value;
+    else if (t.matches('.text')) n.text = t.value;
+    else if (t.dataset.it) n.items[t.dataset.it][0] = t.value;
+    else return;
+    save();
+  };
+  body.onkeydown = (e) => {
+    const t = e.target, n = front();
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if (t.matches('.nt')) return bring_(t.dataset.id);
+    if (!n) return;
+    if (t.matches('.add') && t.value.trim()) { n.items.push([t.value.trim(), false]); save(); again('.add'); }
+    else if (t.matches('.title')) { e.preventDefault(); $('.text', body).focus(); }
+    else if (t.dataset.it) { e.preventDefault(); $('.add', body).focus(); }
+  };
+  body.onfocusout = (e) => { // an item typed and left without Enter is still an item
+    const n = front(); if (!n || !e.target.matches('.add') || !e.target.value.trim()) return;
+    const v = e.target.value.trim(); e.target.value = ''; n.items.push([v, false]); save();
+    setTimeout(() => { if (main.contains(body) && front() === n && !body.contains(document.activeElement)) draw(); });
+  };
+  body.addEventListener('wheel', (e) => { // over the cards behind, the wheel leafs through the stack
+    if (wide || !e.target.closest('.nd') || e.target.closest('.nd-paper') || Math.abs(e.deltaY) < 4) return;
+    e.preventDefault(); if (Date.now() - turned < 320) return; turned = Date.now(); turn(Math.sign(e.deltaY));
+  }, { passive: false });
+  const bring_ = (id) => { const was = places(); find.value = ''; view(false); stack(); order = [id, ...order.filter((x) => x !== id)]; draw(was); };
+
+  find.oninput = () => draw();
+  main.onclick = async (e) => {
+    const t = e.target.closest('button,.nt'); if (!t) return;
+    const d = t.dataset, k = d.n, n = front();
+    if (k === 'records') return openRecords();
+    if (k === 'view') { const was = places(); view(!wide); sweep(); return draw(was); }
+    if (k === 'new') return add();
+    if (d.folder !== undefined) { const was = places(); folder = d.folder; return draw(was); }
+    if (d.turn) return turn(+d.turn);
+    if (d.ck !== undefined) {
+      const of = n || byId(t.closest('.nt')?.dataset.id), it = of?.items[d.ck]; if (!it) return;
+      it[1] = !it[1]; save(); t.setAttribute('aria-checked', it[1]); t.closest('li').classList.toggle('done', it[1]); return;
+    }
+    if (t.matches('.nt')) return bring_(d.id);
+    if (t.matches('button.nd-card')) return bring(d.id);
+    if (!n) return;
+    if (d.rm !== undefined) { const it = n.items.splice(d.rm, 1)[0]; save(); draw(); toast('Пункт прибрано', { label: 'Повернути', run: () => { n.items.splice(d.rm, 0, it); save(); if (main.contains(body)) draw(); } }); }
+    else if (k === 'photo') { photo.of = n.id; photo.click(); }
+    else if (k === 'nophoto') { const p = n.photo; delete n.photo; save(); draw(); toast('Фото прибрано', { label: 'Повернути', run: () => { n.photo = p; save(); if (main.contains(body)) draw(); } }); }
+    else if (k === 'tab') { const v = await ask('Напис на корінці', n.tab); if (v) { n.tab = v.slice(0, 24); save(); draw(); } }
+    else if (k === 'agent') { if (empty(n)) return toast('Спершу запиши щось на картці'); sendToChat(`Напиши сценарій за нотаткою «${n.title}». ${n.text} ${n.items.map((i) => i[0]).join('; ')}`.trim()); }
+    else if (k === 'del') {
+      const i = list.indexOf(n), was = places(); list.splice(i, 1); save(); draw(was);
+      if (!empty(n)) toast('Картку видалено', { label: 'Повернути', run: () => { list = notes.all(); list.splice(i, 0, n); save(); order = [n.id, ...order]; if (main.contains(body)) { const w = places(); view(false); draw(w); } } });
+    }
+  };
   const offNotes = on('notes', () => {
-    list = notes.all();
-    const n = editing?.note;
+    const n = front(); list = notes.all();
     if (!n) return draw();
     // while the person is writing, their open card wins over what came from another device; a card that is only open shows the new text
-    const i = list.findIndex((x) => x.id === n.id), came = list[i];
-    if (i < 0) { list.unshift(n); return; }
-    list[i] = n;
-    if (Date.now() - (editing.typed || 0) < 4000 || JSON.stringify(came) === JSON.stringify(n)) return;
-    delete n.photo; Object.assign(n, came); editing.paint();
+    const i = list.findIndex((x) => x.id === n.id), busy = body.contains(document.activeElement) && document.activeElement.matches('input,textarea') && Date.now() - typed < 4000;
+    if (!busy) return draw();
+    if (i < 0) list.unshift(n); else list[i] = n;
+    stack(); order = [n.id, ...order.filter((x) => x !== n.id)];
   });
+  const size = new ResizeObserver(() => { if (!wide) grow(); }); size.observe(main);
   draw();
-  return () => { offNotes(); editing?.remove(); editing = null; main.onclick = null; };
+  return () => { offNotes(); size.disconnect(); sweep(); main.onclick = null; };
 }

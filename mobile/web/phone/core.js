@@ -40,6 +40,7 @@ const ROUTES = [
   ['PUT', /^providers\/(\w+)$/, (m, b) => brain.providers.connect(m[1], b.api_key)],
   ['DELETE', /^providers\/(\w+)$/, (m) => brain.providers.disconnect(m[1])],
   ['GET', /^models$/, () => brain.providers.models()],
+  ['POST', /^chat\/name$/, async (_, b) => ({ name: await brain.name(b) })],
   ['POST', /^runs$/, (_, b) => brain.start(b)],
   ['POST', /^runs\/(\w+)\/cancel$/, (m) => brain.cancel(m[1])],
   ['POST', /^runs\/(\w+)\/approvals\/(\w+)$/, (m, b) => brain.approve(m[1], m[2], b)],

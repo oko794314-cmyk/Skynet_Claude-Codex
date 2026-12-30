@@ -23,6 +23,19 @@ DO = {
 }
 
 
+# the same keys on the English and the Ukrainian layout; the second row is what Russian has on them instead
+_EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,./`" + 'QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>?~' + "@#$^&"
+_UA = "йцукенгшщзхїфівапролджєячсмитьбю.'" + "ЙЦУКЕНГШЩЗХЇФІВАПРОЛДЖЄЯЧСМИТЬБЮ,'" + '"№;:?'
+_TO_UA = dict(zip(_EN, _UA))
+_TO_EN = {**{u: e for e, u in _TO_UA.items() if u.isalpha() or u in "№"}, "ы": "s", "Ы": "S", "ъ": "]", "Ъ": "}", "э": "'", "Э": '"', ".": "/", ",": "?"}
+
+
+def other_layout(text: str) -> str:
+    """«ghbdsn» -> «привіт», «руддщ» -> «hello»: typed with the wrong layout switched on."""
+    latin, cyrillic = len(re.findall(r"[a-z]", text, re.I)), len(re.findall(r"[а-яіїєґёыэъ]", text, re.I))
+    return "".join(map((_TO_UA if latin >= cyrillic else _TO_EN).get, text, text))
+
+
 def tidy(answer: str, source: str) -> str:
     t = re.sub(r"^```\w*\n|\n?```$", "", answer.strip()).strip()
     for a, b in (("«", "»"), ('"', '"'), ("“", "”")):
