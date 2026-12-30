@@ -1,5 +1,5 @@
 // «Мій день»: the day's history and the week as story cards.
-import { $, $$, icon, esc, toast, dayKey, plural, sheet } from '../core/lib.js';
+import { $, $$, icon, esc, toast, dayKey, plural } from '../core/lib.js';
 import { head, btn, mascot, fmtTime } from '../core/page.js';
 import { log } from '../core/log.js';
 import { run } from '../core/actions.js';
@@ -50,19 +50,9 @@ export const week = { mount(main) {
     { k: 'main', small: 'Скайнет і ти за сім днів', big: String(all.length), text: plural(all.length, 'справа', 'справи', 'справ'), bars: true },
     { k: 'top', small: top ? `${top[1]} ${plural(top[1], 'раз', 'рази', 'разів')}` : 'Програма тижня', big: top ? top[0] : '?', text: top ? 'Твоя програма тижня.' : 'Відкрий щось із Головної, і вона з’явиться.' },
   ];
-  main.innerHTML = `<div class="page day week">${head('Твій тиждень', 'Три картки про те, як минув тиждень. Натисни на картку, щоб підняти її вперед.', btn('Зробити картинку', 'image', 'data-d="png"', true))}<div class="stories">${cards.map((c) => `<button type="button" class="story ${c.k}" data-k="${c.k}">${c.k === 'late' ? '<i class="moon"></i>' : c.k === 'top' ? `<i class="badge">${icon('gamepad-2', 54, 1.4)}</i>` : ''}<small>${c.small}</small><b class="${c.big.length > 9 ? 'long' : ''}" style="--n:${c.big.length}">${esc(c.big)}</b><span>${c.text}</span>${c.bars ? `<div class="bars">${days.map((d) => `<i style="--h:${d.c / max * 100}%" title="${d.c}"><em>${d.n}</em></i>`).join('')}</div>` : ''}${c.k === 'main' ? mascot(96) : ''}</button>`).join('')}</div></div>`;
-  let front = 'main';
+  main.innerHTML = `<div class="page day week">${head('Твій тиждень', 'Три картки про те, як минув тиждень. Натисни на картку, щоб підняти її вперед.')}<div class="stories">${cards.map((c) => `<button type="button" class="story ${c.k}" data-k="${c.k}">${c.k === 'late' ? '<i class="moon"></i>' : c.k === 'top' ? `<i class="badge">${icon('gamepad-2', 54, 1.4)}</i>` : ''}<small>${c.small}</small><b class="${c.big.length > 9 ? 'long' : ''}" style="--n:${c.big.length}">${esc(c.big)}</b><span>${c.text}</span>${c.bars ? `<div class="bars">${days.map((d) => `<i style="--h:${d.c / max * 100}%" title="${d.c}"><em>${d.n}</em></i>`).join('')}</div>` : ''}${c.k === 'main' ? mascot(96) : ''}</button>`).join('')}</div></div>`;
   main.onclick = (e) => {
-    const s = e.target.closest('.story'); if (s) { front = s.dataset.k; $$('.story', main).forEach((x) => x.classList.toggle('front', x === s)); }
-    if (e.target.closest('[data-d=png]')) {
-      const c = cards.find((x) => x.k === front), cv = document.createElement('canvas'); cv.width = 720; cv.height = 1280;
-      const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 1280), css = getComputedStyle(document.documentElement);
-      gr.addColorStop(0, css.getPropertyValue('--p1')); gr.addColorStop(1, css.getPropertyValue('--p2')); g.fillStyle = gr; g.fillRect(0, 0, 720, 1280);
-      g.fillStyle = '#1c1510'; g.font = '600 40px Onest'; g.fillText(c.small, 60, 170, 600); g.font = `800 ${c.big.length > 6 ? 120 : 250}px Onest`; g.fillText(c.big, 60, 470, 600); g.font = '600 40px Onest'; g.fillText(c.text, 60, 560, 600);
-      days.forEach((d, i) => { const h = d.c / max * 320 + 12; g.fillRect(64 + i * 88, 1000 - h, 56, h); g.font = '500 28px Onest'; g.fillText(d.n, 76 + i * 88, 1045); });
-      g.font = '700 36px Onest'; g.fillText('SkyNet', 60, 1200);
-      sheet('Твоя картка', (b) => { const url = cv.toDataURL('image/png'); b.innerHTML = `<img class="png" src="${url}" alt="Картка тижня">${host.real ? `<a class="btn main" download="skynet-tyzhden.png" href="${url}">Зберегти</a>` : '<p class="muted">Притисни картинку пальцем або правою кнопкою, щоб зберегти</p>'}`; });
-    }
+    const s = e.target.closest('.story'); if (s) $$('.story', main).forEach((x) => x.classList.toggle('front', x === s));
   };
   $('.story.main', main).classList.add('front');
   return () => { main.onclick = null; };

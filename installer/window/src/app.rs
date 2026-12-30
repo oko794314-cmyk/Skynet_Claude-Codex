@@ -46,6 +46,7 @@ struct Job {
     index: Option<Index>, // None when uninstalling
     dir: Mutex<PathBuf>,
     update: bool,
+    old: Option<PathBuf>, // where Skynet is now, when it is
     lang: Mutex<String>,
     stage: AtomicU8,
     progress: Progress,
@@ -99,8 +100,9 @@ pub fn main() -> i32 {
     let there = win::installed();
     let asked = args.iter().find_map(|a| a.strip_prefix("/D=")).map(PathBuf::from);
     let update = bye.is_none() && asked.is_none() && there.is_some();
+    let old = there.clone().filter(|_| update);
     let dir = bye.clone().or(asked).or(there).unwrap_or_else(win::default_folder);
-    let job = Arc::new(Job { setup, index, dir: dir.into(), update, lang: win::language().unwrap_or_default().into(), stage: IDLE.into(), progress: Default::default() });
+    let job = Arc::new(Job { setup, index, dir: dir.into(), update, old, lang: win::language().unwrap_or_default().into(), stage: IDLE.into(), progress: Default::default() });
 
     let code = if quiet { silent(&job) } else { window(job.clone()).unwrap_or_else(|e| without_window(&job, &e)) };
     if bye.is_some() {
@@ -198,17 +200,34 @@ fn install(job: &Job, dir: &Path, say: impl Fn(f64) + Sync) -> Result<(), String
         }
         say(0.93);
         win::close_app(dir);
+        // another folder was chosen for an installed Skynet: it moves there
+        let from = job.old.as_deref().filter(|old| work::place_of(old, dir) == work::Place::Apart);
+        if let Some(old) = from {
+            win::close_app(old);
+        }
         say(0.95);
         work::place(dir).map_err(|e| format!("Не вдалося замінити файли: {e}"))?;
         say(0.98);
+        if let Some(old) = from {
+            work::carry(old, dir).map_err(|e| format!("Не вдалося перенести ключі: {e}"))?;
+        }
         keep_old_keys(dir);
         let me = env::current_exe().map_err(|e| e.to_string())?;
         fs::copy(me, dir.join("Uninstall.exe")).map_err(|e| e.to_string())?;
         win::register(dir, &index.version, index.size, &job.lang.lock().unwrap()).map_err(|e| e.to_string())?;
-        if !job.update {
-            // a missing shortcut is no reason to call the installation failed
+        // a missing shortcut is no reason to call the installation failed
+        if !job.update || from.is_some() {
             let _ = win::start_menu(dir);
+        }
+        if !job.update || (from.is_some() && win::has_desktop_link()) {
             let _ = win::desktop(Some(dir));
+        }
+        if let Some(old) = from {
+            if win::autostart() {
+                let _ = win::set_autostart(Some(dir));
+            }
+            // last: everything already points to the new folder; a file left behind is no failure
+            let _ = work::uninstall(old, false);
         }
         Ok(())
     });
@@ -353,7 +372,8 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                     let from = from.ancestors().find(|p| p.exists()).map(Path::to_path_buf).unwrap_or_default();
                     if let Some(d) = rfd::FileDialog::new().set_parent(&win_).set_directory(from).set_title("Куди поставити Скайнет?").pick_folder() {
                         let d = work::own_folder(&d);
-                        match work::check_folder(&d) {
+                        let inside = job.old.as_deref().is_some_and(|old| work::place_of(old, &d) == work::Place::Inside);
+                        match if inside { Err("Обери іншу теку".into()) } else { work::check_folder(&d) } {
                             Ok(()) => {
                                 let _ = fs::remove_dir(&d); // checked; made again when it is time
                                 say(json!({"dir": shown(&d)}));
@@ -366,7 +386,7 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                 Ask::Install { disk, lang } => {
                     if job.index.is_some() && job.stage.load(SeqCst) == IDLE {
                         if let Some(l) = lang { *job.lang.lock().unwrap() = l; }
-                        if let Some(l) = disk.filter(|l| l.is_ascii_alphabetic() && !job.update) {
+                        if let Some(l) = disk.filter(|l| l.is_ascii_alphabetic()) {
                             *job.dir.lock().unwrap() = work::own_folder(Path::new(&format!("{l}:\\")));
                         }
                         let dir = job.dir.lock().unwrap().clone();

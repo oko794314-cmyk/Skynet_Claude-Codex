@@ -198,7 +198,16 @@ const hear = (loud) => new Promise((res) => {
     words: (text) => { if (text && loud?.on) { broke = true; loud.drop(); talkTo('Слухаю'); } emit('talk-words', text); },
     done: (text) => over({ text, broke }), fail: (m) => { toast(m); over(null); } }, { turn: true, with: loud });
 });
-function endTalk() { talk.on = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
+/** «пока», «ну все, дякую, бувай», «заверши розмову»: the whole phrase is a goodbye, not a word inside a request. */
+export function farewell(text) {
+  const t = String(text).toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const lead = '(?:(?:скайнет|skynet|скай|ну|все|всьо|ок|окей|добре|гаразд|ладно|супер|круто|дякую|спасибі|тоді|тобі|та|а|і|й|давай|друже|бро) )*';
+  const tail = '(?: (?:скайнет|skynet|скай|друже|бро|дякую|спасибі|тоді|тобі|всім|все|на сьогодні|поки|пока|бувай|до завтра|до зустрічі|гарного дня|гарного вечора))*';
+  const bye = `(?:пока|поки|па|па па|папа|бувай|бувай здоровий|прощавай|чао|бай|бай бай|гудбай|до побачення|до зустрічі|до завтра|до вечора|до скорого|на все добре|(?:на )?добраніч|надобраніч|спокійної ночі)`;
+  const end = `(?:стоп|досить|кінець розмови|(?:за(?:кінч|верш|кри)\\p{L}*|вимкн\\p{L}*|виключ\\p{L}*|припин\\p{L}*)(?: (?:цю|цей|нашу|наш))?(?: голосов\\p{L}+)? (?:розмов\\p{L}*|чат|дзвінок|режим))`;
+  return new RegExp(`^${lead}${bye}${tail}$`, 'u').test(t) ? 'bye' : new RegExp(`^${lead}${end}${tail}$`, 'u').test(t) ? 'end' : '';
+}
+function endTalk() { talk.on = talk.last = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
 async function converse() {
   if (!host.real) { toast('Розмова працює в додатку на комп’ютері'); return; }
   hush(); talk.on = true; talk.loud = null;
@@ -208,12 +217,42 @@ async function converse() {
     if (!words) { silent += 1; continue; }
     silent = 0;
     if (said.broke && /^(стоп|досить|зачекай|чекай|тихо|помовч)[.!]?$/i.test(words)) continue; // only to be silent
-    if (/^(стоп|досить|бувай|кінець розмови|до побачення)[.!]?$/i.test(words)) break;
+    const over = farewell(words);
+    if (over) { endTalk(); if (over === 'bye' && pref('voice') !== 'off') say('Бувай!'); return; }
     talkTo('Думаю');
     await send(words); // it speaks while it writes
+    if (talk.last) { // the agent was asked to end it: its last words are heard out first
+      while (talk.on && talk.loud?.on) await new Promise((r) => setTimeout(r, 150));
+      break;
+    }
   }
   endTalk();
 }
+
+/** What the agent does with its own chat: ends or starts the talk, opens and names chats. Its own running answer stays in place. */
+export const own = {
+  get talking() { return talk.on; },
+  talk(yes) {
+    if (yes === talk.on) return { ok: true, message: yes ? 'Розмова вже йде' : 'Голосова розмова й так не йде' };
+    if (!yes) { talk.last = true; return { ok: true, message: 'Розмова закінчиться після твоєї відповіді: попрощайся одним словом' }; }
+    if (!host.real) return { ok: false, message: 'Розмова працює лише в додатку' };
+    const start = () => (live ? setTimeout(start, 200) : converse()); // not over its own answer
+    setTimeout(start);
+    return { ok: true, message: 'Почну слухати, щойно договорю' };
+  },
+  fresh() { current = null; openTab('chat'); emit('open-chat', 'new'); return { ok: true, message: 'Відкрив новий чат' }; },
+  open(name) {
+    const want = name.toLowerCase(), c = chats.find((x) => x.title.toLowerCase() === want) || chats.find((x) => x.title.toLowerCase().includes(want));
+    if (!c) return { ok: false, message: `Чату «${name}» немає. Останні: ${chats.slice(0, 8).map((x) => x.title).join(', ') || 'жодного'}` };
+    current = c.id; openTab('chat'); emit('open-chat', c.id);
+    return { ok: true, message: `Відкрив чат «${c.title}»` };
+  },
+  rename(name) {
+    const c = byId(live?.chat || current); if (!c) return { ok: false, message: 'Чат ще порожній' };
+    c.title = name.slice(0, 44); delete c.auto; touch(); emit('chats'); emit('chat-changed');
+    return { ok: true, message: `Чат тепер зветься «${c.title}»` };
+  },
+};
 
 async function send(text, files = []) {
   if (live) stop();
