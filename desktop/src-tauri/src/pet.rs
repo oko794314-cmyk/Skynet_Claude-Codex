@@ -223,7 +223,7 @@ fn live(window: tauri::WebviewWindow, me: u64) {
             raised = Instant::now();
             let _ = window.set_always_on_top(true); // Windows іноді опускає «поверх усіх» вікно
         }
-        std::thread::sleep(Duration::from_millis(if moving { 8 } else { 25 }));
+        std::thread::sleep(Duration::from_millis(if moving { 8 } else { 40 }));
     }
 }
 

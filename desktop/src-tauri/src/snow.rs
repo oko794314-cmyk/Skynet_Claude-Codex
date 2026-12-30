@@ -158,7 +158,7 @@ fn live(window: tauri::WebviewWindow, me: u64) {
                 }
             }
         }
-        std::thread::sleep(Duration::from_millis(16));
+        std::thread::sleep(Duration::from_millis(33)); // сніг малюється 30 разів на секунду: частіше питати нема чого
     }
 }
 
