@@ -26,7 +26,8 @@ from .tools.base import STOP, ToolError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
 PROVIDERS = {"coarena": ("coarena_key", "coarena_base"), "local": ("local_key", "local_base"),
-             "hands": ("sky_hands_key", "sky_hands_base")}
+             "hands": ("sky_hands_key", "sky_hands_base"),
+             "skynet": ("skynet_key", "skynet_base")}  # Skynet Free (skynet_core/free.py): the key is a ticket for one run
 # Own Qwen servers (llama.cpp): no cloud key needed, thinking switch, prompt cache, started on demand.
 OWN = {"local", "hands"}
 # Sky 1.0: Svat's own model = small Qwen "hands" + big Qwen "brain"; the agent picks one of them for every step.
@@ -475,6 +476,9 @@ class OpenAICompat:
                 code = e.response.status_code
                 if got_any:
                     raise ModelError(f"обрив відповіді: {code}") from None
+                if self.provider == "skynet" and code in (401, 413, 429, 503):  # our own server says it in the person's words
+                    said = re.search(r'"message":\s*"([^"]+)', str(e))
+                    raise ModelError(said.group(1) if said else "безкоштовна модель не відповідає, спробуй пізніше") from None
                 if code in RETRY_STATUS and retries < 2 and not STOP.is_set():
                     retries += 1
                     yield {"type": "retry", "reason": f"{code}: {self.provider} перевантажений або ліміт, пробую ще раз"}

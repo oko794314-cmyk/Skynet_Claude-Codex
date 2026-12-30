@@ -460,7 +460,7 @@ class Agent:
         limit = int(llm.LOCAL_CTX * (share or llm.COMPACT_SHARE))
         if llm.estimate_tokens(system, self.history, tools) <= limit:
             return
-        api = model._for("local") if hasattr(model, "_for") else model
+        api = model._for("skynet" if name.startswith("skynet/") else "local") if hasattr(model, "_for") else model
         await emit({"type": "note", "text": "Стискаю старі повідомлення, щоб модель не переповнилась"})
         new = await llm.compact_history(api, llm.split_model(name)[1], system, self.history, tools, limit)
         if new is not None:
@@ -777,7 +777,7 @@ class Agent:
             system = system_prompt(cfg, groups if screen_open else groups - {"mouse"}, local)
             if local and not pilot and "mouse" in groups:
                 level = local_level(cfg, level, step, self.history)
-            if local:
+            if local or llm.split_model(name)[0] == "skynet":  # Skynet Free: a shorter talk also spends less of the day's share
                 await self._fit_local(model, name, system, offered(), emit)
             await emit({"type": "model", "model": name, "thinking": level})
             t0 = time.perf_counter()

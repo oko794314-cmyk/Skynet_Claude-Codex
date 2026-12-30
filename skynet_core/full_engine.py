@@ -110,7 +110,7 @@ def route(model: str) -> dict[str, Any] | None:
     if not enabled() or "/" not in model:
         return None
     prov, name = model.split("/", 1)
-    if prov in ("local", "sky"):  # sky/1.0: Svat's own model (small Qwen hands + big Qwen brain)
+    if prov in ("local", "sky", "skynet"):  # sky/1.0: Svat's own model (small Qwen hands + big Qwen brain)
         return {"chat_model": model, "task_model": model}
     if prov == "gemini":
         out: dict[str, Any] = {"chat_model": name, "task_model": name}

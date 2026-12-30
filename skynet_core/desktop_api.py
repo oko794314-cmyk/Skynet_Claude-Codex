@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from .config import CORE_DIR
 from .control import CONTROL, STOPPED_TEXT
 from .desktop_media import add_media_routes
+from .accounts.store import AccountError
 from .providers import BY_ID, PROVIDERS, Provider, expand, has_key
 from .tools.base import SENSITIVE_PREFIX
 
@@ -240,7 +241,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                 "base_url": p.url, "free": p.free, "note": p.note}
                for p in PROVIDERS if p.id != "custom"]  # the window has its own "＋ Свій провайдер" entry
         qwen = qwen_entry()
-        return ([qwen] if qwen else []) + out
+        free = run_state.get("free")
+        return ([await free.entry()] if free and free.address else []) + ([qwen] if qwen else []) + out
 
     @router.put("/providers/{pid}")
     async def providers_connect(pid: str, body: ConnectIn) -> dict[str, Any]:
@@ -295,11 +297,13 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     @router.get("/models")
     async def models(refresh: bool = False) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
+        free = run_state.get("free")
+        ours = [free.model()] if free and free.address else []  # last: the person's own models come first
         if QWEN in _local_on() and qwen_entry():
             out.append(qwen_model())
             out.append(sky_model())  # the own model; without the small Qwen on this PC it is the big Qwen alone
             if os.environ.get("SKYNET_UI_QWEN_ONLY", "1") != "0":
-                return out  # our own provider is the only one offered; others stay connected but hidden (SKYNET_UI_QWEN_ONLY=0 shows them)
+                return out + ours  # our own provider is the only one offered; others stay connected but hidden (SKYNET_UI_QWEN_ONLY=0 shows them)
         for p in PROVIDERS:
             if not is_connected(p):
                 continue
@@ -315,7 +319,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             for n in names:
                 out.append({"id": f"{p.prefix}/{n}", "provider": p.id, "name": n, "context_window": 0, "reasoning": False,
                             "reasoning_levels": [], "tool_calling": True, "vision": False})
-        return out
+        return out + ours
 
     # ---------------- runs ----------------
 
@@ -386,13 +390,22 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         hit = run_state.get("scenario_hook") and run_state["scenario_hook"](user.content)
         if hit is not None and hit:
             return (await hit).out()  # a scenario's chat phrase: it runs without the model
+        given: dict[str, Any] = {}
+        if body.model == "skynet/free":
+            free = run_state.get("free")
+            if not (free and free.address):
+                raise HTTPException(400, {"message": "Безкоштовна модель ще не працює. Додай свій ключ у Налаштуваннях → Моделі"})
+            try:
+                given = await free.settings()
+            except AccountError as exc:
+                raise HTTPException(400, {"message": exc.message}) from None
         run = Run(id=f"run{next(ids)}", model=body.model, title=" ".join(user.content.split()))
         runs[run.id] = run
         persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())
         engine, overrides = new_core(body.model) if run_state.get("new_core", True) else (None, {})
         if engine is not None:
             run.engine = "full"
-            overrides["persona"] = persona[:2000]
+            overrides.update(given, persona=persona[:2000])
             dialog = [m for m in body.messages if m.role in ("user", "assistant")]
             run.task = asyncio.create_task(execute_full(engine, run, dialog, user.content, overrides))
         else:

@@ -374,6 +374,14 @@ export function connect(url, cfg, box, save) {
     if (r.status >= 400) throw new Refusal(r.status === 401 ? 403 : r.status, d.error || 'pay', d.text || 'Каса не прийняла запит');
     return d;
   }
+  /** Skynet Free (deploy/free): a ticket for the model every account has. The same as skynet_core/free.py. */
+  async function free() {
+    if (!st.acc) throw new Refusal(400, 'signin', 'Безкоштовна модель працює з акаунтом Скайнета. Увійди в акаунт');
+    const r = await send(`${cfg.free}/ticket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acc: st.acc, token: await token(st), hw: await hardware('free') }) });
+    let d; try { d = r.json(); } catch { /* not our answer */ }
+    if (r.status === 200 && d?.ticket) return { ...d, acc: st.acc };
+    throw new Refusal(400, d?.error?.code || 'offline', d?.error?.message || 'Безкоштовна модель не відповідає. Спробуй пізніше');
+  }
   async function plans() {
     const hw = await hardware('id'), id = { id: hw?.id || '', kind: hw?.kind || '' };
     if (!cfg.pay) return { open: false, plans: {}, sub: null, device: id };
@@ -639,5 +647,5 @@ export function connect(url, cfg, box, save) {
       return [e.status, { error: { code: e.code, message: e.message, ...e.extra } }];
     }
   }
-  return { url, handle, quiet, watchPc };
+  return { url, handle, quiet, watchPc, free };
 }

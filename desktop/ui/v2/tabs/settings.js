@@ -220,7 +220,7 @@ const FILL = {
     return row('Коли теку не чіпали', a.mode === 'all' ? 'Відкрито все, крім того, що праворуч' : 'Відкрито лише те, що ліворуч', `<div class="seg">${[['all', 'Всюди'], ['only', 'Тільки вибрані']].map(([k, n]) => `<button type="button" data-access="${k}" aria-pressed="${a.mode === k}">${n}</button>`).join('')}</div>`, 'доступ')
       + row('Термінал', 'Чи можна запускати команди, коли є закриті теки', `<label class="sw"><input type="checkbox" data-a="terminal" ${a.terminal ? 'checked' : ''}><i></i></label>`, 'команди powershell');
   },
-  providers: async () => (await api('/providers')).map((p) => row(esc(p.name), esc(p.connected ? 'підключено' : p.note || 'не підключено'), btn(p.connected ? 'Від’єднати' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), 'модель ключ')).join(''),
+  providers: async () => (await api('/providers')).map((p) => row(esc(p.name), esc(p.connected && !p.builtin ? 'підключено' : p.note || 'не підключено'), p.builtin ? (p.connected ? '' : btn('Акаунт', 'user', 'data-go-tab="account"')) : btn(p.connected ? 'Від’єднати' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), 'модель ключ')).join(''),
   telegram: async () => {
     const t = await api('/integrations/telegram');
     const hint = t.connected ? `Бот ${esc(t.bot || '')}${t.claim_code ? `. Напиши боту код ${esc(t.claim_code)}, щоб він слухав тільки тебе` : ''}` : 'Пиши Скайнету з телефона через свого бота. Токен дає @BotFather';
