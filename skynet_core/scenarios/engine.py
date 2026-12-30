@@ -451,9 +451,10 @@ class ScenarioEngine:
     async def _act(self, kind: str, p: dict[str, Any], ctx: Ctx) -> NodeResult:
         """What the window does (volume, a program from «Головна») is sent to it; the mouse and keys are pressed here."""
         value = p.get("value")
+        if kind in ("click", "drag", "keys", "ask") and ctx.scenario.get("author") != "user":
+            # the agent must not write itself clicks that skip its questions, nor tasks in the person's name
+            raise NodeError("Мишку, клавіші й завдання агенту виконує лише сценарій, який записав або зберіг ти сам")
         if kind in ("click", "drag", "keys"):
-            if ctx.scenario.get("author") != "user":  # the agent must not write itself clicks that skip its questions
-                raise NodeError("Мишку й клавіші виконує лише сценарій, який записав або зберіг ти сам")
             from .. import recorder
 
             try:

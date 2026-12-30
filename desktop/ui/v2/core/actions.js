@@ -76,6 +76,8 @@ export function run(a, from = '') {
     case 'scene': setScene({ name: v }); return done('image', `Фон «${SCENES[v]?.[0] || v}»`);
     case 'quiet': quiet.set(v); return done('bell-off', v ? `Не турбувати ${v} хв` : 'Сповіщення увімкнено');
     case 'plan': { const t = tasks.of(dayKey()).filter((x) => !x.done); toast(t.length ? `Лишилось: ${t.map((x) => x.title).join(', ')}` : 'На сьогодні все зроблено'); return done('list-checks', 'Показав план'); }
+    case 'ask': if (!String(v || '').trim()) return ''; emit('to-chat', String(v)); return done('bot', `Передав у чат: ${String(v).slice(0, 80)}`);
+    case 'notify': emit('tell-me', String(v || '')); return done('bell', String(v || '').slice(0, 80));
     default: return '';
   }
 }

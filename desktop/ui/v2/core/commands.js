@@ -193,6 +193,8 @@ NEWS['quick.note'] = ({ text }) => say({ icon: 'zap', text, always: true });
 NEWS['quick.chat'] = () => openTab('chat');
 // a block of a running scenario that the window does itself
 NEWS.act = ({ kind, value }) => runAct({ kind, value: ['volume', 'warmth', 'timer'].includes(kind) ? +value || 0 : value });
+on('to-chat', (t) => sendToChat(t));
+on('tell-me', (t) => { if (t) say({ icon: 'bell', text: t.slice(0, 300), always: true }); });
 NEWS['quick.run'] = ({ id }) => { const s = flows.all().find((x) => x.id === id); if (s) runRemote(s); };
 NEWS['quick.say'] = ({ text }) => { say({ icon: 'sparkles', text: `Передав агенту: ${text}`.slice(0, 120), always: true }); sendToChat(text); };
 NEWS['quick.save'] = ({ text }) => {

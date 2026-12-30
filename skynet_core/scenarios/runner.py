@@ -194,11 +194,16 @@ class ScenarioRunner:
                     return
                 await asyncio.sleep(min(left, 0.5))
 
+        def notify(_kind: str, title: str, text: str) -> None:
+            from skynet.tools import appctl
+
+            appctl.tell("act", {"kind": "notify", "value": text or title})
+
         def schema(name: str) -> dict[str, Any] | None:
             t = tools.get(name)
             return t.parameters if t is not None else None
 
-        return Env(call_tool=call_tool, http=http_call if user_made else None, sleep=sleep, load=self.service.get,
+        return Env(call_tool=call_tool, notify=notify, http=http_call if user_made else None, sleep=sleep, load=self.service.get,
                    event=event, cancelled=lambda: run.status != "running", confirm=confirm if interactive else None,
                    tool_schema=schema)
 

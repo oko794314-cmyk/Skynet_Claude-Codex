@@ -171,6 +171,29 @@ def test_notify_goes_to_env() -> None:
 # ---------------------------------------------------------------- фрази
 
 
+def test_task_for_the_agent_only_from_the_persons_own_scenario() -> None:
+    from skynet.tools import appctl
+
+    scn = {"nodes": [node("a", "start"), node("n", "act:ask", value="знайди кіно")], "edges": [edge("a", "n")]}
+    appctl.ACTIVITY.clear()
+    res, _ = run({**scn, "author": "agent"})
+    assert not res.ok and not appctl.ACTIVITY
+    res, _ = run({**scn, "author": "user"})
+    assert res.ok and "знайди кіно" in str(list(appctl.ACTIVITY))
+
+
+def test_late_hour_and_weekday_blocks() -> None:
+    def goes(**params: Any) -> bool:
+        _, fake = run({"nodes": [node("a", "start"), node("i", "if", **params), node("y", "tool:yes"), node("n", "tool:no")],
+                       "edges": [edge("a", "i"), edge("i", "y", "true"), edge("i", "n", "false")]})
+        return fake.calls[0][0] == "yes"
+
+    # now is Thursday, 9:30
+    assert goes(left="{{now.time}}", op=">=", right="09:00") and not goes(left="{{now.time}}", op=">=", right="22:00")
+    assert goes(left="{{now.time}}", op="<", right="22:00")
+    assert goes(left="{{now.weekday}}", op="regex", right="середа|четвер") and not goes(left="{{now.weekday}}", op="regex", right="субота|неділя")
+
+
 def test_phrase_matching_is_forgiving() -> None:
     assert phrase_match("Запусти ранкову рутину!", "запусти ранкову рутину")[0]
     assert phrase_match("запусти ранкову рутину будь ласка", "запусти ранкову рутину") == (True, "будь ласка")

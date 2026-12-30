@@ -8,6 +8,7 @@ from typing import Any
 from conftest import ScriptedLLM
 from fastapi.testclient import TestClient
 
+from skynet.tools import appctl
 from skynet_core.server import create_app
 
 
@@ -58,6 +59,10 @@ def test_scenario_roundtrip_and_chat_phrase(cfg, tmp_path):
         d = c.post("/scenario-drafts/run", json={"scenario": {"name": "ч", "nodes": [node("a", "start"), node("r", "result", text="чернетка")],
                                                               "edges": [edge("a", "r")]}}).json()
         assert wait_done(c, d["run_id"])["status"] == "completed"
+        d = c.post("/scenario-drafts/run", json={"scenario": {"name": "п", "nodes": [node("a", "start"), node("m", "notify", text="Готово")],
+                                                              "edges": [edge("a", "m")]}}).json()
+        assert wait_done(c, d["run_id"])["status"] == "completed"
+        assert {"kind": "notify", "value": "Готово"} in [a["data"] for a in appctl.ACTIVITY]  # the window shows it in the island
         assert len(c.post("/scenario-schedule/preview", json={"rules": [{"kind": "daily", "time": "08:00"}]}).json()["next"]) == 6
         assert c.delete(f"/scenarios/{sid}").status_code == 204
         assert (cfg.data_dir / "scenarios" / "scenarios.json").is_file()
