@@ -12,8 +12,20 @@ const save = () => { store.set('apps', list); emit('apps'); };
 
 export const apps = {
   all: () => list.map((a, k) => [a, k]).sort((x, y) => y[0].count - x[0].count || x[1] - y[1]).map((x) => x[0]),
+  /** What fits on Home: the most opened, and always the ones just added, or a new one would never be seen there. */
+  row(max) {
+    const all = this.all(); if (all.length <= max) return all;
+    const news = all.slice(max).filter((a) => Date.now() - (a.at || 0) < 7 * 864e5).sort((x, y) => y.at - x.at).slice(0, 8);
+    return [...all.slice(0, max - news.length), ...news];
+  },
   match(q) { q = q.toLowerCase().trim(); return q.length > 1 ? list.find((a) => a.n.toLowerCase().startsWith(q) || q.startsWith(a.n.toLowerCase())) : null; },
-  add({ n, url, id }) { list.push({ id: uid(), n, url, core: id, count: 0, i: (LOOK.find(([r]) => r.test(n) || (r.source.startsWith('^') && url)) || [0, 'app-window'])[1] }); save(); },
+  /** Returns true when it was there already: then it only comes back into sight. */
+  add({ n, url, id }) {
+    const old = list.find((a) => (id && a.core === id) || (url && !id && a.url === url));
+    if (old) { old.at = Date.now(); save(); return true; }
+    list.push({ id: uid(), n, url, core: id, count: 0, at: Date.now(), i: (LOOK.find(([r]) => r.test(n) || (r.source.startsWith('^') && url)) || [0, 'app-window'])[1] });
+    save(); return false;
+  },
   remove(id) { const old = [...list]; list = list.filter((a) => a.id !== id); save(); return () => { list = old; save(); }; },
   installed: () => api('/system/apps'),
   /** In the browser a site opens through the tile's own link; everything else needs the laptop. */

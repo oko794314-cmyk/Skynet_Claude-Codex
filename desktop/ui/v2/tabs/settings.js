@@ -31,7 +31,7 @@ const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Бокова пан
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
   .filter(([k]) => !host.phone || !['panel', 'isle', 'quick', 'pet', 'access', 'keys', 'safety', 'links'].includes(k));
 // rows about the computer itself; the phone app leaves them out
-const PC_ROWS = new Set(host.phone ? ['Гучність ноутбука', 'Тепло екрана', 'Щовечора о 19:00', 'Скайнет сам підказує', 'Скайнет вивчає мене', 'Enter надсилає', 'Ширина розмови', 'Фон рухається', 'Щільність бічної панелі', 'Попередній інтерфейс'] : []);
+const PC_ROWS = new Set(host.phone ? ['Гучність ноутбука', 'Тепло екрана', 'Щовечора', 'Скайнет сам підказує', 'Скайнет вивчає мене', 'Enter надсилає', 'Ширина розмови', 'Фон рухається', 'Щільність бічної панелі', 'Попередній інтерфейс'] : []);
 const pcOnly = (html) => (host.phone ? '' : html);
 const ACCENTS = ['#f0b486', '#f2c79e', '#a9cf9a', '#8fe0c2', '#a9cbea', '#c3b1f2', '#f0a3b8', '#f2d36b'];
 const RULE = [['allow', 'Дозволено'], ['ask_user', 'Питати'], ['deny', 'Заборонено'], ['', 'Як було спочатку']];
@@ -43,7 +43,7 @@ const MARK = { 'Версія': 'download', 'Модель мови': 'cpu', 'За
   'Щільність бічної панелі': 'panel-right', 'Інше фото': 'image', 'Панель стоїть': 'panel-right', 'Відкривати при запуску': 'house', 'Острівець поверх усіх програм': 'monitor', 'Показувати, коли нічого не відбувається': 'eye',
   'Живі форми': 'wand-sparkles', 'Персонаж': 'bot', 'Стежить за курсором': 'eye', 'Колір острівця': 'palette', 'Рідкий край': 'wand-sparkles', 'Ховати на весь екран': 'maximize', 'Підказки гучності й режимів': 'volume-2', 'Спершу маленький плеєр': 'music', 'Слова пісні': 'captions', 'Відкривати': 'house', 'Очі': 'eye', 'Розмір острівця': 'maximize-2', 'Годинник': 'timer', 'Секунди': 'hourglass', 'Погода': 'cloud-sun', 'Батарея': 'zap', 'Швидкі клавіші': 'keyboard', 'Пошук усюди': 'search',
   'Enter надсилає': 'corner-down-left', 'Розмір тексту в чаті': 'type', 'Ширина розмови': 'maximize', 'Час під повідомленнями': 'history', 'Читати відповіді вголос': 'volume-2', 'Звук, коли відповідь готова': 'bell', 'Модель для чату': 'cpu',
-  'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора о 19:00': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
+  'Голос Скайнета': 'mic', 'Перевірка голосу': 'play', 'Гучність ноутбука': 'volume-2', 'Тепло екрана': 'sun', 'Щовечора': 'moon', 'Звуки таймера й нагадувань': 'bell', 'Вітатися вранці': 'coffee',
   'Нагадування про справи': 'bell', 'Попередити заздалегідь': 'hourglass', 'Нагадувати про перерву': 'coffee', 'Тихі години з': 'bell-off', 'Тихі години до': 'bell', 'Час': 'timer', 'Skynet Defense': 'shield', 'Під’єднати телефон': 'qr-code', 'Код на вхід': 'key-round', 'Замикати після паузи': 'hourglass', 'Замкнути зараз': 'shield', 'Ховати, коли ти в іншому вікні': 'eye', 'Дозволи на дії': 'sliders-horizontal', 'Теки й термінал': 'folder', 'Як відкриваються вкладки': 'wand-sparkles', 'Місто для погоди': 'cloud-sun',
   'Скайнет сам підказує': 'sparkles', 'Скайнет вивчає мене': 'brain', 'Звук натискання': 'volume-2', 'Що він пам’ятає про тебе': 'brain', 'Зберегти копію': 'download', 'Повернути з копії': 'upload', 'Налаштування вікна як на початку': 'rotate-ccw', 'Стерти мої дані': 'trash-2',
   'Попередній інтерфейс': 'history', 'Ядро': 'cpu', 'Оновлення': 'refresh-cw', 'Дозвіл': 'shield', 'Доступ': 'folder', 'Термінал': 'terminal', 'Telegram': 'send', 'Ще одна тека': 'folder', 'Розпізнавання мови': 'mic', 'Перевірка розпізнавання': 'play' };
@@ -107,7 +107,7 @@ const VIEW = {
     ${row('Перевірка голосу', '', btn('Послухати', 'volume-2', 'data-a="say"'), 'тест')}
     ${row('Гучність ноутбука', '', range('data-level="volume"', levels.get('volume'), 0, 100, 1, '%'), 'звук')}
     ${row('Тепло екрана', 'Менше синього ввечері', range('data-level="warmth"', levels.get('warmth'), 0, 100, 1, '%'), 'нічне світло')}
-    ${row('Щовечора о 19:00', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
+    ${row('Щовечора', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<input class="field" type="time" data-a="eveningat" aria-label="О котрій" value="${evening.at}"><label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
     ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
@@ -259,22 +259,8 @@ function pickFolder(done) {
 }
 
 export const settings = { mount(main) {
-  let page = '', query = '', alive = true, tried = '', tryAt = 0;
+  let page = '', alive = true, tried = '', tryAt = 0;
   const view = () => $('.view', main);
-  function filter() {
-    const q = query.toLowerCase().trim();
-    if (!q) return;
-    $$('.sec', main).forEach((s) => {
-      let any = false;
-      $$('.set,[data-words]', s).forEach((r) => {
-        const hit = `${r.textContent} ${r.dataset.words || ''}`.toLowerCase().includes(q);
-        r.hidden = !hit; any ||= hit;
-      });
-      $$('h3,h4,p.muted:not([data-words]),.live,input[type=search]', s).forEach((n) => { if (!n.closest('.set')) n.hidden = true; });
-      s.hidden = !any;
-    });
-    $('.nothing', main).hidden = $$('.sec', main).some((s) => !s.hidden);
-  }
   async function fill(name) {
     if (!alive) return;
     const boxes = () => $$(`[data-slot="${name}"]`, main);
@@ -282,7 +268,7 @@ export const settings = { mount(main) {
     if (!host.real) return boxes().forEach((b) => { b.innerHTML = '<p class="muted">Це працює в додатку на ноутбуці.</p>'; });
     try { const html = await FILL[name](); if (alive) boxes().forEach((b) => { b.innerHTML = html; }); }
     catch (e) { if (alive) boxes().forEach((b) => { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }); }
-    filter(); glide();
+    glide();
   }
   const spots = new Map(), glide = () => slide($$('.seg', main), spots);
   const jelly = () => getComputedStyle(document.documentElement).getPropertyValue('--jelly').trim() || 'ease-out';
@@ -302,21 +288,21 @@ export const settings = { mount(main) {
   }
   function home() {
     const was = page;
-    page = ''; query = ''; $('.seek', main).value = ''; main.scrollTop = 0; body();
+    page = ''; main.scrollTop = 0; body();
     const t = $(`.stile[data-page="${was}"]`, main);
     if (t && !calm()) t.animate([{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: jelly() });
     t?.focus({ preventScroll: true });
   }
   function body(keepScroll) {
-    const top = main.scrollTop, shown = query.trim() ? PAGES : PAGES.filter((p) => p[0] === page);
+    const top = main.scrollTop, shown = PAGES.filter((p) => p[0] === page);
     const crumb = $('.crumb', main);
-    crumb.hidden = !page || !!query.trim();
+    crumb.hidden = !page;
     $('b', crumb).textContent = PAGES.find((p) => p[0] === page)?.[1] || '';
     if (!shown.length) { view().innerHTML = tiles(); heads(view()); return; }
-    view().innerHTML = shown.map(([k, n]) => `<section class="sec box" data-sec="${k}">${query.trim() ? `<h2>${n}</h2>` : ''}${VIEW[k]()}</section>`).join('') + '<p class="muted nothing" hidden>Нічого не знайшов</p>';
+    view().innerHTML = shown.map(([k]) => `<section class="sec box" data-sec="${k}">${VIEW[k]()}</section>`).join('');
     $$('[data-slot]', view()).forEach((s) => fill(s.dataset.slot));
     boards(); faces(); isleStage(view());
-    filter(); glide();
+    glide();
     if (keepScroll) main.scrollTop = top; else enter();
   }
   const redraw = () => body(true);
@@ -334,9 +320,8 @@ export const settings = { mount(main) {
   setTimeout(wanted, 60);
   const attempt = async (fn, slotName) => { try { await fn(); } catch (e) { toast(e.message); } if (slotName) fill(slotName); };
 
-  main.innerHTML = `<div class="page settings">${head('Налаштування', '', '<input class="field seek" type="search" placeholder="Що змінити?" aria-label="Пошук налаштування">')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;
+  main.innerHTML = `<div class="page settings">${head('Налаштування')}<div class="crumb" hidden><button type="button" class="btn" data-home>${icon('arrow-left', 17)}Усі</button><b></b></div><div class="view"></div></div>`;
   main.onkeydown = (e) => { if (e.key === 'Escape' && page && !e.target.matches('input,textarea,select')) home(); };
-  $('.seek', main).oninput = (e) => { query = e.target.value; body(); };
 
   const file = (accept, use) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = () => f.files[0] && use(f.files[0]); f.click(); };
   const photo = () => file('image/*', async (f) => { try { if (!setScene({ name: 'photo', photo: await shrinkImage(f, 1920) })) toast('Фото завелике, збережеться лише до закриття'); redraw(); } catch { toast('Це фото не відкрилося'); } });
@@ -468,6 +453,7 @@ export const settings = { mount(main) {
     else if (d.show) setPref('sideHidden', t.checked ? pref('sideHidden').filter((x) => x !== d.show) : [...pref('sideHidden'), d.show]);
     else if (d.a === 'bgmotion') setScene({ motion: t.checked });
     else if (d.a === 'evening') { evening.set(t.checked ? { volume: levels.get('volume'), warmth: levels.get('warmth') } : null); redraw(); }
+    else if (d.a === 'eveningat') { if (t.value) evening.setAt(t.value); }
     else if (d.a === 'city') weather.setCity(t.value);
     else if (d.a === 'chatmodel') store.set('model', t.value);
     else if (d.a === 'terminal') attempt(() => access((a) => { a.terminal = t.checked; }), 'access');
