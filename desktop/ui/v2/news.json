@@ -1,5 +1,5 @@
 [
-  {"id": "1.0", "date": "2026-12-30", "tag": "Реліз", "art": "snih", "title": "Skynet 1.0", "text": "Перша версія для комп'ютера й телефона. Один акаунт на обох пристроях."},
-  {"id": "1.0-mouse", "date": "2026-12-30", "tag": "Нове", "art": "siayvo", "title": "«Покажи раз» водить мишкою", "text": "Покажи дію один раз. Skynet сам наведе мишку, клацне й витримає паузи."},
-  {"id": "1.0-colors", "date": "2026-12-30", "tag": "Нове", "art": "nich", "title": "Кольори під фон", "text": "Панелі, кнопки й острівець тепер у тоні вибраного фону."}
+  {"id": "1.0", "date": "2026-12-30", "tag": "Реліз", "art": "snih", "title": "Skynet 1.0", "text": "Перша версія для комп'ютера й телефона. Один акаунт на обох пристроях.", "en": {"tag": "Release", "title": "Skynet 1.0", "text": "The first version for computer and phone. One account on both devices."}},
+  {"id": "1.0-mouse", "date": "2026-12-30", "tag": "Нове", "art": "siayvo", "title": "«Покажи раз» водить мишкою", "text": "Покажи дію один раз. Skynet сам наведе мишку, клацне й витримає паузи.", "en": {"tag": "New", "title": "“Show me once” moves the mouse", "text": "Show an action once. Skynet moves the mouse, clicks and keeps the pauses."}},
+  {"id": "1.0-colors", "date": "2026-12-30", "tag": "Нове", "art": "nich", "title": "Кольори під фон", "text": "Панелі, кнопки й острівець тепер у тоні вибраного фону.", "en": {"tag": "New", "title": "Colours follow the background", "text": "Panels, buttons and the island are now in the tone of the chosen background."}}
 ]

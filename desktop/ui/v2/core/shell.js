@@ -114,7 +114,7 @@ export function say(n) {
   drawIsle();
 }
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
-export function pin(n) { pinned = n; shown = ''; drawIsle(); }
+export function pin(n) { pinned = n; shown = ''; emit('pin', n); drawIsle(); }
 /** What the agent is doing right now, seen on every tab:
     null or {icon, text, detail, steps:[{label, ok}], actions:[{label, run, main, bad}], fresh}.
     `fresh` (a new task or a question) takes the place of a message that would leave by itself anyway. */

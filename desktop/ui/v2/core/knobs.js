@@ -14,6 +14,9 @@ const { pref, setPref, DEFAULTS } = prefs;
 const low = (x) => String(x ?? '').trim().toLowerCase().replace(/[’ʼ]/g, "'");
 const YES = /^(1|true|так|on|yes|увімк|ввімк|вмик|включ|покаж)/i, NO = /^(0|false|ні|no|off|вимк|виключ|прибер|схов|без)/i;
 
+// the agent could hide the island and leave the person no way back: it only explains where the switch is
+const OWN = 'це вмикає й вимикає лише людина. Поясни їй: Налаштування → Острівець → «Де показувати»';
+
 // name, words people say, and for choices {value: name}
 const P = { clickVol: 'Гучність натискань', clicks: 'Звук натискання кнопок',
   accent: { name: 'Колір кнопок', words: 'акцент кольор', type: 'color' },
@@ -25,9 +28,9 @@ const P = { clickVol: 'Гучність натискань', clicks: 'Звук �
   sideOrder: { name: 'Порядок розділів у панелі', words: 'меню', type: 'sections' },
   sideHidden: { name: 'Сховані розділи панелі', words: 'прибрати приховані розділ меню', type: 'sections' },
   start: { name: 'Що відкривати при запуску', words: 'старт перша вкладка', of: { last: 'де закрив', home: 'Головна', chat: 'Чат', notes: 'Нотатки', flows: 'Сценарії', morning: 'Ранок', music: 'Музика' } },
-  deskIsle: { name: 'Острівець поверх усіх програм', words: 'робочий стіл' },
-  stay: { name: 'Працювати без вікна', words: 'трей закрити хрестик острівець' },
-  isle: { name: 'Острівець', words: 'завжди показувати' },
+  deskIsle: { name: 'Острівець поверх усіх програм', words: 'робочий стіл сховай прибери вимкни', own: OWN },
+  stay: { name: 'Працювати без вікна', words: 'трей закрити хрестик острівець', own: OWN },
+  isle: { name: 'Острівець', words: 'завжди показувати сховай прибери вимкни', own: OWN },
   isleClock: { name: 'Годинник в острівці', words: 'час' }, isleSeconds: { name: 'Секунди в острівці', words: 'час' },
   isleWeather: { name: 'Погода в острівці', words: 'температура' }, isleBattery: { name: 'Батарея в острівці', words: 'заряд' },
   hotkeys: { name: 'Швидкі клавіші', words: 'комбінації' },
@@ -143,7 +146,7 @@ const past = []; // batches of [key, value before], for «поверни як б
 export const knobs = {
   list(query = '') {
     const l = all(), keys = query ? pick(query) : Object.keys(l);
-    return (keys.length ? keys : Object.keys(l)).map((k) => `${l[k].name}: ${shown(l[k], l[k].get())}${query ? ` (можна: ${allowed(l[k])})` : ''}`).join('\n');
+    return (keys.length ? keys : Object.keys(l)).map((k) => `${l[k].name}: ${shown(l[k], l[k].get())}${l[k].own ? ' (міняє лише людина: Налаштування → Острівець)' : query ? ` (можна: ${allowed(l[k])})` : ''}`).join('\n');
   },
   async put(items) {
     const l = all(), before = [], said = [], failed = [];
@@ -155,6 +158,7 @@ export const knobs = {
       const hit = pick(key);
       if (hit.length !== 1) { failed.push(hit.length ? `«${key}»: уточни, є ${hit.map((k) => l[k].name).join(', ')}` : `«${key}»: такого налаштування немає`); continue; }
       const k = l[hit[0]];
+      if (k.own) { failed.push(`«${k.name}»: ${k.own}`); continue; }
       try {
         const v = await read(k, value), was = structuredClone(k.get());
         k.set(v);
