@@ -31,6 +31,8 @@ KEPT = 20  # answers in the base
 PIC_EVERY = 4.0
 LIVE = 40  # seconds the live picture goes on after the phone last said that somebody is looking
 FRAME = 1.0  # the shortest time between two live pictures
+SOON = 12  # a click older than this is thrown away: the screen has changed since the finger touched it
+QUICK = 0.35  # …and right after the person has moved the mouse or typed
 MAX_TEXT, MAX_PIC = 30_000, 900_000  # as in the rules
 
 
@@ -38,9 +40,11 @@ class Desk:
     """What the computer can do for the phone. The server fills it in; tests give their own."""
 
     def __init__(self, start: Callable[[str, list[dict[str, str]]], Awaitable[Any]], cancel: Callable[[str], Awaitable[Any]],
-                 answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes], glance: Callable[[], bytes] | None = None) -> None:
+                 answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes], glance: Callable[[], bytes] | None = None,
+                 hand: Callable[[Any], str] | None = None) -> None:
         self.start, self.cancel, self.answer, self.shot = start, cancel, answer, shot
         self.glance = glance or shot  # a lighter picture for looking live
+        self.hand = hand or (lambda acts: "Цей комп'ютер не вміє слухати мишку з телефона")
 
 
 def screen_jpeg(width: int = 1280, qualities: tuple[int, ...] = (58, 40, 25)) -> bytes:
@@ -60,6 +64,12 @@ def screen_glance() -> bytes:
     return screen_jpeg(1100, (38, 25))
 
 
+def by_hand(acts: Any) -> str:
+    from skynet.tools import by_hand
+
+    return by_hand.act(acts)
+
+
 def stay_awake(yes: bool) -> None:
     """A sleeping computer does not hear the phone. On a battery it may sleep as usual."""
     if sys.platform != "win32":
@@ -76,6 +86,9 @@ class Far:
         self.work: asyncio.Task[None] | None = None  # the task being done
         self.watch: asyncio.Task[None] | None = None  # the live picture, while somebody looks
         self.watch_until, self.watch_last = 0.0, b""
+        self.touched, self.note = asyncio.Event(), ""  # the person's hand moved something; what to tell them about it
+        self.quick_until = 0.0
+        self.chores: set[asyncio.Task[Any]] = set()
         self.run: Any = None
         self.now: dict[str, Any] | None = None  # the answer being written
         self.past: list[dict[str, str]] = []
@@ -197,7 +210,9 @@ class Far:
                 await self._write(fire, int(n), old)
 
     async def _take(self, fire: Fire, n: str, text: str) -> None:
-        await fire.mine("DELETE", self._at(fire, f"ask/{n}"))
+        cleared = asyncio.create_task(self._clear(fire, n))
+        self.chores.add(cleared)
+        cleared.add_done_callback(self.chores.discard)
         try:
             ask = fire.keys.open(text, self._at(fire, "ask"), pack=True)
             at, mid = float(ask["at"]), str(ask["id"])
@@ -209,7 +224,30 @@ class Far:
         if mid in self.seen or abs(now - at) > FRESH:
             return
         self.seen[mid] = now
+        if ask.get("do") != "hand":
+            await cleared  # a click does not wait for the place to become free
+        elif abs(now - at) > SOON:
+            self.tell("Зв'язок повільний, цей дотик запізнився. Повтори")
+            return
         await self.obey(ask)
+
+    async def _clear(self, fire: Fire, n: str) -> None:
+        try:
+            await fire.mine("DELETE", self._at(fire, f"ask/{n}"))
+        except (AccountError, Denied):
+            log.info("the order stays in its place")
+
+    def tell(self, note: str) -> None:
+        """The next picture comes at once, with these words if there are any."""
+        self.note = note or self.note
+        self.quick_until = time.monotonic() + 3
+        self.touched.set()
+        self._look()
+
+    def _look(self) -> None:
+        self.watch_until = max(self.watch_until, time.monotonic() + LIVE)
+        if self.watch is None or self.watch.done():
+            self.watch = asyncio.create_task(self._watch())
 
     # --- orders ---------------------------------------------------------
     async def obey(self, ask: dict[str, Any]) -> None:
@@ -217,11 +255,18 @@ class Far:
         if do == "stop":
             await self._cancel()
         elif do == "live":
-            self.watch_until = time.monotonic() + LIVE if ask.get("on") is not False else 0.0
             if ask.get("fresh"):
                 self.watch_last = b""  # somebody has just opened the picture: it comes even if nothing moves
-            if self.watch_until and (self.watch is None or self.watch.done()):
-                self.watch = asyncio.create_task(self._watch())
+            if ask.get("on") is False:
+                self.watch_until = 0.0
+                self.touched.set()
+            else:
+                self._look()
+        elif do == "hand":
+            acts = ask.get("acts")
+            note = await asyncio.to_thread(self.desk.hand, acts)  # type: ignore[union-attr]
+            if note or any(a.get("k") != "move" for a in acts):
+                self.tell(note)
         elif do == "answer":
             now = self.now or {}
             waiting = now.get("approval") or {}
@@ -354,14 +399,21 @@ class Far:
         return {"pic": name}
 
     async def _watch(self) -> None:
-        """Picture after picture while the phone looks. A screen where nothing moves is not sent again."""
+        """Picture after picture while the phone looks. A screen where nothing moves is not sent again, and a touch brings the next one sooner."""
         self.watch_last, fails = b"", 0
-        while time.monotonic() < self.watch_until and (fire := self.fire) is not None and fails < 5:
+        while time.monotonic() < self.watch_until and (fire := self.fire) is not None and fails < 8:
             began = time.monotonic()
+            self.touched.clear()
+            note, self.note = self.note, ""
             try:
-                raw = await asyncio.to_thread(self.desk.glance)  # type: ignore[union-attr]
-                if raw != self.watch_last:
-                    pic = {"id": secrets.token_hex(6), "task": (self.now or {}).get("id", ""), "jpeg": b64(raw), "live": True, "at": round(fire.now())}
+                try:
+                    raw = await asyncio.to_thread(self.desk.glance)  # type: ignore[union-attr]
+                except Exception:  # noqa: BLE001 - a locked screen: it may be opened again while the person looks
+                    log.info("no live picture", exc_info=True)
+                    raw = b"dark"
+                if raw != self.watch_last or note:
+                    pic = {"id": secrets.token_hex(6), "task": (self.now or {}).get("id", ""), "live": True, "at": round(fire.now()),
+                           **({"dark": True} if raw == b"dark" else {"jpeg": b64(raw)}), **({"note": note} if note else {})}
                     text = await asyncio.to_thread(fire.keys.seal, pic, self._at(fire, "pic"), True)
                     if len(text) <= MAX_PIC:
                         await fire.mine("PUT", self._at(fire, "pic"), text)
@@ -369,10 +421,12 @@ class Far:
                 fails = 0
             except (AccountError, Denied):
                 fails += 1
-            except Exception:  # noqa: BLE001 - a locked screen: it may be opened again while the person looks
-                log.info("no live picture", exc_info=True)
-                fails += 1
-            await asyncio.sleep(max(.15, FRAME - (time.monotonic() - began)) * (1 + fails))
+            await asyncio.sleep(max(.05, QUICK - (time.monotonic() - began)))
+            if time.monotonic() > self.quick_until or fails:
+                try:
+                    await asyncio.wait_for(self.touched.wait(), max(.05, FRAME - (time.monotonic() - began)) * (1 + fails))
+                except asyncio.TimeoutError:
+                    pass
 
     async def _say(self, slot: int, say: dict[str, Any]) -> None:
         if self.fire is None:
