@@ -29,7 +29,7 @@
 
   root.SkynetSnowDraw = (lie, fly, { random } = {}) => {
     const snow = new Snow({ random }), L = lie.getContext("2d"), F = fly.getContext("2d"), art = sprites();
-    let dpr = 1, W = 0, H = 0, last = 0, drawn = 0, resting = false, battery = false, weak = false, gap = 16, slowFor = 0, raf = 0, at = 0, wish = {};
+    let dpr = 1, W = 0, H = 0, last = 0, drawn = 0, resting = false, battery = false, weak = false, gap = 32, slowFor = 0, raf = 0, at = 0, wish = {};
     const fit = () => {
       dpr = root.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
       for (const c of [lie, fly]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
@@ -73,13 +73,13 @@
     /** Комп'ютер не встигає — удвічі менше сніжинок і 30 кадрів на секунду, поки сніг не ввімкнуть знову. */
     function watch(ms) {
       gap += (ms - gap) * .05;
-      slowFor = !weak && gap > 27 ? slowFor + ms : 0;
+      slowFor = !weak && gap > 46 ? slowFor + ms : 0;
       if (slowFor > 4000) { weak = true; choose(); }
     }
     function frame(now) {
       raf = 0;
       if (resting) return;
-      const every = battery || weak ? 32 : 15;
+      const every = battery || weak ? 48 : 32; // 30 кадрів: снігу досить, а відеокарті вдвічі легше
       const ms = now - last;
       if (ms >= every - 1) {
         last = now; if (ms < 200 && !battery) watch(ms);

@@ -4,6 +4,9 @@ import { connect, ready } from './core/host.js';
 import { titlebar } from './core/titlebar.js';
 
 titlebar();
+const away = (on) => document.documentElement.classList.toggle('away', on);
+addEventListener('blur', () => away(true));
+addEventListener('focus', () => away(false));
 
 // no internet: say so quietly; the program itself keeps working
 const net = document.createElement('div');

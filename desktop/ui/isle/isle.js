@@ -74,7 +74,7 @@ setInterval(async () => { // it looks at the cursor and steps aside when a film 
     if (want !== shy) { shy = want; ink.hide(hidden()); if (!shy) ink.push(0.5, 200); }
   } catch { /* the next look */ }
   busyLook = false;
-}, 160);
+}, 400);
 function gaze(x, y) { face.look(x, y); big.look(x, y); }
 addEventListener('pointermove', (e) => { if (!isReal()) gaze(clamp((e.clientX / innerWidth - 0.5) * 3, -1, 1), clamp(e.clientY / 260 - 0.3, -1, 1)); });
 let away = false; // it steps aside for the moment of a screenshot
