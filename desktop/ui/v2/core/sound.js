@@ -26,13 +26,17 @@ on('host', async () => {
   try { state.volume = Math.round((await api('/system/volume')).level * 100); state.warmth = (await api('/system/warmth')).percent; emit('levels'); } catch { /* keep the stored values */ }
 });
 
-/** «Завжди так увечері»: once a day, from 19:00, the chosen levels come back by themselves. */
+/** «Завжди так увечері»: once a day, from the chosen time, the chosen levels come back by themselves. */
+const past = (at) => { const d = new Date(), [h, m] = at.split(':'); return d.getHours() * 60 + d.getMinutes() >= +h * 60 + +m; };
 export const evening = {
   get: () => store.get('evening', null),
-  set(v) { store.set('evening', v && { ...v, last: new Date().toDateString() }); emit('evening-rule'); },
+  get at() { return store.get('evening-at', '19:00'); },
+  /** Another time. If it is still ahead today, it happens today. */
+  setAt(at) { store.set('evening-at', at || '19:00'); this.set(this.get()); },
+  set(v) { store.set('evening', v && { volume: v.volume, warmth: v.warmth, last: past(this.at) ? new Date().toDateString() : '' }); emit('evening-rule'); },
   check() {
     const e = this.get(), today = new Date().toDateString();
-    if (!e || e.last === today || new Date().getHours() < 19) return;
+    if (!e || e.last === today || !past(this.at)) return;
     store.set('evening', { ...e, last: today });
     for (const k of ['volume', 'warmth']) if (e[k] != null) levels.set(k, e[k]);
     emit('evening');
