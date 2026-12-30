@@ -62,7 +62,7 @@ export function createProps(parts) { // parts: { root, head, palm }
       add(drink, new SphereGeometry(0.68, 24, 16, 0, TAU, PI * 0.3, PI * 0.7), mat('#7a4f35')); add(drink, new CylinderGeometry(0.55, 0.55, 0.05, 24), mat('#fff3e2'), 0, 0.38, 0);
       add(drink, new CylinderGeometry(0.06, 0.06, 1.3, 8), mat(COLORS.lilac), 0.16, 0.95, 0, 0, 0, -0.25);
       add(drink, new CylinderGeometry(0.02, 0.62, 0.3, 14), mat(COLORS.peach), -0.32, 1.2, 0, 0, 0, 0.35); add(drink, new CylinderGeometry(0.025, 0.025, 1.1, 6), mat(COLORS.wood), -0.18, 0.8, 0, 0, 0, 0.35);
-      return { extra: [specs, drink], tick(t, k, hand) {
+      return { from: [5.6, 0, -3.4], extra: [specs, drink], tick(t, k, hand) {
         leaves.forEach((l, i) => { l.rotation.z = sin(t * 1.1 + i * 1.7) * 0.06; l.rotation.x = cos(t * 0.9 + i) * 0.05; });
         crown.rotation.z = sin(t * 0.8) * 0.035; const w = 1 + sin(t * 1.5) * 0.025; foam.scale.set(7 * w, 3.65 * w, 1);
         specs.position.set(0.02, 0.12 + (1 - clamp(k * 1.6 - 0.6)) * 2.6, 2.02); drink.position.copy(hand).add(new Vector3(-0.05, 0.5, 0.42)); drink.rotation.set(0.1, 0, sin(t * 1.4) * 0.05);
@@ -124,7 +124,7 @@ export function createProps(parts) { // parts: { root, head, palm }
         const shown = kit.k > 0, e = 1 - (1 - kit.k) ** 3;
         kit.g.visible = shown; for (const x of kit.extra) x.visible = shown;
         if (!shown) continue;
-        kit.g.scale.setScalar(max(0.001, e)); for (const x of kit.extra) x.scale.setScalar(max(0.001, e));
+        kit.g.scale.setScalar(max(0.001, e)); if (kit.from) kit.g.position.fromArray(kit.from).multiplyScalar(1 - e); for (const x of kit.extra) x.scale.setScalar(max(0.001, e));
         kit.tick(kit.t, e, parts.palm.position, ctx);
       }
     },
