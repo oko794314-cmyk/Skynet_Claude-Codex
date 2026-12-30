@@ -81,12 +81,17 @@ function model() {
     ok('the code is hidden', await page.$('.df-ring.shut') && !await page.$('.df-ring .code')); await shot('5-defense-locked');
     await page.click('.df-ring'); await wait(300); ok('a refused finger shows nothing', !!await page.$('.df-ring.shut'));
     phone.noBio = false; await page.click('.df-ring'); ok('the finger opens it', await until(() => page.$('.df-ring .code')));
+    ok('the tab tells who was refused', /Когось не впущено/.test(await text('.df-state')) && await until(async () => /Відхилено вхід/.test(await text('.df'))), await text('.df')); await shot('5-defense-open');
+    await page.click('label.sw:has([data-whole])'); ok('the whole app gets a lock', await until(() => JSON.parse(phone.secret).whole)); await wait(300);
 
     console.log('the plan, the chat and the account');
     await page.evaluate(async (u) => { await globalThis.skynetPhone.api('/providers/custom', 'PUT', { api_key: u }); }, `http://127.0.0.1:${toy.address().port}/v1 k`).catch(() => {});
     ok('a model over plain http is refused', !(await page.evaluate(() => globalThis.skynetPhone.api('/models'))).length);
     const secret = JSON.parse(phone.secret); secret.keys.custom = { key: 'k', base: `http://127.0.0.1:${toy.address().port}/v1` }; phone.secret = JSON.stringify(secret);
     await wait(2500); await page.reload(); await page.waitForFunction(() => document.querySelector('#main')?.children.length && document.querySelector('#boot').hidden);
+    ok('the app opens by itself after the finger', !await page.$('.df-shut'));
+    phone.noBio = true; await page.reload(); await page.waitForSelector('.df-shut'); await wait(600); await shot('5-shut'); await phone.event('back'); ok('nothing goes past the lock', !!await page.$('.df-shut[open]')); phone.left = 0;
+    phone.noBio = false; await page.click('.df-shut .btn'); ok('the finger lets in', await until(async () => !await page.$('.df-shut')));
     ok('still signed in after a restart', await until(() => page.evaluate(async () => (await import('/core/session.js')).session.signed)));
     await page.evaluate(async () => (await import('/tabs/chat.js')).sendToChat('Нагадай о 23:59 подзвонити мамі'));
     ok('the agent added the task', await until(() => page.evaluate(async () => (await import('/core/tasks.js')).tasks.all().some((t) => t.title === 'подзвонити мамі' && t.time === '23:59'))));

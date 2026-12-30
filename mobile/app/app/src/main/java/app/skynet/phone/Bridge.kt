@@ -140,7 +140,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
     /** A finger, a face, or the phone's own PIN. */
     private fun lock(title: String, call: Call) {
         val ways = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-        if (BiometricManager.from(home).canAuthenticate(ways) != BiometricManager.BIOMETRIC_SUCCESS) throw Refused("Спершу постав на телефон блокування екрана")
+        if (BiometricManager.from(home).canAuthenticate(ways) != BiometricManager.BIOMETRIC_SUCCESS) throw Refused("Спершу постав на телефон блокування екрана", "none")
         BiometricPrompt(home, ContextCompat.getMainExecutor(home), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = call.ok()
             override fun onAuthenticationError(code: Int, text: CharSequence) = call.no(Refused(text.toString(), if (code in GAVE_UP) "cancel" else null))
