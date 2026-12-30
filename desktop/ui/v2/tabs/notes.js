@@ -60,8 +60,8 @@ export function mount(main) {
     const all = stack(), show = all.slice(0, BEHIND + 1), back = show.length - 1, more = all.length - show.length;
     if (!show.length) { body.innerHTML = none(); return; }
     body.innerHTML = `<div class="nd" style="--b:${back}">${show.map((n, i) => (i
-      ? `<button type="button" class="nd-card" data-id="${n.id}" style="--i:${i}" aria-label="Дістати картку: ${esc(n.title || n.tab)}"><span class="nd-tab">${esc(label(n, i, show))}</span></button>`
-      : `<article class="nd-card nd-paper" data-id="${n.id}" style="--i:0"><button type="button" class="nd-tab" data-n="tab" title="Змінити напис на корінці">${esc(n.tab)}</button>${paper(n)}</article>`)).reverse().join('')}</div>
+      ? `<button type="button" class="nd-card" data-id="${n.id}" style="--i:${i}" aria-label="Дістати картку: ${esc(n.title || n.tab)}"><span class="nd-tab" data-own>${esc(label(n, i, show))}</span></button>`
+      : `<article class="nd-card nd-paper" data-id="${n.id}" style="--i:0"><button type="button" class="nd-tab" data-n="tab" title="Змінити напис на корінці"><span data-own>${esc(n.tab)}</span></button>${paper(n)}</article>`)).reverse().join('')}</div>
       ${all.length > 1 ? `<div class="nd-turn"><button type="button" class="round" data-turn="-1" aria-label="Попередня картка">${icon('chevron-left', 20)}</button><span>${more ? `ще ${more} у стосі` : `${all.length} у стосі`}</span><button type="button" class="round" data-turn="1" aria-label="Наступна картка">${icon('chevron-right', 20)}</button></div>` : ''}`;
     grow();
     if (!from || calm()) return;
@@ -90,7 +90,7 @@ export function mount(main) {
     if (folder && !names.includes(folder)) folder = '';
     const show = list.filter((n) => fits(n) && (!folder || n.tab === folder));
     body.innerHTML = `${names.length > 1 ? `<div class="nt-folders" role="tablist">${['', ...names].map((f) => `<button type="button" role="tab" aria-selected="${f === folder}" data-folder="${esc(f)}" style="--t:${f ? tint(f) : 'var(--p)'}">${f ? esc(f) : 'Усі'}</button>`).join('')}</div>` : ''}
-      ${show.length ? `<div class="nt-wall">${show.map((n) => `<article class="nt" tabindex="0" data-id="${n.id}" style="--t:${tint(n.tab)}">${face(n)}</article>`).join('')}</div>` : none()}`;
+      ${show.length ? `<div class="nt-wall">${show.map((n) => `<article class="nt" data-own tabindex="0" data-id="${n.id}" style="--t:${tint(n.tab)}">${face(n)}</article>`).join('')}</div>` : none()}`;
     if (calm() || !from) return;
     $$('.nt', body).forEach((c, i) => {
       const a = from.get(c.dataset.id), b = c.getBoundingClientRect();
