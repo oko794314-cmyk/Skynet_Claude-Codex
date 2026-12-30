@@ -5,6 +5,7 @@ import { openSecret, openData, read, write, data } from './keep.js';
 import { plan, facts, shown, alarms, ring } from './plan.js';
 import * as account from './account.js';
 import * as brain from './brain.js';
+import { notice } from './notice.js';
 
 let about = {};
 const none = (status = 404, message = 'На телефоні цього немає') => { throw Object.assign(new Error(message), { status }); };
@@ -41,6 +42,7 @@ const ROUTES = [
   ['GET', /^models$/, () => brain.providers.models()],
   ['POST', /^runs$/, (_, b) => brain.start(b)],
   ['POST', /^runs\/(\w+)\/cancel$/, (m) => brain.cancel(m[1])],
+  ['POST', /^runs\/(\w+)\/approvals\/(\w+)$/, (m, b) => brain.approve(m[1], m[2], b)],
   ['GET', /^health$/, () => ({ version: about.version, model: '' })],
   ['GET', /^capabilities$/, () => ({ note: 'Чат іде прямо до моделі з твоїм ключем. Ключі й вхід лежать у сховищі Android Keystore і нікуди не передаються.' })],
   ['GET', /^system\/qr$/, async (_, __, q) => ({ svg: await native('qr', { text: q.get('text') }) })],
@@ -102,6 +104,7 @@ globalThis.skynetPhone = {
   /** Called once before the interface opens: takes away what only a computer has, adds Defense. */
   async dress(tabs) {
     ['flows', 'plugins', 'modes', 'tidy', 'music', 'showonce', 'ears', 'history', 'week', 'apps', 'capsule', 'memory'].forEach((id) => delete tabs[id]);
+    const [{ pref }, { beep }] = await Promise.all([import('../core/prefs.js'), import('../core/timer.js')]);
     const [{ WIDGETS }, { on, emit }, { timer }, { openTab }, { defense }, { home }, { pcTab }, { watchUpdates }, { startWinter }] = await Promise.all([import('../tabs/home-widgets.js'), import('../core/lib.js'), import('../core/timer.js'), import('../core/shell.js'), import('./defense.js'), import('./home.js'), import('./pc.js'), import('./update.js'), import('./winter.js')]);
     ['pc', 'run', 'music'].forEach((id) => delete WIDGETS[id]);
     tabs.defense = defense; tabs.home = home; tabs.pc = pcTab;
@@ -118,6 +121,7 @@ globalThis.skynetPhone = {
       else native('leave');
     });
     heard('open', (id) => openTab(id));
+    heard('ring', (r) => { if (pref('reminders')) { notice({ id: r.id, kind: 'remind', title: r.title, text: r.text, tab: 'morning' }); if (pref('beeps')) beep(); } });
     emit('phone');
   },
 };

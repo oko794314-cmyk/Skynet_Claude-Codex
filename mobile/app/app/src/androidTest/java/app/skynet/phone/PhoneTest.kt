@@ -50,8 +50,8 @@ class PhoneTest {
         val at = System.currentTimeMillis() + 5_000
         Reminders.keep(context, JSONArray().put(JSONObject().put("id", "t|1").put("at", at).put("title", "подзвонити мамі").put("text", "Нагадування")))
         val shade = context.getSystemService(NotificationManager::class.java)
-        var found = shade.activeNotifications.firstOrNull { it.tag == "t|1" }
-        while (found == null && System.currentTimeMillis() < at + 60_000) { Thread.sleep(500); found = shade.activeNotifications.firstOrNull { it.tag == "t|1" } }
+        var found = shade.activeNotifications.firstOrNull { it.tag == "say:t|1" }
+        while (found == null && System.currentTimeMillis() < at + 60_000) { Thread.sleep(500); found = shade.activeNotifications.firstOrNull { it.tag == "say:t|1" } }
         assertNotNull(found)
         assertEquals("подзвонити мамі", found!!.notification.extras.getString("android.title"))
         shade.cancelAll()

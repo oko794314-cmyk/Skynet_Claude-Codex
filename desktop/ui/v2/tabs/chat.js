@@ -6,12 +6,13 @@ import { host, api, stream, upload } from '../core/host.js';
 import { openTab, hasTab, pin, say as say2island } from '../core/shell.js';
 import { ears } from '../core/ears.js';
 import { log } from '../core/log.js';
-import { run as runAct } from '../core/actions.js';
+import { run as runAct, openUrl } from '../core/actions.js';
 import { levels } from '../core/sound.js';
 import { tasks } from '../core/tasks.js';
 import { parse } from './home-commands.js';
 import { say, hush, listen, reader } from '../core/voice.js';
 import { composer } from './composer.js';
+import { card, question, told, view } from './cards.js';
 import { pref } from '../core/prefs.js';
 
 let chats = store.get('chats', []), current = chats[0]?.id || null, pending = null;
@@ -75,7 +76,7 @@ async function answer(chat, text, attached) {
     const model = store.get('model', '') || (await api('/models'))[0]?.id;
     if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
     const persona = store.get('persona', '');
-    const history = chat.messages.filter((m) => m !== msg && m.text).map((m) => ({ role: m.role, content: m.text + (m.paths?.length ? `\nФайли: ${m.paths.join('; ')}` : '') }));
+    const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice)).map((m) => ({ role: m.role, content: (m.text || m.choice?.question || '') + (m.cards || []).map(told).join('') + (m.paths?.length ? `\nФайли: ${m.paths.join('; ')}` : '') }));
     const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...(history.length ? history : [{ role: 'user', content: `${text}\nФайли: ${attached.join('; ')}` }])] });
     mine.runId = msg.run = r.id;
     if (mine.abort.signal.aborted) { await api(`/runs/${r.id}/cancel`, 'POST'); return; }
@@ -86,6 +87,8 @@ async function answer(chat, text, attached) {
       else if (kind === 'tool.finished') { const s = [...msg.steps].reverse().find((x) => x.label === d.label && x.ok === undefined); if (s) s.ok = d.ok; }
       else if (kind === 'agent.status') msg.status = d.label;
       else if (kind === 'recipe') msg.recipe = { run: r.id, steps: d.steps, keep: d.keep };
+      else if (kind === 'card') { (msg.cards ||= []).push(d); mine.view = null; }
+      else if (kind === 'look') mine.view = d; // only while it is being looked at, never saved
       else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
         if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
@@ -116,11 +119,11 @@ function stop() {
 on('chat-stop', stop);
 
 /** The person's yes or no to what the agent asks right now. */
-async function decide(m, yes, rest = false) {
+async function decide(m, yes, rest = false, more = {}) {
   const a = m?.approval; if (!a || !live?.runId) return;
   if (rest) m.allowRest = true;
   delete m.approval; changed();
-  try { await api(`/runs/${live.runId}/approvals/${a.id}`, 'POST', { approved: yes }); } catch (err) { toast(err.message); }
+  try { await api(`/runs/${live.runId}/approvals/${a.id}`, 'POST', { approved: yes, ...more }); } catch (err) { toast(err.message); }
 }
 
 /* ---------- the line over all programs (ui/quick.html) talks in the same conversation ---------- */
@@ -193,9 +196,11 @@ const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([
 const when = (m) => (pref('chatTimes') && m.at ? `<small class="when">${new Date(m.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hour12: pref('hour12') })}</small>` : '');
 const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : s.ok ? 'ok' : 'bad', ic: s.ok === undefined ? (busy ? 'loader' : 'square') : s.ok ? 'check' : 'x' });
 /** What exactly will be done: a letter or a list is shown whole, so «Дозволити» is never blind. */
-const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(JSON.stringify(a)).slice(0, 600)}</small>` : '');
+/** What an action is about, line by line, for a person. A long text says that it is cut. */
+const plain = (a) => { const t = Object.entries(a).filter(([, v], i, all) => v !== '' && v != null && all.findIndex((x) => x[1] === v) === i).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n'); return t.length > 900 ? `${t.slice(0, 900)}…` : t; };
+const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(plain(a))}</small>` : '');
 const paying = (a) => `<div class="allow box pay"><b>Оплатити?</b><p>${esc(a.args?.what || a.label)}</p><strong>${esc(a.args?.sum || '')}</strong><div class="slide"><span>Потягни, щоб оплатити →</span><input type="range" min="0" max="100" value="0" data-pay aria-label="Оплатити ${esc(a.args?.sum || '')}"></div><div class="chips-row">${btn('Відміна', 'x', 'data-c="no"')}</div><small>Без твого повзунка нічого не плачу. Дані картки вводиш тільки ти.</small></div>`;
-const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
+const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : question(m.approval) || `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
 
 /** A part of an answer is redrawn only when what it shows has changed. */
 function part(el, key, html) {
@@ -208,8 +213,8 @@ function paint(el, m) {
     part(el, `${m.text}|${m.files?.length}|${pref('chatTimes')}|${pref('hour12')}`, `${(m.files || []).map((f) => `<div class="att">${icon('file-text', 20)}<span><b>${esc(f.name)}</b><small>${size(f.size)}</small></span></div>`).join('')}${m.text ? `<p>${esc(m.text)}</p>` : ''}${when(m)}`);
     return;
   }
-  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
-  const [steps, said, pickEl, allow, wait, end, kept, tools, time] = el.children;
+  if (!el.firstElementChild) el.innerHTML = '<ul class="steps" hidden></ul><div class="cards"></div><div class="looking"></div><p class="said" hidden></p><div></div><div></div><div></div><div></div><div></div><div></div><div></div>';
+  const [steps, cards, looking, said, pickEl, allow, wait, end, kept, tools, time] = el.children;
   const list = m.steps || [];
   steps.hidden = !list.length;
   list.forEach((s, i) => {
@@ -218,7 +223,10 @@ function paint(el, m) {
     part(li, `${x.ic}${s.label}`, `${icon(x.ic, 15, 2.4)}<span>${esc(s.label)}</span>`);
   });
   while (steps.children.length > list.length) steps.lastChild.remove();
-  said.hidden = !m.text;
+  part(cards, m.cards?.length ? `k${m.cards.length}` : '', (m.cards || []).map(card).join(''));
+  const v = m.busy && !m.approval && live?.msg === m && live.view;
+  part(looking, v ? `v${v.n}` : '', v ? view(v) : '');
+  said.hidden = !m.text && !m.choice;
   said.classList.toggle('writing', !!m.busy);
   const words = m.choice ? m.choice.question : m.text; // the options are buttons, not a second list
   if (said.dataset.k !== words) { said.dataset.k = words; said.innerHTML = rich(words); }
@@ -250,7 +258,7 @@ function keep(m) {
   });
 }
 
-const HELLO = host.phone ? [['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити'], ['Нагадай', 'Нагадай мені завтра о 9:00 '], ['Запиши думку', 'Запиши в нотатки: '], ['Переказати фото чи текст', 'Перекажи мені коротко цей файл']] : [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
+const HELLO = host.phone ? [['Подзвони', 'Подзвони на '], ['Напиши в Telegram', 'Напиши в Telegram '], ['Знайди найвигідніше', 'Знайди найвигідніше: '], ['Склади мені день', 'Склади план на сьогодні: спитай, що маю зробити']] : [['Переказати коротко', 'Перекажи мені коротко цей файл'], ['Перекласти українською', 'Переклади цей файл українською'], ['Витягнути таблиці', 'Витягни таблиці з цього файлу'], ['Покласти на місце', 'Поклади цей файл у правильну папку']];
 
 export function mount(main) {
   main.innerHTML = `<div class="chat">
@@ -261,8 +269,12 @@ export function mount(main) {
   let shown = null, stick = true, frame = 0;
   const down = () => { stick = true; feed.scrollTop = feed.scrollHeight; jump.classList.remove('on'); };
   // the feed follows the answer only while the person is at the bottom
+  feed.addEventListener('error', (e) => { if (e.target.matches?.('.of-pic')) e.target.remove(); }, true); // the shop took its photo away
   feed.onscroll = () => { stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60; jump.classList.toggle('on', !stick && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 240); };
-  const follow = () => { if (stick) feed.scrollTop = feed.scrollHeight; };
+  const follow = () => {
+    const best = live?.chat === current && [...feed.querySelectorAll('.ai:last-child .offers')].at(-1); // a card is read from its top
+    if (best && !best.dataset.seen) { best.dataset.seen = 1; stick = false; feed.scrollTo({ top: best.closest('.cards').offsetTop - feed.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' }); return; }
+    if (stick) feed.scrollTop = feed.scrollHeight; };
   const watch = new ResizeObserver(follow);
   watch.observe(feed);
 
@@ -328,7 +340,12 @@ export function mount(main) {
     else if (c === 'again') { const i = chat.messages.indexOf(m), q = chat.messages[i - 1]; if (q && !live) { chat.messages.splice(i); answer(chat, q.text || 'Подивись на файл', q.paths || []); } }
     else if (c === 'keep') keep(m);
     else if (c === 'flows') openTab('flows');
-    else if (c === 'yes' || c === 'no' || c === 'all') decide(m, c !== 'no', c === 'all');
+    else if (c === 'link') { const box = e.target.closest('.offers'), x = m?.cards?.[[...box.parentNode.children].indexOf(box)]?.items?.[+e.target.closest('[data-i]').dataset.i]; if (x) openUrl(x.url); }
+    else if (c === 'yes' || c === 'no' || c === 'all') { const a = e.target.closest('.allow'), t = $('[data-edit]', a); decide(m, c !== 'no', c === 'all', t ? { text: t.value, way: a.dataset.way } : {}); }
+    else if (c === 'way') { const a = e.target.closest('.allow'); a.dataset.way = e.target.closest('[data-way]').dataset.way; a.querySelectorAll('.ways button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.way === a.dataset.way)); }
+    else if (c === 'redo') decide(m, false, false, { redo: e.target.closest('[data-how]').dataset.how, text: $('[data-edit]', e.target.closest('.allow')).value });
+    else if (c === 'other') { const n = e.target.closest('[data-name]').dataset.name; stop(); send(`Подзвони: ${n}`); draw(); down(); }
+    else if (c === 'more') { const x = e.target.closest('.offers') && m?.cards?.at(-1)?.items?.[0]; if (x && !live) input.set(`Напиши продавцю про «${x.name}» (${x.url}): `); }
   };
   // money goes only when the slider is pulled to the end; let go earlier and it springs back
   main.oninput = (e) => {

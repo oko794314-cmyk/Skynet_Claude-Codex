@@ -29,6 +29,8 @@ FRESH = 15 * 60  # an order older than this is not obeyed: the person has long f
 PULSE = 60
 KEPT = 20  # answers in the base
 PIC_EVERY = 4.0
+LIVE = 40  # seconds the live picture goes on after the phone last said that somebody is looking
+FRAME = 1.0  # the shortest time between two live pictures
 MAX_TEXT, MAX_PIC = 30_000, 900_000  # as in the rules
 
 
@@ -36,24 +38,26 @@ class Desk:
     """What the computer can do for the phone. The server fills it in; tests give their own."""
 
     def __init__(self, start: Callable[[str, list[dict[str, str]]], Awaitable[Any]], cancel: Callable[[str], Awaitable[Any]],
-                 answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes]) -> None:
+                 answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes], glance: Callable[[], bytes] | None = None) -> None:
         self.start, self.cancel, self.answer, self.shot = start, cancel, answer, shot
+        self.glance = glance or shot  # a lighter picture for looking live
 
 
-def screen_jpeg() -> bytes:
+def screen_jpeg(width: int = 1280, qualities: tuple[int, ...] = (58, 40, 25)) -> bytes:
     """The screen as the agent sees it: windows with keys, passwords and money are blacked out."""
     from skynet.tools import screen
 
-    was = {k: screen._state.get(k) for k in ("cropped", "hidden")}  # the agent's own last look stays as it was
-    try:
-        img = screen.grab_image(1280)[0]
-    finally:
-        screen._state.update(was)
-    for quality in (58, 40, 25):
+    img = screen.look(width)[0]
+    for quality in qualities:
         raw = screen.jpeg(img, quality)
         if len(raw) < 450_000:
             return raw
     return screen.jpeg(img.resize((img.width // 2, img.height // 2)), 40)
+
+
+def screen_glance() -> bytes:
+    """For the live picture: about a third of the weight, the text of the windows can still be read."""
+    return screen_jpeg(1100, (38, 25))
 
 
 def stay_awake(yes: bool) -> None:
@@ -70,6 +74,8 @@ class Far:
         self.client, self.desk = client, desk
         self.job: asyncio.Task[None] | None = None  # the line to the phone
         self.work: asyncio.Task[None] | None = None  # the task being done
+        self.watch: asyncio.Task[None] | None = None  # the live picture, while somebody looks
+        self.watch_until, self.watch_last = 0.0, b""
         self.run: Any = None
         self.now: dict[str, Any] | None = None  # the answer being written
         self.past: list[dict[str, str]] = []
@@ -110,13 +116,13 @@ class Far:
             self.job = asyncio.get_running_loop().create_task(self._live())
 
     async def stop(self) -> None:
-        tasks = [t for t in (self.work, self.job) if t and not t.done()]
+        tasks = [t for t in (self.work, self.job, self.watch) if t and not t.done()]
         if self.run is not None:
             await self._cancel()
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self.job = self.work = self.run = self.now = self.fire = None
+        self.job = self.work = self.watch = self.run = self.now = self.fire = None
         stay_awake(False)
 
     # --- the line -------------------------------------------------------
@@ -210,6 +216,12 @@ class Far:
         do, busy = ask.get("do"), self.work is not None and not self.work.done()
         if do == "stop":
             await self._cancel()
+        elif do == "live":
+            self.watch_until = time.monotonic() + LIVE if ask.get("on") is not False else 0.0
+            if ask.get("fresh"):
+                self.watch_last = b""  # somebody has just opened the picture: it comes even if nothing moves
+            if self.watch_until and (self.watch is None or self.watch.done()):
+                self.watch = asyncio.create_task(self._watch())
         elif do == "answer":
             now = self.now or {}
             waiting = now.get("approval") or {}
@@ -340,6 +352,27 @@ class Far:
         except (AccountError, Denied):
             return {}
         return {"pic": name}
+
+    async def _watch(self) -> None:
+        """Picture after picture while the phone looks. A screen where nothing moves is not sent again."""
+        self.watch_last, fails = b"", 0
+        while time.monotonic() < self.watch_until and (fire := self.fire) is not None and fails < 5:
+            began = time.monotonic()
+            try:
+                raw = await asyncio.to_thread(self.desk.glance)  # type: ignore[union-attr]
+                if raw != self.watch_last:
+                    pic = {"id": secrets.token_hex(6), "task": (self.now or {}).get("id", ""), "jpeg": b64(raw), "live": True, "at": round(fire.now())}
+                    text = await asyncio.to_thread(fire.keys.seal, pic, self._at(fire, "pic"), True)
+                    if len(text) <= MAX_PIC:
+                        await fire.mine("PUT", self._at(fire, "pic"), text)
+                    self.watch_last = raw
+                fails = 0
+            except (AccountError, Denied):
+                fails += 1
+            except Exception:  # noqa: BLE001 - a locked screen: it may be opened again while the person looks
+                log.info("no live picture", exc_info=True)
+                fails += 1
+            await asyncio.sleep(max(.15, FRAME - (time.monotonic() - began)) * (1 + fails))
 
     async def _say(self, slot: int, say: dict[str, Any]) -> None:
         if self.fire is None:

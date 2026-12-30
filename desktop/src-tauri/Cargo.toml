@@ -11,3 +11,10 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 getrandom = "0.3"
+
+# a smaller program to download: whole-program optimisation, no symbols
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

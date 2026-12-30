@@ -74,6 +74,18 @@ def add_python(stage: Path, cache: Path) -> None:
         "--quiet", env=env)
 
 
+def slim(stage: Path) -> None:
+    """What only a developer needs: tests of the libraries, headers, import libraries, type stubs."""
+    home = stage / "python"
+    for folder in sorted(home.rglob("*"), reverse=True):
+        if folder.is_dir() and folder.name in ("tests", "__pycache__"):
+            shutil.rmtree(folder, ignore_errors=True)
+    for pattern in ("*.lib", "*.pdb", "*.h", "*.pyi"):
+        for f in home.rglob(pattern):
+            f.unlink()
+    shutil.rmtree(home / "include", ignore_errors=True)
+
+
 def add_vc_runtime(stage: Path, cache: Path) -> None:
     """msvcp140.dll для комп'ютерів без Visual C++ Redistributable: без нього бібліотеки голосу не завантажаться.
     Береться з пакета msvc-runtime на PyPI (файли Microsoft, дозволені до поширення з програмою)."""
@@ -120,6 +132,7 @@ def main() -> None:
     build_window(stage, out / "target")
     add_python(stage, out / "cache")
     add_vc_runtime(stage, out / "cache")
+    slim(stage)
     add_core(stage)
     shutil.copy2(ROOT / "desktop" / "src-tauri" / "icons" / "icon.ico", stage / "Skynet.ico")
     setup = out / "Skynet-Setup.exe"

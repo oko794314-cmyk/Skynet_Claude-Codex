@@ -110,6 +110,19 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "save" -> call.later { save(m.getString("name"), m.optString("type"), Base64.decode(m.getString("data"), Base64.DEFAULT)); null }
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
             "update" -> call.later { update(m.getString("url"), m.getString("sum"), call::part); null }
+            "web.go" -> home.walker.go(m.getString("url"), call::ok)
+            "web.settle" -> home.walker.settle(call::ok)
+            "web.run" -> home.walker.run(m.getString("js"), call::ok)
+            "web.show" -> home.walker.show(m.getString("title")) { call.ok() }
+            "web.shot" -> home.walker.shot { raw -> call.later { raw?.let { b -> ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 62, it); b.recycle() }.let { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) } } } }
+            "web.close" -> { home.walker.close(); call.ok() }
+            "contacts" -> home.allow(Manifest.permission.READ_CONTACTS) { yes ->
+                if (yes) call.later { People.all(home) } else call.no(Refused("Дозволь контакти: Налаштування телефона, Програми, Skynet, Дозволи"))
+            }
+            "call" -> home.allow(Manifest.permission.CALL_PHONE) { yes -> try { call.ok(People.call(home, m.getString("number"), yes)) } catch (e: Refused) { call.no(e) } }
+            "message" -> { People.message(home, m.getString("way"), m.optString("number"), m.optString("nick"), m.getString("text")); call.ok() }
+            "notify" -> { if (m.optBoolean("clear")) Notice.clear(home) else Notice.show(home, m.getString("id"), m.getString("kind"), m.getString("title"), m.optString("text"), m.optString("tab")); call.ok() }
+            "busy" -> { Busy.tell(home, m.getString("text")); call.ok() }
             "leave" -> { home.moveTaskToBack(true); call.ok() }
             else -> throw Refused("Ця версія додатка ще не вміє «$what». Онови її")
         }

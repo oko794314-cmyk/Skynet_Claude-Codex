@@ -165,6 +165,23 @@ def test_phone_runs_the_computer() -> None:
         done = await hear(lambda s: s["status"] == "done" and s["id"] == say["id"])
         assert done["text"] == "Готово: Підготуй ПК до роботи" and "approval" not in done and agent.answers == [("a1", True)]
 
+        # the live picture: comes by itself while the phone looks, is not sent again when nothing moves, and ends
+        n = agent.shots
+        await phone.go("POST", "far/tell", {"pc": me, "do": "live", "fresh": True})
+        for _ in range(60):
+            pic = await phone.go("POST", "far/screen", {"pc": me})
+            if pic.get("live") and agent.shots > n + 1:
+                break
+            await asyncio.sleep(.1)
+        assert pic["live"] and unb64(pic["jpeg"]) == b"jpeg" * 50_000 and agent.shots > n + 1
+        assert (await phone.go("POST", "far/screen", {"pc": me}))["id"] == pic["id"]
+        await phone.go("POST", "far/tell", {"pc": me, "do": "live", "on": False})
+        for _ in range(40):
+            if far.watch and far.watch.done():
+                break
+            await asyncio.sleep(.1)
+        assert far.watch and far.watch.done()
+
         # money: «yes» from the phone is not enough, «stop» works
         await phone.go("POST", "far/tell", {"pc": me, "do": "task", "text": "оплати"})
         say = await hear(lambda s: s.get("approval"))
