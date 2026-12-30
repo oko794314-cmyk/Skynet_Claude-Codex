@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Головне вікно (власна сторінка): базові можливості Tauri; доступ до системи — лише через backend",
   "windows": ["main"],
-  "permissions": ["core:default", "allow-backend-info"]
+  "permissions": ["core:default", "allow-backend-info", "allow-desk-window"]
 }
