@@ -1,41 +1,49 @@
-// Account: a pass on a lanyard, and the real account under it (tabs/cloud.js).
-import { $, $$, icon, esc, store, toast, on, shrinkImage, sheet, plural } from '../core/lib.js';
-import { head, btn, mascot, ask } from '../core/page.js';
-import { SCENES } from '../core/scene.js';
+// Account: a pass on a lanyard with the news under it, and the real account beside them (tabs/cloud.js).
+import { $, $$, icon, esc, on, toast, plural } from '../core/lib.js';
+import { head, btn } from '../core/page.js';
 import { host, api } from '../core/host.js';
-import { emit } from '../core/lib.js';
-import { pushProfile, session, v1 } from '../core/session.js';
+import { session, v1 } from '../core/session.js';
+import { profile } from '../core/profile.js';
+import { music } from '../core/music.js';
 import { mountCloud } from './cloud.js';
 import { mountSpend } from './spend.js';
 import { mountPlans } from './plans.js';
 import { showNews } from '../core/news.js';
+import { editProfile, bannerOf, noteOf } from './profile-edit.js';
 
-export const profile = {
-  get: () => ({ name: host.real ? 'Я' : 'Svat', nick: host.real ? '' : 'svat', bio: host.real ? '' : 'Роблю свого Скайнета', colour: '#bba0dc', photo: '', back: 'dyuny', ...store.get('profile', {}) }),
-  set(p) { const ok = store.set('profile', { ...this.get(), ...p }); emit('profile'); if ('name' in p || 'photo' in p) pushProfile(); return ok; },
-};
-const RIBBON = ['#bba0dc', '#f0b486', '#a9cf9a', '#a9cbea', '#f0a3b8'];
+/** The song on the pass. The phone has nothing to play it with, so there it is only shown. */
+async function playSong(s) {
+  if (!host.real) { for (let i = 0; i < 3 && music.now?.title !== s.title; i++) music.next(); music.toggle(); return; }
+  if (music.now?.title === s.title) { music.toggle(); return; }
+  toast(`Вмикаю «${s.title}»`);
+  try { toast((await api('/music/play', 'POST', { query: `${s.artist} ${s.title}`.trim() })).message); } catch (e) { toast(e.message); }
+}
 
 export const account = { mount(main) {
   let stopCloud = null;
+  main.innerHTML = `<div class="page me-page"><div class="left"><div class="lanyard"><div class="swing"><i class="strap"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"></div><div class="rear"></div></button></div>
+      <div class="chips-row">${btn('Оформити профіль', 'pencil', 'data-a="edit"', true)}<button type="button" class="round" data-a="flip" aria-label="Перевернути: тариф і пристрої" title="На звороті тариф і пристрої">${icon('rotate-ccw', 19)}</button></div></div>
+      <div class="box news" hidden></div></div>
+    <div class="right">${head('Акаунт')}
+      <div class="cloud"><div class="who-box"></div>${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Реєстрація, вхід і пристрої працюють у додатку. Тут, у браузері, ядра немає.</p></div><div class="tariff-spot"></div>'}
+        <details class="box more"><summary><b>Витрати моделей</b><small>скільки токенів пішло</small></summary><div class="spending"></div></details><div class="leave-box"></div></div></div></div>`;
+  /* Only the pass is drawn again when the profile changes; whatever is being typed beside it stays. */
   function draw() {
-    const p = profile.get(), was = $$('details.more', main).map((d) => d.open);
-    main.innerHTML = `<div class="page me-page"><div class="lanyard"><div class="swing"><i class="strap" style="--c:${p.colour}"></i><button type="button" class="pass" aria-label="Перепустка: натисни, щоб перевернути"><div class="front"><div class="art" style="background-image:url('scenes/${p.back}.svg')"><img src="${p.photo || 'mascot.webp'}" alt=""></div><h2>${esc(p.name)}</h2>${p.nick ? `<p>@${esc(p.nick)}</p>` : ''}<small>${esc(p.bio)}</small><span class="pq" role="button" tabindex="0" aria-label="QR-код">${icon('qr-code', 34, 1.6)}<span class="pq-big"></span></span></div><div class="rear"></div></button></div><p class="muted">Тягни перепустку, вона гойдається. Клік перевертає: на звороті тариф і пристрої.</p></div>
-      <div class="right">${head('Акаунт')}
-      <div class="box news" hidden></div>
-      <div class="cloud">${host.real ? '' : '<div class="box"><h3>Акаунт і пристрої</h3><p class="muted">Реєстрація, вхід і пристрої працюють у додатку на ноутбуці. Тут, у браузері, ядра немає.</p></div><div class="tariff-spot"></div>'}</div>
-      <details class="box more"><summary><b>Оформити перепустку</b><small>фото, ім’я, фон, стрічка</small></summary><div class="scenes small">${Object.entries(SCENES).map(([k, s]) => `<button type="button" data-back="${k}" aria-pressed="${p.back === k}" aria-label="${s[0]}" style="background-image:url('scenes/${k}.svg')"></button>`).join('')}</div><div class="row"><span>Стрічка</span>${RIBBON.map((c) => `<button type="button" class="ribbon" data-col="${c}" aria-pressed="${p.colour === c}" aria-label="Колір стрічки" style="--c:${c}"></button>`).join('')}</div><div class="chips-row">${btn('Змінити фото', 'image-plus', 'data-a="photo"')}${btn('Ім’я', 'pencil', 'data-a="name"')}${btn('Нік', 'at-sign', 'data-a="nick"')}${btn('Про себе', 'type', 'data-a="bio"')}</div></details>
-      <details class="box more"><summary><b>Витрати моделей</b><small>скільки токенів пішло</small></summary><div class="spending"></div></details></div></div>`;
-    $$('details.more', main).forEach((d, i) => { d.open = !!was[i]; });
-    swing();
-    passQr(p);
-    rear();
-    mountSpend($('.spending', main));
-    showNews($('.news', main));
-    stopCloud?.(); stopCloud = null;
-    if (!host.real) stopCloud = mountPlans($('.tariff-spot', main));
-    else stopCloud = mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name));
+    const p = profile.get(), nick = profile.nick, mail = session.signed && session.me?.email;
+    $('.strap', main).style.setProperty('--c', p.colour);
+    const f = $('.front', main);
+    f.innerHTML = `<div class="ban"></div><img class="ava" src="${esc(p.photo || 'mascot.webp')}" alt="" style="--c:${esc(p.colour)}"><h2>${esc(p.name)}</h2>${nick ? `<p>@${esc(nick)}</p>` : ''}${mail ? `<small class="mail">${esc(mail)}</small>` : ''}<small class="bio">${esc(p.bio)}</small>
+      ${p.song ? `<span class="song" ${host.phone ? '' : `role="button" tabindex="0" aria-label="Увімкнути ${esc(p.song.title)}"`}>${noteOf(p.song, 34)}<span><b>${esc(p.song.title)}</b><small>${esc(p.song.artist)}</small></span></span>` : ''}<span class="pq" role="button" tabindex="0" aria-label="QR-код">${icon('qr-code', 34, 1.6)}<span class="pq-big"></span></span>`;
+    $('.ban', f).style.backgroundImage = bannerOf(p);
+    const s = $('.song', f);
+    if (s && !host.phone) {
+      const go = (e) => { e.stopPropagation(); playSong(p.song); };
+      s.onpointerdown = (e) => e.stopPropagation(); s.onclick = go;
+      s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } };
+    }
+    playing(); passQr(p); rear();
   }
+  function playing() { const s = $('.song', main); if (s) s.classList.toggle('on', !!music.now?.playing && music.now.title === profile.get().song?.title); }
   /* The code unfolds on hover. A real one-time code is asked for only then: it lives two minutes. */
   function passQr(p) {
     const q = $('.pq', main), big = $('.pq-big', main), pass = $('.pass', main);
@@ -52,7 +60,7 @@ export const account = { mount(main) {
           const v = await v1('invite', {}), svg = v.qr || (await api(`/system/qr?text=${encodeURIComponent(v.code)}`)).svg;
           fillBoth(`${img(svg)}<b>${esc(v.code)}</b><small>Під’єднати пристрій. Код одноразовий, на 2 хвилини</small>`);
         } else {
-          fillBoth(`${img((await api(`/system/qr?text=${encodeURIComponent(`SkyNet: ${p.nick ? `@${p.nick}` : p.name}`)}`)).svg)}<small>Це твоя візитка. Увійди в акаунт, і тут буде код для телефона</small>`);
+          fillBoth(`${img((await api(`/system/qr?text=${encodeURIComponent(`SkyNet: ${profile.nick ? `@${profile.nick}` : p.name}`)}`)).svg)}<small>Це твоя візитка. Увійди в акаунт, і тут буде код для телефона</small>`);
         }
       } catch (e) { got = 0; fillBoth(`<small>${esc(e.message)}</small>`); }
     }
@@ -87,16 +95,15 @@ export const account = { mount(main) {
     pass.onclick = () => { if (pass.dataset.drag) { delete pass.dataset.drag; return; } pass.classList.toggle('flip'); };
     if (!matchMedia('(prefers-reduced-motion:reduce)').matches) { v = .28; tick(); }
   }
-  const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/*';
-  file.onchange = async () => { try { if (!profile.set({ photo: await shrinkImage(file.files[0], 400) })) toast('Фото завелике'); draw(); } catch { toast('Це фото не відкрилося'); } file.value = ''; };
-  main.onclick = async (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const d = b.dataset;
-    if (d.back) { profile.set({ back: d.back }); draw(); } else if (d.col) { profile.set({ colour: d.col }); draw(); }
-    else if (d.a === 'photo') file.click();
-    else if (d.a) { const v = await ask({ name: 'Ім’я', nick: 'Нік', bio: 'Про себе' }[d.a], profile.get()[d.a]); if (v) { profile.set({ [d.a]: v.slice(0, d.a === 'bio' ? 60 : 20).replace(d.a === 'nick' ? /[^\w.]/g : /$^/, '') }); draw(); } }
+  main.onclick = (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'edit') editProfile(); else if (a === 'flip') $('.pass', main).classList.toggle('flip');
   };
-  draw();
-  const off = on('profile', draw), offMe = on('session', rear);
-  return () => { offMe(); off(); stopCloud?.(); main.onclick = null; };
+  draw(); swing();
+  mountSpend($('.spending', main));
+  showNews($('.news', main));
+  stopCloud = host.real ? mountCloud($('.cloud', main), () => (profile.get().name === 'Я' ? '' : profile.get().name)) : mountPlans($('.tariff-spot', main));
+  let who = '';
+  const offs = [on('profile', draw), on('music', playing), on('session', () => { const now = `${session.signed}${session.me?.email}`; if (now !== who) { if (who) main.scrollTo(0, 0); who = now; draw(); } else rear(); })];
+  return () => { offs.forEach((f) => f()); stopCloud?.(); main.onclick = null; };
 } };

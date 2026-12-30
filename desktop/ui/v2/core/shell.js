@@ -10,6 +10,8 @@ import { openSearch } from '../tabs/search.js';
 import { pref, sleeping } from './prefs.js';
 import { host } from './host.js';
 import { news, loadNews } from './news.js';
+import { profile } from './profile.js';
+import { session } from './session.js';
 import { update, short, check, install } from './update.js';
 
 // id, name, icon, and (for groups) the sections inside
@@ -88,14 +90,14 @@ export function toggleSide() {
 
 function drawSide() {
   MENU[1][3] = [['chat', '＋ Новий чат', 'new'], ...store.get('chats', []).slice(0, 5).map((c) => ['chat', c.title, c.id])];
-  const me = store.get('profile', {}), name = me.name || 'Мій акаунт';
+  const me = store.get('profile', {}), nick = profile.nick, name = nick ? `@${nick}` : me.name || 'Мій акаунт', mail = session.signed ? session.me?.email : host.real && session.ready ? 'Увійти' : '';
   $('#side').innerHTML = `
   <div class="brand"><img src="mascot.webp" width="36" height="36" alt=""><b>SkyNet</b><button type="button" id="fold" class="round"></button></div>
   <button type="button" class="find" data-go="search">${icon('search', 17)}<span>Знайти</span><kbd>Ctrl K</kbd></button>
   <nav>${menu().map((m) => !m ? '<hr>' : m[3]
     ? `<div class="grp ${open[m[0]] ? 'open' : ''}" data-g="${m[0]}"><button type="button" class="it" aria-expanded="${!!open[m[0]]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span>${icon('chevron-right', 16)}</button><div class="sub"><div><b>${m[1]}</b>${m[3].map(([i, n, c]) => `<button type="button" data-go="${i}" ${c ? `data-chat="${esc(c)}"` : ''}>${esc(n)}</button>`).join('')}</div></div></div>`
     : `<button type="button" class="it" data-go="${m[0]}" title="${m[1]}">${icon(m[2], 19)}<span>${m[1]}</span></button>`).join('')}</nav>
-  <div class="me"><button type="button" class="who ${news.unread ? 'fresh' : ''}" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></button><button type="button" class="round upd" id="upd" ${update.latest ? '' : 'hidden'} aria-label="Оновлення ${esc(update.latest)}" title="Оновити до ${esc(short(update.latest))}">${icon('download', 20)}</button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
+  <div class="me"><button type="button" class="who ${news.unread ? 'fresh' : ''}" data-go="account"><i ${me.photo ? `style="background-image:url('${me.photo}')"` : ''}>${me.photo ? '' : esc(name.replace('@', '')[0].toUpperCase())}</i><span><b>${esc(name)}</b>${mail ? `<small>${esc(mail)}</small>` : ''}</span></button><button type="button" class="round upd" id="upd" ${update.latest ? '' : 'hidden'} aria-label="Оновлення ${esc(update.latest)}" title="Оновити до ${esc(short(update.latest))}">${icon('download', 20)}</button><button type="button" class="round" data-go="settings" aria-label="Налаштування">${icon('settings', 20)}</button></div>`;
 }
 
 /* ---------- island: one place for time, timer, music and messages ---------- */
@@ -278,6 +280,7 @@ export function startShell(list) {
 
   wireGroups();
   on('chats', redraw); on('profile', redraw);
+  let was = ''; on('session', () => { const now = `${session.ready}${session.signed}${session.me?.email}`; if (now !== was) { was = now; redraw(); } });
   on('home-remote', () => { // widgets were arranged on another device
     if (current !== 'home' || $('#main').contains(document.activeElement)) return;
     current = ''; openTab('home');

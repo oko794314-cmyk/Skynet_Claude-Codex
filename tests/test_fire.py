@@ -154,6 +154,10 @@ def test_account_from_start_to_deletion() -> None:
         assert [d["name"] for d in got["me"]["devices"]] == ["ПК", "Ноутбук"] and got["me"]["email"] == email
         await second.go("PATCH", "me", {"name": "Нове ім'я"})
         assert (await pc.go("GET", "me"))["profile"]["name"] == "Нове ім'я"
+        assert (await second.go("PATCH", "me", {"banner": {"kind": "image", "value": "data:image/png;base64,iVBORw0KGgo="}}))["banner"]["kind"] == "image"
+        assert "banner" not in await second.go("PATCH", "me", {"banner": None})
+        assert (await second.go("POST", "unlock", {"password": PASSWORD}))["ok"]
+        assert (await second.go("POST", "unlock", {"password": "не той пароль"}, ok=False))["code"] == "wrong"
         # what lies in the base says nothing
         async with httpx.AsyncClient(trust_env=False, headers={"Authorization": "Bearer owner"}) as http:
             raw = (await http.get(f"{BASE}/a/{pc.state['fire']['acc']}.json", params={"ns": NS})).text

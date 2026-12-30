@@ -234,6 +234,17 @@ def test_profile_accepts_only_pictures_and_gradients(base):
         refused("picture", base.set_profile, account, bad)
     p = base.set_profile(account, {"banner": {"kind": "image", "value": PIXEL, "x": "nope", "zoom": 9999}})
     assert p["banner"]["x"] == 50 and p["banner"]["zoom"] == 300 and p["name"] == "Svat"
+    assert "banner" not in base.set_profile(account, {"banner": None})
+
+
+def test_private_part_opens_with_the_password_only(base):
+    _, account, _ = start(base)
+    assert base.unlock(account, PASS) == {"ok": True}
+    refused("wrong", base.unlock, account, "не той пароль 7")
+    for _ in range(5):
+        with pytest.raises(AccountError):
+            base.unlock(account, "не той пароль 7")
+    refused("slow_down", base.unlock, account, PASS)
 
 
 def test_plan_ends_by_itself(base, clock):
