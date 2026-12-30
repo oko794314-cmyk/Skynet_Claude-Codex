@@ -62,6 +62,8 @@ export const beacon = (path, method, body) => phone ? phone.api(path, method, bo
   method, keepalive: true, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 export const coreUrl = (path) => base + path;
+/** The bare answer of the core, for whoever reads streams and files by themselves (the island). */
+export const raw = (path, o = {}) => fetch(base + path, { ...o, headers: { Authorization: `Bearer ${token}`, ...(typeof o.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(o.headers || {}) } });
 /** A live line to the core. A browser's WebSocket cannot send headers, so the token goes first. */
 export function socket(path) {
   const ws = new WebSocket(new URL(base + path, location.href).href.replace(/^http/, 'ws'));

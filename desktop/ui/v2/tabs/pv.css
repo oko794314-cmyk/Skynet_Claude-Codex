@@ -310,6 +310,13 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 @container (max-width:700px){.quick-task{width:calc(100% - 32px);flex-wrap:wrap}.quick-task input[name=title]{flex:1 0 100%;order:-1}}
 .story.main small{max-width:9ch}
 
+/* who lives in the island */
+.isle-faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:0 0 14px}
+.isle-faces button{display:grid;justify-items:center;gap:6px;padding:12px 6px 10px;border-radius:18px;background:hsl(calc(var(--h) + 2) calc(100% * var(--sat)) 90.2% / .05);border:2px solid transparent;font-size:13px;color:var(--dim);transition:scale .45s var(--jelly),background .2s,border-color .2s}
+.isle-faces button:hover{scale:1.05;color:var(--ink)}.isle-faces button:active{scale:.93}.isle-faces button[aria-pressed=true]{border-color:var(--p);color:var(--ink)}
+.isle-faces svg{width:46px;height:46px;overflow:visible}.isle-faces button:first-child~button:nth-child(2) svg{background:#17120e;border-radius:15px}
+.sart.a-isle{display:block}.a-isle b{position:absolute;top:0;left:50%;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 12px;border-radius:0 0 20px 20px;background:#120f0d;color:#f6ece0;transform:translateX(-50%);transition:height .5s var(--jelly),padding .5s var(--jelly)}.a-isle b svg{width:26px;height:26px}.a-isle u{font-size:15px;text-decoration:none;font-variant-numeric:tabular-nums}
+.a-isle i{position:absolute;left:50%;top:40px;width:9px;height:11px;margin-left:-5px;border-radius:50%;background:#120f0d}.stile:hover .a-isle b{height:58px;padding:0 24px 0 20px}.stile:hover .a-isle i{animation:isle-drip .9s ease-in infinite}@keyframes isle-drip{from{translate:0 6px}to{translate:0 60px;opacity:0}}
 /* news on the account page */
 .news h3{margin:0 0 10px}.nw{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:2px}
 .nw-card{display:flex;flex-direction:column;gap:6px;text-align:left;scroll-snap-align:start;animation:rise .45s var(--ease) both;animation-delay:calc(var(--i)*70ms);transition:translate .25s var(--ease)}.nw-card:hover{translate:0 -3px}

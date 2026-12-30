@@ -84,6 +84,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
   function onEvent(e) {
     const now = performance.now();
     if (e.type === "zone-open") { if (IPC) IPC.invoke("desk_window", { action: "zone_show" }).catch(() => {}); return; }
+    if (e.type === "shot-open") { if (IPC) IPC.invoke("desk_window", { action: "shot_open" }).catch(() => {}); return; } // знімок екрана
     if (e.type === "quick-open") { if (IPC) IPC.invoke("desk_window", { action: "quick_show", name: e.mode }).catch(() => {}); return; } // віконце біля курсора
     if (e.type === "quick-mouse") { if (IPC) IPC.invoke("desk_window", { action: "quick_mouse", name: e.map }).catch(() => {}); return; } // кнопки миші з діями
     if (e.type === "app-show" || e.type === "app-toggle") { if (IPC) IPC.invoke("desk_window", { action: e.type === "app-show" ? "focus_main" : "main_toggle" }).catch(() => {}); return; }

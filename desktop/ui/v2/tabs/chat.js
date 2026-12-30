@@ -72,7 +72,7 @@ async function answer(chat, text) {
   chat.messages.push(msg);
   const mine = (live = { chat: chat.id, msg, abort: new AbortController() });
   changed();
-  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); };
+  const finish = () => { msg.busy = false; delete msg.run; delete msg.approval; delete msg.allowRest; if (live === mine) live = null; touch(); emit('chat-changed'); tell(); toLine(); if (msg.choice) emit('choice', { chat: chat.id, ...msg.choice }); };
   if (!host.real) {
     await new Promise((r) => setTimeout(r, 500));
     if (mine.abort.signal.aborted) return;
@@ -130,6 +130,11 @@ function stop() {
 }
 
 on('chat-stop', stop);
+on('chat-reply', ({ chat, text }) => { if (live) return; if (byId(chat)) current = chat; send(text); emit('chats'); }); // an option picked on the island
+on('chat-take', (messages) => { // a talk begun on the island goes on here
+  const chat = { id: uid(), title: messages[0].text.slice(0, 34), at: Date.now(), messages: messages.map((m) => ({ id: uid(), at: Date.now(), steps: [], ...m })) };
+  chats.unshift(chat); current = chat.id; touch(); openTab('chat'); emit('open-chat', chat.id);
+});
 
 /** The person's yes or no to what the agent asks right now. */
 async function decide(m, yes, rest = false, more = {}) {
