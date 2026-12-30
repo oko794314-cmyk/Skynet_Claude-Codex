@@ -41,17 +41,25 @@ fn start_link() -> PathBuf { known(&FOLDERID_Programs, r"AppData\Roaming\Microso
 pub fn installed() -> Option<PathBuf> {
     let old = local().join(r"Programs\Skynet"); // the first installer had no choice of a folder and wrote none down
     let written = RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL).and_then(|k| k.get_value::<String, _>("InstallLocation")).ok().map(PathBuf::from);
-    [written, Some(old)].into_iter().flatten().find(|d| d.join("Skynet.exe").exists())
+    [written, Some(old)].into_iter().flatten().find(|d| d.join("Skynet.exe").exists() && d.join("core").is_dir())
 }
 pub fn default_folder() -> PathBuf { local().join(r"Programs\Skynet") }
 
-pub fn register(dir: &Path, version: &str, size: u64) -> io::Result<()> {
+/// The language picked the last time.
+pub fn language() -> Option<String> {
+    RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL).and_then(|k| k.get_value("Language")).ok()
+}
+
+pub fn register(dir: &Path, version: &str, size: u64, lang: &str) -> io::Result<()> {
     let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(UNINSTALL)?;
     let text = |p: PathBuf| p.display().to_string();
     k.set_value("DisplayName", &"Скайнет")?;
     k.set_value("DisplayIcon", &text(dir.join("Skynet.ico")))?;
     k.set_value("Publisher", &"SkyNet")?;
     k.set_value("DisplayVersion", &version)?;
+    if !lang.is_empty() {
+        k.set_value("Language", &lang)?;
+    }
     k.set_value("InstallLocation", &text(dir.into()))?;
     k.set_value("EstimatedSize", &((size / 1024) as u32))?;
     k.set_value("NoModify", &1u32)?;

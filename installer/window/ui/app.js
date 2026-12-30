@@ -2,7 +2,8 @@
 // here → there: ask({do:'install'}); there → here: on({p:.4}). In a plain browser a small stand-in answers instead.
 const NAMES = { hory: 'hory', lis: 'siayvo', more: 'more', nich: 'nich', dyuny: 'dyuny' }; // sky here → background in the app
 const RELEASE = 'https://api.github.com/repos/oko794314-cmyk/skynet-releases/releases/latest';
-const now = { dir: 'Програми / Skynet', autostart: true, shortcut: true, pet: true, memory: true, keys: true, ...window.START, sky: 'hory', s: '' };
+const now = { dir: 'Програми / Skynet', autostart: true, shortcut: true, pet: true, memory: true, keys: true, ...window.START, sky: 'hory', s: '', account: null };
+now.lang = now.lang === 'en' ? 'en' : 'uk';
 const host = document.getElementById('win'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ask = m => window.ipc ? window.ipc.postMessage(JSON.stringify(m)) : stand(m);
 let raf = 0, goal = 0, shownP = 0, last = 0, finished = false, phone = false, disk = null;
@@ -10,10 +11,12 @@ let raf = 0, goal = 0, shownP = 0, last = 0, finished = false, phone = false, di
 function show(s) {
   cancelAnimationFrame(raf);
   now.s = s;
+  LANG = now.lang;
+  document.documentElement.lang = LANG;
   const c = SKY[now.sky];
   host.innerHTML = `<section class="fr" style="width:${W}px;height:${H}px;border-radius:34px;--p:${c.p};--p2:${c.p2};--on:${c.on};--ink:${c.ink};--bg:${c.a}">${I[s](c, now, now.sky)}</section>`;
   const f = host.firstChild;
-  f.querySelectorAll('[data-do],[data-pal],.pick').forEach(e => {
+  f.querySelectorAll('[data-do],[data-pal],[data-lang],.pick').forEach(e => {
     e.tabIndex = 0;
     e.setAttribute('role', e.classList.contains('pick') ? 'switch' : 'button');
     if (e.classList.contains('pick')) e.setAttribute('aria-checked', e.classList.contains('on'));
@@ -29,14 +32,14 @@ function step(t) {
   last = t;
   shownP = Math.min(goal, shownP + Math.max(.04, (goal - shownP) * 2.2) * dt);
   walk(f, shownP, SKY[now.sky], calm ? 0 : Math.floor(t / 110));
-  if (finished && shownP >= .999) return void setTimeout(() => show(phone && !now.update ? 'phone' : 'done'), 450);
+  if (finished && shownP >= .999) return void setTimeout(() => show(now.update ? 'done' : 'account'), 450);
   raf = requestAnimationFrame(step);
 }
 
-const install = () => ask({ do: 'install', disk });
-const apply = open => ask({ do: 'apply', autostart: now.autostart, shortcut: now.shortcut, pet: now.update ? null : now.pet, sky: now.update ? null : NAMES[now.sky], open });
+const install = () => ask({ do: 'install', disk, lang: now.lang });
+const apply = open => ask({ do: 'apply', autostart: now.autostart, shortcut: now.shortcut, pet: now.update ? null : now.pet, sky: now.update ? null : NAMES[now.sky], lang: now.lang, account: now.account, open });
 function close() { // closing the last screen by the cross keeps what is chosen on it
-  if (now.s === 'done' || now.s === 'phone') apply(false); else ask({ do: 'close' });
+  if (['done', 'phone', 'account'].includes(now.s)) apply(false); else ask({ do: 'close' });
 }
 
 /** Messages from the program. */
@@ -48,7 +51,7 @@ window.on = m => {
   if (m.space) { now.space = m.space; show('space'); }
   if (m.gone) show('gone');
   if (m.dir) { now.dir = m.dir; disk = null; if (now.s === 'hello') show('hello'); }
-  if (m.note) { const d = document.getElementById('dir'); if (d) { d.textContent = m.note; setTimeout(() => now.s === 'hello' && (d.textContent = now.dir), 3200); } }
+  if (m.note) { const d = document.getElementById('dir'); if (d) { d.textContent = said(m.note); setTimeout(() => now.s === 'hello' && (d.textContent = T(now.dir)), 3200); } }
   if (m.close) close();
 };
 
@@ -60,10 +63,12 @@ const DO = {
   again: () => now.bye ? DO.remove() : install(),
 };
 function act(e) {
-  const g = e.target.closest('[data-do],[data-pal],.pick');
+  const g = e.target.closest('[data-do],[data-pal],[data-lang],.pick');
   if (!g) return;
-  if (g.dataset.pal) { now.sky = g.dataset.pal; show('look'); }
+  if (g.dataset.lang) { now.lang = g.dataset.lang; show('hello'); }
+  else if (g.dataset.pal) { now.sky = g.dataset.pal; show('look'); }
   else if (g.dataset.key) { now[g.dataset.key] = g.classList.toggle('on'); g.setAttribute('aria-checked', now[g.dataset.key]); }
+  else if (g.dataset.do.startsWith('acc:')) { now.account = g.dataset.do.slice(4); show(phone ? 'phone' : 'done'); }
   else if (g.dataset.do.startsWith('disk:')) { disk = g.dataset.do[5]; install(); }
   else DO[g.dataset.do]();
 }
