@@ -585,7 +585,15 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         from . import chatname
 
         try:
-            given = await run_state["free"].settings() if body.model == "skynet/free" and run_state.get("free") else {}
+            given, free = {}, run_state.get("free")
+            if free and free.address and body.model in ("skynet/free", AUTO_MODEL):
+                try:
+                    given = await asyncio.wait_for(free.settings(), 6)
+                except Exception:  # noqa: BLE001
+                    if body.model != AUTO_MODEL:  # the person's own free keys still work without it
+                        raise
+                if body.model == AUTO_MODEL:
+                    given = {k: v for k, v in given.items() if k.startswith("skynet_")}
             return {"name": await chatname.make(body.model, body.text, body.answer, given)}
         except Exception as e:  # noqa: BLE001 - no key, no network, a limit: the chat itself is not touched
             raise HTTPException(502, {"message": f"Назву не придумав: {type(e).__name__}"}) from None

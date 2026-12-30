@@ -60,7 +60,7 @@
 .pivot{position:absolute;right:1%;top:1%;width:13%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,hsl(calc(var(--h) + 7) calc(30.3% * var(--sat)) 78.6%) 0 26%,hsl(calc(var(--h) - 2) calc(17.9% * var(--sat)) 15.3%) 28% 100%);border:1px solid hsl(var(--h) calc(17.6% * var(--sat)) 29%)}
 .arm{position:absolute;right:7%;top:7.5%;width:8px;height:54%;border-radius:4px;background:linear-gradient(90deg,hsl(calc(var(--h) + 6) calc(100% * var(--sat)) 95.9%),hsl(calc(var(--h) + 2) calc(13.7% * var(--sat)) 54.1%));transform-origin:50% 0;rotate:-8deg;transition:rotate .8s var(--ease);pointer-events:none}.turntable.on .arm{rotate:30deg}
 .arm i{position:absolute;left:-8px;bottom:-30px;width:24px;height:40px;border-radius:7px;background:linear-gradient(180deg,var(--p1),var(--p2))}
-.pill-bar{display:flex;align-items:center;gap:12px;padding:8px 26px;border-radius:40px;background:hsl(calc(var(--h) - 6) calc(16.7% * var(--sat)) 9.4% / 0.91);border:1px solid var(--line);box-shadow:0 14px 34px #0007}.pill-bar .go{width:58px;height:58px;border-radius:29px;margin:0}
+.pill-bar{display:flex;align-items:center;gap:12px;padding:8px 26px;border-radius:40px;background:hsl(calc(var(--h) - 6) calc(16.7% * var(--sat)) 9.4% / 0.91);border:1px solid var(--line);box-shadow:0 14px 34px #0007}.pill-bar .go{width:58px;height:58px;border-radius:29px;margin:0}.pill-bar .like{display:grid;margin:0;gap:0}
 .like[aria-pressed=true]{color:var(--p)}.like[aria-pressed=true] path{fill:currentColor}
 .volrow,.seekrow{display:flex;align-items:center;gap:12px;width:min(300px,100%);color:var(--dim)}.seekrow small{font-variant-numeric:tabular-nums;min-width:40px;text-align:center}.seekrow.off{opacity:.4}
 .vinyl-page aside h2{font-size:19px;margin-bottom:16px}
