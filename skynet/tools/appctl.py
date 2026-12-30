@@ -257,7 +257,7 @@ CHANGED_AT = 0.0  # when settings were last changed by the agent: «поверн
 
 
 @tool("app_settings", "Будь-яке налаштування вікна SkyNet: list (query: знайти назву й можливі значення), set (items), "
-      "undo (повернути, як було до останньої зміни). Дозволи, теки, ключі й акаунт міняє лише людина.",
+      "undo (повернути, як було до останньої зміни). Дозволи, теки, ключі, акаунт і чи показувати острівець міняє лише людина: про острівець поясни, де це.",
       {"action": {"type": "string", "enum": ["list", "set", "undo"]}, "query": {"type": "string", "maxLength": 60},
        "items": {"type": "array", "items": {"type": "object", "properties": {
            "key": {"type": "string", "description": "назва по-людськи: Розмір усього, Анімації, Панель справа, Голос Скайнета, Читати відповіді вголос, Тихі години з, "

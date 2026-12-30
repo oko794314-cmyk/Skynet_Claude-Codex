@@ -7,7 +7,9 @@
 - `src/poses.js` — пози (`idle`, `walk`, `run`, `sit`, `sleep`, `work`, `dance`, `wave`, `think`, `celebrate`, `held`, `fall`…) і 14 емоцій `EMOTIONS`, що лягають поверх будь-якої пози
 - `src/mascot.js` — збірка, світло, пауза, коли маскота не видно
 
-Зібрати: `npm install && npm run build` → `desktop/ui/mascot/mascot.js`.
+- `src/cast.js` — вісім персонажів острівця (один рендер на всіх, малює лише коли щось рухається)
+
+Зібрати: `npm install && npm run build` → `desktop/ui/mascot/mascot.js` і `desktop/ui/v2/core/cast.js`.
 
 ```js
 const m = createMascot(host, { quality: "low" });

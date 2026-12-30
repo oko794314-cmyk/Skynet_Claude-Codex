@@ -156,12 +156,15 @@ def windows() -> list[tuple[int, str, str]]:
 
 JUNK_TITLES = ("program manager", "интерфейс ввода windows", "інтерфейс введення windows", "windows input experience",
                "nvidia geforce overlay", "microsoft text input application", "default ime", "msctfime ui")
+# Skynet's own helper windows: the island, the mascot, the snow and the rest. The person did not open them as programs, so
+# nothing here may see, minimize or close them: a minimized island has no button to bring it back.
+OWN = ("skynet island", "skynet pet", "skynet snow", "skynet toast", "skynet overlay", "skynet zone", "skynet shot", "skynet quick")
 JUNK_PROCS = ("textinputhost.exe", "nvidia overlay.exe", "shellexperiencehost.exe", "searchhost.exe",
               "startmenuexperiencehost.exe", "lockapp.exe")
 
 
 def is_junk(title: str, pname: str) -> bool:
-    return title.strip().lower() in JUNK_TITLES or pname.lower() in JUNK_PROCS
+    return title.strip().lower() in JUNK_TITLES + OWN or pname.lower() in JUNK_PROCS
 
 
 def window_rect(hwnd: int) -> tuple[int, int, int, int]:
