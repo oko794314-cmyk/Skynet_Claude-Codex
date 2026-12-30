@@ -112,3 +112,10 @@
 .me .upd{color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2));margin-right:4px}.me .upd[hidden]{display:none}
 
 .who{position:relative}.who.fresh::after{content:'';position:absolute;left:35px;top:4px;width:11px;height:11px;border-radius:50%;background:var(--bad);border:2px solid var(--bg)}
+
+/* the window without the frame of Windows */
+#windrag{position:fixed;top:0;left:268px;right:0;height:30px;z-index:39}.folded #windrag{left:84px}
+#winbar{position:fixed;top:5px;right:8px;z-index:101;display:flex;gap:4px}
+#winbar button{display:grid;place-items:center;width:34px;height:28px;border-radius:10px;color:var(--dim);transition:background .2s,color .2s}
+#winbar button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}#winbar [data-w=close]:hover{background:#d9534f;color:#fff}
+.framed #app{padding-top:36px}.framed #side{top:12px}
