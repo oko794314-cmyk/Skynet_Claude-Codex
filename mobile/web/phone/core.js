@@ -107,16 +107,17 @@ globalThis.skynetPhone = {
   async dress(tabs) {
     ['flows', 'plugins', 'modes', 'tidy', 'music', 'showonce', 'ears', 'history', 'week', 'apps', 'capsule', 'memory'].forEach((id) => delete tabs[id]);
     const [{ pref }, { beep }] = await Promise.all([import('../core/prefs.js'), import('../core/timer.js')]);
-    const [{ WIDGETS }, { on, emit }, { timer }, { openTab }, { defense }, { home }, { pcTab }, { watchUpdates }, { startWinter }] = await Promise.all([import('../tabs/home-widgets.js'), import('../core/lib.js'), import('../core/timer.js'), import('../core/shell.js'), import('./defense.js'), import('./home.js'), import('./pc.js'), import('./update.js'), import('./winter.js')]);
+    const [{ WIDGETS }, { on, emit }, { timer }, { openTab }, { defense, guardApp }, { home }, { pcTab }, { watchUpdates }, { startWinter }] = await Promise.all([import('../tabs/home-widgets.js'), import('../core/lib.js'), import('../core/timer.js'), import('../core/shell.js'), import('./defense.js'), import('./home.js'), import('./pc.js'), import('./update.js'), import('./winter.js')]);
     ['pc', 'run', 'music'].forEach((id) => delete WIDGETS[id]);
     tabs.defense = defense; tabs.home = home; tabs.pc = pcTab;
-    watchUpdates(); startWinter();
+    guardApp(); watchUpdates(); startWinter();
     document.documentElement.classList.add('phone');
     const clock = () => ring(timer.on && !timer.paused ? Date.now() + timer.left * 1000 : 0);
     on('timer', clock); clock();
     heard('back', () => {
       const d = [...document.querySelectorAll('dialog[open]')].pop();
-      if (d) d.close();
+      if (d?.classList.contains('df-shut')) native('leave');
+      else if (d) d.close();
       else if (document.body.classList.contains('drawer')) document.body.classList.remove('drawer');
       else if (document.body.classList.contains('editing')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       else if (document.querySelector('#main')?.className.split(' ')[0] !== 't-home') openTab('home');
