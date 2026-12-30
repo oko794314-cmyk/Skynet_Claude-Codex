@@ -227,10 +227,12 @@ const FILL = {
     return row('Telegram', hint, btn(t.connected ? 'Від’єднати' : 'Підключити', 'send', `data-a="telegram" data-on="${t.connected}"`, !t.connected), 'бот телефон месенджер');
   },
   about: async () => {
+    const team = () => row('Розробники', 'Команда DevOops', '', 'автор розробник devoops');
     const [h, c] = await Promise.all([api('/health'), api('/capabilities')]);
-    if (host.phone) return await (await import('../phone/update.js')).about() + `<p class="muted">${esc(c.note)}</p>`;
+    if (host.phone) return await (await import('../phone/update.js')).about() + team() + `<p class="muted">${esc(c.note)}</p>`;
     const u = await check(true);
     return row('Версія', `${esc(short(h.version))}. ${u.latest ? `Є нова: ${esc(short(u.latest))}` : u.error || 'Це найновіша'}`, u.latest ? btn('Оновити', 'download', 'data-a="update"', true) : btn('Перевірити', 'refresh-cw', 'data-a="checkupdate"'), 'версія оновити оновлення')
+      + team()
       + row('Ядро', `модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'))
       + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '');
   },
