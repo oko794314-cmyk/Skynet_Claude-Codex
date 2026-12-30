@@ -67,6 +67,10 @@ async def listen(what: str, action: str, ctx: Context, translate: str | None = N
 async def summarize_media(source: str, ctx: Context, wish: str = "") -> str:
     from skynet_core.ears.notes import plain
 
+    if not source.strip().lower().startswith(("http://", "https://")):
+        from .files import _expand
+
+        source = str(_expand(source))
     work = _ears()._go(_ears().take(source, "", wish))
     try:
         await asyncio.wait({work}, timeout=840)

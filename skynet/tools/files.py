@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import winenv
-from .base import ALWAYS, FREE, SESSION, Context, ToolError, check_stop, section, tool
+from .base import ALWAYS, CLOSED_NOTE, FREE, SESSION, Closed, Context, ToolError, check_stop, closed, need_open, section, tool
 
 section(__name__, "files")
 
@@ -45,7 +45,18 @@ def user_folders() -> list[Path]:
 def work_dir() -> Path:
     from .. import config
 
-    return config.documents_dir()
+    d = config.documents_dir()
+    if closed(d):  # «Документи» are closed: new files go to Skynet's own workspace
+        from .base import access
+
+        d = access().workspace
+        d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _open_only(root: Path | str, dirnames: list[str]) -> list[str]:
+    """Subfolders of a walk without the ones the person closed."""
+    return [d for d in dirnames if not closed(os.path.join(root, d))]
 
 
 def _expand(path: str) -> Path:
@@ -129,7 +140,7 @@ def _search_inside(roots: list[Path], text: str, name: str, seconds: float = 20)
     candidates: list[tuple[float, Path]] = []
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+            dirnames[:] = _open_only(dirpath, [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")])
             for n in filenames:
                 p = Path(dirpath) / n
                 if p.suffix.casefold() in SEARCHABLE and all(w in n.casefold() for w in names) and not secret_file(p):
@@ -169,7 +180,9 @@ def find_files(query: str = "", folder: str = "", text: str = "") -> str:
     query = query.strip("*? ")
     if not query and not text.strip():
         raise ToolError("порожній запит: щоб побачити вміст теки, клич list_folder")
-    roots = [_expand(folder)] if folder else user_folders()
+    roots = [_expand(folder)] if folder else [f for f in user_folders() if not closed(f)]
+    if not roots:
+        raise Closed("усі звичні теки закриті" + CLOSED_NOTE)
     for r in roots:
         if folder and not r.is_dir():
             raise ToolError(f"немає такої теки: {r}")
@@ -180,7 +193,7 @@ def find_files(query: str = "", folder: str = "", text: str = "") -> str:
     deadline = time.time() + 15
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+            dirnames[:] = _open_only(dirpath, [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")])
             for name in dirnames + filenames:
                 low = name.lower()
                 if all(w in low for w in words):
@@ -384,6 +397,7 @@ def _folder_size(p: Path, seconds: float) -> tuple[int, int, bool]:
     total = count = 0
     deadline = time.time() + seconds
     for dirpath, dirnames, filenames in os.walk(p):
+        dirnames[:] = _open_only(dirpath, dirnames)
         for f in filenames:
             try:
                 total += os.lstat(os.path.join(dirpath, f)).st_size
@@ -426,6 +440,7 @@ def _overwrite_danger(args: dict[str, Any]) -> str | None:
 
 
 def _check_copy(src: Path, dst: Path, overwrite: bool) -> None:
+    need_open(dst)
     _must_exist(src)
     if dst.resolve() == src.resolve():
         raise ToolError("джерело й ціль однакові")
@@ -538,6 +553,7 @@ def zip_files(paths: list, destination: str = "") -> str:
         dst = dst.with_suffix(".zip")
     if dst.exists():
         raise ToolError(f"архів уже є: {dst}; дай іншу назву")
+    need_open(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     n = 0
     with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
@@ -570,6 +586,7 @@ def unzip_file(path: str, destination: str = "") -> str:
             target = (root / n).resolve()
             if target != root and root not in target.parents:
                 raise ToolError(f"підозрілий архів: шлях «{n}» веде за межі теки, не розпаковую")
+            need_open(target)
         total = sum(i.file_size for i in z.infolist())
         free = shutil.disk_usage(root).free
         if total > free:
@@ -604,7 +621,7 @@ def disk_space() -> str:
       {"folder": {"type": "string", "description": "де шукати; порожньо = основні теки людини"},
        "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, [], timeout=60)
 def largest_files(folder: str = "", limit: int = 15) -> str:
-    roots = [_expand(folder)] if folder else user_folders()
+    roots = [_expand(folder)] if folder else [f for f in user_folders() if not closed(f)]
     for r in roots:
         if not r.is_dir():
             raise ToolError(f"немає такої теки: {r}")
@@ -615,6 +632,7 @@ def largest_files(folder: str = "", limit: int = 15) -> str:
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in dirnames if d not in ("$Recycle.Bin",)]
+            dirnames[:] = _open_only(dirpath, dirnames)
             top = Path(dirpath)
             try:
                 rel = top.relative_to(root).parts

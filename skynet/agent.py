@@ -71,6 +71,11 @@ def system_prompt(cfg: dict[str, Any], groups: set[str] | None = None, local: bo
     persona = str(cfg.get("persona") or "").strip()
     if persona:  # «Поведінка» from the main window's settings: how to talk, never above the rules
         text += "\nЯк спілкуватись (налаштування людини, правила вище важливіші):\n" + persona[:1500]
+    a = base.access()
+    if a.active:
+        text += "\nТеки, які людина закрила від тебе: " + ("; ".join(a.blocked[:12]) or "-") + (
+            ". Відкриті лише: " + "; ".join(a.allowed[:12]) if a.mode == "only" else "") + (
+            ". Не відкривай їх, не шукай там і не обходь терміналом чи екраном. Просять звідти: скажи, що закрито в Налаштуваннях → Дозволи.")
     return text + COMPUTER if local or (groups and "mouse" in groups) else text
 
 
@@ -350,6 +355,7 @@ class Agent:
                 level = base.level_for(t, clean)
             except base.ToolError as e:
                 out, ok = f"помилка: {e}", False
+        shut = base.gate(name, clean) if t is not None and clean is not None else None
         self._wait_ms = 0
         rule = self.rules.get(name)
         if rule == "ask_user":
@@ -360,6 +366,8 @@ class Agent:
             pass
         elif rule == "deny":
             out, ok = "людина заборонила цей інструмент у Налаштуваннях", False
+        elif shut:  # before the permission card: a closed folder is not something to ask about
+            out, ok = f"НЕ виконано: {shut}", False
         elif base.STOP.is_set():
             out, ok = "НЕ виконано: зупинено людиною", False
         elif not (trusted and level != base.ALWAYS) and not await self._timed_permit(t, clean, emit, level):
@@ -377,6 +385,8 @@ class Agent:
                 else:
                     out = await base.run(t, clean, ctx)
                 ok = True
+            except base.Closed as e:
+                out, ok = f"НЕ виконано: {e}", False
             except base.ToolError as e:
                 out, ok = f"помилка: {e}", False
             except asyncio.CancelledError:
@@ -641,7 +651,7 @@ class Agent:
             failed = []
             for step in proto.get("steps", []):
                 out = await self.call_tool(step["tool"], dict(step.get("args", {})), ctx, emit, trusted=True)
-                if isinstance(out, str) and out.startswith(("помилка", "немає інструмента")):
+                if isinstance(out, str) and out.startswith(("помилка", "немає інструмента", "НЕ виконано")):
                     failed.append(step["tool"])
             if failed:
                 text = f"Протокол «{proto['name']}»: не вийшло {len(failed)} з {len(proto.get('steps', []))} ({', '.join(failed)}), решту зроблено."
@@ -661,7 +671,7 @@ class Agent:
             outs, bad = [], 0
             for name, args in q:
                 res = str(await self.call_tool(name, args, ctx, emit, trusted=True))
-                bad += res.startswith("помилка") and protocols.ASK_CITY not in res
+                bad += res.startswith(("помилка", "НЕ виконано")) and protocols.ASK_CITY not in res
                 outs.append(res.removeprefix("помилка: ") if protocols.ASK_CITY in res else
                             res if name in ("capabilities", "weather", "currency_rate", "briefing", "day_plan") else res[:200])
             out = ("\n" if any("\n" in o for o in outs) else "; ").join(outs)

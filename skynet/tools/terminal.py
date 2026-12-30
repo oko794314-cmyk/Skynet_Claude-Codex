@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import winenv
-from .base import ALWAYS, FREE, SESSION, Context, ToolError, section, tool
+from .base import ALWAYS, FREE, SESSION, Context, ToolError, access, section, tool
 
 section(__name__, "system")
 
@@ -96,9 +96,11 @@ def _decode(b: bytes) -> str:
        "seconds": {"type": "integer", "minimum": 1, "maximum": 600, "description": "ліміт часу, за замовчуванням 60"}},
       ["command"], level=SESSION, timeout=620, danger=_danger)
 async def run_command(command: str, ctx: Context, shell: str = "powershell", folder: str = "", seconds: int = 60) -> str:
-    from .files import _expand
+    from .files import _expand, work_dir
 
     cwd = _expand(folder) if folder else winenv.home()
+    if not folder and access().active:  # not the person's home: a relative name must not lead into a closed folder
+        cwd = work_dir()
     if not cwd.is_dir():
         raise ToolError(f"немає такої теки: {cwd}")
     flags = 0x08000000 if IS_WIN else 0  # no console window popping up

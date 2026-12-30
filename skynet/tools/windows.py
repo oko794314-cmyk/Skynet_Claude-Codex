@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-from .base import ALWAYS, FREE, SESSION, ToolError, check_stop, tool, section
+from .base import ALWAYS, CLOSED_NOTE, FREE, SESSION, Closed, ToolError, access, check_stop, tool, section
 
 section(__name__, "apps")
 from .pc import _TRANSLIT, spoken_to_app
@@ -55,7 +55,7 @@ SENSITIVE = re.compile(r"api[ _-]?keys?|ключ|\.env\b|passw|парол|token|
 
 
 def is_sensitive(title: str) -> bool:
-    return bool(SENSITIVE.search(title or ""))
+    return bool(SENSITIVE.search(title or "")) or access().window(title or "")
 
 
 def fg_title() -> str:
@@ -92,6 +92,8 @@ def sensitive_rects() -> list[tuple[str, tuple[int, int, int, int]]]:
 
 def guard_foreground() -> None:
     t = fg_title()
+    if access().window(t):
+        raise Closed(f"на екрані закрита тека «{t[:40]}»" + CLOSED_NOTE)
     if is_sensitive(t):
         raise ToolError(f"на екрані особисте вікно «{t[:40]}» (ключі/паролі/гроші): його не чіпаю і не фотографую. "
                         "Не відкривай його; для інтернету є web_search і browser_open.")

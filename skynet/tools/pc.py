@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from .base import FREE, SESSION, ToolError, tool, section
+from .base import FREE, SESSION, ToolError, access, tool, section
 
 section(__name__, "apps")
 
@@ -99,7 +99,7 @@ def app_index(refresh: bool = False) -> dict[str, str]:
     idx: dict[str, str] = dict(_start_apps())
     for d in _shortcut_dirs():
         for p in d.rglob("*"):
-            if p.suffix.lower() in (".lnk", ".url"):
+            if p.suffix.lower() in (".lnk", ".url") and not access().closed(p):
                 n = norm(p.name)
                 if "uninstall" in n or "видал" in n:
                     continue
@@ -145,6 +145,8 @@ def _launch(target: str) -> None:
       {"name": {"type": "string", "description": "назва програми"}}, ["name"], level=FREE, timeout=15)
 def open_app(name: str) -> str:
     hit = find_app(name)
+    if hit and re.match(r"[a-zA-Z]:\\|/", hit[1]) and access().closed(hit[1]):
+        hit = None  # the shortcut lies in a folder closed after the list of programs was made
     if hit:
         _launch(hit[1])
         return f"відкрито: {hit[0]}" + _ready(name, hit[0])
