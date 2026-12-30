@@ -24,6 +24,7 @@ import { pref, setPref, resetPrefs } from '../core/prefs.js';
 import { sections, openTab } from '../core/shell.js';
 import { weather, CITIES } from '../core/weather.js';
 import { replaceAll } from '../core/sync.js';
+import { openUrl } from '../core/actions.js';
 
 const PAGES = [['look', 'Вигляд', 'image'], ['panel', 'Бокова панель', 'panel-right'], ['isle', 'Острівець', 'sparkles'], ['quick', 'Швидкий доступ', 'zap'], ['pet', 'Пет', 'bot'], ['chat', 'Чат', 'message-square'], ['voice', 'Голос і звук', 'volume-2'],
   ['alerts', 'Сповіщення й час', 'bell'], ['agent', 'Агент', 'sparkles'], ['access', 'Дозволи й теки', 'folder'], ['keys', 'Клавіші', 'keyboard'], ['safety', 'Безпека', 'shield'], ['models', 'Моделі', 'cpu'], ['links', 'Зв’язки', 'plug'], ['data', 'Дані й про програму', 'database']]
@@ -233,7 +234,13 @@ const FILL = {
     return row('Коли теку не чіпали', a.mode === 'all' ? 'Відкрито все, крім того, що праворуч' : 'Відкрито лише те, що ліворуч', `<div class="seg">${[['all', 'Всюди'], ['only', 'Тільки вибрані']].map(([k, n]) => `<button type="button" data-access="${k}" aria-pressed="${a.mode === k}">${n}</button>`).join('')}</div>`, 'доступ')
       + row('Термінал', 'Чи можна запускати команди, коли є закриті теки', `<label class="sw"><input type="checkbox" data-a="terminal" ${a.terminal ? 'checked' : ''}><i></i></label>`, 'команди powershell');
   },
-  providers: async () => (await api('/providers')).map((p) => row(esc(p.name), esc(p.connected && !p.builtin ? 'підключено' : p.note || 'не підключено'), p.builtin ? (p.connected ? '' : btn('Акаунт', 'user', 'data-go-tab="account"')) : btn(p.connected ? 'Від’єднати' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), 'модель ключ')).join(''),
+  providers: async () => {
+    const all = await api('/providers'), auto = all.filter((p) => p.auto), on = auto.filter((p) => p.connected).length;
+    const one = (p) => row(esc(p.name), esc(p.connected && !p.builtin ? 'підключено' : p.note || 'не підключено'), p.builtin ? (p.connected ? '' : btn('Акаунт', 'user', 'data-go-tab="account"'))
+      : (p.auto && !p.connected ? btn('Взяти ключ', 'arrow-up-right', `data-getkey="${esc(p.base_url)}"`) : '') + btn(p.connected ? 'Від’єднати' : p.auto ? 'Вставити' : 'Підключити', p.connected ? 'x' : 'plug', `data-prov="${p.id}" data-on="${p.connected}" data-key="${p.key_required}"`, !p.connected), `модель ключ${p.auto ? ' авто безкоштовно' : ''}`);
+    const list = (l) => l.map(one).join('');
+    return `${list(all.filter((p) => p.builtin))}${auto.length ? `<h3>Авто, безкоштовно</h3><p class="muted" data-words="авто безкоштовно роутер">Скайнет сам вибирає модель серед твоїх безкоштовних ключів, а на ліміті бере наступну. ${on ? `Підключено ${on} з ${auto.length}. Вибери «Авто» в чаті.` : 'Досить одного ключа, картка не потрібна.'} Якщо на ключі ввімкнена оплата, сервіс може брати гроші.</p>${list(auto)}<h3>Інші моделі</h3>` : ''}${list(all.filter((p) => !p.builtin && !p.auto))}`;
+  },
   telegram: async () => {
     const t = await api('/integrations/telegram');
     const hint = t.connected ? `Бот ${esc(t.bot || '')}${t.claim_code ? `. Напиши боту код ${esc(t.claim_code)}, щоб він слухав тільки тебе` : ''}` : 'Пиши Скайнету з телефона через свого бота. Токен дає @BotFather';
@@ -445,6 +452,7 @@ export const settings = { mount(main) {
     else if (d.lang) {
       if (d.lang !== store.get('lang', 'uk')) { store.set('lang', d.lang); await flush(); location.reload(); }
     }
+    else if (d.getkey) openUrl(d.getkey);
     else if (d.prov) {
       if (d.on === 'true') attempt(() => api(`/providers/${d.prov}`, 'DELETE'), 'providers');
       else {
