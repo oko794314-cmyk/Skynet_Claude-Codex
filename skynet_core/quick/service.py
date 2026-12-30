@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "keep": False,        # ...and keep it after a restart
     "ring": [],           # the first page, up to 8 slots: "do:pause", "sc:<scenario id>", "my:<id>"; empty: a sensible set
     "mine": [],           # the person's own actions (mine.py)
+    "order": {"sc": [], "my": []},  # how the other two pages are sorted; who is on them says «menu» of each
     "flows": {},          # scenario id -> how its button looks and behaves (FLOW)
     "hold": 170,          # ms: a side button pressed shorter than this stays an ordinary click
     "games": False,       # mouse buttons also work over a full-screen window
@@ -35,6 +36,7 @@ FLOW: dict[str, Any] = {
     "show": True,    # its steps are seen in the island
     "sure": False,   # asks before it starts
 }
+SELECTED = ("layout", "save", "read")  # these need the text selected in the window in front
 PAGE = 8  # slots on a page of the menu
 SURE_S = 5.0  # a second press within this time means «yes»
 HOTKEY_ID = 61
@@ -79,8 +81,9 @@ class Quick:
                 out["binds"] = binds.from_old(saved)
             out["binds"] = binds.clean(out["binds"], self.stop_key)
             out["mine"] = mine.clean(out["mine"])
+            out["order"] = {p: [str(x) for x in out["order"].get(p) or []] for p in ("sc", "my")}
             out["flows"] = {str(k): self._flow(v) for k, v in out["flows"].items() if isinstance(v, dict)}
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, TypeError):
             log.warning("quick.json is unreadable, the usual settings are used")
             out = {**json.loads(json.dumps(DEFAULTS)), "binds": binds.defaults()}
         return out
@@ -107,7 +110,7 @@ class Quick:
         busy = {on for on, (_, remove) in self._keys.items() if remove is None and win.IS_WIN}
         return {**self.set, "binds": [{**b, "busy": b["on"] in busy} for b in self.set["binds"]], "mouse": self._mouse(), "usual": binds.defaults(),
                 "do": [{"id": k, "name": n, "icon": i, "long": long} for k, (n, i, long) in ACTIONS.items()],
-                "slots": self.ring(), "flows": self.flows(), "windows": win.IS_WIN}
+                "slots": self.ring(), "pages": self.pages(), "flows": self.flows(), "windows": win.IS_WIN}
 
     def _mouse(self) -> str:
         return binds.for_mouse([] if self._paused else self.set["binds"], self.set["hold"], self.set["games"])
@@ -137,6 +140,17 @@ class Quick:
                     s[k] = mine.clean(v)
                 except ValueError as e:
                     raise QuickError(str(e)) from None
+            elif k == "pages" and isinstance(v, dict) and set(v) <= {"sc", "my"} and all(isinstance(x, list) for x in v.values()):
+                # what the person left on a page of the menu, in their order: the rest is off it, so nothing slides in instead
+                for page, ids in v.items():
+                    s["order"][page] = ids = [str(x)[:60] for x in ids][:PAGE]
+                    if page == "my":
+                        s["mine"] = [{**d, "menu": f"my:{d['id']}" in ids} for d in s["mine"]]
+                        continue
+                    for x in self.scenarios():
+                        if x.get("enabled", True):
+                            sid = str(x["id"])
+                            s["flows"][sid] = self._flow({**s["flows"].get(sid, {}), "menu": f"sc:{sid}" in ids})
             elif k == "flows" and isinstance(v, dict) and all(isinstance(x, dict) for x in v.values()):
                 have = {str(x["id"]) for x in self.scenarios()}
                 s[k] = {sid: x for sid, x in {**s[k], **{sid: self._flow({**s[k].get(sid, {}), **x}) for sid, x in v.items()}}.items() if sid in have}
@@ -380,8 +394,12 @@ class Quick:
         return self._slots(self.set["ring"]) or self._slots([f"do:{x}" for x in binds.RING])
 
     def pages(self) -> list[dict[str, Any]]:
-        flows = [f"sc:{f['id']}" for f in self.flows() if f["menu"] and f["enabled"]][:PAGE]
-        own = [f"my:{d['id']}" for d in self.set["mine"] if d["menu"]][:PAGE]
+        def sort(page: str, ids: list[str]) -> list[str]:
+            order = self.set["order"][page]
+            return sorted(ids, key=lambda x: order.index(x) if x in order else PAGE)[:PAGE]  # a new one stands last
+
+        flows = sort("sc", [f"sc:{f['id']}" for f in self.flows() if f["menu"] and f["enabled"]])
+        own = sort("my", [f"my:{d['id']}" for d in self.set["mine"] if d["menu"]])
         return [{"id": "do", "name": "Дії", "slots": self.ring()}, {"id": "sc", "name": "Сценарії", "slots": self._slots(flows)},
                 {"id": "my", "name": "Моє", "slots": self._slots(own)}]
 
@@ -398,7 +416,7 @@ class Quick:
     def press(self, slot: str) -> dict[str, Any]:
         """Does what the slot of the ring says. Blocking; the window calls it after it has hidden itself."""
         what = slot.removeprefix("do:")
-        if what in ("ask", "clips", "text", "files", "dictate") or what.startswith("my:"):
+        if what in ("ask", "clips", "text", "files", "dictate", "top", *SELECTED) or what.startswith("my:"):
             if win.IS_WIN:
                 win.back_to(self.now.get("hwnd", 0), 0.6)
         return self.act(what)  # the window has already asked «Точно?» itself
@@ -471,14 +489,31 @@ class Quick:
 
             CONTROL.signal({"type": "app-show"})
             appctl.tell("quick.chat", {})
-        elif what in ("desk", "pause", "next", "silent", "photo", "lock"):
+        elif what in SELECTED:
+            self._selected(what)
+        elif what == "top":
+            on = win.keep_on_top(win.front()["hwnd"])
+            self._over("Вікно тепер поверх усіх" if on else "Вікно знову звичайне")
+        elif what == "focus":
+            from skynet.tools import appctl
+
+            appctl.tell("act", {"kind": "timer", "value": 25})
+        elif what == "boss":
+            from ..desktop_media import _reader
+
+            if (_reader.get() or {}).get("playing"):
+                self.act("pause")
+            self.act("desk")
+        elif what in ("desk", "pause", "next", "prev", "louder", "quieter", "silent", "photo", "lock"):
             import skynet.agent  # noqa: F401 - registers the tools
 
             name, args = {"desk": ("window", {"action": "minimize_all"}), "pause": ("media_key", {"action": "play_pause"}),
-                          "next": ("media_key", {"action": "next"}), "silent": ("media_key", {"action": "mute"}),
+                          "next": ("media_key", {"action": "next"}), "prev": ("media_key", {"action": "previous"}),
+                          "louder": ("media_key", {"action": "volume_up"}), "quieter": ("media_key", {"action": "volume_down"}), "silent": ("media_key", {"action": "mute"}),
                           "photo": ("save_screenshot", {}), "lock": ("lock_pc", {})}[what]
             try:
-                said = base.REGISTRY[name].func(**args)
+                for _ in range(3 if what in ("louder", "quieter") else 1):  # one press of the key is 2%
+                    said = base.REGISTRY[name].func(**args)
             except base.ToolError as e:
                 raise QuickError(str(e)[:1].upper() + str(e)[1:]) from None
             if what == "photo":
@@ -486,3 +521,19 @@ class Quick:
         else:
             raise QuickError("Такої дії немає")
         return {"ok": True}
+
+    def _selected(self, what: str) -> None:
+        from skynet.tools import appctl
+
+        front = win.front()
+        words = win.grab()["text"]
+        if not words.strip():
+            raise QuickError("Спершу виділи текст")
+        if what == "layout":
+            fixed = text.other_layout(words)
+            if not win.paste(front["hwnd"], lambda: win.put_text(fixed)):
+                raise QuickError("Сюди вставити не вийшло. Текст у буфері: Ctrl+V")
+        elif what == "save":
+            appctl.tell("quick.save", {"text": words[:20_000]})
+        else:
+            appctl.tell("quick.read", {"text": words[:5_000]})

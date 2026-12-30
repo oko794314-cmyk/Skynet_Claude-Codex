@@ -66,6 +66,12 @@ class MessageIn(BaseModel):
     images: list[str] = Field(default_factory=list, max_length=12)  # names of attached pictures (/attachments/upload)
 
 
+class NameIn(BaseModel):
+    model: str = Field(max_length=200)
+    text: str = Field(max_length=4000)
+    answer: str = Field(default="", max_length=4000)
+
+
 class RunIn(BaseModel):
     model: str = Field(min_length=1, max_length=200)
     messages: list[MessageIn] = Field(min_length=1)
@@ -572,6 +578,25 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             return {"message": await music.play(str(body.get("query") or "")[:120])}
         except ToolError as e:
             raise HTTPException(400, {"message": str(e)}) from None
+
+    @router.post("/chat/name")
+    async def chat_name(body: NameIn) -> dict[str, str]:
+        """What a conversation is about, in a few words. The window keeps its own name when this fails."""
+        from . import chatname
+
+        try:
+            given, free = {}, run_state.get("free")
+            if free and free.address and body.model in ("skynet/free", AUTO_MODEL):
+                try:
+                    given = await asyncio.wait_for(free.settings(), 6)
+                except Exception:  # noqa: BLE001
+                    if body.model != AUTO_MODEL:  # the person's own free keys still work without it
+                        raise
+                if body.model == AUTO_MODEL:
+                    given = {k: v for k, v in given.items() if k.startswith("skynet_")}
+            return {"name": await chatname.make(body.model, body.text, body.answer, given)}
+        except Exception as e:  # noqa: BLE001 - no key, no network, a limit: the chat itself is not touched
+            raise HTTPException(502, {"message": f"Назву не придумав: {type(e).__name__}"}) from None
 
     @router.post("/music/folder", status_code=204)
     async def music_folder() -> None:

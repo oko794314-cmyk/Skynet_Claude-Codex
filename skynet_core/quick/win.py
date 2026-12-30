@@ -237,6 +237,21 @@ def _settled() -> None:
     _seen = u32.GetClipboardSequenceNumber()
 
 
+def keep_on_top(hwnd: int) -> bool:
+    """Pins a window over the others, or lets it go. Returns whether it is pinned now."""
+    if not IS_WIN:
+        raise QuickError("Закріпити вікно можна лише в Windows")
+    if not hwnd or front()["app"] in ("explorer", "skynet"):
+        raise QuickError("Спершу відкрий вікно, яке закріпити")
+    get, place = u32.GetWindowLongW, u32.SetWindowPos
+    get.argtypes = [w.HWND, ctypes.c_int]
+    place.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    on = not get(hwnd, -20) & 0x8  # WS_EX_TOPMOST
+    if not place(hwnd, w.HWND(-1 if on else -2), 0, 0, 0, 0, 0x13):  # no move, no resize, no focus
+        raise QuickError("Це вікно закріпити не дає Windows")
+    return on
+
+
 def grab() -> dict[str, Any]:
     """What is selected in the window in front: {"text", "files"}. The clipboard is as before afterwards."""
     if not IS_WIN:
