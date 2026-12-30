@@ -1,4 +1,4 @@
-// The tariff in «Акаунт», on the computer and on the phone: what it is now, the cards to choose from, paying and stopping.
+// The tariff in «Акаунт», on the computer and on the phone: one plate with what it is now; the cards open from it.
 // Prices, the bank and the hardware id come from the core (v1/plans). The card number is typed only on the bank's own page.
 import { $, $$, icon, esc, on, toast, sheet, calm } from '../core/lib.js';
 import { btn } from '../core/page.js';
@@ -13,6 +13,8 @@ export const PLANS = [
   { id: 'max', name: 'Макс', usd: 10, view: 'siayvo', c: '#8fd9bd', who: 'Для роботи й навчання', has: ['200 завдань ШІ на місяць', '40 із них на розумній моделі', ...BOTH], no: [] },
   { id: 'ultra', name: 'Ультра', usd: 20, view: 'nich', c: '#bba0dc', who: 'Без урізань', has: ['Завдання ШІ без місячного ліміту', 'Розумна модель, коли вона потрібна', ...BOTH, 'Нові можливості першим'], no: [] },
 ];
+/** For now everyone has Ультра for free and nothing is sold. Set to false when paying starts. */
+export const FREE_NOW = true;
 const day = (ms) => new Date(ms).toLocaleDateString('uk', { day: 'numeric', month: 'long' });
 const uah = (kop) => `${(kop / 100).toLocaleString('uk')} грн`;
 const spell = (id) => id.slice(0, 12).toUpperCase().match(/.{4}/g).join('-');
@@ -22,9 +24,9 @@ const KIND = { tpm: 'Ключ у чипі TPM цього комп’ютера, 
 export function mountPlans(box) {
   const now = () => (session.signed && session.me?.plan.active ? session.me.plan : null);
   function draw() {
-    const have = now(), p = PLANS.find((x) => x.name === have?.title);
-    box.innerHTML = `<button type="button" class="tariff" style="--c:${p?.c || 'var(--p)'};background-image:url('scenes/${p?.view || 'hory'}.svg')"><span><small>Тариф</small><b>${esc(have?.title || 'Безкоштовний')}</b><em>${have?.until ? `діє до ${day(have.until * 1000)}` : 'обери свій, від $5 на місяць'}</em></span><i>${have ? 'Змінити' : 'Обрати'}${icon('chevron-right', 18)}</i></button>`;
-    $('.tariff', box).onclick = choose;
+    const have = FREE_NOW ? { title: 'Ультра' } : now(), p = PLANS.find((x) => x.name === have?.title);
+    box.innerHTML = `<button type="button" class="tariff" style="--c:${p?.c || 'var(--p)'};background-image:url('scenes/${p?.view || 'hory'}.svg')"><span><small>Тариф</small><b>${esc(have?.title || 'Безкоштовний')}</b><em>${FREE_NOW ? 'зараз безкоштовно для всіх' : have?.until ? `діє до ${day(have.until * 1000)}` : 'обери свій, від $5 на місяць'}</em></span><i>${have ? 'Змінити тариф' : 'Обрати тариф'}${icon('chevron-right', 18)}</i></button>`;
+    $('.tariff', box).onclick = () => choose();
   }
   draw();
   return on('session', draw);
@@ -35,18 +37,18 @@ function choose() {
     b.closest('dialog').classList.add('plans');
     let d = { open: false, plans: {}, sub: null, device: { id: '' } };
     const cards = (busy) => {
-      const mine = session.signed && session.me?.plan.active ? session.me.plan.title : '';
-      b.innerHTML = `<div class="passes">${PLANS.map((p) => {
-        const on_ = d.sub?.plan === p.id, price = d.plans[p.id];
-        return `<article class="pcard${mine === p.name ? ' on' : ''}" style="--c:${p.c}"><div class="face" style="background-image:url('scenes/${p.view}.svg')"><h3>${p.name}</h3><p>${p.who}</p><strong>$${p.usd}<small>на місяць${price ? `<br>${uah(price.amount)}` : ''}</small></strong></div>
+      const mine = FREE_NOW ? 'Ультра' : session.signed && session.me?.plan.active ? session.me.plan.title : '';
+      b.innerHTML = `${FREE_NOW ? '<p class="muted">Зараз Ультра безкоштовна для всіх, платити нічого не треба.</p>' : ''}<div class="passes">${PLANS.map((p) => {
+        const on_ = FREE_NOW ? p.name === mine : d.sub?.plan === p.id, price = d.plans[p.id], gift = FREE_NOW && on_, sale = d.open && !FREE_NOW;
+        return `<article class="pcard${mine === p.name ? ' on' : ''}" style="--c:${p.c}"><div class="face" style="background-image:url('scenes/${p.view}.svg')"><h3>${p.name}</h3><p>${p.who}</p><strong>${gift ? `$0<small>замість $${p.usd}<br>поки що всім</small>` : `$${p.usd}<small>на місяць${price ? `<br>${uah(price.amount)}` : ''}</small>`}</strong></div>
           <ul>${p.has.map((x) => `<li>${icon('check', 16, 2.4)}${x}</li>`).join('')}${p.no.map((x) => `<li class="no">${icon('minus', 16, 2.4)}${x}</li>`).join('')}</ul>
-          <button type="button" class="btn${d.open && !on_ ? ' main' : ''}" data-plan="${p.id}" ${!d.open || on_ ? 'disabled' : ''}>${busy ? 'Дивлюсь…' : on_ ? 'Твій тариф' : d.open ? (d.sub ? 'Перейти' : 'Обрати') : 'Скоро в продажу'}</button></article>`;
+          <button type="button" class="btn${sale && !on_ ? ' main' : ''}" data-plan="${p.id}" ${!sale || on_ ? 'disabled' : ''}>${on_ ? 'Твій тариф' : FREE_NOW ? 'Уже є в Ультрі' : busy ? 'Дивлюсь…' : d.open ? (d.sub ? 'Перейти' : 'Обрати') : 'Скоро в продажу'}</button></article>`;
       }).join('')}</div>
         ${d.sub ? `<div class="row"><span>Наступна оплата<small>${uah(d.sub.amount)}, ${day(d.sub.next)}</small></span>${btn('Скасувати підписку', 'x', 'data-stop')}</div>` : ''}
         ${d.problem ? `<p class="err">${esc(d.problem)}</p>` : ''}
         ${d.device.id ? `<p class="hwid">${icon('shield', 18)}<span>ID цього пристрою: <b>${spell(d.device.id)}</b><small>${KIND[d.device.kind] || ''}</small></span></p>` : ''}`;
-      const at = $('.pcard.on', b) || $$('.pcard', b)[1]; // on a phone the cards are swiped, the middle one first
-      at.parentElement.scrollLeft = at.offsetLeft - (at.parentElement.clientWidth - at.clientWidth) / 2;
+      const at = $('.pcard.on', b) || $$('.pcard', b)[1]; // on a phone the cards are swiped: the person's own one first
+      requestAnimationFrame(() => { at.parentElement.scrollLeft = at.offsetLeft - at.parentElement.offsetLeft - (at.parentElement.clientWidth - at.clientWidth) / 2; }); // once the sheet is laid out
     };
     cards(true);
     if (host.real && session.signed) try { d = { ...d, ...await v1('plans') }; } catch { /* an account without the cloud: nothing to sell there */ }

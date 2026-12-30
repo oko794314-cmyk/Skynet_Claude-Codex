@@ -37,7 +37,7 @@ const BOOK = [['Шлагбаум 1', '+380501110001'], ['Шлагбаум 2', '+
   const text = (q) => page.textContent(q).catch(() => ''), shot = async (n) => { if (shots) await page.screenshot({ path: path.join(shots, `h-${n}.png`) }); };
   const tab = (id) => page.evaluate(async (t) => (await import('/core/shell.js')).openTab(t), id);
   const say = async (what, ...plan) => { await until(() => page.evaluate(() => !document.querySelector('.pi-go[data-act=stop]'))); script = plan; heard = []; await page.evaluate(async (t) => (await import('/tabs/chat.js')).sendToChat(t), what); };
-  const over = () => until(() => page.$('.feed .ai:last-child .tools button')), last = () => heard.at(-1) ? JSON.parse(heard.at(-1)).messages.at(-1).content : '';
+  const over = () => until(() => page.$('.feed .ai:last-child .tools button')), last = () => heard.map((x) => JSON.parse(x).messages).filter((m) => !/назву для чату/.test(m[0].content)).at(-1)?.at(-1).content || '';
   try {
     console.log('calls');
     const t0 = Date.now(); await say('Подзвони на шлагбаум два', ['call', { who: 'шлагбаум два' }], 'Дзвоню.');

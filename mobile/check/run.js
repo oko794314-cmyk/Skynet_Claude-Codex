@@ -45,10 +45,10 @@ function model() {
     ok('a foreign QR is refused', await until(async () => /не код Скайнета/.test(await text('.df .err'))), await text('.df'));
     const inv = await pc('invite', {}, me.token);
     phone.qr = `${base}/d#${inv.code}`; await page.click('[data-df=scan]');
-    const number = +await until(() => text('.df-big')); await wait(500); await shot('2-defense-number');
+    await until(async () => /Впустити/.test(await text('.df-wait'))); await wait(500); await shot('2-defense-number');
     const req = await until(async () => (await pc('defense', null, me.token)).requests[0]);
-    ok('the PC sees the phone', req?.device === 'Pixel 7' && req.kind === 'phone' && req.choices.includes(number), req);
-    await pc(`defense/${req.id}`, { ok: true, number }, me.token);
+    ok('the PC sees the phone', req?.device === 'Pixel 7' && req.kind === 'phone' && req.why === 'invite', req);
+    await pc(`defense/${req.id}`, { ok: true }, me.token);
     ok('the phone is in', await until(async () => /^[A-Z2-9]{5}$/.test(await text('.df-ring .code'))), await text('.df'));
     ok('the code is the same as on the PC', (await text('.df-ring .code')) === (await pc('defense', null, me.token)).code);
     ok('the key lies in the protected store only', /token/.test(phone.secret) && !await page.evaluate(() => JSON.stringify(localStorage).includes('token')));

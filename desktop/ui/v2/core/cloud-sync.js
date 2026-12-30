@@ -19,7 +19,7 @@ const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these li
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit
 export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, tasks: 0, flows: 0, facts: 0, skipped: 0, big: 0, unfit: 0 };
 
-let M = null, alive = new Set(), timer = 0;
+let M = null, alive = new Set(), timer = 0, carry = false;
 let core = { task: null, fact: null, scenario: null }; // null: could not be read, so nothing about it may be concluded
 const hash = (text) => { // cyrb53: enough to tell «changed» from «not changed»
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -51,7 +51,7 @@ function here() {
   for (const k of SETTINGS) {
     let v = store.get(k, null);
     if (v === null) continue;
-    if (k === 'profile') { v = { ...v }; delete v.name; delete v.photo; } // those two are the account's profile
+    if (k === 'profile') { v = { ...v }; for (const x of ['name', 'photo', 'banner', 'acc']) delete v[x]; } // those are the account's profile
     put('setting', k, v);
   }
   for (const kind of Object.keys(CORE)) for (const [lid, data] of Object.entries(core[kind] || {})) put(kind, M?.ids?.[`${kind}/${lid}`] || `?${lid}`, data);
@@ -98,7 +98,7 @@ export function forget(kind, lid) {
 }
 
 /* ---------- what came from the account ---------- */
-const FREE = new Set(['title', 'text', 'tab', 'name', 'nick', 'bio', 'note', 'persona', 'label', 'error', 'items', 'likes']); // shown escaped
+const FREE = new Set(['title', 'artist', 'text', 'tab', 'name', 'nick', 'bio', 'note', 'persona', 'label', 'error', 'items', 'likes']); // shown escaped
 const LINK = new Set(['src', 'photo', 'cover', 'url']);
 /** The interface writes some fields into the page as they are, so nothing that looks like markup may arrive in them. */
 function safe(v, key = '') {
@@ -281,9 +281,11 @@ export async function syncNow() {
     await readCore();
     if (M.missed && core.task && core.scenario) { M.missed = false; M.rev = 0; }
     if (M.acc !== me.id) {
-      const first = !M.acc, now = here();
+      const first = !M.acc || carry, now = here(); // carry: the old account was this computer's own, all of it goes on
+      carry = false;
       M = { acc: me.id, rev: 0, seen: {}, gone: {}, unfit: {}, ids: M.ids, skip: first ? {} : { ...M.skip, ...Object.fromEntries([...now].map(([k, v]) => [k, v.sig])) } };
-      if (first && !me.profile.avatar && store.get('profile', {}).photo) pushProfile();
+      const mine = store.get('profile', {}), add = [!me.profile.avatar && mine.photo && 'photo', !me.profile.banner && mine.banner && 'banner'].filter(Boolean);
+      if (first && add.length) pushProfile(add);
     }
     if (!alive.size) { // the first look after a start: a chat we agreed on is not here, so the last write was cut short
       const now = here();
@@ -317,7 +319,7 @@ const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
 on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
 for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
 setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
-on('session', () => { if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
+on('session', () => { if (session.signed && session.moved) carry = true; if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });
 on('account-deleted', () => { M = null; alive = new Set(); store.set('sync', null); });
 addEventListener('pagehide', () => { if (session.signed) noteGone(); }, true); // before the last write in core/sync.js

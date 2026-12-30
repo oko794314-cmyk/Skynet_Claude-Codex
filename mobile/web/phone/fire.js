@@ -7,15 +7,15 @@ const NOW = { '.sv': 'timestamp' }, PAGE = 25, LETTER = 3600, STEP = 30, INVITE 
 const KINDS = ['pc', 'laptop', 'phone', 'web'], SYNC = ['chat', 'notes', 'note', 'capsule', 'setting', 'task', 'fact', 'scenario'], MAX_ITEM = 4e6, PICTURE = 1.5e6;
 class Refusal extends Error { constructor(status, code, message, extra = {}) { super(message); Object.assign(this, { status, code, extra }); } }
 class Denied extends Error {}
-const offline = () => new Refusal(502, 'offline', 'Немає зв’язку з Firebase. Перевір інтернет');
+const offline = () => new Refusal(502, 'offline', 'Немає зв’язку з хмарою. Перевір інтернет');
 const OUT = 'Цей пристрій не в акаунті. Увійди ще раз';
 const SAID = {
   EMAIL_EXISTS: [409, 'exists', 'Акаунт із цією поштою вже є. Увійди в нього або натисни «Забув пароль»'],
   INVALID_LOGIN_CREDENTIALS: [401, 'wrong', 'Пошта або пароль не підійшли'], INVALID_PASSWORD: [401, 'wrong', 'Пошта або пароль не підійшли'], EMAIL_NOT_FOUND: [401, 'wrong', 'Пошта або пароль не підійшли'],
   USER_DISABLED: [403, 'frozen', 'Цей акаунт заблоковано'], TOO_MANY_ATTEMPTS_TRY_LATER: [429, 'slow_down', 'Забагато спроб. Спробуй за кілька хвилин'],
-  RESET_PASSWORD_EXCEED_LIMIT: [429, 'slow_down', 'Забагато листів. Спробуй за годину'], QUOTA_EXCEEDED: [429, 'slow_down', 'Сьогодні Firebase уже не надсилає листів. Спробуй завтра'],
+  RESET_PASSWORD_EXCEED_LIMIT: [429, 'slow_down', 'Забагато листів. Спробуй за годину'], QUOTA_EXCEEDED: [429, 'slow_down', 'Сьогодні листи вже не надсилаються. Спробуй завтра'],
   INVALID_EMAIL: [400, 'email', 'Перевір адресу пошти'], WEAK_PASSWORD: [400, 'password', 'Такий пароль легко вгадати. Візьми довшу фразу'],
-  OPERATION_NOT_ALLOWED: [503, 'setup', 'У Firebase ще не ввімкнено цей спосіб входу'], ADMIN_ONLY_OPERATION: [503, 'setup', 'У Firebase ще не ввімкнено анонімний вхід для пристроїв'],
+  OPERATION_NOT_ALLOWED: [503, 'setup', 'Цей спосіб входу поки не працює'], ADMIN_ONLY_OPERATION: [503, 'setup', 'Вхід тимчасово не працює. Спробуй пізніше'],
 };
 const table = (v) => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [i, x]).filter(([, x]) => x)) : v && typeof v === 'object' ? v : {});
 const short = async (uid) => (await sha(uid)).slice(0, 16);
@@ -45,6 +45,12 @@ function cleanProfile(old, patch) {
     if (a && (a.length > PICTURE || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a))) throw new Refusal(400, 'picture', 'Не вдалося зберегти фото: візьми менше зображення');
     out.avatar = a;
   }
+  if ('banner' in patch) { // only a picture of their own; a ready background is a setting
+    const v = patch.banner?.value;
+    if (!patch.banner) delete out.banner;
+    else if (patch.banner.kind !== 'image' || typeof v !== 'string' || v.length > PICTURE || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) throw new Refusal(400, 'picture', 'Не вдалося зберегти банер: візьми інше зображення');
+    else out.banner = { kind: 'image', value: v };
+  }
   return out;
 }
 
@@ -70,7 +76,7 @@ export function connect(url, cfg, box, save) {
     let d; try { d = r.json(); } catch { throw offline(); }
     if (r.status === 200) return d;
     const code = String(d.error?.message || '').split(' ')[0];
-    throw new Refusal(...(SAID[code] || [502, 'firebase', `Firebase не прийняв запит (${code || r.status})`]));
+    throw new Refusal(...(SAID[code] || [502, 'firebase', 'Не вдалося увійти. Спробуй ще раз']));
   }
   async function token(who, fresh = false) {
     const known = tokens.get(who.refresh);
@@ -100,7 +106,7 @@ export function connect(url, cfg, box, save) {
     Object.entries({ ...query, auth: await token(who), ...(method === 'GET' ? {} : { print: 'silent' }) }).forEach(([k, v]) => u.searchParams.set(k, v));
     const r = await send(u.href, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' || method === 'DELETE' ? null : JSON.stringify(body) });
     if (r.status === 401 || r.status === 403) throw new Denied(path);
-    if (r.status === 402 || (r.status === 503 && /quota/i.test(r.text))) throw new Refusal(503, 'quota', 'Безкоштовний обсяг Firebase на цей місяць вичерпано');
+    if (r.status === 402 || (r.status === 503 && /quota/i.test(r.text))) throw new Refusal(503, 'quota', 'Хмара зараз перевантажена. Спробуй пізніше');
     if (r.status >= 400) throw offline();
     return method === 'GET' ? r.json() : null;
   }
@@ -502,7 +508,7 @@ export function connect(url, cfg, box, save) {
     await look();
     const a = (await asks()).find((x) => x.id === id && !x.code && x.until > now()), gone = () => new Refusal(404, 'login', 'Цей запит уже не діє');
     if (!a) throw gone();
-    const good = ok && number === a.number;
+    const good = ok && (a.why === 'invite' || number === a.number);
     try { await (good ? admit(a) : answer(a, 'denied', 'denied')); } catch (e) { if (e instanceof Denied) throw gone(); throw e; }
     if (a.why === 'login' && live) delete live.ask;
     return good ? { status: 'approved' } : { status: 'denied', wrong_number: ok };
@@ -621,7 +627,7 @@ export function connect(url, cfg, box, save) {
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
-    'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
+    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
     'GET plans': plans, 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
@@ -641,7 +647,7 @@ export function connect(url, cfg, box, save) {
   async function handle(method, path, body) {
     try { return [200, await route(method, path, body)]; }
     catch (e) {
-      if (e instanceof Denied) return [403, { error: { code: 'denied', message: 'Firebase не дозволив цю дію. Спробуй ще раз' } }];
+      if (e instanceof Denied) return [403, { error: { code: 'denied', message: 'Не вдалося. Спробуй ще раз' } }];
       if (!(e instanceof Refusal)) throw e;
       if (e.code === 'signed_out' && st.acc) await forget(st.acc);
       return [e.status, { error: { code: e.code, message: e.message, ...e.extra } }];

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan">Point at the QR code</string>
+    <string name="close">Close</string>
+    <string name="torch">Torch</string>
+    <string name="old_webview">Update “Android System WebView” in Google Play: this version is too old for Skynet</string>
+    <string name="broken_webview">“Android System WebView” keeps crashing on this phone. Update it in Google Play and open Skynet again</string>
+    <string name="channel">Reminders</string>
+    <string name="channel_say">Skynet</string>
+    <string name="channel_busy">Long tasks</string>
+    <string name="working">Skynet is working</string>
+    <string name="ready">Done</string>
+    <string name="open">Open</string>
+    <string name="answer">Answer</string>
+</resources>

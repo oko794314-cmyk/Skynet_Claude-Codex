@@ -18,13 +18,15 @@ const mail=`x${Date.now()}@example.com`;await page.fill('.gate [name=email]',mai
 const pressed=Date.now();
 ok('in at once',await until(()=>page.$('.devices'),20000),`${Date.now()-pressed} ms`);ok('codes to keep',await until(()=>text('dialog[open]').then(t=>/запасні коди/i.test(t)),30000));await page.click('dialog[open] [data-x=ok]');
 await wait(800);await shot('4-inside');
+await until(()=>page.$('.box.private'));await page.evaluate(()=>document.querySelector('.box.private').scrollIntoView({block:'center'}));await wait(400);await shot('4-private');ok('«Особисті дані» shows the address and hides the password',await text('.box.private').then(t=>t.includes(mail)&&t.includes('••••')));
+await page.click('.box.private [data-acc=password]');ok('the password can be changed there',await until(()=>page.$('dialog[open] input[type=password]')));await wait(300);await shot('4-password');await page.keyboard.press('Escape');await wait(400);await tab('home');
 await tab('pc');await until(()=>text('.pc-wall h2').then(t=>/ще не в акаунті/.test(t)));await shot('5-nopc');
 // the PC joins by the code from the phone
 const pc=spawn(P.PY,[path.join(__dirname,'far_pc.py'),...process.argv.slice(3,5)],{cwd:P.ROOT,stdio:['pipe','pipe','inherit']});let got=[],buf='';pc.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){got.push(JSON.parse(buf.slice(0,i)));buf=buf.slice(i+1)}});
 const tell=o=>pc.stdin.write(JSON.stringify(o)+'\n'),heard=k=>until(async()=>{const i=got.findIndex(x=>k in x);return i>=0&&got.splice(i,1)[0]},30000);
 await tab('account');await page.click('[data-acc=add]');const code=await until(()=>text('dialog[open] .codes'));await shot('6-invite');ok('a code, not a link',/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code),code);
-tell({do:'claim',code});const {number}=await heard('number');
-await until(()=>page.$('.df-nums'),20000);await page.click(`.df-nums [data-n="${number}"]`);await page.focus('.df-slide button');await page.keyboard.press('Enter');
+tell({do:'claim',code});await heard('number');
+await until(()=>page.$('.df-slide button'),20000);ok('a device let in by a code: no numbers to compare',!await page.$('.df-nums'));await page.focus('.df-slide button');await page.keyboard.press('Enter');
 ok('the PC is in',(await heard('status'))?.status==='approved');await wait(500);
 for(const d of await page.$$('dialog[open]'))await page.keyboard.press('Escape');
 await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>text('.pc-wall h2').then(t=>/ще не дозволив/.test(t))),await text('.pcs'));await shot('7-how');
@@ -64,5 +66,12 @@ await page.evaluate(async()=>{const {update}=await import('/phone/update.js');up
 await tab('home');await wait(700);await shot('e-update');await page.click('.up');await wait(200);ok('update asked',phone.updated?.url==='u');
 await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');
 ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await import('/phone/update.js');return newer('v1.0.1','1.0.0')&&newer('v1.10.0','1.9.9')&&!newer('v1.0.0','1.0.0')&&nice('v1.0.0')==='1.0'}));
+// the other language
+await page.reload();await wait(1500);await tab('settings');await wait(400);await page.click('.stile[data-page=look]');await wait(500);await page.click('[data-lang=en]');await wait(2500);
+const left={},seen=async n=>{await wait(900);await shot(`en-${n}`);left[n]=await page.evaluate(()=>{const o=[],w=document.createTreeWalker(document.body,4);for(let n;n=w.nextNode();){const e=n.parentElement;if(/[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue)&&!e.closest('script,style,[data-own],.me-msg,.said')&&e.checkVisibility())o.push(n.nodeValue.trim())}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&/[А-Яа-яІіЇїЄєҐґ]/.test(v)&&e.checkVisibility())o.push(v)}return [...new Set(o)]})};
+ok('English',await until(()=>page.textContent('#bar').then(t=>/Home/.test(t))),await text('#bar'));
+for(const t of ['home','chat','morning','notes','defense','account','settings']){await tab(t);await seen(t)}
+tell({do:'switch',on:true});await heard('on');await tab('pc');await until(()=>page.$('.pc-tools:not([hidden])'),25000);await seen('pc');for(const k of ['mouse','keys','sound']){await page.click(`.pc-tools [data-k=${k}]`);await seen(k)}
+{const own=/^(С|Домашній|Світ|.*Світ|Remove Домашній|(Відкриваю|Opening) .*)$/,rest=Object.entries(left).flatMap(([n,l])=>l.filter(x=>!own.test(x)).map(x=>`${n}: ${x}`));ok('nothing Ukrainian is left',!rest.length,rest)}
 ok('no errors',!phone.errors.length,phone.errors);console.log(bad?`${bad} bad`:'all good');pc.kill();process.exit(bad?1:0)
 })().catch(e=>{console.error(e);process.exit(1)});

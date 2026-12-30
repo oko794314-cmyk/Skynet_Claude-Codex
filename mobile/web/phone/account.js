@@ -5,7 +5,12 @@ import { secret, saveSecret } from './keep.js';
 import { connect } from './fire.js';
 
 const fail = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
-const OFF = () => fail(502, 'offline', 'Немає зв’язку. Перевір інтернет і чи ввімкнено комп’ютер');
+/** An address that is not our cloud did not answer. Whether the internet works is asked, not guessed: the cloud answers anybody. */
+async function off(why) {
+  console.warn('account:', secret.account.server, why?.message || why);
+  const net = !!home && await http(`https://identitytoolkit.googleapis.com/v1/projects?key=${ours.apiKey}`).then(() => true, () => false);
+  return fail(502, 'offline', net || !home ? 'Цей акаунт живе лише на комп’ютері, а комп’ютер не відповідає. Онови там Скайнет, увійди поштою і відкрий новий QR' : 'Телефон зараз без інтернету. Перевір Wi-Fi або мобільні дані');
+}
 const WITH_DEVICE = new Set(['register', 'login', 'restart', 'by-letter', 'reset', 'claim', 'google/finish']);
 let phone = { name: 'Телефон' }, fire = null, home = '', ours = null;
 
@@ -33,8 +38,8 @@ async function firebase() {
     let config = null;
     if (a.server === home) config = ours;
     else {
-      let r; try { r = await http(`${a.server}/__/firebase/init.json`); } catch { throw OFF(); }
-      if (r.status >= 500) throw OFF();
+      let r; try { r = await http(`${a.server}/__/firebase/init.json`); } catch (e) { throw await off(e); }
+      if (r.status >= 500) throw await off(r.status);
       try { const c = r.json(); if (r.ok && c.apiKey && c.databaseURL) config = c; } catch { /* a server of ours */ }
     }
     a.site = { url: a.server, config }; await saveSecret();
@@ -53,7 +58,7 @@ async function ask(server, token, method, path, body) {
     r = await http(`${server}/v1/${path}`, { method, body: body === undefined || body === null ? null : JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     return [r.status, r.json()];
-  } catch { throw OFF(); } // no network, or the tunnel answers with a page of its own
+  } catch (e) { throw await off(e); } // no network, or the tunnel answers with a page of its own
 }
 async function call(method, path, body) {
   const a = secret.account;
@@ -89,7 +94,7 @@ export async function watchPc(pc, signal, fn) { const f = await firebase(); if (
 export function readCode(text) {
   const line = String(text).trim(), m = line.match(/^(https?:\/\/[^/\s]+)\/d#([A-Za-z0-9-]{8,9})$/);
   if (m) return { base: cleanServer(m[1]), code: m[2] };
-  if (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(line)) return { base: secret.account.server || home, code: line };
+  if (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(line)) return { base: (secret.account.token && secret.account.server) || home || secret.account.server, code: line };
   throw fail(400, 'code', 'Це не код Скайнета. Відкрий на комп’ютері Акаунт → Пристрої → Додати пристрій');
 }
 let old = null; // where the phone was signed in before a new code; comes back if the code does not work out

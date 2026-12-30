@@ -97,11 +97,10 @@ class Pulse:
 
     @staticmethod
     def _meter() -> Any:
-        from ctypes import POINTER, cast
-
         from comtypes import CLSCTX_ALL
         from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
 
         speakers = AudioUtilities.GetSpeakers()
         device = getattr(speakers, "_dev", speakers)  # newer pycaw wraps the device
-        return cast(device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None), POINTER(IAudioMeterInformation))
+        # never ctypes.cast a COM pointer: both copies release the object and Python dies with an access violation
+        return device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None).QueryInterface(IAudioMeterInformation)

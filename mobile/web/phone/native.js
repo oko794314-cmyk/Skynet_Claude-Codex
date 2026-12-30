@@ -12,10 +12,12 @@ line.onmessage = ({ data }) => {
   waiting.delete(m.n);
   if (m.ok) w.yes(m.value); else w.no(Object.assign(new Error(m.error || 'Телефон не виконав цю дію'), { code: m.code }));
 };
+const SHOWN = { notify: ['title', 'text'], busy: ['text'], bio: ['title'], 'web.show': ['title'] };
 /** One thing done by Android. `part` hears the pieces of a long answer; `started` gets the number that stops it. */
 export function native(what, args = {}, part = null, started = null) {
   return new Promise((yes, no) => {
-    const n = ++last;
+    const n = ++last, say = globalThis.skynetSay; // there only when the interface is not in Ukrainian
+    if (say) for (const k of SHOWN[what] || []) if (args[k]) args = { ...args, [k]: say(args[k]) };
     waiting.set(n, { yes, no, part });
     started?.(n);
     line.postMessage(JSON.stringify({ ...args, n, do: what }));

@@ -1247,7 +1247,7 @@ body.liquid .island{box-shadow:none!important}
  setInterval(async()=>{const show=flag('eyes','1');eyes.hidden=!show;
   if(!show||busy||isl.classList.contains('is-open')||document.hidden||!host()||!host().SkBackend)return;busy=true;
   try{const c=await api('/system/cursor');if(c.full)look(0,0);else{const dx=c.x-.5,dy=c.y+.02,d=Math.hypot(dx*1.8,dy)||1;look(Math.max(-1,Math.min(1,dx*1.8/d)),Math.max(-.2,Math.min(1,dy/d)))}}catch(_){}
-  busy=false},160);
+  busy=false},400);
 
  /* ---------- музика й тексти ---------- */
  const mini=document.createElement('span');mini.className='mini-np';mini.innerHTML='<span class="mc"></span><span class="ml"></span>';bar.insertBefore(mini,$('#ev'));

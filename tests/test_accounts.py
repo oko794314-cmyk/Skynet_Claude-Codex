@@ -234,6 +234,17 @@ def test_profile_accepts_only_pictures_and_gradients(base):
         refused("picture", base.set_profile, account, bad)
     p = base.set_profile(account, {"banner": {"kind": "image", "value": PIXEL, "x": "nope", "zoom": 9999}})
     assert p["banner"]["x"] == 50 and p["banner"]["zoom"] == 300 and p["name"] == "Svat"
+    assert "banner" not in base.set_profile(account, {"banner": None})
+
+
+def test_private_part_opens_with_the_password_only(base):
+    _, account, _ = start(base)
+    assert base.unlock(account, PASS) == {"ok": True}
+    refused("wrong", base.unlock, account, "не той пароль 7")
+    for _ in range(5):
+        with pytest.raises(AccountError):
+            base.unlock(account, "не той пароль 7")
+    refused("slow_down", base.unlock, account, PASS)
 
 
 def test_plan_ends_by_itself(base, clock):
@@ -502,12 +513,12 @@ def test_home_server_is_only_a_default(monkeypatch, tmp_path):
     monkeypatch.setattr(client_mod, "HOME_SERVER", "https://account.example.com/")
     a = AccountClient(tmp_path)
     assert a.state["server"] == "https://account.example.com"
-    a.state.update(server="", chosen=True)  # the person moved the account to this computer
+    # An account kept on this computer only never met the phone, and the window no longer offers that choice:
+    # such a copy goes to the shared server and asks to sign in once more.
+    a.state.update(server="", token="t", chosen=True)
     a.save()
-    assert AccountClient(tmp_path).state["server"] == ""
-    a.state.update(token="t", chosen=False)  # signed in here before the shared server appeared
-    a.save()
-    assert AccountClient(tmp_path).state["server"] == ""
+    state = AccountClient(tmp_path).state
+    assert (state["server"], state["token"], state["moved"]) == ("https://account.example.com", "", True)
 
 
 async def test_sign_in_is_announced_once(monkeypatch, tmp_path):

@@ -28,6 +28,16 @@ const ok = (what, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '  
     }
     const other = await open('bad'), no = await other.page.evaluate(() => globalThis.skynetPhone.api('/providers'));
     ok('without the account it says what is missing', !no[0].connected && /акаунт/.test(no[0].note), no[0]);
+    // a QR of an old account that lives inside a computer: the address is dead, the cloud is not to blame
+    for (const [net, want] of [[true, /живе лише на комп’ютері/], [false, /без інтернету/]]) {
+      const lost = await openPhone(browser, address, { scan: () => 'http://127.0.0.1:1/d#ABCD-EFGH', net: (u) => { if (!net && !u.includes('127.0.0.1')) throw new Error('Unable to resolve host'); return /googleapis/.test(u) ? '{}' : ''; } });
+      await lost.page.fill('.welcome [name=n]', 'Світ'); await lost.page.click('.welcome .btn.main');
+      await lost.page.evaluate(async () => (await import('/core/shell.js')).openTab('defense')); await lost.page.click('[data-df=scan]');
+      const said = await lost.page.waitForFunction(() => document.querySelector('.df .err')?.textContent, null, { timeout: 12000 }).then((h) => h.jsonValue(), () => '');
+      ok(net ? 'a dead QR address: names the computer, not the internet' : 'no internet: says so', want.test(said), said);
+      if (shots) await lost.page.screenshot({ path: path.join(shots, `lost-${net}.png`) });
+      await lost.ctx.close();
+    }
   } catch (e) { bad++; console.error(e); } finally { await browser.close(); site.close(); desk.kill(); }
   console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);
 })();

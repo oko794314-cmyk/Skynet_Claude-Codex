@@ -7,6 +7,8 @@
 #bg .dots i{position:absolute;width:var(--s);height:var(--s);border-radius:9px;background:hsl(calc(var(--h) + 6) calc(100% * var(--sat)) 95.9%);opacity:.5}
 .twinkle{animation:twinkle 5s ease-in-out infinite}.fall{animation:fall 12s linear infinite}
 @keyframes twinkle{50%{opacity:.05}}
+/* the window is not the one in use (a game, another program): the ornaments stand still */
+.away :is(.twinkle,.fall,.year .now,.star i){animation-play-state:paused}
 @keyframes fall{to{transform:translate(40px,108vh)}}
 #bg.still .dots,#bg[data-scene=photo] .dots{display:none}#bg.paused .dots i{animation-play-state:paused}
 #warm{position:fixed;inset:0;z-index:90;pointer-events:none;background:#ff9a3c;mix-blend-mode:multiply;opacity:0;transition:opacity .3s}
@@ -32,6 +34,7 @@
 .me{display:flex;align-items:center;padding-top:10px;flex:none}
 .who{display:flex;align-items:center;gap:12px;flex:1;height:46px;padding:0 5px;border-radius:14px;font-weight:600;text-align:left}
 .who i,.who+.round{flex:none}.who i{background-size:cover!important;background-position:center!important;width:38px;height:38px;border-radius:19px;display:grid;place-items:center;font-style:normal;font-weight:700;background:linear-gradient(180deg,var(--p1),var(--p2));color:var(--on)}
+.who span{min-width:0;display:grid;line-height:1.25}.who span :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.who span small{font-size:12px;font-weight:400;color:var(--dim)}.who{min-width:0}
 .brand b,.it span,.it .ic:last-child:not(:first-child),.find span,.find kbd,.who span{transition:opacity .22s}
 @media(min-width:761px){
   .folded #app{padding-left:84px}
@@ -118,4 +121,5 @@
 #winbar{position:fixed;top:5px;right:8px;z-index:101;display:flex;gap:4px}
 #winbar button{display:grid;place-items:center;width:34px;height:28px;border-radius:10px;color:var(--dim);transition:background .2s,color .2s}
 #winbar button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}#winbar [data-w=close]:hover{background:#d9534f;color:#fff}
+#offnet{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:100;padding:4px 14px;border-radius:999px;background:#d9534f;color:#fff;font-size:13px;pointer-events:none}
 .framed #app{padding-top:36px}.framed #side{top:12px}

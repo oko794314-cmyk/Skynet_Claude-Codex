@@ -238,8 +238,6 @@ def close_app(name: str) -> str:
 # ---- Volume and media --------------------------------------------------------
 
 def _endpoint():
-    from ctypes import POINTER, cast
-
     from comtypes import CLSCTX_ALL  # type: ignore
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume  # type: ignore
 
@@ -247,7 +245,7 @@ def _endpoint():
     if hasattr(dev, "EndpointVolume"):  # pycaw 2025+: a wrapper object with the interface ready
         return dev.EndpointVolume
     iface = dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-    return cast(iface, POINTER(IAudioEndpointVolume))
+    return iface.QueryInterface(IAudioEndpointVolume)  # not ctypes.cast: it releases the object twice
 
 
 @tool("set_volume", "Поставити гучність системи у відсотках (0–100).",

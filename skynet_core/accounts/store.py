@@ -102,7 +102,9 @@ def clean_profile(old: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
         if avatar and (len(avatar) > MAX_PICTURE or not re.fullmatch(picture, avatar)):
             raise AccountError(400, "picture", "Не вдалося зберегти фото: візьми менше зображення")
         out["avatar"] = avatar
-    if "banner" in patch:
+    if "banner" in patch and not patch["banner"]:  # the person took it off
+        out.pop("banner", None)
+    elif "banner" in patch:
         banner = patch["banner"] if isinstance(patch["banner"], dict) else {}
         kind, value = banner.get("kind"), str(banner.get("value") or "")
         good = (kind == "image" and len(value) <= MAX_PICTURE and re.fullmatch(picture, value)) or (
@@ -430,6 +432,11 @@ class Accounts:
             self.fail("again:" + account)
             raise AccountError(403, "wrong", "Пароль не підійшов")
 
+    def unlock(self, account: str, password: str) -> dict[str, Any]:
+        """The password before the window shows what is private."""
+        self._password_again(account, password)
+        return {"ok": True}
+
     def remove_device(self, account: str, device: str, password: str) -> None:
         self._password_again(account, password)
         with self.tx():
@@ -528,7 +535,7 @@ class Accounts:
             if not row:
                 raise AccountError(404, "login", "Цей запит уже не діє")
             name = self.vault.open(row["name"], account)
-            if ok and number == row["number"]:
+            if ok and (row["kind"] == "invite" or number == row["number"]):
                 if db.execute("select count(*) from devices where account=?", (account,)).fetchone()[0] >= MAX_DEVICES:
                     raise self._full(account)
                 db.execute("update logins set status='approved' where id=?", (lid,))
