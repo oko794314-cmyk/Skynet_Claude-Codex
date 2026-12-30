@@ -35,19 +35,19 @@ const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
       await wait('Увійти'); await shot('3b-account'); await press('text=Увійти');
       await wait('Відкрити'); await shot('4-done');
       await press('text=Разом з Windows'); await press('text=Відкрити');
-      await said({ do: 'apply', autostart: false, shortcut: true, pet: true, sky: 'nich', lang: 'uk', account: 'in', open: true });
+      await said({ do: 'apply', autostart: false, shortcut: true, pet: true, sky: 'nich', lang: null, account: 'in', open: true });
     }),
     walk('phone', '?phone', async ({ shot, press, wait, said }) => {
       await press('text=Змінити'); await shot('0-long');
       await press('text=Встановити'); await press('text=Далі'); await wait('Пізніше'); await press('text=Пізніше'); await wait('Ходімо'); await shot('1');
       await press('text=Далі'); await wait('Відкрити'); await press('[data-do=close]');
-      await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', lang: 'uk', account: 'later', open: false });
+      await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', lang: null, account: 'later', open: false });
     }),
     walk('update', '?update', async ({ p, shot, press, wait, said }) => {
       await press('text=Змінити'); await shot('1-hello'); await said({ do: 'pick' });
       await press('text=Оновити'); await wait('Відкрити'); await shot('2-done');
       await press('text=Відкрити');
-      await said({ do: 'apply', autostart: true, shortcut: true, pet: null, sky: null, lang: 'uk', account: null, open: true });
+      await said({ do: 'apply', autostart: true, shortcut: true, pet: null, sky: null, lang: null, account: null, open: true });
     }),
     walk('space', '?space', async ({ shot, press, wait }) => {
       await press('text=Встановити'); await press('text=Далі'); await wait('Тут затісно'); await shot('1');
