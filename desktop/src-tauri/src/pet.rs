@@ -51,6 +51,7 @@ pub fn open(handle: tauri::AppHandle, url: &str, token: &str) {
         let built = tauri::WebviewWindowBuilder::new(&h, LABEL, tauri::WebviewUrl::External(parsed))
             .disable_drag_drop_handler()
             .title("Skynet pet")
+            .minimizable(false)
             .inner_size(START_W, START_H)
             .position(-4000.0, -4000.0) // поза екраном, доки сторінка не намалює маскота й не скаже, де він
             .transparent(true)
