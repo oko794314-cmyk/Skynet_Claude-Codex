@@ -22,7 +22,7 @@ const forecast = { current: { temperature_2m: -4, weather_code: 73, wind_speed_1
     const page = await ctx.newPage();
     await page.clock.install({ time: new Date('2026-12-23T09:41:00+02:00') });
     await page.route('**/api.open-meteo.com/**', (r) => r.fulfill({ json: forecast, headers: { 'access-control-allow-origin': '*' } }));
-    await page.addInitScript(([s, t]) => { localStorage.setItem('sk2.scene', JSON.stringify({ name: s, photo: '', motion: false })); localStorage.setItem('sk2.tab', JSON.stringify(t)); localStorage.setItem('sk2.welcomed', 'true'); localStorage.setItem('sk2.profile', JSON.stringify({ name: 'Марко' })); }, [scene, tab]);
+    await page.addInitScript(([s, t]) => { localStorage.setItem('sk2.scene', JSON.stringify({ name: s, photo: '', motion: false })); localStorage.setItem('sk2.tab', JSON.stringify(t)); localStorage.setItem('sk2.welcomed', 'true'); localStorage.setItem('sk2.profile', JSON.stringify({ name: 'Марко', nick: 'marko' })); }, [scene, tab]);
     await page.goto(URL);
     await page.waitForTimeout(2200);
     return page;

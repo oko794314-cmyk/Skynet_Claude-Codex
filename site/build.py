@@ -29,7 +29,7 @@ boot = '<script type="module" src="boot.js">'
 assert boot in page, "desktop/ui/v2/index.html змінився: демо не знає, де запуск"
 page = page.replace(boot, '<script>try { localStorage.setItem("sk2.welcomed", "true") } catch {}</script>\n' + boot)
 (DIST / "app" / "demo.html").write_text(page.replace("</body>", '<script type="module" src="demo.js"></script>\n</body>'), encoding="utf-8")
-for name in ("icon.png", "og.jpg"):
+for name in ("icon.png", "og.jpg", "qr.svg"):
     shutil.copy(SITE / "img" / name, DIST / "img" / name)
 (DIST / ".nojekyll").touch()  # GitHub Pages віддає файли як є
 # щойно в home.json з’явиться адреса Skynet Free, сторінка перестає просити свій ключ

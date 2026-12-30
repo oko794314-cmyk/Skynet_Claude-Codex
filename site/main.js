@@ -71,16 +71,19 @@ function offer() {
   const o = GET[os], has = files[o.file] || state === 'busy';
   $$('#os button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.os === os));
   $('#install').innerHTML = o.how.map(([t, p]) => `<li><b>${t}</b><span>${p}</span></li>`).join('');
+  const link = (file) => `https://github.com/${REPO}/releases/latest/download/${file}`;
   $$('[data-download]').forEach((a) => {
     a.textContent = `Завантажити ${o.name}`;
-    a.href = has ? `https://github.com/${REPO}/releases/latest/download/${o.file}` : '#get';
-    a.removeAttribute('aria-disabled');
+    a.href = has ? link(o.file) : '#get';
   });
-  const main = $('.how [data-download]');
-  if (!has) {
-    main.textContent = state === 'wait' ? 'Перевіряю файли…' : 'Файл з’явиться в день релізу';
-    main.removeAttribute('href'); main.setAttribute('aria-disabled', 'true');
-  }
+  // both files are always offered here, whatever this device is; the chosen one is highlighted
+  $$('[data-get]').forEach((a) => {
+    const kind = a.dataset.get, g = GET[kind], here = files[g.file] || state === 'busy';
+    a.textContent = here ? `Завантажити ${g.name}` : state === 'wait' ? 'Перевіряю файли…' : `${g.name.replace('для ', '')}: у день релізу`;
+    a.classList.toggle('main', !!here && kind === os);
+    if (here) { a.href = link(g.file); a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+  });
+  $('#qr').hidden = !(files[GET.phone.file] || state === 'busy');
   if (state === 'blind') $('#file').innerHTML = `<a href="https://github.com/${REPO}/releases" target="_blank" rel="noopener">Усі файли на GitHub</a>`;
   else $('#file').textContent = files[o.file] || '';
 }

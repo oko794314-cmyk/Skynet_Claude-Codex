@@ -6,6 +6,7 @@
 <title>SkyNet: помічник для комп’ютера й телефона</title>
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
+<meta name="author" content="DevOops">
 <meta name="theme-color" content="#14110f">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SkyNet: помічник, який сам працює за комп’ютером">
@@ -140,9 +141,15 @@
     <p>Картка не потрібна. Платні тарифи з’являться пізніше, і без твоєї згоди нічого не спишеться.</p>
     <div class="seg" role="group" aria-label="Куди ставимо" id="os"><button type="button" data-os="pc" aria-pressed="true">Комп’ютер</button><button type="button" data-os="phone" aria-pressed="false">Телефон</button></div>
     <ol id="install"></ol>
-    <div class="row"><a class="btn main big" data-download></a></div>
+    <div class="row"><a class="btn big" data-get="pc"></a><a class="btn big" data-get="phone"></a></div>
     <small id="file"></small>
+    <div class="qr wide-only" id="qr" hidden><img src="img/qr.svg" width="120" height="120" alt="QR-код для завантаження на телефон"><p><b>Ставиш на телефон?</b>Наведи камеру на код, і завантаження почнеться.</p></div>
   </div>
+</section>
+
+<section class="team wrap" id="team">
+  <img src="img/mascot.webp" width="140" height="140" alt="" loading="lazy">
+  <div><h2>Робить команда DevOops</h2><p>Ми розробники SkyNet. Придумуємо, пишемо й доводимо до ладу помічника, яким хочеться користуватися щодня.</p></div>
 </section>
 
 <section class="faq wrap">
@@ -158,7 +165,7 @@
 </section>
 </main>
 
-<footer data-bg="hory"><img src="img/mascot.webp" width="200" height="200" alt="" loading="lazy"><p>SkyNet, 2026</p><nav aria-label="Унизу"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#phone">Телефон</a><a href="#get">Завантажити</a><a href="#start">Нагору</a></nav></footer>
+<footer data-bg="hory"><img src="img/mascot.webp" width="200" height="200" alt="" loading="lazy"><p>SkyNet. Розробники: команда DevOops, 2026</p><nav aria-label="Унизу"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#phone">Телефон</a><a href="#get">Завантажити</a><a href="#start">Нагору</a></nav></footer>
 <script type="module" src="main.js"></script>
 </body>
 </html>
