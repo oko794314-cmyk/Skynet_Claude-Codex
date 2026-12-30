@@ -21,7 +21,7 @@ from typing import Any
 import httpx
 
 from .e2e import Keys, b64
-from .fire import NOW, Denied, Fire, table
+from .fire import NOW, Denied, Fire, table, tariff
 from .store import AccountError
 
 log = logging.getLogger("skynet.far")
@@ -110,6 +110,10 @@ class Far:
     async def switch(self, on: bool) -> dict[str, Any]:
         if on and not (await self.status())["can"]:
             raise AccountError(400, "far", "Спершу увійди в акаунт у хмарі: через нього телефон знайде цей комп'ютер")
+        if on:
+            fire = await self.client.firebase()
+            if tariff(await fire.mine("GET", "info"), fire.now())[0] == "Про":
+                raise AccountError(403, "plan", "У тарифі «Про» керування з телефона немає")
         self.client.state["far"] = on
         self.client.save()
         if on:

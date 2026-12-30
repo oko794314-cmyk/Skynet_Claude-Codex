@@ -118,7 +118,7 @@ export function mountCloud(box, localName) {
     hold = d.letter_sent ? null : { spare: true, body }; turn++; gate(d.letter_sent ? 'Час вийшов. Увійди ще раз' : ''); // confirmed, but the data is closed with an older password
   }
   function limit(e, retry) {
-    sheet('Уже три пристрої', (b, close) => {
+    sheet(e.devices.length < 3 ? 'У «Про» один пристрій' : 'Уже три пристрої', (b, close) => {
       b.innerHTML = `<p>Обери, який прибрати замість нього.</p>${e.devices.map((x) => `<button type="button" class="row pick" data-id="${esc(x.id)}">${icon(KIND[x.kind] || 'monitor', 20)}<span>${esc(x.name)}</span></button>`).join('')}<p class="err"></p>`;
       b.onclick = async (ev) => { const id = ev.target.closest('[data-id]')?.dataset.id; if (!id) return; try { await retry(id); close(); } catch (x) { $('.err', b).textContent = x.message; } };
     });
@@ -179,7 +179,7 @@ export function mountCloud(box, localName) {
     else if (hold?.letter) { title = `<p>Я надіслав лист на ${esc(hold.email)}. Відкрий посилання в ньому, і я впущу тебе сам. Листа немає? Глянь у «Спам».</p>`; extra = '<button type="button" class="btn" data-acc="cancel">Скасувати</button>'; }
     else if (hold?.spare) { title = `<p>${hold.busy ? 'Введи запасний код, який я показав, коли ти створював акаунт.' : 'Твої дані закриті, а цей пристрій їх ще не відкривав. Введи запасний код або почни з чистого акаунта.'}</p>`; fields = input('recovery', 'Запасний код', 'autocomplete="off" required'); ok = 'Увійти'; extra = `${quick && !hold.busy ? '<button type="button" class="btn" data-acc="restart">Почати заново</button>' : ''}<button type="button" class="btn" data-acc="cancel">Назад</button>`; }
     else if (hold) {
-      title = !hold.invite ? `<p>Відкрий Скайнет на пристрої, де ти вже в акаунті, і вибери там це число.</p><b class="bignum">${+hold.number}</b>` : '<p>На пристрої з кодом натисни «Впустити».</p>';
+      title = `<p>${hold.invite ? 'На пристрої з кодом потягни щит на це число.' : 'Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.'}</p><b class="bignum">${+hold.number}</b>`;
       fields = hold.body ? input('code', 'Або код із бейджа на тому пристрої', 'autocomplete="one-time-code" autocapitalize="characters" required') : ''; ok = hold.body ? 'Увійти з кодом' : '';
       extra = `<button type="button" class="btn" data-acc="cancel">Скасувати</button>${hold.alone && !hold.sure ? '<button type="button" class="btn" data-acc="letter">Підтвердити поштою</button>' : ''}${hold.body ? '<button type="button" class="btn" data-acc="spare">Пристрою немає під рукою</button>' : ''}`;
     } else if (picking) {
@@ -283,7 +283,7 @@ export function mountCloud(box, localName) {
   function saved() {
     const out = $('.saved-in', box); if (!out) return;
     const n = (k, ...w) => `${k} ${plural(k, ...w)}`;
-    const text = cloud.error ? `Не вийшло: ${cloud.error}. Спробую ще раз сам` : !cloud.at ? 'Зберігаю…' : `${n(cloud.chats, 'чат', 'чати', 'чатів')}, ${n(cloud.notes, 'нотатка', 'нотатки', 'нотаток')}, ${[cloud.tasks && n(cloud.tasks, 'справа', 'справи', 'справ'), cloud.flows && n(cloud.flows, 'сценарій', 'сценарії', 'сценаріїв'), cloud.facts && n(cloud.facts, 'факт про тебе', 'факти про тебе', 'фактів про тебе')].filter(Boolean).map((x) => `${x}, `).join('')}вигляд і налаштування`;
+    const text = cloud.off ? 'У тарифі «Про» синхронізації немає' : cloud.error ? `Не вийшло: ${cloud.error}. Спробую ще раз сам` : !cloud.at ? 'Зберігаю…' : `${n(cloud.chats, 'чат', 'чати', 'чатів')}, ${n(cloud.notes, 'нотатка', 'нотатки', 'нотаток')}, ${[cloud.tasks && n(cloud.tasks, 'справа', 'справи', 'справ'), cloud.flows && n(cloud.flows, 'сценарій', 'сценарії', 'сценаріїв'), cloud.facts && n(cloud.facts, 'факт про тебе', 'факти про тебе', 'фактів про тебе')].filter(Boolean).map((x) => `${x}, `).join('')}вигляд і налаштування`;
     out.innerHTML = `<div class="row">${icon(cloud.error ? 'cloud-sun' : 'check', 22)}<span>${esc(text)}<small>${cloud.at ? `востаннє о ${new Date(cloud.at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}</small></span></div>
       ${cloud.big ? `<p class="muted">Завеликі для акаунта, лишились тільки тут: ${cloud.big}</p>` : ''}${cloud.unfit ? `<p class="muted">Сценарії, яким на цьому комп’ютері бракує програми чи клавіші: ${cloud.unfit}</p>` : ''}
       <div class="chips-row">${btn('Зберегти зараз', 'rotate-ccw', 'data-acc="sync"')}${cloud.skipped ? btn(`Додати з попереднього акаунта: ${cloud.skipped}`, 'plus', 'data-acc="take"') : ''}</div>`;

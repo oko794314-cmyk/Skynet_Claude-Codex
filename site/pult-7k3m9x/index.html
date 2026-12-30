@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://identitytoolkit.googleapis.com __DBHOST__; base-uri 'none'; form-action 'none'">
+<title>Пульт</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0 auto;max-width:720px;padding:20px 14px 60px;background:#14151c;color:#ece9f2;font:15px/1.45 system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 14px}
+  input,button,select{font:inherit;color:inherit;background:#23242f;border:1px solid #3a3b4a;border-radius:12px;padding:9px 13px}
+  button{cursor:pointer}button:disabled{opacity:.5}
+  form{display:grid;gap:10px;max-width:340px}
+  .acc{background:#1c1d26;border:1px solid #2e2f3d;border-radius:16px;padding:14px;margin:12px 0}
+  .acc.off{border-color:#a4505a}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+  small{color:#9c99ad;display:block}
+  .err{color:#ff9ca6}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>Пульт</h1>
+<form id="in">
+  <input name="email" type="email" placeholder="Пошта" autocomplete="username" required>
+  <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required>
+  <button>Увійти</button>
+</form>
+<p class="err" id="err" role="alert"></p>
+<main id="all" hidden>
+  <p id="sum"></p>
+  <div class="row"><input id="find" type="search" placeholder="Знайти за поштою"><button type="button" id="again">Оновити</button></div>
+  <div id="list"></div>
+</main>
+<script>
+'use strict';
+const KEY = '__APIKEY__', DB = '__DATABASE__', AUTH = '__AUTH__';
+const PLANS = ['Про', 'Макс', 'Ультра'], KINDS = { pc: 'комп’ютер', laptop: 'ноутбук', phone: 'телефон', web: 'браузер' };
+const $ = (s) => document.querySelector(s);
+let token = '', rows = [];
+
+// Everything shown comes from other people's accounts, so it is only ever put in as text.
+function el(tag, props = {}, ...kids) { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; }
+async function db(method, path, body) {
+  const u = new URL(DB);
+  u.pathname = `/${path}.json`;
+  u.searchParams.set('auth', token);
+  const r = await fetch(u, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401 || r.status === 403) throw new Error('База відмовила. Увійди ще раз (або правила чи права адміністратора ще не вставлені)');
+  if (!r.ok) throw new Error(`База відповіла ${r.status}`);
+  return r.json();
+}
+const ms = (t) => (t > 1e11 ? t : t * 1000);
+const when = (t) => (t ? new Date(ms(t)).toLocaleString('uk', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'невідомо');
+const list = (v) => (Array.isArray(v) ? v.map((x, i) => [String(i), x]) : Object.entries(v || {})).filter(([, x]) => x);
+
+async function load() {
+  const who = (await db('GET', 'who')) || {};
+  rows = await Promise.all(Object.entries(who).map(async ([uid, w]) => {
+    const [info, devices, seen] = await Promise.all(['info', 'devices', 'seen'].map((x) => db('GET', `a/${encodeURIComponent(uid)}/${x}`)));
+    const at = Object.fromEntries(list(seen));
+    return { uid, email: String(w.email || ''), at: w.at, info: info || {}, devices: list(devices).map(([slot, d]) => ({ slot, kind: d.kind, added: d.at, seen: at[slot] || d.at })) };
+  }));
+  rows.sort((a, b) => (b.at || 0) - (a.at || 0));
+  draw();
+}
+async function act(button, job) {
+  button.disabled = true; $('#err').textContent = '';
+  try { await job(); await load(); } catch (e) { $('#err').textContent = e.message; button.disabled = false; }
+}
+function draw() {
+  const q = $('#find').value.trim().toLowerCase(), devices = rows.flatMap((a) => a.devices), day = Date.now() - 864e5;
+  $('#sum').textContent = `Акаунтів: ${rows.length}. Пристроїв: ${devices.length}, з них були на зв’язку за добу: ${devices.filter((d) => ms(d.seen) > day).length}.`;
+  $('#list').replaceChildren(...rows.filter((a) => a.email.toLowerCase().includes(q)).map(card));
+}
+function card(a) {
+  const path = `a/${encodeURIComponent(a.uid)}`, off = a.info.frozen === true, on = a.info.plan && ms(a.info.until || 0) > Date.now();
+  const block = el('button', { type: 'button', textContent: off ? 'Розблокувати' : 'Заблокувати' });
+  block.onclick = () => { if (off || confirm(`Заблокувати ${a.email}?`)) act(block, () => db('PATCH', `${path}/info`, { frozen: !off })); };
+  const plan = el('select', {}, ...['', ...PLANS].map((p) => el('option', { value: p, textContent: p ? `Тариф: ${p}` : 'Тариф: як у всіх' })));
+  plan.value = on && PLANS.includes(a.info.plan) ? a.info.plan : '';
+  plan.onchange = () => act(plan, () => db('PATCH', `${path}/info`, { plan: plan.value || null, until: plan.value ? Date.now() + 30 * 864e5 : null }));
+  return el('div', { className: off ? 'acc off' : 'acc' },
+    el('b', { textContent: a.email }),
+    el('small', { textContent: `${off ? 'заблоковано, ' : ''}${on ? `${a.info.plan} до ${when(a.info.until)}, ` : ''}останній вхід ${when(a.at)}` }),
+    ...a.devices.map((d) => {
+      const gone = el('button', { type: 'button', textContent: 'Прибрати' });
+      gone.onclick = () => { if (confirm(`Прибрати ${KINDS[d.kind] || 'пристрій'} з ${a.email}?`)) act(gone, () => db('DELETE', `${path}/devices/${encodeURIComponent(d.slot)}`)); };
+      return el('div', { className: 'row' }, el('span', {}, KINDS[d.kind] || 'пристрій', el('small', { textContent: `додано ${when(d.added)}, був ${when(d.seen)}` })), gone);
+    }),
+    el('div', { className: 'row' }, plan, block));
+}
+
+$('#in').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, button = f.querySelector('button');
+  button.disabled = true; $('#err').textContent = '';
+  try {
+    const r = await fetch(`${AUTH}/v1/accounts:signInWithPassword?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: f.email.value.trim(), password: f.password.value, returnSecureToken: true }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error('Пошта або пароль не підходять');
+    token = d.idToken;
+    if (await db('GET', `admins/${d.localId}`).catch(() => false) !== true) { token = ''; throw new Error('Тут нічого немає'); }
+    await load();
+    f.password.value = ''; f.hidden = true; $('#all').hidden = false;
+  } catch (x) { $('#err').textContent = x.message; }
+  button.disabled = false;
+};
+$('#find').oninput = draw;
+$('#again').onclick = (e) => act(e.target, async () => {}).then(() => { e.target.disabled = false; });
+</script>
+</body>
+</html>

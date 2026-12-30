@@ -118,6 +118,7 @@ globalThis.skynetPhone = {
       const d = [...document.querySelectorAll('dialog[open]')].pop();
       if (d?.classList.contains('df-shut')) native('leave');
       else if (d) d.close();
+      else if (document.querySelector('.settings .crumb:not([hidden]) [data-home]')) document.querySelector('.settings .crumb [data-home]').click();
       else if (document.body.classList.contains('drawer')) document.body.classList.remove('drawer');
       else if (document.body.classList.contains('editing')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       else if (document.querySelector('#main')?.className.split(' ')[0] !== 't-home') openTab('home');

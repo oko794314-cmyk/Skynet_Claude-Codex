@@ -122,3 +122,11 @@ body.veil #main,body.veil #side{filter:blur(16px);transition:filter .25s}
 body[data-anim=slide] .fx-in>*{animation-name:fx-slide}@keyframes fx-slide{from{opacity:0;translate:46px 0}}
 body[data-anim=zoom] .fx-in>*{animation-name:fx-zoomin}@keyframes fx-zoomin{from{opacity:0;scale:.86}}
 body[data-anim=drop] .fx-in>*{animation-name:fx-fall;animation-timing-function:var(--jelly,var(--ease))}@keyframes fx-fall{from{opacity:0;translate:0 -34px;scale:.92 1.08}}
+
+/* core/pull.js: the handle pulled onto a number */
+.pull{position:relative;width:min(330px,100%);margin:6px auto 0;display:grid;gap:30px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pull-to{display:flex;justify-content:space-between}.pull-to button{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--raise);border:1px solid var(--line);transition:scale .4s var(--jelly),background .2s,color .2s,opacity .25s}
+.pull-to button:nth-child(2){translate:0 -8px}.pull.held .pull-to button{border-color:color-mix(in srgb,var(--p) 60%,transparent)}.pull-to button.on{scale:1.16;color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2))}.pull.busy .pull-to button:not(.on){opacity:.3}
+.pull-from{position:relative;justify-self:center;width:72px;height:72px}.pull-from i{position:absolute;inset:0;border-radius:50%;border:2px dashed color-mix(in srgb,var(--p) 45%,transparent);animation:pull-wave 2.4s ease-out infinite}@keyframes pull-wave{from{scale:.9;opacity:.9}to{scale:1.35;opacity:0}}
+.pull-puck{position:absolute;inset:4px;z-index:2;border-radius:50%;display:grid;place-items:center;color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2));box-shadow:0 12px 28px #0008;cursor:grab;touch-action:none}.pull.held .pull-puck{cursor:grabbing}.pull.ease .pull-puck{transition:translate .32s var(--jelly)}
+.pull.busy .pull-puck{opacity:0;transition:translate .3s var(--ease),opacity .15s .2s}.pull:is(.held,.busy) .pull-from i{animation:none;opacity:.35}.pull>p{margin:-12px 0 0;text-align:center}

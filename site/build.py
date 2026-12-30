@@ -74,5 +74,12 @@ if (SITE / "img" / "en").is_dir():
 (DIST / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     + "".join(f"<url><loc>{URL}{p}</loc></url>" for p in ("", "en/")) + "</urlset>\n", encoding="utf-8")
 (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {URL}sitemap.xml\n", encoding="utf-8")
+# Пульт адміністратора: ніде не згаданий і не в пошуку. Захищає його не адреса, а правила бази (deploy/firebase/rules.py).
+home = json.loads((SITE.parent / "skynet_core" / "accounts" / "home.json").read_text(encoding="utf-8"))
+desk = (SITE / "pult-7k3m9x" / "index.html").read_text(encoding="utf-8")
+for mark, value in (("__APIKEY__", home["apiKey"]), ("__DATABASE__", home["databaseURL"]), ("__DBHOST__", home["databaseURL"]), ("__AUTH__", "https://identitytoolkit.googleapis.com")):
+    desk = desk.replace(mark, value)
+(DIST / "pult-7k3m9x").mkdir(exist_ok=True)
+(DIST / "pult-7k3m9x" / "index.html").write_text(desk, encoding="utf-8")
 files = [f for f in DIST.rglob("*") if f.is_file()]
 print(f"{len(files)} файлів, {sum(f.stat().st_size for f in files) / 1e6:.1f} МБ → {DIST}")

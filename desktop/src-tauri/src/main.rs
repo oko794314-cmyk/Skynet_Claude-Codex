@@ -690,6 +690,7 @@ fn watch_island(handle: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring: HashMap<&'static str, Option<bool>> = HashMap::new();
         let mut tick = 0u32;
+        let mut last = None;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(30));
             tick = tick.wrapping_add(1);
@@ -702,6 +703,12 @@ fn watch_island(handle: tauri::AppHandle) {
                     }
                 }
             }
+            // курсор стоїть: кожне запитання про вікно займає головний потік, тож без руху миші питаємо вчетверо рідше
+            let at = pet::os::cursor();
+            if at.is_some() && at == last && !pet::grabbed() && tick % 4 != 0 {
+                continue;
+            }
+            last = at;
             for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), (pet::LABEL, 0.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
