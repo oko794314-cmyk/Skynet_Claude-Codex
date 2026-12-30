@@ -532,7 +532,10 @@ fn spawn_backend(port: u16, token: &str) -> Result<Child, String> {
     if !py.exists() {
         return Err(format!("Не знайдено Python ядра: {} (запусти setup.bat у корені репозиторію)", py.display()));
     }
-    let log = File::create(std::env::temp_dir().join("skynet-core.log")).map_err(|e| e.to_string())?;
+    // журнал попереднього запуску не губиться: саме в ньому видно, чому ядро впало
+    let log_path = std::env::temp_dir().join("skynet-core.log");
+    let _ = std::fs::rename(&log_path, log_path.with_extension("prev.log"));
+    let log = File::create(log_path).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&py);
     cmd.args(["-m", "skynet_core.server"])
         .env("SKYNET_API_PORT", port.to_string())

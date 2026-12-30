@@ -78,12 +78,10 @@ def _endpoint() -> Any:
     device = AudioUtilities.GetSpeakers()
     endpoint = getattr(device, "EndpointVolume", None)
     if endpoint is None:  # older pycaw
-        from ctypes import POINTER, cast
-
         from comtypes import CLSCTX_ALL
         from pycaw.pycaw import IAudioEndpointVolume
 
-        endpoint = cast(device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+        endpoint = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
     return endpoint
 
 
