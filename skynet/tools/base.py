@@ -89,6 +89,71 @@ class ToolError(Exception):
     """A tool failed in a way the model should hear about in plain words."""
 
 
+class Closed(ToolError):
+    """The person closed this folder in Settings. A refusal, not a failure: no other way in may be looked for."""
+
+
+# ---- Folders the person closed (Settings → Дозволи → Теки): one gate for the chat, the protocols and the scenarios ----
+_PATH_ARGS = ("path", "folder", "source", "destination")
+_NOT_PATHS = {"memory_search", "memory_read", "memory_write", "memory_list", "app_control"}  # names inside Skynet itself
+_WHOLE = {"copy_path": ("source",), "move_path": ("source",), "delete_path": ("path",), "zip_files": ("paths",)}
+_TYPES = {"type_text", "type_here", "browser_type", "clipboard"}
+CLOSED_NOTE = ". Людина закрила її в Налаштуваннях → Дозволи. Не шукай обхід (термінал, екран, інша тека): скажи, що туди тобі не можна"
+
+
+def access() -> Any:
+    from skynet_core.access import ACCESS
+
+    return ACCESS
+
+
+def closed(path: Any) -> str | None:
+    """Why the agent may not touch this path, or None."""
+    return access().denied(path)
+
+
+def need_open(path: Any) -> None:
+    if why := closed(path):
+        raise Closed(why + CLOSED_NOTE)
+
+
+def gate(name: str, args: dict[str, Any]) -> str | None:
+    """Why this call goes where the person said no, or None. Asked before the permission card and again before the run."""
+    a = access()
+    from .. import config, winenv
+    from . import files
+
+    if a.active:
+        a.own = [config.documents_dir(), config.home() / "pictures"]
+
+    def full(v: Any) -> Any:  # «Завантаження» and «~/Downloads» become the real folder; links and «screen» stay
+        if not isinstance(v, str) or not v.strip() or re.match(r"\s*(\w{2,}://|file:|data:)", v, re.I):
+            return v
+        return str(files._expand(v))
+
+    real = dict(args)
+    if name not in _NOT_PATHS:
+        real.update({k: full(args[k]) for k in _PATH_ARGS if k in args})
+        if isinstance(args.get("paths"), list):
+            real["paths"] = [full(v) for v in args["paths"]]
+    else:
+        real = {k: v for k, v in args.items() if k not in _PATH_ARGS}
+    why = a.check_call(name, real)
+    if not why and a.active:
+        if name == "download_file" and not args.get("folder"):
+            why = a.denied(winenv.folder("Downloads"))
+        elif name == "save_screenshot":
+            why = a.denied(winenv.folder("Pictures") / "Skynet")
+        elif name == "note":
+            why = a.denied(config.documents_dir())
+        elif name in _TYPES:
+            why = a.typed(str(args.get("text") or ""))
+        for k in _WHOLE.get(name, ()):
+            for v in real.get(k) if isinstance(real.get(k), list) else [real.get(k)]:
+                why = why or (a.covers(v) if v else None)
+    return why + CLOSED_NOTE if why else None
+
+
 # ---- Signals for the window's overlay (agent cursor, clicks, highlights). The host sets SIGNAL; nothing else changes.
 SIGNAL: Callable[[dict[str, Any]], None] | None = None
 
@@ -272,6 +337,8 @@ def cap(out: Any) -> Any:
 async def run(t: Tool, args: dict[str, Any], ctx: Context) -> Any:
     """Run a tool with its time limit. Sync tools run in a worker thread."""
     clean = check_args(t, args)
+    if why := gate(t.name, clean):
+        raise Closed(why)
     takes_ctx = "ctx" in inspect.signature(t.func).parameters
     if takes_ctx:
         clean["ctx"] = ctx

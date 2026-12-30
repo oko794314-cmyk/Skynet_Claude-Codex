@@ -381,13 +381,15 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     @router.get("/agent/access")
     async def access() -> dict[str, Any]:
         home = Path.home()
-        common = [str(home / n) for n in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos") if (home / n).is_dir()]
+        common = [str((home / n).resolve()) for n in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos") if (home / n).is_dir()]
         return {**ACCESS.state(), "common": common}
 
     @router.put("/agent/access")
     async def set_access(body: AccessIn) -> dict[str, Any]:
         for raw in [*body.allowed, *body.blocked]:
             p = Path(str(raw)).expanduser()
+            if str(raw) in (*ACCESS.allowed, *ACCESS.blocked):
+                continue  # already in the list: a folder deleted since must not stop every other change
             if str(raw).startswith(("\\\\", "//")) or not p.is_dir():
                 raise HTTPException(400, {"message": f"Теки {raw} немає на цьому комп'ютері"})
         ACCESS.save(body.model_dump())

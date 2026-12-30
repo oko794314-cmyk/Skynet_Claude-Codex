@@ -131,7 +131,7 @@ async def find_leads(query: str, ctx: Context, city: str = "", count: int = 10, 
         raise ToolError(f"переглянув {looked} закладів, підхожих немає" + (": усі мають сайт. Спробуй no_site=false або іншу нішу" if no_site else ""))
     rows = [[f["name"], f["kind"], f["phone"], "так" if mobile(f["phone"]) else "ні", f["site"], f["address"], f["rating"], f["url"]] for f in found]
     name = re.sub(r'[\\/:*?"<>|]', " ", f"Клієнти {where} {datetime.now():%Y-%m-%d %H-%M}")
-    path = office.config.documents_dir(ctx.cfg) / f"{name}.xlsx"
+    path = office._out(name, "xlsx", ctx.cfg)
     office.build_spreadsheet("Клієнти", ["Назва", "Тип", "Телефон", "Мобільний", "Сайт чи соцмережа", "Адреса", "Рейтинг", "Карта"], rows, path)
     lines = [f"{i}. {f['name']} | {f['phone'] or 'без телефону'}{' (мобільний)' if mobile(f['phone']) else ''} | "
              f"{f['site'] or 'сайту немає'} | {f['address']} | {f['rating']}" for i, f in enumerate(found, 1)]

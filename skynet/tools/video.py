@@ -257,6 +257,8 @@ def text_of(d: dict[str, Any]) -> str:
        "goal": {"type": "string", "description": "що людина хоче навчитись робити", "maxLength": 400}},
       ["source"], heavy=True, timeout=600, danger=_danger)
 async def watch_video(source: str, ctx: Context, goal: str = "") -> Any:
+    from .files import _expand
+
     source, key = source.strip().strip('"'), str(ctx.cfg.get("gemini_key") or "")
     if is_link(source) and YOUTUBE.match(source) and key:
         from google.genai import types
@@ -270,7 +272,7 @@ async def watch_video(source: str, ctx: Context, goal: str = "") -> Any:
             if not key:
                 said, _ = await asyncio.to_thread(subtitles, source, folder)
         else:
-            path, info = Path(source).expanduser(), {}
+            path, info = _expand(source), {}
             if not path.is_file():
                 raise ToolError(f"файлу немає: {source}")
             if path.suffix.lower() not in EXT:

@@ -139,7 +139,11 @@ class Context:
     def downloads(self) -> Path:
         from skynet import winenv
 
+        from .access import ACCESS
+
         p = winenv.folder("Downloads")
+        if why := ACCESS.denied(p):
+            raise ValueError(why)
         p.mkdir(parents=True, exist_ok=True)
         return p
 

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import config, winenv
-from .base import Context, SESSION, ToolError, section, tool
+from .base import Context, SESSION, ToolError, closed, section, tool
 
 from .show import file_card  # noqa: E402
 
@@ -22,7 +22,10 @@ def _safe(name: str) -> str:
 
 
 def _out(title: str, ext: str, cfg) -> Path:
+    from .files import work_dir
+
     d = config.documents_dir(cfg)
+    d = work_dir() if closed(d) else d
     p = d / f"{_safe(title)}.{ext}"
     if p.exists():
         p = d / f"{_safe(title)} {datetime.now():%H-%M-%S}.{ext}"
