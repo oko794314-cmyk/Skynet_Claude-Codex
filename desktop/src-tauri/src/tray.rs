@@ -54,8 +54,9 @@ pub fn start(app: &tauri::AppHandle) {
 fn build(app: &tauri::AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Відкрити SkyNet", true, None::<&str>)?;
     let line = MenuItem::with_id(app, "ask", "Спитати", true, None::<&str>)?;
+    let isle = MenuItem::with_id(app, "isle", "Повернути острівець", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Вийти зовсім", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &line, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &line, &isle, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut tray = TrayIconBuilder::with_id("skynet")
         .tooltip("SkyNet")
         .menu(&menu)
@@ -63,6 +64,11 @@ fn build(app: &tauri::AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show_main(app),
             "ask" => crate::quick::show(app, "ask", false),
+            "isle" => {
+                if let Some(m) = app.get_webview_window("main") {
+                    let _ = m.eval("window.__isleBack&&window.__isleBack()");
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         })

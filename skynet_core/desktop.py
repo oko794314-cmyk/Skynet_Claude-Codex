@@ -533,7 +533,8 @@ class Desktop:
 # ---------------- plain win32: fast and never hangs (UI Automation can stall on a busy window) ----------------
 
 SKIP_CLASSES = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow"}
-SKIP_TITLES = {"program manager", "панель завдань", "taskbar", "skynet island", "skynet overlay", "skynet toast"}
+SKIP_TITLES = {"program manager", "панель завдань", "taskbar", "skynet island", "skynet pet", "skynet snow", "skynet toast",
+               "skynet overlay", "skynet zone", "skynet shot", "skynet quick"}  # our helper windows: a minimized island has no way back
 
 
 def win32_windows() -> list[dict[str, Any]]:

@@ -16,7 +16,7 @@ const tauri = () => window.__TAURI__?.core;
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('skynet-island') : null;
 const origin = location.origin === 'null' ? '*' : location.origin;
 const onDesk = () => host.real && !!tauri() && pref('deskIsle');
-let frame = null, working = null, answering = null, question = null, asked = null;
+let frame = null, working = null, answering = null, pinned = null, question = null, asked = null;
 
 /* ---------- to the island ---------- */
 function send(msg) {
@@ -37,8 +37,9 @@ function sendLook() {
 }
 let firstModel = '';
 function sendActivity() {
-  const now = working ? { label: working.text } : answering;
-  send({ type: 'skynet-activity', act: now ? { kind: 'agent', label: now.label, done: now.done }
+  const stop = working?.actions?.find((a) => a.bad), pin = pinned && { label: pinned.text, quiet: true, btn: pinned.actions?.[0]?.label };
+  const now = working ? { label: working.text, title: working.detail || '', steps: (working.steps || []).slice(-6).map((s) => ({ label: s.label, ok: s.ok })), btn: stop?.label, bad: true } : answering ? { ...answering, btn: answering.done ? '' : 'Стоп', bad: true } : pin;
+  send({ type: 'skynet-activity', act: now ? { kind: 'agent', label: now.label, title: now.title || '', steps: now.steps || [], done: now.done, quiet: now.quiet, btn: now.btn || '', bad: !!now.bad }
     : timer.on ? { kind: 'timer', paused: timer.paused, time: timer.text(), left: timer.left, total: timer.total } : null });
 }
 const sendAsk = () => send({ type: 'skynet-ask', ask: question && { run: question.run, id: question.id, label: question.label || 'Дія на комп’ютері', detail: question.detail || '' } });
@@ -78,6 +79,7 @@ function hear(m) {
   else if (m.type === 'skynet-media-control') { if (m.action === 'next') music.next(); else if (m.action === 'prev') music.prev(); else music.toggle(); }
   else if (m.type === 'isle-set') { if (LOOK[m.key]) setPref(LOOK[m.key], m.value); }
   else if (m.type === 'isle-press') press(m);
+  else if (m.type === 'isle-act') { if (working) working.actions?.find((a) => a.bad)?.run?.(); else if (answering) emit('chat-stop'); else pinned?.actions?.[0]?.run?.(); }
   else if (m.type === 'isle-app') { const a = apps.all().find((x) => x.id === m.id); if (a) { if (!host.real && a.url) open(a.url, '_blank', 'noopener'); apps.open(a); } }
   else if (m.type === 'isle-timer') { if (m.do === 'stop') timer.stop(); else if (m.do === 'pause') timer.pause(); else timer.start(Math.max(1, +m.sec || 300)); }
   else if (m.type === 'isle-note') { const l = store.get('notes', null) || []; const [title, ...rest] = String(m.text).split('\n'); l.unshift({ id: uid(), tab: 'Швидкі', title: title.slice(0, 80), text: (title.length > 80 ? m.text : rest.join('\n')).trim(), items: [] }); store.set('notes', l); emit('notes'); log.add('notebook-text', 'Нотатка з острівця'); }
@@ -151,13 +153,13 @@ function apply() {
     tauri().invoke('desk_window', { action: desk ? 'island_show' : 'island_hide' }).catch(() => { if (desk) place(); });
   }
   if (tauri() && host.real) tauri().invoke('desk_window', { action: 'main_stay', x: pref('stay') ? 1 : 0 }).catch(() => {});
-  if (!desk && pref('isle')) place(); else unplace();
-  // the app's own strip now only carries messages and the agent's work, at the bottom
+  if (!desk) place(); else unplace(); // «показувати, коли нічого не відбувається» is kept by the island itself: work and questions still come
   document.body.classList.toggle('desk-isle', desk || !!frame);
   if (desk) all();
 }
 
 export function startIsland() {
+  window.__isleBack = () => { setPref('isle', true); setPref('deskIsle', true); apply(); }; // «Повернути острівець» by the clock
   addEventListener('resize', fit);
   handOver(show);
   on('host', () => { hostReady(); apply(); api('/models').then((l) => { firstModel = l[0]?.id || ''; sendLook(); }).catch(() => {}); });
@@ -168,7 +170,7 @@ export function startIsland() {
   on('choice', (c) => { if (document.hasFocus() && tabName() === tabName('chat')) return; asked = c.chat; send({ type: 'skynet-choice', question: c.question, options: c.options.map(String) }); }); // the person is elsewhere
   on('isle-try', (what) => send({ type: 'skynet-demo', what }));
   on('music', sendMusic); on('weather', sendWeather); on('timer', sendActivity);
-  on('work', (w) => { working = w; sendActivity(); });
+  on('work', (w) => { working = w; sendActivity(); }); on('pin', (n) => { pinned = n; sendActivity(); });
   on('shape', (s) => send({ type: 'skynet-shape', ...s }));
   on('agent', (a) => { answering = a; sendActivity(); });
   setInterval(() => { if (timer.on && !working && !answering) sendActivity(); }, 1000);
