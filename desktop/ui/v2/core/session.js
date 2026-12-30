@@ -98,22 +98,25 @@ function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let number = null, shut;
   open.set(r.id, () => shut());
-  const code = r.why === 'invite'; // the person showed the code themselves: one press is enough
-  shut = sheet(code ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
-    b.innerHTML = `<p><b>${esc(r.device)}</b></p>${code ? '' : `<p>Яке число видно на його екрані?</p>
-      <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>`}
-      <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn main" data-yes ${code ? '' : 'disabled'}>Впустити</button><button type="button" class="btn" data-no>Це не я</button></div>`;
+  shut = sheet('Це ти входиш?', (b, close) => {
+    b.innerHTML = `<p><b>${esc(r.device)}</b></p><p>Яке число видно на його екрані?</p>
+      <div class="chips-row nums">${r.choices.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
+      <div class="slide"><span>Потягни, щоб впустити →</span><input type="range" min="0" max="100" value="0" aria-label="Потягни до кінця, щоб впустити" disabled></div>
+      <p class="err" role="alert"></p><div class="chips-row"><button type="button" class="btn" data-no>Це не я</button></div>`;
+    const drag = $('input', b);
     const send = async (ok) => {
       try {
         const a = await decide(r.id, ok, number);
         close();
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
-      } catch (e) { $('.err', b).textContent = e.message; }
+      } catch (e) { $('.err', b).textContent = e.message; drag.disabled = false; drag.value = 0; }
     };
+    drag.onchange = () => { if (!drag.disabled) drag.value = 0; };
+    drag.oninput = () => { if (drag.disabled || +drag.value < 96) return; drag.disabled = true; drag.value = 100; send(true); };
     b.onclick = (e) => {
       const x = e.target.closest('button'); if (!x) return;
-      if (x.dataset.n) { number = +x.dataset.n; $('[data-yes]', b).disabled = false; $$('[data-n]', b).forEach((n) => n.setAttribute('aria-pressed', n === x)); }
-      else send('yes' in x.dataset);
+      if (x.dataset.n) { number = +x.dataset.n; drag.disabled = false; drag.value = 0; $$('[data-n]', b).forEach((n) => n.setAttribute('aria-pressed', n === x)); }
+      else send(false);
     };
   });
 }

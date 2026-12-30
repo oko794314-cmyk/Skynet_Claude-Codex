@@ -21,6 +21,9 @@ const table = (v) => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [i, 
 const short = async (uid) => (await sha(uid)).slice(0, 16);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const pretty = (codes) => codes.map((c) => `${c.slice(0, 5)}-${c.slice(5)}`);
+const TARIFFS = ['Про', 'Макс', 'Ультра'];
+/** The paid tariff that is on; '' for none. The date is typed as seconds or milliseconds. */
+const tariff = (info, at) => { let until = +info?.until || 0; if (until > 1e11) until /= 1000; return info?.plan && until > at ? String(info.plan).slice(0, 30) : ''; };
 const invited_ = async (code) => (await sha(`skynet/invite/${code}`)).slice(0, 40);
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -203,7 +206,8 @@ export function connect(url, cfg, box, save) {
     if (!pub) return create(p, '', b.device, null, String(b.password)); // registered with Firebase, but the app was closed at that moment
     let slot = SLOTS.find((s) => rows[s]?.uid === self.uid) || '';
     if (!slot && replace) for (const s of SLOTS) if (rows[s] && (await short(rows[s].uid)) === replace) slot = s;
-    slot ||= SLOTS.find((s) => !rows[s]) || '';
+    if (Object.keys(rows).length < seats(info)) slot ||= SLOTS.find((s) => !rows[s]) || '';
+    await who(p, cleanEmail(b.email));
     let key = st.keys[acc];
     const many = Object.keys(rows).length, sure = many === 1 && await isConfirmed(p);
     // every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
@@ -263,7 +267,17 @@ export function connect(url, cfg, box, save) {
     }
     return { ...held, number, ttl: LOGIN };
   }
-  const full = async (k, rows) => new Refusal(409, 'device_limit', `На акаунті вже ${MAX} пристрої. Прибери один, щоб додати новий`, { devices: await devicesOf(k, rows) });
+  const seats = (info) => (tariff(info, now()) === 'Про' ? 1 : MAX);
+  const full = async (k, rows) => new Refusal(409, 'device_limit', Object.keys(rows).length < MAX ? 'У тарифі «Про» лише один пристрій. Щоб перейти на інший, вийди з акаунта на тому' : `На акаунті вже ${MAX} пристрої. Прибери один, щоб додати новий`, { devices: await devicesOf(k, rows) });
+  /** The address of the account, for the admin's list. A base with older rules has no such place. */
+  const who = async (p, email) => { try { await db('PUT', `who/${p === st ? st.acc : p.uid}`, p, { email, at: NOW }); } catch { /* not worth a refusal */ } };
+  const boss = () => db('GET', `admins/${st.acc}`, st).then((x) => x === true, () => false);
+  async function setTariff(title) {
+    if (title && !TARIFFS.includes(title)) throw new Refusal(422, 'plan', 'Немає такого тарифу');
+    try { await mine('PATCH', 'info', { plan: title || null, until: title ? Math.round((now() + 30 * 86400) * 1000) : null }); }
+    catch (e) { if (e instanceof Denied) throw new Refusal(403, 'denied', 'Це може лише адміністратор'); throw e; }
+    return me();
+  }
   const devicesOf = (k, rows, seen) => Promise.all(Object.entries(rows).sort((a, b) => a[1].at - b[1].at).map(async ([slot, d]) => ({
     id: await short(d.uid), name: await k.open(d.name, `device/${d.uid}`).catch(() => 'Невідомий пристрій'), kind: KINDS.includes(d.kind) ? d.kind : 'pc',
     created: d.at / 1000, seen: Math.max(d.at, table(seen)[slot] || 0) / 1000, current: d.uid === st.uid })));
@@ -302,9 +316,10 @@ export function connect(url, cfg, box, save) {
     const [rows, seen, card, profile, info, spare, created, inner] = await Promise.all([mine('GET', 'devices'), mine('GET', 'seen'), mine('GET', 'card'), mine('GET', 'profile'), mine('GET', 'info'), mine('GET', 'recovery', undefined, { shallow: 'true' }), mine('GET', 'created'), mine('GET', 'live/secret')]);
     const c = await keys().open(card, 'card'), ways = Object.values((await keys().open(inner, 'secret')).back || {}); let until = +info?.until || 0; if (until > 1e11) until /= 1000;
     const active = !!info?.plan && until > now();
-    return { id: st.acc, email: c.email, email_ok: true, google: !!c.google, profile: await keys().open(profile, 'profile', true), created: created / 1000,
+    await who(st, c.email);
+    return { admin: await boss(), id: st.acc, email: c.email, email_ok: true, google: !!c.google, profile: await keys().open(profile, 'profile', true), created: created / 1000,
       plan: { title: active ? String(info.plan).slice(0, 30) : 'Безкоштовний', until: active ? until : null, active },
-      devices: await devicesOf(keys(), table(rows), seen), max_devices: MAX, recovery_left: Object.keys(spare || {}).filter((h) => !ways.includes(h)).length };
+      devices: await devicesOf(keys(), table(rows), seen), max_devices: seats(info), recovery_left: Object.keys(spare || {}).filter((h) => !ways.includes(h)).length };
   }
   async function setProfile(patch) {
     const next = cleanProfile(await keys().open(await mine('GET', 'profile'), 'profile', true), patch);
@@ -491,7 +506,7 @@ export function connect(url, cfg, box, save) {
     const rows = table(await mine('GET', 'devices')), old = (await mine('GET', 'burned', undefined, { shallow: 'true' })) || {};
     let slot = '';
     for (const s of Object.keys(rows)) if (rows[s].uid === a.uid || (a.replace && (await short(rows[s].uid)) === a.replace)) { slot = s; break; }
-    slot ||= SLOTS.find((s) => !rows[s]) || '';
+    if (Object.keys(rows).length < seats(await mine('GET', 'info'))) slot ||= SLOTS.find((s) => !rows[s]) || '';
     if (!slot) throw await full(keys(), rows);
     const put = { [`devices/${slot}`]: await rowOf(keys(), a.uid, a.name, a.kind), [`seen/${slot}`]: null, log: await logged(a.code ? 'device_added' : 'approved', a.name), ...more };
     for (const s of Object.keys(old)) if (+s < now() / STEP - 20) put[`burned/${s}`] = null;
@@ -508,7 +523,7 @@ export function connect(url, cfg, box, save) {
     await look();
     const a = (await asks()).find((x) => x.id === id && !x.code && x.until > now()), gone = () => new Refusal(404, 'login', 'Цей запит уже не діє');
     if (!a) throw gone();
-    const good = ok && (a.why === 'invite' || number === a.number);
+    const good = ok && number === a.number;
     try { await (good ? admit(a) : answer(a, 'denied', 'denied')); } catch (e) { if (e instanceof Denied) throw gone(); throw e; }
     if (a.why === 'login' && live) delete live.ask;
     return good ? { status: 'approved' } : { status: 'denied', wrong_number: ok };
@@ -517,7 +532,7 @@ export function connect(url, cfg, box, save) {
   /* ---------- the code for a new device ---------- */
   async function newInvite() {
     const rows = table(await mine('GET', 'devices'));
-    if (Object.keys(rows).length >= MAX) throw await full(keys(), rows);
+    if (Object.keys(rows).length >= seats(await mine('GET', 'info'))) throw await full(keys(), rows);
     await burn();
     const code = randomCode(8); await look();
     const pub = await publicOf((await secretOf()).box), name = await invited_(code), until = now() + INVITE;
@@ -539,6 +554,7 @@ export function connect(url, cfg, box, save) {
   const counters = async () => (await Promise.all([mine('GET', 'live/rev'), mine('GET', 'used')])).map((x) => x || 0);
   /** One write for each item: the rules count every byte and every revision. */
   async function push(items) {
+    if (tariff(await mine('GET', 'info'), now()) === 'Про') throw new Refusal(403, 'plan', 'У тарифі «Про» синхронізації немає: усе лишається на цьому пристрої');
     const saved = [], revs = {}, stale = []; let [rev, used] = await counters();
     for (const { kind, id: raw, data = null, base: was, updated: at } of items.slice(0, 200)) {
       const id = String(raw || '').slice(0, 80), key = `${kind}/${id}`;
@@ -629,7 +645,7 @@ export function connect(url, cfg, box, save) {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
     'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
-    'GET plans': plans, 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
+    'GET plans': plans, 'POST tariff': (b) => setTariff(String(b.plan || '')), 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
     'POST sync': (b) => { const run = pushing.catch(() => {}).then(() => push(b.items)); pushing = run; return run; },
   };

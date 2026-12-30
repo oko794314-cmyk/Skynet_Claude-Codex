@@ -3548,5 +3548,20 @@
 "Напиши назву, щоб знайти решту": "Type a name to find the rest",
 "Такої програми немає. Встав адресу сайту або шлях до файлу .exe": "No such program. Paste a website or a path to an .exe file",
 "{0} уже є у твоїх програмах": "{0} is already in your programs",
-"{0} додано": "{0} added"
+"{0} додано": "{0} added",
+"Тест тарифів, бачиш лише ти": "Tariff test, only you see this",
+"Як у всіх": "Same as everyone",
+"Увімкнено тариф «{0}»": "“{0}” plan is on",
+"Тестовий тариф вимкнено": "Test plan is off",
+"У тарифі «{0}» {1} завдань на місяць, і вони закінчились. Нові будуть з 1 числа, або обери вищий тариф в Акаунті.": "The “{0}” plan has {1} tasks a month, and they are used up. New ones come on the 1st, or pick a higher plan in Account.",
+"У тарифі «Про» синхронізації немає": "The “Pro” plan has no sync",
+"У тарифі «Про» синхронізації немає: усе лишається на цьому пристрої": "The “Pro” plan has no sync: everything stays on this device",
+"У тарифі «Про» керування з телефона немає": "The “Pro” plan has no phone control",
+"У «Про» один пристрій": "“Pro” allows one device",
+"У тарифі «Про» лише один пристрій. Щоб перейти на інший, вийди з акаунта на тому": "The “Pro” plan allows one device. To move to another one, sign out on the first",
+"Це може лише адміністратор": "Only the administrator can do this",
+"Немає такого тарифу": "No such plan",
+"Потягни, щоб впустити →": "Drag to let in →",
+"Потягни до кінця, щоб впустити": "Drag to the end to let in",
+"На пристрої з кодом вибери це число.": "Pick this number on the device that shows the code."
 }
