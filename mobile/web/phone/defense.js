@@ -35,9 +35,9 @@ asking.with = (r) => {
   native('buzz').catch(() => {});
   return sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
     b.closest('dialog').classList.add('df-ask');
-    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div><p>Яке число видно на його екрані?</p>
-      <div class="df-nums">${r.choices.map((n) => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
-      <div class="df-slide off"><i></i><span>Потягни, щоб впустити</span><button type="button" aria-label="Впустити">${icon('arrow-right', 22, 2.2)}</button></div>
+    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div>${r.why === 'invite' ? '' : `<p>Яке число видно на його екрані?</p>
+      <div class="df-nums">${r.choices.map((n) => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div>`}
+      <div class="df-slide${r.why === 'invite' ? '' : ' off'}"><i></i><span>Потягни, щоб впустити</span><button type="button" aria-label="Впустити">${icon('arrow-right', 22, 2.2)}</button></div>
       <p class="err" role="alert"></p><button type="button" class="df-no" data-no>Це не я</button>`;
     const send = async (ok) => {
       if (busy) return; busy = true;
@@ -70,7 +70,7 @@ export const defense = { mount(main) {
     <span class="or">або акаунт уже є на комп’ютері</span>
     <button type="button" class="btn" data-df="scan">${icon('camera', 20)}Сканувати QR з комп’ютера</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>
     <p class="muted df-note">QR показує Скайнет на комп’ютері: Акаунт, Додати пристрій.</p>`;
-  const waitingFor = () => `<div class="df-wait"><p>Вибери це число на комп’ютері</p><b class="df-big">${+held.number}</b><p class="muted">Так видно, що це справді твій телефон.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
+  const waitingFor = () => `<div class="df-wait"><p>Натисни «Впустити» на комп’ютері</p><p class="muted">Там, де ти взяв код, уже з’явилось запитання.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
   const lost = () => `<div class="box df-lost"><b>${icon('triangle-alert', 19)}Акаунт не відповідає</b><p class="muted">${esc(session.problem)}. Якщо Скайнет на комп’ютері запускали заново, його адреса змінилась: натисни там «Додати пристрій» і наведи камеру на новий QR.</p>${btn('Сканувати новий QR', 'camera', 'data-df="scan"')}</div>`;
   const inside = () => {
     const devices = session.me?.devices || [], shut = secret.lock && !open;

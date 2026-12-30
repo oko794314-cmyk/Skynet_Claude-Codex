@@ -69,7 +69,7 @@ const MINE = { // choices that live outside prefs
   volume: { name: 'Гучність', words: 'звук', min: 0, max: 100, step: 10, unit: '%', get: () => levels.get('volume'), set: (v) => levels.set('volume', v) },
   warmth: { name: 'Тепло екрана', words: 'нічне світло синій', min: 0, max: 100, step: 10, unit: '%', get: () => levels.get('warmth'), set: (v) => levels.set('warmth', v) },
   evening: { name: 'Щовечора ці гучність і тепло', words: 'о 19:00 автоматично', type: 'bool', get: () => !!evening.get(), set: (v) => evening.set(v ? { volume: levels.get('volume'), warmth: levels.get('warmth') } : null) },
-  city: { name: 'Місто для погоди', words: 'погода', of: Object.fromEntries(Object.keys(CITIES).map((c) => [c, c])), get: () => weather.city, set: (v) => weather.setCity(v) },
+  city: { name: 'Місто для погоди', words: 'погода', of: Object.fromEntries(Object.keys(CITIES).map((c) => [c, c])), get: () => weather.choice, set: (v) => weather.setCity(v) },
   persona: { name: 'Як Скайнет говорить', words: 'характер тон поведінка стиль', type: 'text', max: 1500, get: () => store.get('persona', ''), set: (v) => store.set('persona', v) },
   model: { name: 'Модель чату', words: 'ші gemini нейромережа', type: 'model', get: () => store.get('model', ''), set: (v) => store.set('model', v) },
 };

@@ -34,7 +34,7 @@ PAGE = 25
 LETTER_TTL = 3600
 SLOTS = ("1", "2", "3")
 LISTEN = 90  # seconds without a question from the window, after which the line to Google is closed: a free project has 100 of them
-OFFLINE = AccountError(502, "offline", "Немає зв'язку з Firebase. Перевір інтернет")
+OFFLINE = AccountError(502, "offline", "Немає зв'язку з хмарою. Перевір інтернет")
 SAID = {  # what Firebase Auth answers and what the person reads
     "EMAIL_EXISTS": (409, "exists", "Акаунт із цією поштою вже є. Увійди в нього або натисни «Забув пароль»"),
     "INVALID_LOGIN_CREDENTIALS": (401, "wrong", "Пошта або пароль не підійшли"),
@@ -43,11 +43,11 @@ SAID = {  # what Firebase Auth answers and what the person reads
     "USER_DISABLED": (403, "frozen", "Цей акаунт заблоковано"),
     "TOO_MANY_ATTEMPTS_TRY_LATER": (429, "slow_down", "Забагато спроб. Спробуй за кілька хвилин"),
     "RESET_PASSWORD_EXCEED_LIMIT": (429, "slow_down", "Забагато листів. Спробуй за годину"),
-    "QUOTA_EXCEEDED": (429, "slow_down", "Сьогодні Firebase уже не надсилає листів. Спробуй завтра"),
+    "QUOTA_EXCEEDED": (429, "slow_down", "Сьогодні листи вже не надсилаються. Спробуй завтра"),
     "INVALID_EMAIL": (400, "email", "Перевір адресу пошти"),
     "WEAK_PASSWORD": (400, "password", "Такий пароль легко вгадати. Візьми довшу фразу"),
-    "OPERATION_NOT_ALLOWED": (503, "setup", "У Firebase ще не ввімкнено цей спосіб входу"),
-    "ADMIN_ONLY_OPERATION": (503, "setup", "У Firebase ще не ввімкнено анонімний вхід для пристроїв"),
+    "OPERATION_NOT_ALLOWED": (503, "setup", "Цей спосіб входу поки не працює"),
+    "ADMIN_ONLY_OPERATION": (503, "setup", "Вхід тимчасово не працює. Спробуй пізніше"),
 }
 
 
@@ -152,7 +152,7 @@ class Fire:
             return data
         code = str((data.get("error") or {}).get("message", "")).split(" ")[0]
         log.info("firebase auth %s: %s", action, code)
-        raise AccountError(*SAID.get(code, (502, "firebase", f"Firebase не прийняв запит ({code or r.status_code})")))
+        raise AccountError(*SAID.get(code, (502, "firebase", "Не вдалося увійти. Спробуй ще раз")))
 
     async def token(self, who: dict[str, Any], fresh: bool = False) -> str:
         """`who` holds a refresh key; the short-lived one is asked for when needed."""
@@ -196,7 +196,7 @@ class Fire:
         if r.status_code in (401, 403):
             raise Denied(path)
         if r.status_code == 402 or (r.status_code == 503 and "quota" in r.text.lower()):
-            raise AccountError(503, "quota", "Безкоштовний обсяг Firebase на цей місяць вичерпано")
+            raise AccountError(503, "quota", "Хмара зараз перевантажена. Спробуй пізніше")
         if r.status_code >= 400:
             log.warning("firebase base %s %s: %s %s", method, path.split("/")[-1], r.status_code, r.text[:200])
             raise OFFLINE
@@ -233,7 +233,7 @@ class Fire:
             return exc.status, {"error": {"code": exc.code, "message": exc.message, **exc.extra}}
         except Denied as exc:
             log.warning("firebase rules refused: %s", exc)
-            return 403, {"error": {"code": "denied", "message": "Firebase не дозволив цю дію. Спробуй ще раз"}}
+            return 403, {"error": {"code": "denied", "message": "Не вдалося. Спробуй ще раз"}}
         except KeyError:
             return 422, {"error": {"code": "bad_request", "message": "Перевір, чи все заповнено"}}
 
@@ -854,7 +854,7 @@ class Fire:
         ask = next((a for a in await self._asks() if a["id"] == lid and not a["code"] and a["until"] > self.now()), None)
         if not ask:
             raise AccountError(404, "login", "Цей запит уже не діє")
-        good = ok and number == ask["number"]
+        good = ok and (ask["why"] == "invite" or number == ask["number"])
         try:
             await (self._admit(ask) if good else self._answer(ask, "denied", "denied"))
         except Denied:

@@ -120,7 +120,7 @@ const VIEW = {
     ${row('Тихі години з', 'У цей час без звуку і без зайвих повідомлень', `<input class="field" type="time" data-str="quietFrom" value="${pref('quietFrom')}">`, 'не турбувати ніч')}
     ${row('Тихі години до', '', `<input class="field" type="time" data-str="quietTo" value="${pref('quietTo')}">`, 'не турбувати ніч')}
     ${row('Час', '', seg('hour12', [[false, '24 години'], [true, '12 годин']]), 'формат годинник')}
-    ${row('Місто для погоди', '', select('data-a="city"', weather.city, Object.keys(CITIES).map((c) => [c, c])), 'погода')}`,
+    ${row('Місто для погоди', '', select('data-a="city"', weather.choice, Object.keys(CITIES).map((c) => [c, c])), 'погода')}`,
   agent: () => `<h3>Як Скайнет з тобою говорить</h3><div class="set" data-words="характер поведінка тон"><textarea class="field" rows="4" data-a="persona" aria-label="Характер агента" placeholder="Коротко, по-дружньому, без зайвих пояснень">${esc(store.get('persona', ''))}</textarea></div>
     ${row('Скайнет сам підказує', 'Пише першим, коли є що порадити', `<label class="sw"><input type="checkbox" data-pref="proactive" ${pref('proactive') === false ? '' : 'checked'}><i></i></label>`, 'ініціатива поради')}
     ${row('Скайнет вивчає мене', 'Тихо записує, що ти любиш і коли що робиш. Усе видно в пам’яті', sw('learnMe'), 'звички вподобання секретар')}

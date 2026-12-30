@@ -44,32 +44,41 @@ export const account = { mount(main) {
     playing(); passQr(p); rear();
   }
   function playing() { const s = $('.song', main); if (s) s.classList.toggle('on', !!music.now?.playing && music.now.title === profile.get().song?.title); }
+  let tick = 0;
   /* The code unfolds on hover. A real one-time code is asked for only then: it lives two minutes. */
   function passQr(p) {
     const q = $('.pq', main), big = $('.pq-big', main), pass = $('.pass', main);
     const fillBoth = (html) => { big.innerHTML = html; };
-    let got = 0, shut = 0;
+    let got = 0, shut = 0, pinned = false;
+    clearInterval(tick);
+    tick = setInterval(() => { // two minutes is the life of a code: counted down on the screen, then a new one
+      if (!q.isConnected) return clearInterval(tick);
+      const left = $('[data-left]', big); if (!left || !q.classList.contains('open')) return;
+      const s = Math.max(0, Math.round(118 - (Date.now() - got) / 1000));
+      left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      if (!s) { got = 0; fill(); }
+    }, 1000);
     const img = (svg) => `<img alt="QR" src="data:image/svg+xml,${encodeURIComponent(svg)}">`;
     async function fill() {
-      if (Date.now() - got < 100e3) return;
+      if (Date.now() - got < 118e3) return;
       got = Date.now();
       if (!host.real) { fillBoth(`${icon('qr-code', 150, 1.1)}<small>Справжній код з’явиться в додатку</small>`); return; }
       fillBoth('<i class="spin"></i>');
       try {
         if (session.signed) {
           const v = await v1('invite', {}), svg = v.qr || (await api(`/system/qr?text=${encodeURIComponent(v.code)}`)).svg;
-          fillBoth(`${img(svg)}<b>${esc(v.code)}</b><small>Під’єднати пристрій. Код одноразовий, на 2 хвилини</small>`);
+          fillBoth(`${img(svg)}<b>${esc(v.code)}</b><small>Код для входу. Новий через <span data-left>1:58</span></small>`);
         } else {
           fillBoth(`${img((await api(`/system/qr?text=${encodeURIComponent(`SkyNet: ${profile.nick ? `@${profile.nick}` : p.name}`)}`)).svg)}<small>Це твоя візитка. Увійди в акаунт, і тут буде код для телефона</small>`);
         }
       } catch (e) { got = 0; fillBoth(`<small>${esc(e.message)}</small>`); }
     }
     const open = () => { clearTimeout(shut); q.classList.add('open'); fill(); };
-    const close = () => { shut = setTimeout(() => q.classList.remove('open'), 180); };
+    const close = () => { if (!pinned) shut = setTimeout(() => q.classList.remove('open'), 180); };
     q.onpointerenter = (e) => { if (e.pointerType === 'mouse') open(); };
     q.onpointerleave = (e) => { if (e.pointerType === 'mouse') close(); };
     q.onpointerdown = (e) => e.stopPropagation();
-    q.onclick = (e) => { e.stopPropagation(); if (e.pointerType === 'mouse') return; if (q.classList.contains('open')) q.classList.remove('open'); else open(); };
+    q.onclick = (e) => { e.stopPropagation(); if (e.pointerType === 'mouse') { pinned = !pinned; if (pinned) open(); return; } if (q.classList.contains('open')) q.classList.remove('open'); else open(); };
     q.onkeydown = (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); if (q.classList.contains('open')) q.classList.remove('open'); else open(); };
     pass.addEventListener('keydown', (e) => { if (e.key === 'Escape') q.classList.remove('open'); });
   }

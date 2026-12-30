@@ -513,12 +513,12 @@ def test_home_server_is_only_a_default(monkeypatch, tmp_path):
     monkeypatch.setattr(client_mod, "HOME_SERVER", "https://account.example.com/")
     a = AccountClient(tmp_path)
     assert a.state["server"] == "https://account.example.com"
-    a.state.update(server="", chosen=True)  # the person moved the account to this computer
+    # An account kept on this computer only never met the phone, and the window no longer offers that choice:
+    # such a copy goes to the shared server and asks to sign in once more.
+    a.state.update(server="", token="t", chosen=True)
     a.save()
-    assert AccountClient(tmp_path).state["server"] == ""
-    a.state.update(token="t", chosen=False)  # signed in here before the shared server appeared
-    a.save()
-    assert AccountClient(tmp_path).state["server"] == ""
+    state = AccountClient(tmp_path).state
+    assert (state["server"], state["token"], state["moved"]) == ("https://account.example.com", "", True)
 
 
 async def test_sign_in_is_announced_once(monkeypatch, tmp_path):
