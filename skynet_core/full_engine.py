@@ -68,7 +68,7 @@ LABELS = {
     "media_key": ("Медіа-клавіша", "music"), "set_volume": ("Гучність", "volume"), "audio_devices": ("Пристрої звуку", "volume"),
     "make_presentation": ("Роблю презентацію", "doc"), "make_spreadsheet": ("Роблю таблицю", "doc"),
     "make_document": ("Роблю документ", "doc"), "edit_spreadsheet": ("Змінюю таблицю", "doc"),
-    "set_reminder": ("Ставлю нагадування", "bell"), "list_reminders": ("Нагадування", "bell"),
+    "alarm": ("Будильник", "bell"), "set_reminder": ("Ставлю нагадування", "bell"), "list_reminders": ("Нагадування", "bell"),
     "cancel_reminder": ("Скасовую нагадування", "bell"), "notify": ("Сповіщення", "bell"), "note": ("Нотатки", "doc"),
     "system_info": ("Дивлюсь стан ПК", "desktop"), "processes": ("Дивлюсь процеси", "desktop"),
     "kill_process": ("Завершую програму", "x"), "power": ("Живлення ПК", "desktop"), "network_info": ("Мережа", "globe"),

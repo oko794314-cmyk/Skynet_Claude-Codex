@@ -9,6 +9,7 @@ import { apps } from '../core/apps.js';
 import { addApp } from './add-app.js';
 import { WIDGETS } from './home-widgets.js';
 import { drawClock } from './home-clock.js';
+import { openAlarms, sign } from '../core/alarm.js';
 import { mountLine } from './home-line.js';
 
 const make = (type) => ({ id: uid(), type, h: WIDGETS[type].h, data: {} });
@@ -23,7 +24,7 @@ export function mount(main) {
   const save = () => store.set('home', st);
 
   main.innerHTML = `<div class="grid"><section class="col" data-col="0" aria-label="Ліві віджети"></section>
-    <section class="mid"><button type="button" class="clock"></button><p class="date"></p><div class="cmd"></div><div class="apps"></div></section>
+    <section class="mid"><button type="button" class="clock"></button><p class="date"><span></span><button type="button" class="al-sign" data-alarms aria-label="Будильники"></button></p><div class="cmd"></div><div class="apps"></div></section>
     <section class="col" data-col="1" aria-label="Праві віджети"></section></div>
     <button type="button" class="tune" aria-label="Налаштувати Головну">${icon('sliders-horizontal', 18)}<span>Налаштувати</span></button>`;
   const cols = $$('.col', main), clock = $('.clock', main), appBox = $('.apps', main);
@@ -69,11 +70,12 @@ export function mount(main) {
   /* ---------- clock and apps ---------- */
   const tick = () => {
     drawClock(clock, st.face, st.seconds);
-    const d = new Date().toLocaleDateString('uk', { weekday: 'long', day: 'numeric', month: 'long' }), p = $('.date', main);
+    const d = new Date().toLocaleDateString('uk', { weekday: 'long', day: 'numeric', month: 'long' }), p = $('.date span', main), al = $('.al-sign', main), rings = sign();
+    if (al.dataset.h !== rings) { al.dataset.h = rings; al.innerHTML = rings; al.hidden = !rings; }
     if (p.textContent !== d) p.textContent = d;
   };
   const face = (f) => { st.face = f; save(); tick(); drawPalette(); };
-  clock.onclick = () => { const k = Object.keys(FACES); face(k[(k.indexOf(st.face) + 1) % k.length]); };
+  clock.onclick = () => openAlarms();
 
   function drawApps() {
     appBox.hidden = !st.apps;

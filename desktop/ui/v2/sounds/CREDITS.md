@@ -1,9 +1,10 @@
-# Click sounds
+# Sounds
 
 Every file here may be used and shipped freely. Each was trimmed, faded and brought to one loudness for this app.
 
 - `launch-tap`, `bubble-off`, `glass-tap`, `glass-off`, `glass-go`: Interface Sounds by Kenney (https://kenney.nl/assets/interface-sounds), CC0 1.0.
 - `velvet-*`: UI SFX, pack «minimal» (https://github.com/romainsimon/uisfx), CC0 1.0.
+- `alarm.wav`, `notify.wav`: SkyNet's own, made from nothing by `scripts/make_alarm_sounds.py`.
 - All the others: earshot by Leon Lin (https://github.com/Leonxlnx/earshot), MIT, below. Some of them are made from public domain (CC0 1.0) recordings:
   - `bubble-go`: BlueSiren, https://freesound.org/people/BlueSiren/sounds/414384; OZØNA, https://freesound.org/people/OZ%C3%98NA/sounds/721073 and 721074.
   - `key-on`, `key-off`, `key-go`: bigmonmulgrew, https://freesound.org/people/bigmonmulgrew/sounds/378084; yottasounds, https://freesound.org/people/yottasounds/sounds/380142.

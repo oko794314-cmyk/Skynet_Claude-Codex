@@ -7,7 +7,7 @@ import { pref, sleeping } from './prefs.js';
 import { SCENES, scene } from './scene.js';
 import { knobs } from './knobs.js';
 import { weather } from './weather.js';
-import { openTab, say, tabName, tabIds } from './shell.js';
+import { openTab, say, unsay, tabName, tabIds } from './shell.js';
 import { timer } from './timer.js';
 import { quiet, run as runAct } from './actions.js';
 import { music } from './music.js';
@@ -22,6 +22,7 @@ import { notes } from '../tabs/notes.js';
 import * as modesTab from '../tabs/modes.js';
 import { fresh as homeStart } from '../tabs/home.js';
 import { WIDGETS } from '../tabs/home-widgets.js';
+import { alarm, load as readAlarms, ringing, ringOver, answer } from './alarm.js';
 import { sendToChat, own } from '../tabs/chat.js';
 import { PAGES } from '../tabs/settings.js';
 import { showDay } from '../tabs/morning.js';
@@ -236,6 +237,29 @@ NEWS['player.offer'] = async ({ game, name, when, auto }) => {
   say({ icon: 'gamepad-2', text: `${game}. Увімкнути «${name}»?`, ms: 15000, actions: [{ label: 'Увімкни', run: () => { answer(true); start(); } }, { label: 'Не треба', run: () => answer(false) }] });
 };
 
+/* the alarm clock: the core rings, the window and the island give the answers */
+let rings = null;
+NEWS['alarm.changed'] = () => readAlarms().then(sawAlarms).catch(() => {});
+NEWS['alarm.ring'] = (it) => {
+  if (rings) unsay(rings);
+  ringing(it);
+  const say1 = (action) => () => answer(action).catch(() => {});
+  rings = { icon: 'timer', text: it.time, sub: it.title || 'Час прокидатися', keep: true, always: true, hold: true, actions: [{ label: 'Встаю', main: true, run: say1('stop') }, ...(it.id ? [{ label: 'Ще 10 хв', run: say1('later') }] : [])] };
+  say(rings);
+};
+NEWS['alarm.stop'] = ({ later }) => {
+  ringOver(); if (rings) unsay(rings); rings = null;
+  readAlarms().catch(() => {});
+  if (later) say({ icon: 'timer', text: 'Подзвоню ще раз через 10 хвилин', always: true });
+};
+/** The window opened later than it rang, or the computer was off at that hour. */
+function sawAlarms() {
+  if (alarm.ringing && !rings) NEWS['alarm.ring'](alarm.ringing);
+  if (!alarm.missed) return;
+  say({ icon: 'timer', text: `Будильник ${alarm.missed} не подзвонив: комп’ютер був вимкнений`, keep: true, always: true, actions: [{ label: 'Добре', run: () => {} }] });
+  answer('seen').catch(() => {});
+}
+
 /** Skynet speaks first. It only offers: nothing happens until the person presses the button. */
 NEWS.suggest = ({ id, icon, text, act, yes, brief }) => {
   const answer = (ok) => api(`/ui/suggest/${encodeURIComponent(id)}`, 'POST', { yes: ok }).catch((e) => ({ message: e.message }));
@@ -283,6 +307,6 @@ function context() {
 }
 on('host', () => {
   if (!host.real || host.phone) return; // on the phone the agent lives in the same page
-  listen(); context();
+  listen(); context(); readAlarms().then(sawAlarms).catch(() => {});
   ['tab', 'modes', 'music', 'prefs', 'quiet', 'talk'].forEach((e) => on(e, context));
 });

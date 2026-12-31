@@ -149,6 +149,10 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                         logging.getLogger(__name__).exception("scenario tick failed")
 
             clock = asyncio.create_task(scenario_clock())
+            from skynet.tools import alarm as alarm_tool
+
+            alarm_tool.ALARMS = alarms
+            alarms.start()
             from .updates import installed
 
             news = asyncio.create_task(app.state.updates.keep_looking()) if llm is None and installed() else None
@@ -187,6 +191,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
             finally:
                 plan_tools.PLAN = None
                 ears_tools.EARS = None
+                alarm_tool.ALARMS = None
+                await alarms.stop()
                 quick.stop()
                 await asyncio.to_thread(isle.stop)
                 if events_watch:
@@ -238,6 +244,11 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
 
     from .own_voice import OwnVoice
 
+    from .alarms import Alarms, alarm_router
+
+    alarms = Alarms(cfg.data_dir, lambda kind, data: appctl.tell(kind, data))
+    app.state.alarms = alarms
+    app.include_router(alarm_router(alarms))
     updates.add(app, Path(cfg.data_dir or Path.home() / "Skynet") / "update")
 
     own_voice = OwnVoice(Path(os.environ.get("SKYNET_MODELS_DIR") or Path(cfg.data_dir or Path.home() / "Skynet") / "models"))

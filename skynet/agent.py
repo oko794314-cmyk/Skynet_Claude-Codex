@@ -18,7 +18,7 @@ from . import about, clock, catalog, config, dataset, health, llm, memory, modes
 from .tools import base
 
 # Importing the modules registers their tools.
-from .tools import appctl, browser, choice, daily, dayplan, ears, files, games, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, show, sysinfo, system, terminal, video, web, windows  # noqa: F401
+from .tools import alarm, appctl, browser, choice, daily, dayplan, ears, files, games, human, leads, media, messages, music, office, pc, plan as plan_tool, reminders, screen, show, sysinfo, system, terminal, video, web, windows  # noqa: F401
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -115,7 +115,7 @@ GROUPS: dict[str, set[str]] = {
               "disk_space", "largest_files", "download_file", "read_file", "write_file"},
     "mouse": {"click", "drag", "scroll", "type_here", "hover", "wait", "recall_place"},
     "system": {"system_info", "processes", "kill_process", "power", "network_info", "run_command", "clipboard", "lock_pc", "audio_devices"},
-    "reminders": {"set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
+    "reminders": {"alarm", "set_reminder", "list_reminders", "cancel_reminder", "notify", "note"},
     "protocols": {"save_protocol", "list_protocols"},
     "taste": {"my_taste", "my_games", "playlist"},
     "show": {"show_picture", "show_links"},
@@ -163,7 +163,7 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
                "вимкни комп", "вимкни пк", "перезавантаж", "сон", "сплячий", "інтернет", "wifi", "wi-fi", "вайфай", " ip",
                "пінг", "команд", "термінал", "powershell", "cmd", "буфер", "скопійован", "характеристик", "систем",
                "зависл", "гальмує", "лагає", "навантаж", "температур", "заблокуй", "навушник", "колонк", "динамік", "пристрій звуку", "вивід звуку", "виведення звуку"),
-    "reminders": ("нагада", "будильник", "таймер", "сповіщ", "нотатк", "запиши думку", "занотуй", "reminder"),
+    "reminders": ("нагада", "будильник", "розбуди", "прокину", "таймер", "сповіщ", "нотатк", "запиши думку", "занотуй", "reminder"),
     "protocols": ("протокол", "сценарі", "режим"),
     "taste": ("ігр", "стім", "steam", "музик", "пісн", "трек", "плейл", "мікс", "playlist", "відео", "ролик", "подивит", "подивлюс", "фільм", "серіал", "кіно", "пограт", "гру", "грати", "поїсти", "їсти", "вечер", "порад", "запропонуй", "щось", "нудно", "відпочи", "втомл", "куди піти"),
     "show": ("куди", "покажи", "де знаход", "де тут", "де саме", "кнопк", "натисн", "скрін", "скрин", "фото", "картин", "зображ", "посилан", "лінк", "ссил",

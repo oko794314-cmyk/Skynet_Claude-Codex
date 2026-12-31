@@ -345,7 +345,7 @@ def sends(name: str, args: dict[str, Any], always: bool) -> bool:
 
 # Tools whose own words are a full answer to a plain request: «гучність 40%», «відкрито: Telegram».
 FINAL = {"open_app", "close_app", "set_volume", "media_key", "set_brightness", "window", "open_url", "open_path", "open_settings", "lock_pc", "music",
-         "app_mode", "app_control", "app_settings", "set_reminder", "exit_fullscreen", "save_screenshot", "play_youtube", "play_film", "video_fullscreen", "video_seek"}
+         "app_mode", "app_control", "app_settings", "alarm", "set_reminder", "exit_fullscreen", "save_screenshot", "play_youtube", "play_film", "video_fullscreen", "video_seek"}
 # together with the action the person wants to be told something, or the task goes on after it
 MORE = re.compile(r"\?|\b(?:скажи|розкажи|поясни|порадь|що|як|чи|скільки|чому|де|потім|після|далі|якщо|коли|щоб|знайди|пошукай|напиши|набери|введи|надрукуй|натисни|клікни|"
                   r"перевір|прочитай|подивись|глянь|зроби так|запам\S*ятай|купи|замов|кожн\w*|весь|всі|усі)\b", re.I)
