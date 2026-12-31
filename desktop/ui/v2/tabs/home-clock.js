@@ -27,7 +27,7 @@ export function drawClock(box, face, seconds) {
       : face === 'words' ? '<span></span><b></b>' : `<span></span><b></b>${seconds ? '<small></small>' : ''}`;
   }
   const text = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  if (box.getAttribute('aria-label') !== text) box.setAttribute('aria-label', `${text}. Натисни, щоб змінити вигляд годинника`);
+  if (box.getAttribute('aria-label') !== text) box.setAttribute('aria-label', `${text}. Натисни, щоб відкрити будильники`);
   if (face === 'arrows') {
     const m = d.getMinutes() + d.getSeconds() / 60;
     $('.h', box).style.transform = `rotate(${(d.getHours() % 12 + m / 60) * 30}deg)`;

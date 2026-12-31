@@ -139,6 +139,7 @@ const queue = [];
 let shown = null, off = 0;
 /** {mood, title, sub, thumb, tone, alarm, ms (0: stays), actions: [{icon or label, main, run}]} */
 on('note', (n) => {
+  if (n.hold) { if (shown && shown.ms === 0 && !shown.kind) queue.unshift(shown); return put(n); } // the alarm clock waits for nobody
   if (S.open && !n.alarm) { hint(n); if (n.mood === 'glad') glad = Date.now() + 2500; return; }
   if (n.tag && n.tag === shown?.tag) return again(n); // «Качаю: 12%» after «Качаю: 11%» is the same card
   if (n.tag && n.tag === gone) return; // it has already folded once: the rest of the numbers do not bring it back
@@ -165,8 +166,10 @@ function put(n) {
   state(); mood(); layout();
   if (n.mood === 'glad' || n.drop) { ink.drop(0.5, 5.5); setTimeout(() => shown === n && ink.drop(0.5, 4), 900); }
   if (n.tag !== gone) gone = '';
-  if (n.ms !== 0) off = setTimeout(next, n.ms || 5000); else if (!n.ask && !n.list) linger(n);
+  if (n.ms !== 0) off = setTimeout(next, n.ms || 5000); else if (!n.ask && !n.list && !n.hold) linger(n);
 }
+/** It was answered elsewhere. */
+function drop(id) { const i = queue.findIndex((n) => n.id === id); if (i >= 0) queue.splice(i, 1); if (shown?.id === id) next(); }
 function next() {
   clearTimeout(off); const was = shown; shown = null; if (was?.tag) gone = was.tag; if (was?.mood === 'glad') glad = Date.now() + 1200;
   const n = queue.shift();
@@ -304,6 +307,7 @@ addEventListener('message', ({ data: m, source }) => {
   else if (m.type === 'skynet-choice') note({ mood: 'ask', title: m.question, sub: 'Обери тут, вікно можна не відкривати', list: m.options.slice(0, 5), ms: 0, tone: '#ff9b7a', pick: (text) => tell({ type: 'isle-say', text }), actions: [{ icon: 'x', name: 'Потім' }] });
   else if (m.type === 'skynet-shape') peek(m);
   else if (m.type === 'skynet-note') note({ ...m.note, actions: (m.note.actions || []).map((a, i) => ({ ...a, run: () => tell({ type: 'isle-press', id: m.note.id, i }) })) });
+  else if (m.type === 'skynet-note-off') drop(m.id);
   else if (m.type === 'skynet-demo') demo(m.what);
 });
 /** The main colour of the cover: the edge and the player take it. */

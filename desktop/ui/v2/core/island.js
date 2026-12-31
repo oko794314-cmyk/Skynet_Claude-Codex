@@ -56,9 +56,10 @@ function show(n) {
   const id = uid(); waiting.set(id, n); if (waiting.size > 20) waiting.delete(waiting.keys().next().value);
   const [title, sub] = n.sub ? [n.text, n.sub] : n.text.length > 44 && n.text.includes(': ') ? [n.text.slice(0, n.text.indexOf(': ')), n.text.slice(n.text.indexOf(': ') + 2)] : n.text.length > 60 ? ['Скайнет', n.text] : [n.text, ''];
   const acts = (n.actions || []).map((a, i) => (/^(Добре|Бачу)$/.test(a.label) ? { icon: 'check', name: a.label, main: true, i } : { label: a.label, i, main: n.actions.length === 1 || !!a.main }));
-  send({ type: 'skynet-note', note: { id, mood: MOOD[n.icon] || 'look', alarm: n.icon === 'timer', tone: TONE[n.icon] || '', title, sub, tag: n.keep && !acts.length ? `${n.icon}:${n.text.replace(/\d+/g, '#')}` : '', ms: n.keep ? 0 : n.ms || 6000, actions: acts } });
+  send({ type: 'skynet-note', note: { id, hold: !!n.hold, mood: MOOD[n.icon] || 'look', alarm: n.icon === 'timer', tone: TONE[n.icon] || '', title, sub, tag: n.keep && !acts.length ? `${n.icon}:${n.text.replace(/\d+/g, '#')}` : '', ms: n.keep ? 0 : n.ms || 6000, actions: acts } });
   return true;
 }
+on('unsay', (n) => { for (const [id, x] of waiting) if (x === n) { waiting.delete(id); send({ type: 'skynet-note-off', id }); } });
 function press({ id, i }) {
   const a = waiting.get(id)?.actions?.[i]; if (!a) return;
   waiting.delete(id);

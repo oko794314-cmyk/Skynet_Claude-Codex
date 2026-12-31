@@ -16,6 +16,7 @@ import { slice } from '../../ring.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
+import { beep } from '../core/timer.js';
 import { levels, evening } from '../core/sound.js';
 import { say as speak, delay, VOICES, attend } from '../core/voice.js';
 import { ears, ENGINES } from '../core/ears.js';
@@ -110,6 +111,8 @@ const VIEW = {
     ${row('Тепло екрана', 'Менше синього ввечері', range('data-level="warmth"', levels.get('warmth'), 0, 100, 1, '%'), 'нічне світло')}
     ${row('Щовечора', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<input class="field" type="time" data-a="eveningat" aria-label="О котрій" value="${evening.at}"><label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
+    ${row('Послухати сповіщення', '', btn('Послухати', 'volume-2', 'data-a="bell"'), 'звук сигнал')}
+    ${row('Будильник', 'Дзвонить гучно, і в тихі години теж', btn('Відкрити', 'alarm-clock', 'data-alarms'), 'прокинутись ранок дзвінок розбудити')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', CLICKS).replace('class="seg"', 'class="seg many" data-quiet-click'), 'клік кнопки звуки')}
     ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
     ${host.phone ? slot('wake') : ''}
@@ -376,6 +379,7 @@ export const settings = { mount(main) {
 
   const act = {
     classic: () => { location.href = '/ui/index.html'; },
+    bell: () => beep(),
     say: () => speak('Привіт! Я Скайнет. Так звучить мій голос.'),
     photo,
     addfolder: () => pickFolder((path) => attempt(async () => { const f = await api('/agent/folders'); await api('/agent/folders', 'PUT', { paths: [...f.folders.filter((x) => x.on).map((x) => x.path), path] }); }, 'folders')),

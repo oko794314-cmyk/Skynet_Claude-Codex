@@ -1,11 +1,17 @@
 // One timer for the whole app; it survives a restart because the end time is stored.
 import { store, emit, pad } from './lib.js';
+import { api, host } from './host.js';
 
 let s = store.get('timer', null); // {end, total, left (when paused)}
 let ctx;
 const save = () => { store.set('timer', s); emit('timer'); };
 
-export function beep() {
+/** The sound of a message: sounds/notify.wav. On a computer the core plays it, because a page nobody has clicked yet may not. */
+export async function beep() {
+  try { if (host.real && !host.phone && (await api('/alarms/chime', 'POST')).ok) return; } catch { /* then this page plays it */ }
+  try { await new Audio(new URL('../sounds/notify.wav', import.meta.url)).play(); } catch { plain(); }
+}
+function plain() {
   try {
     ctx ||= new AudioContext();
     [0, 0.22, 0.44].forEach((t, i) => {
