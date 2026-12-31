@@ -1,6 +1,6 @@
 [package]
 name = "stub"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2021"
 description = "Skynet-Setup.exe: початок файла, до якого дописано все інше"
 
