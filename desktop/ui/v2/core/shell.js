@@ -115,6 +115,8 @@ export function say(n) {
   if (!n.keep) noticeAt = setTimeout(() => { notice = null; drawIsle(); }, n.ms || 7000);
   drawIsle();
 }
+/** Takes back a message that was answered elsewhere. */
+export function unsay(n) { emit('unsay', n); if (notice === n) endNotice(); }
 /** What the island shows while a tab is in a special state; ordinary messages still come over it. */
 export function pin(n) { pinned = n; shown = ''; emit('pin', n); drawIsle(); }
 /** What the agent is doing right now, seen on every tab:

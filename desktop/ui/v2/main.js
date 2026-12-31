@@ -32,6 +32,7 @@ import { memory, showonce } from './tabs/sky.js';
 import { account } from './tabs/me.js';
 import { settings } from './tabs/settings.js';
 import { startLock } from './core/lock.js';
+import { startAlarms } from './core/alarm.js';
 
 const TABS = { home, chat, notes, flows, plugins, morning, history, week, apps: appsTab, modes: modesTab, tidy, music: musicTab, capsule, memory, showonce, settings, account };
 
@@ -43,6 +44,6 @@ startFx();
 startControls();
 const first = pref('start') === 'last' ? store.get('tab', 'home') : pref('start');
 openTab(TABS[first] ? first : 'home');
-if (!host.phone) { startIsland(); startPet(); startSnow(); }
+if (!host.phone) { startIsland(); startPet(); startSnow(); startAlarms(); }
 welcome();
 if (!host.phone) startLock(); // the phone has its own, by finger

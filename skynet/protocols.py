@@ -172,6 +172,16 @@ def _everyday(t: str) -> list[tuple[str, dict[str, Any]]] | None:
         from .tools.files import SHORTCUTS
 
         return [("open_path", {"path": m[1]})] if m[1] in SHORTCUTS else None
+    m = re.fullmatch(r"(?:(?:постав|заведи|увімкни|включи)(?: мені)? будильник|розбуди(?: мене)?)(?: на| о| об)? (\d{1,2})(?:[:. ](\d{2}))?"
+                     r"(?: ?(?:ранку|годин[іу]))?(?: (щодня|(?:в|у|по) будн\w+|(?:в|у|на|по) вихідн\w+))?", t)
+    if m and int(m[1]) < 24 and int(m[2] or 0) < 60:
+        days = "" if not m[3] else "щодня" if m[3] == "щодня" else "будні" if "будн" in m[3] else "вихідні"
+        return [("alarm", {"action": "set", "time": f"{int(m[1]):02}:{m[2] or '00'}", **({"days": days} if days else {})})]
+    m = re.fullmatch(r"(?:вимкни|прибери|скасуй|виключи) (?:(?:всі|усі) будильники|будильник(?: на (\d{1,2})[:. ](\d{2}))?)", t)
+    if m:
+        return [("alarm", {"action": "off", **({"time": f"{int(m[1]):02}:{m[2]}"} if m[1] else {})})]
+    if re.fullmatch(r"(?:покажи |які )(?:мої |в мене |у мене )?будильники", t):
+        return [("alarm", {"action": "list"})]
     m = re.fullmatch(rf"(?:постав |запусти |увімкни |включи |засічи )?таймер (?:на )?{SPAN}", t)
     if m:
         return _remind("Таймер", m[1], m[2])
