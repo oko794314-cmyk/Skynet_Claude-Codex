@@ -207,7 +207,7 @@ const talkTo = (state) => {
 const toggle = () => { if (talk.on) { stop(); endTalk(); } else converse(); };
 on('talk-key', toggle);
 /** «Скайнет, прокидайся»: the talk begins, with what was said after the phrase as the first request. */
-on('talk-wake', (first) => { if (talk.on) return; playSound('pop'); openTab('chat'); converse(first.split(' ').length > 1 ? first : ''); });
+on('talk-wake', ({ text: first, command }) => { if (talk.on) return; if (command) { playSound('pop'); if (!live) return send(first); } playSound('pop'); openTab('chat'); converse(first.split(' ').length > 1 ? first : ''); });
 /** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
 const hear = (loud) => new Promise((res) => {
   let broke = false;

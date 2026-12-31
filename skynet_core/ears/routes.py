@@ -20,6 +20,7 @@ from .library import clock
 from .media import SOUND, VIDEO, is_link
 from .mine import NEED
 from .notes import plain
+from .phrases import plain as command
 from .phrases import verdict
 
 log = logging.getLogger(__name__)
@@ -114,8 +115,8 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
     @r.websocket("/mic")
     async def mic(ws: WebSocket) -> None:
         """The window's microphone. In: {"token"}, then Int16 PCM 16 kHz mono, then {"type": "end"}.
-        Out: {"type": "words", "text", "final"} while the person speaks, then {"type": "end"}; or {"type": "error"}."""
-        await _line(ws, lambda put: ears.mic(lambda: put({"type": "stranger", "message": STRANGE})), lambda text, final: {"type": "words", "text": text, "final": final})
+        Out: {"type": "words", "text", "final", "command"} while the person speaks, then {"type": "end"}; or {"type": "error"}."""
+        await _line(ws, lambda put: ears.mic(lambda: put({"type": "stranger", "message": STRANGE})), lambda text, final: {"type": "words", "text": text, "final": final, "command": final and bool(command(text))})
 
     @r.websocket("/yes")
     async def yes(ws: WebSocket) -> None:
@@ -127,6 +128,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
         """Out: {"type": "learn", "what": "got" | "short" | "other" | "done", "have", "need"}."""
         def news(what: str, have: int) -> dict[str, Any]:
             if what == "done":
+                ears.watch_for_phrase()
                 ears._tell()
             return {"type": "learn", "what": what, "have": have, "need": NEED}
 
