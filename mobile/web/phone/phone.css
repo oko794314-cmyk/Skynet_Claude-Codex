@@ -71,7 +71,7 @@ html.phone,html.phone body{overscroll-behavior:none;user-select:none;-webkit-use
   .phone .page.settings .set:has(.ctl>.sw:only-child){flex-wrap:nowrap}.phone .set .seg button{padding:0 11px;font-size:14px}.phone .set .seg{overflow-x:auto;scrollbar-width:none}
   .phone .me-page .swing{zoom:.74}.phone .me-page .lanyard{gap:10px}
 }
-.phone.keys #bar{display:none}.phone.keys #main,.phone.keys #main.t-chat{padding-bottom:8px}
+.phone.ph-keys #bar{display:none}.phone.ph-keys #main,.phone.ph-keys #main.t-chat{padding-bottom:8px}
 
 .df{max-width:520px;display:grid;gap:14px;justify-items:stretch}
 .df .sw i{height:auto;border-radius:14px;overflow:visible}/* .df is also the name of a bar on the computer */
@@ -150,7 +150,7 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .pc-live .pc-pic span{padding:0 20px;font-size:14px;color:var(--soft)}.pc-live .pc-pic span:empty{display:none}.pc-live img:not([hidden])+span{align-self:end;margin-bottom:12px;padding:5px 12px;border-radius:13px;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.878)}
 .pc-live .pc-pic{border-radius:0;border-width:1px 0}.pc-live{margin-left:-16px;margin-right:-16px}.pc-live .pc-pic small{left:12px;right:auto;top:10px;bottom:auto;padding:6px 13px;border-radius:16px;font-size:13px;font-weight:700;background:#e5654c;opacity:0;transition:opacity .3s}.pc-live .pc-pic small i{background:#fff}.pc-live.on .pc-pic small{opacity:1}.pc-live .pc-pic>.ic{place-self:end;margin:0 10px 10px 0;padding:9px;width:38px;height:38px;border-radius:19px;color:#fff;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.8)}.pc-live:not(.on) .pc-pic img{opacity:.5}.pc-live .pc-pic img{transition:opacity .3s}
 .pc-live>.round{position:absolute;right:4px;top:4px;width:44px;height:44px;color:#fff}.pc-live>.round .ic{position:relative}.pc-live>.round::before{content:"";position:absolute;inset:5px;border-radius:50%;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.8)}
-.phone.keys .pc-live{width:46%;margin-left:auto;margin-right:auto}.phone.keys .pc-live .pc-pic{min-height:0}
+.phone.ph-keys .pc-live{width:46%;margin-left:auto;margin-right:auto}.phone.ph-keys .pc-live .pc-pic{min-height:0}
 .pcs:has(.pc-live:not([hidden])) .pc-hello .mascot{width:92px}.pcs:has(.pc-live:not([hidden])) .pc-hello h2{font-size:19px}
 /* a tall phone turns the wide screen on its side */
 .pc-big.side>div{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;translate:-50% -50%;rotate:90deg}.pc-big.side img{width:auto;height:auto;max-width:100%;max-height:100%}.pc-big.side.near img{width:200%;max-width:none;height:auto;max-height:none}.pc-big.side .round{top:auto;bottom:calc(var(--safe-low) + 12px);rotate:90deg}
@@ -184,7 +184,7 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .caps{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;overflow:auto}.caps button:nth-child(n+5):nth-child(-n+7){flex-basis:28%}.caps button{flex:1 1 21%;min-height:50px;padding:0 10px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:7px}
 .pc-hand.sound{justify-content:center;gap:26px}.play{display:flex;align-items:center;justify-content:center;gap:20px}.play button{width:66px;height:66px;border-radius:50%;display:grid;place-items:center}.play .main{width:92px;height:92px}
 .loud{display:grid;grid-template-columns:1fr 62px 1fr;gap:10px}.loud button{min-height:62px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px}
-.phone.keys .pc-tools{display:none}.phone.keys .pc-hand .pair button{min-height:46px}
+.phone.ph-keys .pc-tools{display:none}.phone.ph-keys .pc-hand .pair button{min-height:46px}
 /* the large picture with a rail: the pointer goes where the finger touches */
 .pc-big.railed>div{padding:0}.pc-big .lens img{width:100%}.pc-big.steer>div{touch-action:none;overflow:hidden}
 .pc-big nav{position:absolute;display:flex;gap:12px;align-items:stretch;padding:12px;background:linear-gradient(180deg,hsl(calc(var(--h) - 3) calc(16.2% * var(--sat)) 14.5%),hsl(calc(var(--h) - 6) calc(18.2% * var(--sat)) 8.6%));border:1px solid var(--line)}

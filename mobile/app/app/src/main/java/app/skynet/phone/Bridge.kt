@@ -113,6 +113,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "copy" -> { copy(m.getString("text")); call.ok() }
             "save" -> call.later { save(m.getString("name"), m.optString("type"), Base64.decode(m.getString("data"), Base64.DEFAULT)); null }
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
+            "notify.allow" -> if (Notice.allowed(home) || !m.optBoolean("ask") || Build.VERSION.SDK_INT < 33) call.ok(Notice.allowed(home)) else home.allow(Manifest.permission.POST_NOTIFICATIONS) { call.ok(it) }
             "update.look" -> call.later { Updates.watch(home); Updates.newest(home, net) }
             "update.early" -> { if (m.has("on")) Updates.early(home, m.getBoolean("on")); call.ok(Updates.early(home)) }
             "update.get" -> call.later { fetch(m.getJSONArray("urls").let { a -> List(a.length()) { a.getString(it) } }, m.optLong("size"), m.getString("sum"), call::part); Updates.tell(home, m.getString("version")); home.packageManager.canRequestPackageInstalls() }

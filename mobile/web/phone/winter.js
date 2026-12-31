@@ -67,7 +67,7 @@ export function startWinter() {
   on('tab', (id) => { tab = id; apply(); });
   on('prefs', (k) => { if (['*', 'snow', 'snowAmount', 'motion'].includes(k)) apply(); });
   document.addEventListener('visibilitychange', apply);
-  new MutationObserver(() => { const now = html.classList.contains('keys'); if (now !== keys) { keys = now; apply(); } }).observe(html, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => { const now = html.classList.contains('ph-keys'); if (now !== keys) { keys = now; apply(); } }).observe(html, { attributes: true, attributeFilter: ['class'] });
   addEventListener('scroll', along, { capture: true, passive: true });
   const brush = (p) => { if (show && tab === 'home' && !box.hidden) show.cursor(p.clientX, p.clientY); };
   addEventListener('pointermove', brush, { passive: true });

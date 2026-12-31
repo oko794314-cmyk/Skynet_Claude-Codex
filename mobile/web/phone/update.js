@@ -7,7 +7,7 @@ import { data, saveData } from './keep.js';
 import { native } from './native.js';
 import { notice } from './notice.js';
 
-const OFTEN = 6 * 36e5, SOON = 6e5;
+const OFTEN = 6e5, SOON = 6e4;
 export const update = { version: '', next: null, part: null, ready: false, allowed: true, at: 0 };
 
 /* what this phone remembers about its versions; on purpose not in the synchronised store: the computer has versions of its own */
@@ -100,11 +100,19 @@ function redraw(b) {
   b.replaceChildren(...now.childNodes);
 }
 
-/** Looks for a new version when the app is opened, not more often than four times a day. */
+/** Android 13 and newer shows nothing from an app the person has not allowed. Asked once, in words, before Android's own window. */
+async function mayTell() {
+  if (kept().asked || await native('notify.allow')) return;
+  for (let quiet = 0; quiet < 10; await new Promise((r) => setTimeout(r, 500))) quiet = document.hidden || !$('#boot')?.hidden || $('dialog[open],.welcome,.hey') ? 0 : quiet + 1;
+  await keep({ asked: true });
+  notice({ id: 'tell', kind: 'ask', title: 'Сповіщати про нові версії?', text: 'Напишу, щойно вийде оновлення, навіть коли Скайнет закритий', tab: '', action: ['Так', () => native('notify.allow', { ask: true }).catch((e) => toast(e.message))] });
+}
+
+/** Looks for a new version when the app is opened and while it stays open, once in ten minutes. */
 export function watchUpdates() {
   const look = () => { if (!document.hidden && Date.now() - update.at > OFTEN) { update.at = Date.now(); check().catch(() => { update.at = Date.now() - OFTEN + SOON; }); } };
-  look(); document.addEventListener('visibilitychange', look);
-  greet().catch((e) => console.warn(e.message));
+  look(); document.addEventListener('visibilitychange', look); setInterval(look, 6e4);
+  greet().then(mayTell).catch((e) => console.warn(e.message));
   document.addEventListener('click', (e) => {
     const what = e.target.closest('[data-up]')?.dataset.up;
     if (what === 'go') offer();

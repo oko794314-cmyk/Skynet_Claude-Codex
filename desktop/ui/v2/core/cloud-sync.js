@@ -16,6 +16,7 @@ const SETTINGS = ['profile', 'home', 'prefs', 'scene', 'persona', 'modes', 'like
   .filter((k) => !host.phone || !['home', 'prefs', 'modes', 'candle'].includes(k)); // the phone's Home and sizes are its own
 const LISTS = { chat: 'chats', note: 'notes', capsule: 'capsules' };
 const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these live in the core; the event tells the tabs to read them again
+const SOON = 500; // ms of quiet after a change before it goes to the account
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit
 export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, tasks: 0, flows: 0, facts: 0, skipped: 0, big: 0, unfit: 0 };
 
@@ -94,7 +95,7 @@ export function forget(kind, lid) {
     alive.delete(k);
   }
   keep();
-  clearTimeout(timer); timer = setTimeout(syncNow, 1500);
+  clearTimeout(timer); timer = setTimeout(syncNow, SOON);
 }
 
 /* ---------- what came from the account ---------- */
@@ -274,7 +275,7 @@ export async function syncNow() {
   if (!me || !store.onwrite) return; // signed out, or the window is about to reload with other data
   cloud.off = me.plan?.active && me.plan.title === 'Про';
   if (cloud.off) { cloud.error = ''; emit('synced'); return; }
-  if (cloud.busy) { timer = setTimeout(syncNow, 1000); return; }
+  if (cloud.busy) { timer = setTimeout(syncNow, 300); return; }
   cloud.busy = true;
   let again = 0;
   try {
@@ -309,7 +310,7 @@ export async function syncNow() {
     const now = here(), n = (kind) => [...now.keys()].filter((k) => k.startsWith(kind) && !(k in M.skip)).length;
     Object.assign(cloud, { at: Date.now(), error: '', chats: n('chat/'), notes: n('note/'), tasks: n('task/'), flows: n('scenario/'), facts: n('fact/'), unfit: Object.keys(M.unfit).length, skipped: Object.keys(M.skip).filter((k) => now.has(k) && !k.startsWith('setting/')).length });
     keep();
-  } catch (e) { cloud.error = e.message; again = 20000; }
+  } catch (e) { cloud.error = e.message; again = 8000; }
   cloud.busy = false;
   if (again && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, again); }
   emit('synced');
@@ -318,8 +319,8 @@ export async function syncNow() {
 export function takeAll() { if (M) { M.skip = {}; keep(); syncNow(); } }
 
 const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
-on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
-for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
+on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, SOON); } });
+for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, SOON); } });
 setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
 on('session', () => { if (session.signed && session.moved) carry = true; if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });

@@ -75,7 +75,28 @@ await page.evaluate(()=>document.querySelector('.hey')?.remove());await look();a
 ok('a strange file is not taken',await page.evaluate(async()=>{const {read}=await import('/phone/update.js');return read('{"version":"1.0.1","apk":{"urls":["x"],"sha256":"no"}}')===null&&read('<html>')===null&&read('{"version":"1.0.1","exe":{}}')===null}));
 phone.version='1.0.1';await page.reload();ok('greets after the update',await until(()=>text('.up-hi').then(t=>/1\.0\.1/.test(t)&&/Швидший вхід/.test(t))));await wait(900);await shot('e-hello');
 await page.click('.up-hi .btn');await page.reload();await wait(2500);ok('greets once',!await page.$('.up-hi'));ok('up to date: no button',!await page.$('.up'));
-await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');{ // while an update downloads only the number changes
+await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');{ // the keyboard: Android marks the page with a class and makes it lower; everything has to stay in sight
+  const mark = require('fs').readFileSync(path.join(P.ROOT, 'mobile/app/app/src/main/java/app/skynet/phone/MainActivity.kt'), 'utf8').match(/classList\.toggle\('([\w-]+)',\$keyboard/)[1], size = page.viewportSize(), narrow = [];
+  await page.evaluate((c) => document.documentElement.classList.add(c), mark); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.58) });
+  for (const t of ['home', 'chat', 'pc', 'morning', 'notes', 'defense', 'settings', 'account']) { await tab(t); await wait(250); if (await page.evaluate(() => document.querySelector('#main').getBoundingClientRect().width < innerWidth - 2)) narrow.push(t); }
+  ok('the keyboard hides no page', !narrow.length, narrow.join());
+  await tab('chat'); await page.click('.pi-ghost'); await wait(700); await shot('k-chat');
+  ok('the field of the chat is over the keyboard', await page.evaluate(() => { const r = document.querySelector('.pi textarea').getBoundingClientRect(); return document.activeElement.matches('.pi textarea') && r.width > 300 && r.top > 0 && r.bottom < innerHeight; }));
+  await page.evaluate((c) => { document.activeElement.blur(); document.documentElement.classList.remove(c); }, mark); await page.setViewportSize(size); await wait(300);
+}
+{ // the exchange with the account: what came is on the screen at once, what was made here is there at once
+  const took = await page.evaluate(async () => {
+    const { store } = await import('/core/lib.js'), api = globalThis.skynetPhone.api, till = async (f) => { const t = performance.now(); while (performance.now() - t < 9000) { if (await f()) return Math.round(performance.now() - t); await new Promise((r) => setTimeout(r, 40)); } return 9999; };
+    const note = (id) => ({ id, tab: 'T', title: 'Card', items: [] });
+    await api('/account/v1/sync', 'POST', { items: [{ kind: 'note', id: 'fromafar', data: note('fromafar'), base: 0, updated: Date.now() / 1000 }] });
+    const came = await till(() => store.get('notes', []).some((n) => n.id === 'fromafar'));
+    store.set('notes', [note('made1here'), ...store.get('notes', [])]);
+    const went = await till(async () => { let since = 0; for (;;) { const p = await api(`/account/v1/sync?since=${since}`); if (p.items.some((x) => x.id === 'made1here')) return true; if (!p.more) return false; since = p.rev; } });
+    return { came, went };
+  });
+  ok('the exchange takes about a second', took.came < 1500 && took.went < 2000, JSON.stringify(took)); console.log('   exchange, ms:', JSON.stringify(took));
+}
+{ // while an update downloads only the number changes
   let next, go; phone.slow = async (part) => { next = part; await new Promise((y) => { go = y; }); };
   const was = phone.release;
   phone.release = JSON.stringify({ version: '1.0.8', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
