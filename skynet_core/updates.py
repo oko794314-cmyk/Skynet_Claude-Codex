@@ -27,6 +27,10 @@ from .reminders import windows_toast
 SITE = "https://oko794314-cmyk.github.io/skynet-releases/"
 ASSET = "Skynet-Setup.exe"
 LATEST = SITE + "update.json"
+# For those who asked to get a new version before everyone: it is tried out here, then copied to update.json.
+EARLY = SITE + "early.json"
+# Where a file may lie: the site itself (small), or a release of the same repository (no limit on downloads).
+PLACES = (SITE, "https://github.com/oko794314-cmyk/skynet-releases/releases/download/")
 
 
 def number(tag: str) -> tuple[int, ...]:
@@ -43,7 +47,7 @@ def read(manifest: Any) -> dict[str, Any] | None:
         notes = str(manifest.get("notes") or "").strip()[:3000]
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
-    ours = urls and all(u.startswith(SITE) and ".." not in u and "%" not in u for u in urls)
+    ours = urls and all(u.startswith(PLACES) and ".." not in u and "%" not in u for u in urls)
     if not ours or not re.fullmatch(r"[0-9a-f]{64}", digest) or number(tag) <= (0, 0, 0):
         return None
     return {"version": ".".join(map(str, number(tag))), "urls": urls, "sha256": digest, "size": size, "notes": notes}
@@ -64,6 +68,15 @@ class Updates:
         self._job: asyncio.Task[None] | None = None
         self._wanted = False  # the person pressed: install as soon as the file is here
 
+    def early(self) -> bool:
+        return bool(self.folder and (self.folder / "early").exists())
+
+    async def set_early(self, on: bool) -> dict[str, Any]:
+        if self.folder:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / "early").touch() if on else (self.folder / "early").unlink(missing_ok=True)
+        return await self.look(fresh=True)
+
     def client(self) -> httpx.AsyncClient:
         return self._client or httpx.AsyncClient(follow_redirects=True, timeout=30, headers={"user-agent": "Skynet-updates"})
 
@@ -71,10 +84,13 @@ class Updates:
         if fresh or time.monotonic() - self.looked > 3600 or not self.looked:
             client = self.client()
             try:
-                r = await client.get(LATEST, headers={"cache-control": "no-cache"})
-                if r.status_code not in (200, 404):  # 404: nothing newer has ever been published
-                    r.raise_for_status()
-                self.found = read(r.json()) if r.status_code == 200 else None
+                seen = []
+                for feed in (LATEST, EARLY) if self.early() else (LATEST,):
+                    r = await client.get(feed, headers={"cache-control": "no-cache"})
+                    if r.status_code not in (200, 404):  # 404: nothing newer has ever been published
+                        r.raise_for_status()
+                    seen.append(read(r.json()) if r.status_code == 200 else None)
+                self.found = max(filter(None, seen), key=lambda m: number(m["version"]), default=None)
                 self.looked, self.error = time.monotonic(), ""
                 self._fetch_by_itself()
             except (httpx.HTTPError, ValueError):
@@ -99,7 +115,7 @@ class Updates:
 
     def state(self) -> dict[str, Any]:
         new = self.found if self.found and number(self.found["version"]) > number(__version__) else None
-        return {"version": __version__, "latest": new["version"] if new else "", "size": new["size"] if new else 0, "notes": new.get("notes", "") if new else "",
+        return {"early": self.early(), "version": __version__, "latest": new["version"] if new else "", "size": new["size"] if new else 0, "notes": new.get("notes", "") if new else "",
                 "stage": self.stage, "percent": self.percent, "error": self.error, "can_install": installed() is not None}
 
     def _here(self, path: Path) -> bool:
@@ -174,6 +190,10 @@ def add(app: FastAPI, folder: Path) -> None:
     @app.get("/update")
     async def look(fresh: bool = False) -> dict[str, Any]:
         return await updates.look(fresh)
+
+    @app.post("/update/early")
+    async def early(body: dict[str, Any]) -> dict[str, Any]:
+        return await updates.set_early(bool(body.get("on")))
 
     @app.post("/update/install")
     async def install() -> dict[str, Any]:
