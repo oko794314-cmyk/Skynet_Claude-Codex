@@ -7,7 +7,7 @@ import { again, addDevice, EVENT } from '../tabs/cloud.js';
 import { native } from './native.js';
 import { secret, saveSecret } from './keep.js';
 import { sha } from './seal.js';
-import { pull, pullHtml } from '../core/pull.js';
+import { itsYou } from '../core/pull.js';
 import { readCode, join, joined, back } from './account.js';
 
 const KIND = { pc: 'monitor', laptop: 'laptop', phone: 'smartphone', web: 'globe' };
@@ -51,21 +51,19 @@ export function guardApp() {
 asking.with = (r) => {
   let busy = false;
   native('buzz').catch(() => {});
-  return sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Хтось входить у твій акаунт', (b, close) => {
+  return sheet('Це ти входиш?', (b, close) => {
     b.closest('dialog').classList.add('df-ask');
-    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div>${pullHtml(r.choices)}
-      <p class="err" role="alert"></p><button type="button" class="df-no" data-no>Це не я</button>`;
+    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div><div data-its></div>
+      <p class="err" role="alert"></p>`;
     const send = async (ok, number) => {
       if (busy) return; busy = true;
       try {
-        if (ok && !await itsMe(`Впустити «${r.device}»`)) return back();
         const a = await decide(r.id, ok, number);
         close(); native('buzz', { short: true }).catch(() => {});
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустив. Якщо це був чужий, зміни пароль в Акаунті');
       } catch (e) { $('.err', b).textContent = e.message; back(); } finally { busy = false; }
     };
-    const back = pull(b, (number) => send(true, number));
-    $('[data-no]', b).onclick = () => send(false);
+    const back = itsYou($('[data-its]', b), r.choices, { yes: () => itsMe(`Впустити «${r.device}»`), no: () => send(false), done: (number) => send(true, number) });
   });
 };
 
@@ -82,7 +80,7 @@ export const defense = { mount(main) {
     <span class="or">або акаунт уже є на комп’ютері</span>
     <button type="button" class="btn" data-df="scan">${icon('camera', 20)}Сканувати QR з комп’ютера</button><button type="button" class="btn" data-df="type">${icon('keyboard', 18)}Ввести код</button>
     <p class="muted df-note">QR показує Скайнет на комп’ютері: Акаунт, Додати пристрій.</p>`;
-  const waitingFor = () => `<div class="df-wait"><p>На комп’ютері потягни щит на це число</p><b class="df-big">${+held.number}</b><p class="muted">Так видно, що це справді твій телефон.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
+  const waitingFor = () => `<div class="df-wait"><p>На комп’ютері натисни «Так, це я» і вибери це число</p><b class="df-big">${+held.number}</b><p class="muted">Так видно, що це справді твій телефон.</p><span class="typing"><i></i><i></i><i></i>Чекаю на «так»</span><button type="button" class="btn" data-df="cancel">Скасувати</button></div>`;
   const lost = () => `<div class="box df-lost"><b>${icon('triangle-alert', 19)}Акаунт не відповідає</b><p class="muted">${esc(session.problem)}. Якщо Скайнет на комп’ютері запускали заново, його адреса змінилась: натисни там «Додати пристрій» і наведи камеру на новий QR.</p>${btn('Сканувати новий QR', 'camera', 'data-df="scan"')}</div>`;
   const when = (at) => { const d = new Date(at * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5), t = d.toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' }); return days < 1 ? `сьогодні о ${t}` : days < 2 ? `учора о ${t}` : d.toLocaleDateString('uk', { day: 'numeric', month: 'long' }); };
   const BAD = ['denied', 'bad_code'];

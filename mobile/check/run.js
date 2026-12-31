@@ -66,11 +66,11 @@ function model() {
     const all = await pc('me', null, me.token), oleh = all.devices.find((d) => /Олега/.test(d.name));
     ok('three devices now', all.devices.length === 3, all.devices);
     await pc(`devices/${oleh.id}/remove`, { password: 'довга-фраза-для-входу' }, me.token);
-    k = await login(); await page.waitForSelector('dialog.df-ask', { timeout: 15000 }); await page.click('.df-no');
+    k = await login(); await page.waitForSelector('dialog.df-ask', { timeout: 15000 }); await wait(400); await shot('4-is-it-you'); await page.click('[data-no]');
     ok('«Це не я» refuses', await until(async () => (await pc('wait', { id: k.id, secret: k.secret })).status === 'denied'));
     await until(async () => !await page.$('dialog.df-ask'));
     k = await login(); await page.waitForSelector('dialog.df-ask', { timeout: 15000 }); await wait(400);
-    await pullTo(page, await page.getAttribute(`.pull-to button:not([data-n="${k.number}"])`, 'data-n'));
+    await page.click('[data-yes]'); await page.waitForSelector('.pull-puck'); await pullTo(page, await page.getAttribute(`.pull-to button:not([data-n="${k.number}"])`, 'data-n'));
     ok('a wrong number refuses', await until(async () => (await pc('wait', { id: k.id, secret: k.secret })).status === 'denied'));
 
     console.log('the lock');

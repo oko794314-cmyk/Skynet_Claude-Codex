@@ -50,9 +50,15 @@ function edit(a) {
       const d = e.target.closest('[data-day]'); if (d) { d.setAttribute('aria-pressed', d.getAttribute('aria-pressed') !== 'true'); tell(); }
       if (e.target.closest('.al-drop')) quietly(drop(a.id).then(() => { close(); toast('Будильник прибрано', { label: 'Повернути', run: () => quietly(put(a)) }); }));
     };
-    f.onsubmit = (e) => { e.preventDefault(); quietly(put({ id: a?.id, time: f.time.value, days: days(), title: f.title.value }).then((x) => { close(); said(x); })); };
+    f.onsubmit = (e) => { e.preventDefault(); quietly(put({ id: a?.id, time: f.time.value, days: days(), title: f.title.value }).then((x) => { close(); said(x); if (x?.on && !alarm.full) overLock(); })); };
   });
 }
+
+/** Android 14 and newer give this only in the settings. Without it the alarm rings, but the big screen with the answers does not open. */
+const overLock = () => sheet('Ще один дозвіл', (b, close) => {
+  b.innerHTML = `<p class="muted">Щоб будильник відкривався на заблокованому екрані, увімкни перемикач Скайнету.</p>${btn('Увімкнути', 'smartphone', 'data-al="full"', true)}`;
+  b.onclick = (e) => { if (e.target.closest('[data-al]')) { close(); native('alarm.full').catch(() => {}); } };
+});
 
 /** All alarms: a press on the hour changes it, the switch turns it on and off. */
 export async function openAlarms() {

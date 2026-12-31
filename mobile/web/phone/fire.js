@@ -65,7 +65,7 @@ export function connect(url, cfg, box, save) {
   const AUTH = test ? `${test}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
   const TOKEN = test ? `${test}/securetoken.googleapis.com/v1/token` : 'https://securetoken.googleapis.com/v1/token';
   const base = new URL(cfg.databaseURL), tokens = new Map(), waiting = new Map(), choices = new Map();
-  let offset = 0, live = null, liveAt = 0, askedAt = 0, seenAt = 0, streaming = false, line = null, invite = null, pushing = Promise.resolve(), judging = null, sealed = null;
+  let offset = 0, live = null, liveAt = 0, askedAt = 0, seenAt = 0, streaming = false, line = null, invite = null, knocks = [], pushing = Promise.resolve(), judging = null, sealed = null;
   const mailed = new Set(); // accounts a letter for a lost device was sent to
   const now = () => Date.now() / 1000 + offset;
 
@@ -419,7 +419,7 @@ export function connect(url, cfg, box, save) {
   }
 
   /* ---------- the line to the base: changes come by themselves over one open connection ---------- */
-  function quiet() { line?.abort(); line = null; live = null; liveAt = 0; streaming = false; invite = null; seenAt = 0; choices.clear(); }
+  function quiet() { line?.abort(); line = null; live = null; liveAt = 0; streaming = false; invite = null; knocks = []; seenAt = 0; choices.clear(); }
   async function listen() {
     const mineLine = (line = new AbortController()); let rest = 2000;
     while (!mineLine.signal.aborted && Date.now() - askedAt < LISTEN * 1000) {
@@ -485,8 +485,9 @@ export function connect(url, cfg, box, save) {
     if (live?.ask) found.push(['login', live.ask, live.ask.id]);
     if (invite && !invite.answered) {
       if (!invite.claim && now() < invite.until) { const mineInvite = invite, c = await db('GET', `invites/${invite.name}/claim`, st); mineInvite.claim ||= c; }
-      if (invite?.claim) found.push(['invite', invite.claim, invite.name.slice(0, 16)]);
     }
+    knocks = knocks.filter((k) => !k.answered && k.claim.at / 1000 + LOGIN > now());
+    for (const one of [...knocks, invite]) if (one?.claim && !one.answered) found.push(['invite', one.claim, one.name.slice(0, 16)]);
     for (const [why_, a, id] of found) {
       try {
         const got = await boxOpen((await secretOf()).box, a.box), [name, kind] = cleanDevice(got);
@@ -525,7 +526,8 @@ export function connect(url, cfg, box, save) {
     const said = { ...(no ? { no } : {}), ...(value ? { box: await boxSeal(a.pub, value) } : {}) };
     if (a.why === 'login') return mine('PATCH', '', { ...put, 'live/ask': null, answer: { id: a.id, ...said } });
     if (Object.keys(put).length) await mine('PATCH', '', put);
-    await db('PUT', `invites/${invite.name}/answer`, st, said); invite.answered = true;
+    const one = [...knocks, invite].find((i) => i?.name.slice(0, 16) === a.id);
+    await db('PUT', `invites/${one.name}/answer`, st, said); one.answered = true;
   }
   async function decide(id, ok, number) {
     await look();
@@ -549,7 +551,14 @@ export function connect(url, cfg, box, save) {
     const nice = `${code.slice(0, 4)}-${code.slice(4)}`;
     return { id: name.slice(0, 16), code: nice, ttl: INVITE, url: `${url}/d#${nice}` };
   }
-  async function burn() { if (invite) await db('DELETE', `invites/${invite.name}`, st).catch((e) => { if (!(e instanceof Denied)) throw e; }); invite = null; }
+  /** The code works no more. A device that has shown it already keeps waiting: closing the QR must not take the question away. */
+  async function burn() {
+    const one = invite; invite = null;
+    if (!one || one.answered) return;
+    one.claim ||= await db('GET', `invites/${one.name}/claim`, st);
+    if (one.claim) { knocks.push(one); return; }
+    await db('DELETE', `invites/${one.name}`, st).catch((e) => { if (!(e instanceof Denied)) throw e; });
+  }
 
   /* ---------- synced data ---------- */
   async function pull(since) {
@@ -651,7 +660,7 @@ export function connect(url, cfg, box, save) {
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
-    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
+    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
     'GET plans': plans, 'POST tariff': (b) => setTariff(String(b.plan || '')), 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
