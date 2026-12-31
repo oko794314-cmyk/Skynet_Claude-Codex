@@ -1,6 +1,8 @@
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const EN = document.documentElement.lang === 'en', t = (uk, en) => (EN ? en : uk);
 const ROOT = new URL('./', import.meta.url).href; // the English page lives one folder down
+// Копія сайту на безкоштовному *.pages.dev тримає лише сторінки; великі файли й ключ беруться з GitHub.
+const FILES = location.hostname.endsWith('.pages.dev') ? 'https://oko794314-cmyk.github.io/skynet-releases/' : ROOT;
 const press = (list, b) => list.forEach((x) => x.setAttribute('aria-pressed', x === b));
 const bg = (el, name) => { el.style.backgroundImage = `url(${ROOT}app/scenes/${name}.svg)`; };
 $$('[data-bg]:not([data-bg=dyuny])').forEach((el) => bg(el, el.dataset.bg));
@@ -148,7 +150,7 @@ async function save(name) {
   let got = 0;
   try {
     for (const part of parts) {
-      const r = await fetch(`${ROOT}dl/${part}`);
+      const r = await fetch(`${FILES}dl/${part}`);
       if (!r.ok) throw new Error(r.status);
       const reader = r.body.getReader(), bits = [];
       for (;;) {
@@ -180,7 +182,7 @@ addEventListener('click', (e) => {
 });
 // the key appears on the site at the release moment; until then there is nothing that could open the files
 async function unlock() {
-  const get = async (name) => { const r = await fetch(`${ROOT}dl/${name}?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
+  const get = async (name) => { const r = await fetch(`${FILES}dl/${name}?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
   try {
     const [list, key] = await Promise.all([get('index.json'), get('key.json')]);
     if (list.id !== key.id) throw new Error('old key');
