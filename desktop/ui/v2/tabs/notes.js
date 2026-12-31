@@ -55,8 +55,8 @@ export function mount(main) {
   function label(n, i, show) { return i && show.slice(0, i).some((x) => x.tab === n.tab) && n.title ? n.title : n.tab; }
   const grow = () => $$('.nd-paper textarea', body).forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; });
 
-  /** `from`: where the cards were a moment ago; `pull`: the one that comes out of the stack. */
-  function deck(from, pull) {
+  /** `from`: where the cards were a moment ago, from places(). */
+  function deck(from) {
     const all = stack(), show = all.slice(0, BEHIND + 1), back = show.length - 1, more = all.length - show.length;
     if (!show.length) { body.innerHTML = none(); return; }
     body.innerHTML = `<div class="nd" style="--b:${back}">${show.map((n, i) => (i
@@ -64,19 +64,57 @@ export function mount(main) {
       : `<article class="nd-card nd-paper" data-id="${n.id}" style="--i:0"><button type="button" class="nd-tab" data-n="tab" title="Змінити напис на корінці"><span data-own>${esc(n.tab)}</span></button>${paper(n)}</article>`)).reverse().join('')}</div>
       ${all.length > 1 ? `<div class="nd-turn"><button type="button" class="round" data-turn="-1" aria-label="Попередня картка">${icon('chevron-left', 20)}</button><span>${more ? `ще ${more} у стосі` : `${all.length} у стосі`}</span><button type="button" class="round" data-turn="1" aria-label="Наступна картка">${icon('chevron-right', 20)}</button></div>` : ''}`;
     grow();
-    if (!from || calm()) return;
+    if (from && !calm()) (from.open ? leaf : settle)(from);
+  }
+  /** From the wall into the stack: every card flies to its place. */
+  function settle(from) {
     $$('.nd-card', body).forEach((c) => {
-      const id = c.dataset.id, a = from.get(id), b = c.getBoundingClientRect(), z = getComputedStyle(c).zIndex;
-      if (!a) { c.animate([{ opacity: 0, transform: 'translateY(-34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: JELLY() }); return; }
-      const start = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top - b.top}px) scale(${a.width / b.width})`;
-      if (id === pull) c.animate([{ transform: start, zIndex: 0 }, { transform: `translate(0,${Math.min(a.top - b.top, 0) - 90}px) scale(${(a.width / b.width + 1) / 2})`, zIndex: 0, offset: .36, easing: JELLY() }, { transform: 'none', zIndex: z }], { duration: 720, easing: 'cubic-bezier(.3,0,.3,1)' });
-      else c.animate([{ transform: start }, { transform: 'none' }], { duration: 560, easing: JELLY() });
+      const a = from.get(c.dataset.id), b = c.getBoundingClientRect();
+      c.animate(a ? [{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top - b.top}px) scale(${a.width / b.width})` }, { transform: 'none' }] : [{ opacity: 0, transform: 'translateY(-34px)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: JELLY() });
     });
   }
-  const places = () => new Map($$('.nd-card,.nt', body).map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  /** One card gives way to another. Nothing changes its layer or look at once: the strip of the chosen card that was seen
+      grows down into the whole card, while the one that was open fades under it and the rest move over by a place. */
+  function leaf(from) {
+    const nd = $('.nd', body), box = nd.getBoundingClientRect(), o = { duration: 440, easing: 'cubic-bezier(.3,.7,.15,1)' };
+    const gone = (node, r, z, ms) => { // what a card looked like, melting away in its old place
+      node.classList.add('nd-gone'); node.inert = true; node.removeAttribute('data-id');
+      node.style.cssText += `;position:absolute;inset:auto;margin:0;min-height:0;left:${r.left - box.left}px;top:${r.top - box.top}px;width:${r.width}px;height:${r.height}px;z-index:${z}`;
+      nd.append(node); [...node.children].forEach((x) => x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' })); // the words go first, so two texts never mix
+      node.animate([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }).finished.then(() => node.remove(), () => node.remove());
+    };
+    nd.classList.add('still'); // the card that comes under a resting mouse does not jump up
+    $$('.nd-card', nd).forEach((c) => {
+      const id = c.dataset.id, a = from.get(id), b = c.getBoundingClientRect(), paper = c.matches('.nd-paper');
+      if (!a) { c.animate([{ opacity: 0, transform: `translateY(${paper ? 40 : -24}px)` }, { opacity: 1, transform: 'none' }], o); return; }
+      const k = a.width / b.width, tab = $('.nd-tab', c), t = tab.getBoundingClientRect(), was = from.tabs.get(id);
+      const start = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top - b.top}px) scale(${k})`;
+      if (paper && id !== from.open) {
+        const seen = Math.max(40, from.seen.get(id) / k);
+        c.animate([{ transform: start, clipPath: `inset(-60px -60px ${Math.max(0, b.height - seen)}px -60px)` }, { transform: 'none', clipPath: 'inset(-60px -60px -120px -60px)' }], o);
+        c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
+        [...c.children].forEach((x) => x !== tab && x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 90, fill: 'backwards' }));
+      } else c.animate([{ transform: start }, { transform: 'none' }], o);
+      if (was != null) tab.animate([{ transform: `translateX(${(was - a.left) / k - (t.left - b.left)}px)` }, { transform: 'none' }], o);
+    });
+    const top = $('.nd-paper', nd).dataset.id;
+    if (from.open !== top) gone(from.paper, from.get(from.open), 8, 320);
+    const nav = $('.nd-turn', body), dy = nav && from.nav != null ? from.nav - nav.getBoundingClientRect().top : 0;
+    if (dy) nav.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], o);
+    addEventListener('pointermove', () => setTimeout(() => nd.classList.remove('still'), 440), { once: true });
+  }
+  /** Where everything is now, also in the middle of a movement. */
+  const places = () => {
+    const cards = $$('.nd-card:not(.nd-gone),.nt', body), m = new Map(cards.map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+    const paper = $('.nd-paper:not(.nd-gone)', body); if (!paper) return m;
+    m.paper = paper; m.open = paper.dataset.id; m.nav = $('.nd-turn', body)?.getBoundingClientRect().top;
+    m.tabs = new Map(cards.map((c) => [c.dataset.id, $('.nd-tab', c).getBoundingClientRect().left]));
+    m.seen = new Map(cards.map((c, i) => [c.dataset.id, cards[i + 1] ? m.get(cards[i + 1].dataset.id).top - m.get(c.dataset.id).top : 1e4])); // from the back to the front
+    return m;
+  };
   /** A card nobody wrote on does not stay in the stack. */
   const sweep = (keep) => { const n = list.length; list = list.filter((x) => x.id === keep || !empty(x)); if (list.length !== n) save(); };
-  function bring(id) { const was = places(); typed = 0; sweep(id); stack(); order = [id, ...order.filter((x) => x !== id)]; deck(was, id); }
+  function bring(id) { const was = places(); typed = 0; sweep(id); stack(); order = [id, ...order.filter((x) => x !== id)]; deck(was); }
   function turn(d) {
     const ids = stack().map((n) => n.id); if (ids.length < 2) return;
     if (d < 0) return bring(ids.at(-1));
@@ -171,7 +209,8 @@ export function mount(main) {
     }
   };
   const offNotes = on('notes', () => {
-    const n = front(); list = notes.all();
+    const n = front(), was = JSON.stringify(list); list = notes.all();
+    if (n && JSON.stringify(list) === was) return; // nothing new: a card on its way is not cut short
     if (!n) return draw();
     // while the person is writing, their open card wins over what came from another device; a card that is only open shows the new text
     const i = list.findIndex((x) => x.id === n.id), busy = body.contains(document.activeElement) && document.activeElement.matches('input,textarea') && Date.now() - typed < 4000;
