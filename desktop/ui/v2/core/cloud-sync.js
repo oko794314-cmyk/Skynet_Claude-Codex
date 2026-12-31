@@ -94,7 +94,7 @@ export function forget(kind, lid) {
     alive.delete(k);
   }
   keep();
-  clearTimeout(timer); timer = setTimeout(syncNow, 1500);
+  clearTimeout(timer); timer = setTimeout(syncNow, 400);
 }
 
 /* ---------- what came from the account ---------- */
@@ -318,9 +318,14 @@ export async function syncNow() {
 export function takeAll() { if (M) { M.skip = {}; keep(); syncNow(); } }
 
 const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
-on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
-for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 1500); } });
-setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
+on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 400); } });
+for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, 400); } });
+// what the other devices and the agent changed by itself: every 20 s while the window is looked at, every minute behind
+let looked = 0;
+const soon = (age) => { if (session.signed && !cloud.busy && Date.now() - looked >= age) { looked = Date.now(); syncNow(); } };
+setInterval(() => soon(document.hidden ? 59000 : 19000), 10000);
+addEventListener('focus', () => soon(3000)); // coming back to the window shows the news at once
+document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(3000); });
 on('session', () => { if (session.signed && session.moved) carry = true; if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });
 on('account-deleted', () => { M = null; alive = new Set(); store.set('sync', null); });

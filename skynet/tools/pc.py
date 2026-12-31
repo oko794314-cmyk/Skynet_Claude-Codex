@@ -315,9 +315,9 @@ def set_volume(percent: int) -> str:
 
 
 VK = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "mute": 0xAD,
-      "volume_up": 0xAF, "volume_down": 0xAE}
+      "volume_up": 0xAF, "volume_down": 0xAE, "unmute": 0xAD}
 PRESSED = {"play_pause": "пауза або далі: натиснув", "next": "наступний трек", "previous": "попередній трек", "stop": "зупинив",
-           "mute": "звук: вимкнув або повернув", "volume_up": "зробив голосніше", "volume_down": "зробив тихіше"}
+           "mute": "звук вимкнув", "unmute": "звук увімкнув", "volume_up": "зробив голосніше", "volume_down": "зробив тихіше"}
 
 
 @tool("media_key", "Медіа-клавіша: пауза/продовжити, наступний, попередній трек, вимкнути звук.",
@@ -330,6 +330,15 @@ def media_key(action: str) -> str:
         return PRESSED[action]
     if not IS_WIN:
         raise ToolError("медіа-клавіші працюють лише на Windows")
+    if action in ("mute", "unmute"):  # the key only flips: «вимкни звук» on a muted PC turned the sound on
+        import comtypes  # type: ignore
+
+        comtypes.CoInitialize()
+        try:
+            _endpoint().SetMute(int(action == "mute"), None)
+        finally:
+            comtypes.CoUninitialize()
+        return PRESSED[action]
     import ctypes
 
     vk = VK[action]

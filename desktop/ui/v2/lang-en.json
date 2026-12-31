@@ -1957,6 +1957,7 @@
 "Під’єдную": "Connecting",
 "Пізніше": "Later",
 "Пізніше за": "Later than",
+"Вийшла нова версія {0}": "A new version {0} is out",
 "Після «{0}»": "After “{0}”",
 "Після «{0}», {1}": "After “{0}”, {1}",
 "П’ятий": "Fifth",
@@ -3771,5 +3772,8 @@
 "Це підтверджується лише паролем": "Only the password confirms this",
 "Немає іншого пристрою, який міг би підтвердити. Впиши пароль": "There is no other device to confirm. Type the password",
 "Підтвердження вже не діє. Спробуй ще раз": "The confirmation is no longer valid. Try again",
-"Не підтверджено": "Not confirmed"
+"Не підтверджено": "Not confirmed",
+"SoundCloud дає лише уривки цих пісень": "SoundCloud gives only previews of these songs",
+"на цій сторінці немає пісень": "there are no songs on this page",
+"ці пісні щойно були": "these songs have just played"
 }
