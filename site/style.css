@@ -133,3 +133,13 @@ footer{background:50% 100%/cover;min-height:380px;display:flex;flex-direction:co
 .count i { font-style: normal; font-weight: 800; font-size: clamp(30px, 4.4vw, 54px); line-height: 1; font-variant-numeric: tabular-nums; }
 .count small, .count p { font-size: 13px; opacity: .85; margin: 0; }
 @media (max-width: 640px) { .count { justify-items: stretch; text-align: center; } .count > div { gap: 6px; } .count span { flex: 1; min-width: 0; } }
+
+/* news cards */
+.news { padding-top: clamp(48px, 7vw, 96px); }
+.news .head { text-align: center; margin-bottom: 28px; }
+.news .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.news article { padding: 22px; border-radius: 24px; border: 1px solid var(--edge); background: var(--bar); display: grid; gap: 10px; align-content: start; }
+.news small { display: flex; justify-content: space-between; gap: 10px; opacity: .75; }
+.news small b { color: var(--p1); }
+.news h3, .news p { margin: 0; }
+@media (max-width: 640px) { .screen.wide { aspect-ratio: 16/9; max-width: none; } }

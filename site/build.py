@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import sys
+from html import escape
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
@@ -41,6 +42,19 @@ if json.loads((SITE.parent / "skynet_core" / "accounts" / "home.json").read_text
     assert n == 1 and m == 1, "тексти про ключ змінилися, поправ build.py"
     (DIST / "main.js").write_text(main, encoding="utf-8")
     (DIST / "index.html").write_text(html, encoding="utf-8")
+# news cards straight from the app's news.json, so the site and the app tell the same
+news = json.loads((APP / "news.json").read_text(encoding="utf-8"))
+MONTHS = [("січня", "January"), ("лютого", "February"), ("березня", "March"), ("квітня", "April"), ("травня", "May"), ("червня", "June"),
+          ("липня", "July"), ("серпня", "August"), ("вересня", "September"), ("жовтня", "October"), ("листопада", "November"), ("грудня", "December")]
+cards, news_words = [], {}
+for item in news:
+    y, m, d = item["date"].split("-")
+    day, day_en = f"{int(d)} {MONTHS[int(m) - 1][0]} {y}", f"{int(d)} {MONTHS[int(m) - 1][1]} {y}"
+    news_words.update({day: day_en, item["tag"]: item["en"]["tag"], item["title"]: item["en"]["title"], item["text"]: item["en"]["text"]})
+    cards.append(f'<article><small><b>{escape(item["tag"], False)}</b><time datetime="{item["date"]}">{day}</time></small><h3>{escape(item["title"], False)}</h3><p>{escape(item["text"], False)}</p></article>')
+page_uk = (DIST / "index.html").read_text(encoding="utf-8")
+assert "<!--news-->" in page_uk, "у index.html немає місця для новин"
+(DIST / "index.html").write_text(page_uk.replace("<!--news-->", "".join(cards)), encoding="utf-8")
 # the public page: no internal notes, the demo speaks under a made-up name
 URL = "https://oko794314-cmyk.github.io/skynet-releases/"
 html = (DIST / "index.html").read_text(encoding="utf-8")
@@ -51,7 +65,7 @@ text = profile.read_text(encoding="utf-8")
 assert "'Svat'" in text and "'svat'" in text, "profile.js змінився: перевір імʼя в демо"
 profile.write_text(text.replace("'Svat'", "'Марко'").replace("'svat'", "'marko'"), encoding="utf-8")
 # English copy in en/: the same page with every text swapped through en.json
-words = json.loads((SITE / "en.json").read_text(encoding="utf-8"))
+words = json.loads((SITE / "en.json").read_text(encoding="utf-8")) | news_words
 ld = re.search(r'<script type="application/ld\+json">.*?</script>', html).group(0)
 en = html.replace(ld, "\0")
 def swap(m):
@@ -64,7 +78,7 @@ assert not left, f"нема перекладу в en.json: {left[:5]}"
 en = en.replace("\0", ld).replace('<html lang="uk">', '<html lang="en">')
 en = en.replace(f'rel="canonical" href="{URL}"', f'rel="canonical" href="{URL}en/"')
 en = re.sub(r'<a class="lang"[^>]*>EN</a>', '<a class="lang" href="../" hreflang="uk" lang="uk">UA</a>', en)
-en = re.sub(r'((?:src|href)=")(img/|app/|style\.css|main\.js)', r'\1../\2', en).replace("url(app/", "url(../app/")
+en = re.sub(r'((?:src|href)=")(img/|app/|video/|style\.css|main\.js)', r'\1../\2', en).replace("url(app/", "url(../app/")
 en = re.sub(r'src="\.\./img/((?:home-[a-z]+|phone-[a-z]+|capsule|flows|memory|modes|morning|music|plugins|tidy|week)\.webp)"',
             lambda m: f'src="../img/en/{m[1]}"' if (SITE / "img" / "en" / m[1]).exists() else m[0], en)
 (DIST / "en").mkdir(exist_ok=True)

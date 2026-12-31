@@ -61,11 +61,12 @@ $('#reply').textContent = rules[2][2][1];
 $('#rules').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; press([...b.parentNode.children], b); $('#reply').textContent = rules[b.dataset.r][2][b.dataset.i]; };
 
 /* the advert: put a file into site/video and name it here; phones get the upright one */
-const VIDEO = { wide: '', tall: '' };
+const VIDEO = { wide: EN ? 'video/overview.mp4' : 'video/ohliad.mp4', tall: '' };
 const small = matchMedia('(max-width:640px)');
 function screen() {
   const tall = small.matches, file = VIDEO[tall ? 'tall' : 'wide'] || VIDEO.wide || VIDEO.tall;
-  const poster = SHOTS + (tall ? 'phone-home.webp' : 'music.webp');
+  const poster = file ? ROOT + file.replace('.mp4', '.jpg') : SHOTS + (tall ? 'phone-home.webp' : 'music.webp');
+  $('#screen').classList.toggle('wide', !!file && (!tall || !VIDEO.tall));
   $('#screen').innerHTML = file
     ? `<video controls playsinline preload="none" poster="${poster}" src="${ROOT}${file}"></video>`
     : `<img loading="lazy" src="${ROOT}app/scenes/${tall ? 'siayvo' : 'nich'}.svg" alt=""><p><b>▶</b>${t('Ролик скоро буде тут', 'The video is coming soon')}</p>`;
