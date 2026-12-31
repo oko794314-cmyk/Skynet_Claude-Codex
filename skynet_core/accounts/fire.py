@@ -126,6 +126,7 @@ class Fire:
         self.loop: Any = None
         self.tokens: dict[str, tuple[str, float]] = {}
         self.offset = 0.0  # Google's clock minus ours: the Defense codes must agree on every device
+        self.mailed: set[str] = set()  # accounts a letter for a lost device was sent to
         self.waiting: dict[str, dict[str, Any]] = {}  # sign-ins of this device that wait for an answer
         self.people: dict[str, dict[str, Any]] = {}  # Google tickets
         self.choices: dict[str, list[int]] = {}
@@ -327,15 +328,19 @@ class Fire:
         return await self.create(person, name, device, profile, password=password)
 
     async def by_letter(self, email: str, password: str, device: Any, send: bool) -> dict[str, Any]:
-        """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in."""
+        """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in.
+        Only a letter opened just now says anything: an address confirmed long ago would make this the password alone."""
         person = await self._password(clean_email(email), password)
         if await self._confirmed(person):
-            out = await self._second_step(person, device, password=password)
+            if person["uid"] not in self.mailed:
+                raise AccountError(409, "confirmed", "Пошту вже підтверджено раніше, тож лист нічого не доведе. Увійди запасним кодом")
+            out = await self._second_step(person, device, password=password, proved=True)
             if out.get("me"):  # its own request from a minute ago: nobody has to answer it now
                 await self.mine("PUT", "live/ask", None)
             return out
         if send:
             await self.auth("sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": await self.token(person)})
+            self.mailed.add(person["uid"])
         return {"letter_sent": True}
 
     async def restart(self, email: str, password: str, name: str, device: Any) -> dict[str, Any]:
@@ -419,7 +424,7 @@ class Fire:
     async def login(self, email: str, password: str, device: Any, code: str, recovery: str, replace: str) -> dict[str, Any]:
         return await self._second_step(await self._password(clean_email(email), password), device, code, recovery, replace, password)
 
-    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "", password: str = "") -> dict[str, Any]:
+    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "", password: str = "", proved: bool = False) -> dict[str, Any]:
         acc, (name, kind), me = person["uid"], clean_device(device), await self.device()
         public, info, rows = await asyncio.gather(*(self.db("GET", f"a/{acc}/{x}", person) for x in ("pub", "info", "devices")))
         rows = table(rows)
@@ -432,10 +437,12 @@ class Fire:
         await self._who(person)
         key = unb64(self.state["keys"].get(acc, ""))
         sure = len(rows) == 1 and await self._confirmed(person)
-        # every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
-        if not key and password and (not rows or sure):
+        # while another device is in the account, it is asked (Skynet Defense), even if this one has the key or the password opens it.
+        # Without the question: nobody else is in, or the only one is lost and a letter was opened just now
+        free = proved or all(d.get("uid") == me["uid"] for d in rows.values())
+        if not key and password and free:
             key = await self._by_password(acc, person, password)
-        if key:  # or this one left the account by itself
+        if key and free:
             if not slot:
                 raise self._full(Keys(acc, key), rows)
             try:

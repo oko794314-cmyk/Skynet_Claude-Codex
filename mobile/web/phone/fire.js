@@ -66,6 +66,7 @@ export function connect(url, cfg, box, save) {
   const TOKEN = test ? `${test}/securetoken.googleapis.com/v1/token` : 'https://securetoken.googleapis.com/v1/token';
   const base = new URL(cfg.databaseURL), tokens = new Map(), waiting = new Map(), choices = new Map();
   let offset = 0, live = null, liveAt = 0, askedAt = 0, seenAt = 0, streaming = false, line = null, invite = null, pushing = Promise.resolve(), judging = null, sealed = null;
+  const mailed = new Set(); // accounts a letter for a lost device was sent to
   const now = () => Date.now() / 1000 + offset;
 
   /* ---------- talking to Google ---------- */
@@ -145,12 +146,13 @@ export function connect(url, cfg, box, save) {
   /** The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in. */
   async function byLetter(b) {
     const p = await byPassword(cleanEmail(b.email), b.password);
-    if (await isConfirmed(p)) {
-      const out = await login(b);
+    if (await isConfirmed(p)) { // only a letter opened just now says anything: an address confirmed long ago would make this the password alone
+      if (!mailed.has(p.uid)) throw new Refusal(409, 'confirmed', 'Пошту вже підтверджено раніше, тож лист нічого не доведе. Увійди запасним кодом');
+      const out = await login(b, true);
       if (out.me) await mine('PUT', 'live/ask', null).catch(() => {}); // its own request from a minute ago: nobody has to answer it now
       return out;
     }
-    if (b.send) await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) });
+    if (b.send) { await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) }); mailed.add(p.uid); }
     return { letter_sent: true };
   }
   /** Nobody is left in the account and nothing opens its data: the person starts it from an empty page. */
@@ -199,7 +201,7 @@ export function connect(url, cfg, box, save) {
 
   /* ---------- signing in ---------- */
   const byPassword = async (email, password) => person(await auth('signInWithPassword', { email, password: String(password || '').slice(0, 200), returnSecureToken: true }));
-  async function login(b) {
+  async function login(b, proved = false) {
     const p = await byPassword(cleanEmail(b.email), b.password), acc = p.uid, [name, kind] = cleanDevice(b.device), self = await device(), replace = String(b.replace || '');
     const [pub, info, raw] = await Promise.all(['pub', 'info', 'devices'].map((x) => db('GET', `a/${acc}/${x}`, p))), rows = table(raw);
     if (info?.frozen) throw new Refusal(403, 'frozen', 'Цей акаунт заблоковано');
@@ -210,9 +212,11 @@ export function connect(url, cfg, box, save) {
     await who(p, cleanEmail(b.email));
     let key = st.keys[acc];
     const many = Object.keys(rows).length, sure = many === 1 && await isConfirmed(p);
-    // every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
-    if (!key && (!many || sure)) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`);
-    if (key) { // or this one left the account by itself
+    // while another device is in the account, it is asked (Skynet Defense), even if this one has the key or the password opens it.
+    // Without the question: nobody else is in, or the only one is lost and a letter was opened just now
+    const others = Object.values(rows).some((d) => d.uid !== self.uid), free = proved || !others;
+    if (!key && free) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`);
+    if (key && free) {
       if (!slot) throw await full(new Keys(acc, key), rows);
       try {
         await db('PUT', `a/${acc}/devices/${slot}`, p, await rowOf(new Keys(acc, key), self.uid, name, kind));
@@ -227,27 +231,31 @@ export function connect(url, cfg, box, save) {
       await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, key), self.uid, name, kind, { via: entry }), [`recovery/${entry}`]: null });
       const out = await entered(acc, key, slot); await note('recovery_used', name); keep(String(b.password)); return out;
     }
+    async function askFirst() {
+      if (!many) return { need_recovery: true };
+      const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
+      waiting.get(held.id).password = String(b.password);
+      if (!code) return { ...held, alone: many === 1, sure };
+      for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
+        await pause(1000);
+        const out = await wait(held.id, held.secret);
+        if (out.status === 'approved') return out;
+        if (out.status !== 'pending') throw new Refusal(401, 'bad_code', 'Код не підійшов');
+      }
+      throw new Refusal(504, 'nobody', 'Код перевіряє твій інший пристрій. Відкрий на ньому Скайнета й спробуй ще раз');
+    }
     if (cfg.device && !b.code) { // the same phone after the app was installed again: it takes its former place
       const [mineKey, via] = await opened(acc, p, '', `device/${cfg.device}`);
       if (mineKey) {
         const was = (await devicesOf(new Keys(acc, mineKey), rows)).filter((d) => d.kind === kind && d.name === name).map((d) => d.id);
         for (const s of SLOTS) if (rows[s] && was.includes(await short(rows[s].uid))) slot = s;
         if (!slot) throw await full(new Keys(acc, mineKey), rows);
+        if (others && !was.length) return askFirst();
         await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, mineKey), self.uid, name, kind, { via }), [`recovery/${via}`]: null });
         const out = await entered(acc, mineKey, slot); await note('device_added', name); keep(String(b.password)); return out;
       }
     }
-    if (!many) return { need_recovery: true };
-    const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
-    waiting.get(held.id).password = String(b.password);
-    if (!code) return { ...held, alone: many === 1, sure };
-    for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
-      await pause(1000);
-      const out = await wait(held.id, held.secret);
-      if (out.status === 'approved') return out;
-      if (out.status !== 'pending') throw new Refusal(401, 'bad_code', 'Код не підійшов');
-    }
-    throw new Refusal(504, 'nobody', 'Код перевіряє твій інший пристрій. Відкрий на ньому Скайнета й спробуй ще раз');
+    return askFirst();
   }
   async function knock(p, pub, name, kind, code, replace) {
     const acc = p.uid, self = await device(), [priv, point] = await newPair(), number = 10 + below(90);

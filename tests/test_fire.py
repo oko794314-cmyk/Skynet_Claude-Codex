@@ -231,8 +231,34 @@ def test_the_only_device_is_lost() -> None:
         got = await fresh.go("POST", "by-letter", who)
         assert got["me"]["profile"]["name"] == "Збережене" and len(got["me"]["devices"]) == 2
         assert not (await fresh.go("GET", "defense"))["requests"]  # it does not ask itself
-        third = await Pc("Третій").go("POST", "by-letter", who)
-        assert third["pending"] and not third["alone"]
+        third = Pc("Третій")
+        held = await third.go("POST", "login", who)
+        assert held["pending"] and not held["alone"]
+        # the address was confirmed long ago now: asking for «a letter» proves nothing, so it is not the password alone
+        assert (await third.go("POST", "by-letter", who, ok=False))["code"] == "confirmed"
+    run(go())
+
+
+@emulator
+def test_password_asks_the_other_device() -> None:
+    """Email and password to an account where another device is: it confirms, also for a confirmed address and for one coming back."""
+    async def go() -> None:
+        pc, email, _ = await newcomer()
+        who = {"email": email, "password": PASSWORD}
+        await asyncio.sleep(12 if hasattr(pc, "node") else 0)
+        async with httpx.AsyncClient(trust_env=False) as http:
+            token = (await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword", params={"key": "k"}, json={**who, "returnSecureToken": True})).json()["idToken"]
+            await http.post(f"{AUTH}/identitytoolkit.googleapis.com/v1/accounts:sendOobCode", params={"key": "k"}, json={"requestType": "VERIFY_EMAIL", "idToken": token})
+            await http.get((await letters(email, "VERIFY_EMAIL"))[-1]["oobLink"])
+        second = Pc("Другий")
+        held = await second.go("POST", "login", who)
+        assert held["pending"] and held["sure"]  # one device and a confirmed address: still asked
+        ask = await asked(pc)
+        assert (await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]}))["status"] == "approved"
+        assert (await second.go("POST", "wait", held))["me"]["email"] == email
+        await second.go("POST", "logout")
+        await asyncio.sleep(2.1)
+        assert (await second.go("POST", "login", who))["pending"]  # it left and still has the key: the other one is asked again
     run(go())
 
 

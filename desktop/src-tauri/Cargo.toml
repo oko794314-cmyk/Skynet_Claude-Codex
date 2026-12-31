@@ -1,6 +1,6 @@
 [package]
 name = "skynet-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Skynet — вікно застосунку та запуск локального backend"
 edition = "2021"
 
