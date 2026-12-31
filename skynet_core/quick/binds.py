@@ -14,6 +14,7 @@ from ..control import normalize_hotkey
 ACTIONS: dict[str, tuple[str, str, str]] = {
     "ring": ("Меню", "circle-dot", "Меню швидких дій"),
     "zone": ("Зона", "scan", "Виділити місце на екрані й спитати"),
+    "words": ("Текст з екрана", "text", "Виділити місце й забрати з нього текст"),
     "captions": ("Субтитри", "captions", "Живі субтитри"),
     "dictate": ("Диктувати", "mic", "Диктувати в будь-яке вікно"),
     "record": ("Запис", "circle-stop", "Записати розмову з підсумком"),

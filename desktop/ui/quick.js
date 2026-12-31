@@ -3,6 +3,9 @@
 import { ICONS } from './v2/core/icons.js';
 import { plain } from './v2/core/blocks.js';
 import { slice, spot } from './ring.js';
+import { wearTint } from './v2/core/tint.js';
+
+wearTint();
 
 const $ = (q, r = document) => r.querySelector(q);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

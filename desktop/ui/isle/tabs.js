@@ -17,7 +17,7 @@ async function shot(mode) {
   } catch (e) { back(); oops(e); }
 }
 export const TILES = {
-  area: ['Область', 'area', () => shot('area')], screen: ['Весь екран', 'monitor', () => shot('screen')], read: ['Текст з екрана', 'scan', () => shot('text')], pick: ['Піпетка', 'pipette', () => shot('color')],
+  area: ['Область', 'area', () => shot('area')], screen: ['Весь екран', 'monitor', () => shot('screen')], read: ['Текст з екрана', 'scan', () => press('words')], pick: ['Піпетка', 'pipette', () => shot('color')],
   plain: ['Чистий текст', 'eraser', () => run(api('/isle/plain', 'POST'), (r) => note({ mood: 'glad', title: 'Оформлення прибрано', sub: r.text, ms: 2600 }))],
   rec: ['Запис екрана', 'film', () => { S.recAsk = !S.recAsk; fire('home'); }], zone: ['Спитати про місце', 'sparkles', () => press('zone')], dictate: ['Диктувати', 'mic', () => press('dictate')],
   captions: ['Субтитри', 'captions', () => press('captions')], talk: ['Запис розмови', 'radio', () => press('record')], cmd: ['Команда', 'terminal', () => press('ask')], menu: ['Швидке меню', 'zap', () => press('ring')],

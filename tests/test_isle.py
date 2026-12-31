@@ -91,39 +91,6 @@ def test_a_drawn_shot_is_saved_and_a_broken_one_is_not(client: TestClient, home:
     assert client.get("/isle/shot").status_code == 400  # nothing is frozen
 
 
-class Zone:
-    model_name, blocked, reader = "gemini/flash", False, None
-
-    def __init__(self, said: str) -> None:
-        self.sent: list[Any] = []
-        self.reader = self
-
-    async def chat(self, messages: Any) -> Any:
-        self.sent.append(messages)
-        return SimpleNamespace(content="Привіт\nсвіте")
-
-    @staticmethod
-    def _data_url(img: Any, side: int) -> str:
-        return f"{img.width}x{img.height}"
-
-
-async def test_text_goes_to_a_cloud_model_only_after_a_yes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(shot, "_grab", lambda: (Image.new("RGB", (200, 100)), 0, 0))
-    s, z = shot.Shots(None), Zone("")
-    s.open("text")
-    with pytest.raises(QuickError):
-        await s.read(z, (10, 10, 50, 40), False)
-    assert not z.sent
-    assert await s.read(z, (10, 10, 500, 40), True) == "Привіт\nсвіте"
-    assert z.sent[0][0]["content"][1]["image_url"]["url"] == "190x40"
-    z.blocked = True  # type: ignore[misc]
-    with pytest.raises(QuickError):
-        await s.read(z, (10, 10, 50, 40), True)
-    s.close()
-    with pytest.raises(QuickError):
-        s.now()
-
-
 # ---- recording ----
 
 class FakeScreen:

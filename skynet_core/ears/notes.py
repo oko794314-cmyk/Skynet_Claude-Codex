@@ -32,12 +32,14 @@ def settings(model: str) -> dict[str, Any]:
     return {**cfg, **{k: v for k, v in ((route(model) if model else None) or {}).items() if v is not None}}
 
 
-async def ask(cfg: dict[str, Any], system: str, text: str, thinking: str = "minimal", timeout: float = 90) -> str:
+async def ask(cfg: dict[str, Any], system: str, text: str, thinking: str = "minimal", timeout: float = 90,
+              images: list[bytes] | None = None) -> str:
     from skynet import llm
 
+    said = {"role": "user", "text": text, **({"images": images} if images else {})}
     try:
         async with asyncio.timeout(timeout):
-            async for ev in llm.Router(cfg).stream(cfg["chat_model"], thinking, system, [{"role": "user", "text": text}], []):
+            async for ev in llm.Router(cfg).stream(cfg["chat_model"], thinking, system, [said], []):
                 if ev["type"] == "done":
                     return ev["turn"].text.strip()
     except TimeoutError:
