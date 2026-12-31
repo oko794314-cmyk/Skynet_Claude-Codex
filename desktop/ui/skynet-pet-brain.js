@@ -11,6 +11,7 @@
   const SEAT_LEFT = 3.2, SEAT_RIGHT = 3, CLOSE = 150, HEAD = 11; // справа лишаємо вільними кнопки вікна
   const LONG = { wave: 2700, celebrate: 3000, think: 4000, palm: 21000, fish: 17800, float: 13600, flip: 2950, sneeze: 2950, sweep: 6000 }; // скільки триває рух, мс
   const HALT = Symbol("halt");
+  const summer = () => [5, 6, 7].includes(new Date().getMonth()); // пальма — лише влітку
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const pick = (list) => { let s = list.reduce((n, [w]) => n + w, 0) * Math.random(); for (const [w, v] of list) if ((s -= w) <= 0) return v; return list[list.length - 1][1]; };
 
@@ -19,7 +20,7 @@
     let u = SIZES[size] || SIZES.m, W = null, token = 0, dead = false, hidden = false;
     let from = { x: 0, y: 0 }, to = { x: 0, y: 0 }, t0 = 0, dur = 0, ease = "line";
     let on = null; // вікно, на якому він зараз: {id, dx}; null = на підлозі
-    let mode = null, held = false, quiet = performance.now(), cursorAt = performance.now(), lastWin = null, lastScare = 0, lastFun = "", asking = false;
+    let mode = null, held = false, quiet = performance.now(), cursorAt = performance.now(), lastWin = null, lastScare = 0, lastFun = "", asking = false, threw = -1e9;
     let holdTill = 0, nap = "sleep"; // nap: що робить, коли довго нікого немає; "" = нічого
     let loose = null; // у русі: {id, y} — поверхня, по якій іде; id null = підлога або повітря
     const now = () => performance.now();
@@ -41,6 +42,7 @@
         if (s.y - p.y < 6) stand(s.id, p.x); else { const then = fn; fn = async (t) => { await drop(t); await then(t); }; }
       }
       Promise.resolve().then(() => fn(my)).then(() => { if (my === token) idle(); }, (e) => { if (e !== HALT) { console.error(e); if (my === token) setTimeout(() => my === token && idle(), 1500); } });
+      return my;
     };
 
     /* ---------- що є на екрані ---------- */
@@ -69,14 +71,14 @@
     }
     async function sit(my) { m.ctx.ledge = !!on; m.play("sit"); await wait(450, my); }
     // портал: зайшов тут, вийшов біля лівого чи правого краю іншого вікна
-    async function portal(target, my) {
+    async function portal(target, my, at) {
       const w = target && winOf(target.id), side = Math.random() < 0.5 ? 1 : -1;
       if (m.state === "sit" || m.state === "sleep") { m.play("idle"); await wait(400, my); }
       leave(false); await m.portalIn(side); if (my !== token) throw HALT;
       await wait(260 / pace, my);
       const fresh = w && winOf(w.id), place = fresh && roomy(fresh) ? fresh : null, [a, b] = place ? span(place) : floorSpan();
       const out = place ? (a > W.area.x + 7 * u && (Math.random() < 0.5 || b > W.area.x + W.area.w - 9 * u) ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
-      const x = place ? (out < 0 ? a : b) : rnd(a + 4 * u, b - 4 * u), y = place ? place.y : floorY();
+      const x = place ? (out < 0 ? a : b) : at != null ? clamp(at, a, b) : rnd(a + 4 * u, b - 4 * u), y = place ? place.y : floorY();
       move(x, y); await wait(120, my);
       await m.portalOut(out); if (my !== token) throw HALT;
       stand(place && place.id, x);
@@ -103,7 +105,7 @@
       if (mode && (mode.kind !== "dance" || mode.fresh || Math.random() < 0.45)) { mode.fresh = false; await modes[mode.kind](my); return; }
       if (nap && now() - cursorAt > 600000 / pace) { if (nap === "sleep") return sleepy(my); await perform(nap, my); await sit(my); return wait(rest(40, 80), my); }
       if (nap === "sleep" && now() - quiet > 420000 / pace && Math.random() < 0.3) return sleepy(my);
-      if (stay) { if (m.state !== "sit") await sit(my); await wait(rest(6, 14), my); if (Math.random() < 0.25) { await perform(on ? "fish" : pick([[2, "palm"], [2, "fish"], [1, "float"]]), my); await sit(my); } else await mood(my); return; }
+      if (stay) { if (m.state !== "sit") await sit(my); await wait(rest(6, 14), my); if (Math.random() < 0.25) { await perform(on ? "fish" : pick([[summer() ? 2 : 0, "palm"], [2, "fish"], [1, "float"]]), my); await sit(my); } else await mood(my); return; }
       const others = seats().filter((w) => !on || w.id !== on.id), next = others.find((w) => w.id !== lastWin) || others[0];
       await pick([
         [next ? (on ? 3 : 6) : 0, async () => { await portal(next, my); await sit(my); await wait(rest(9, 22), my); }],
@@ -113,17 +115,57 @@
         [on ? 0.5 : 0, async () => { await portal(null, my); await wait(rest(1, 2), my); }],
         [0.6, async () => { m.play("think"); await wait(rest(3, 5), my); m.play("idle"); }],
         [0.4, async () => { m.play("wave"); await wait(2700, my); }],
-        [2.2, async () => { const fun = pick([[on ? 0 : 3, "palm"], [3, "fish"], [2, "snow"], [1.5, "flip"], [2, "float"], [1, "sneeze"], [on ? 0 : 1.5, "sweep"]].filter((f) => f[1] !== lastFun)); lastFun = fun; await perform(fun, my); await sit(my); await wait(rest(4, 9), my); }],
+        [2.2, async () => { const fun = pick([[on || !summer() ? 0 : 3, "palm"], [3, "fish"], [shell.snow?.() ? (now() - threw > 180000 ? 4 : 0) : 2, "snow"], [1.5, "flip"], [2, "float"], [1, "sneeze"], [on ? 0 : 1.5, "sweep"]].filter((f) => f[1] !== lastFun)); lastFun = fun; await perform(fun, my); await sit(my); await wait(rest(4, 9), my); }],
       ])();
     }
     const mood = async (my) => { m.emote(pick([[3, "happy"], [2, "wink"], [2, "proud"], [1.5, "bored"], [1, "confused"], [1, "sleepy"], [0.6, "love"], [0.6, "shy"]]), 2.4); await wait(2500, my); };
     /* один рух на прохання: кнопка в налаштуваннях, своя дія людини, правило «коли щось стається» */
-    async function perform(move, my) {
+    async function perform(move, my, aim) {
+      if (move === "palm" && !summer()) move = "snow";
+      if (move === "snow" && shell.snow?.()) return toss(my, aim);
       if (move === "sit" || move === "sleep") { if (m.state !== "sit") await sit(my); if (move === "sleep") { m.emote("sleepy", 2); m.ctx.ledge = !!on; m.play("sleep"); } return wait(5000, my); }
       m.ctx.ledge = move === "fish" && !!on; m.play(move); // рибалить і з краю вікна: волосінь звисає вниз
       if (move === "dance" || move === "wave") m.emote("happy", 2.4);
       await wait(LONG[move] || 6000, my);
       if (move === "celebrate") { m.emote("proud", 2); await wait(1400, my); }
+    }
+    /* ---------- гра зі снігом (вікно снігу, skynet-snow-play.js) ---------- */
+    // ліпить сніжку й кидає у скло; aim — туди, де курсор
+    async function toss(my, aim) {
+      threw = now(); if (/^(sit|sleep)$/.test(m.state)) { m.play("idle"); await wait(350, my); }
+      m.ctx.ledge = false; m.ctx.face = 1; m.play("snow"); await wait(1680, my);
+      const p = pos(); shell.toss({ type: "throw", x: p.x + 3.7 * u, y: p.y - 6.6 * u, aim: !!aim }); await wait(1250, my);
+    }
+    // стати біля x на підлозі: далеко або з вікна — порталом
+    async function near(x, my) {
+      if (/^(sit|sleep)$/.test(m.state)) { m.play("idle"); await wait(350, my); }
+      if (on || Math.abs(pos().x - x) > 34 * u) await portal(null, my, x);
+      await go(x, true, my);
+    }
+    const playing = {
+      hit: async (my, { power }) => { // влучили
+        m.play("startle"); m.emote(power > 1500 ? "dizzy" : "surprised", 1.5); await wait(1300, my);
+        m.emote(pick([[3, "laugh"], [1, "angry"], [1, "wink"]]), 1.8); await wait(700, my); await toss(my, true); m.emote("laugh", 1.8); await wait(900, my);
+      },
+      fight: async (my) => { m.emote("wink", 1.4); for (let i = 0; i < 2; i++) await toss(my, i > 0); m.emote("happy", 2); await wait(1200, my); },
+      ball: async (my, { x, r, side, size, from }) => { // котить кулю до сніговика й ставить її нагору
+        m.emote("happy", 1.6); const gap = 3.6 * u; await near(from + side * (12 + gap), my); face(x);
+        const [a, b] = floorSpan(), end = clamp(x + side * (r + size * 2 + 4 + gap), a, b), ms = Math.max(700, Math.abs(end - pos().x) / (STEP.walk * u) * 1000);
+        shell.toss({ type: "roll", from, ms }); await go(end, false, my); face(x); await wait(200, my);
+        m.play("cast"); await wait(350, my); shell.toss({ type: "lift" }); await wait(1500, my); m.play("idle"); m.emote("proud", 1.4); await wait(500, my);
+      },
+      dress: async (my, { x, r }) => {
+        const [a, b] = floorSpan(), side = x > (a + b) / 2 ? -1 : 1; await near(x + side * (r + 5 * u), my); face(x);
+        m.play("cast"); await wait(500, my); shell.toss({ type: "dress" }); await wait(1300, my); m.play("celebrate"); m.emote("love", 2.4); await wait(3000, my);
+      },
+    };
+    function snow(e) {
+      const help = e.type === "help", what = help ? e.kind : e.type; if (!playing[what]) return;
+      const taken = held || hidden || asking || !W || W.full || m.busy || (loose && loose.id == null) || (what !== "hit" && ((mode && mode.kind !== "dance") || now() < holdTill));
+      if (taken) { if (help) shell.toss({ type: "busy" }); return; }
+      quiet = cursorAt = now(); let over = false;
+      const my = act(async (t) => { await playing[what](t, e); over = true; if (help) { shell.toss({ type: "done" }); await wait(what === "ball" ? 2500 : 0, t); } }); // після кулі чекає, чи треба ще
+      if (help) { const look = setInterval(() => { if (over || dead) clearInterval(look); else if (my !== token) { clearInterval(look); shell.toss({ type: "busy" }); } }, 300); } // його відволікли
     }
     const modes = {
       loop: async (my) => { await perform(mode.move, my); if (/^(wave|celebrate|flip|sneeze|snow|sweep)$/.test(mode.move)) { await sit(my); await wait(rest(12, 25), my); } },
@@ -204,7 +246,7 @@
     }
 
     return {
-      world, react, setMode, hand, BOX,
+      world, react, setMode, hand, snow, BOX,
       get unit() { return u; }, get pos() { return pos(); }, get on() { return on && on.id; }, get mode() { return mode && mode.kind; }, get held() { return held; },
       get stay() { return stay; }, set stay(v) { stay = !!v; act(async () => {}); },
       resize(s) { u = SIZES[s] || u; const p = pos(); move(p.x, p.y); act((my) => drop(my, false), true); },

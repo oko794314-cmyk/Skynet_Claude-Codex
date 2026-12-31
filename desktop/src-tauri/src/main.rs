@@ -201,7 +201,7 @@ async fn desk_window(
         return done;
     }
     match action.as_str() {
-        "island_hit" | "toast_hit" | "pet_hit" => {
+        "island_hit" | "toast_hit" | "pet_hit" | "snow_hit" => {
             // сторінка повідомляє, де зараз видимі острівець / картки (фізичні пікселі відносно вікна); решта вікна — наскрізна
             let label = action.trim_end_matches("_hit");
             if window.label() != label {
@@ -270,6 +270,7 @@ async fn desk_window(
         "snow_show" => {
             if !state.url.is_empty() {
                 snow::open(app.clone(), &state.url);
+                watch_island(app.clone());
             }
             return Ok(());
         }
@@ -709,7 +710,7 @@ fn watch_island(handle: tauri::AppHandle) {
                 continue;
             }
             last = at;
-            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), (pet::LABEL, 0.0_f64)] {
+            for (label, pad_css) in [("island", 0.0_f64), ("toast", 3.0_f64), ("zone", 2.0_f64), (pet::LABEL, 0.0_f64), (snow::LABEL, 0.0_f64)] {
                 let Some(w) = handle.get_webview_window(label) else { ignoring.insert(label, None); continue };
                 if !w.is_visible().unwrap_or(false) {
                     ignoring.insert(label, None);
@@ -730,6 +731,12 @@ fn watch_island(handle: tauri::AppHandle) {
                     _ => false,
                 };
                 let inside = inside || (label == pet::LABEL && pet::grabbed()); // поки маскота тягнуть, миша лишається його
+                // кнопку вже тримають: сніг не перехоплює чуже перетягування й не відпускає своє, поки кулю не покладуть
+                let inside = match label {
+                    snow::LABEL if snow::hands_off() => false,
+                    snow::LABEL if pet::os::pressed() => ignoring.get(label).copied().flatten() == Some(false),
+                    _ => inside,
+                };
                 let want = !inside; // true = пропускати події миші крізь вікно
                 if ignoring.get(label).copied().flatten() != Some(want) && w.set_ignore_cursor_events(want).is_ok() {
                     ignoring.insert(label, Some(want));

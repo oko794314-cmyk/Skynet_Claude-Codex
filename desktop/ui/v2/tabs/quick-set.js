@@ -7,7 +7,7 @@ import { openTab } from '../core/shell.js';
 import { apps } from '../core/apps.js';
 import { plain } from '../core/blocks.js';
 import { SOUNDS, playSound } from '../core/jingle.js';
-import { MOVES, petMove } from '../core/pet.js';
+import { MOVES, movesNow, petMove } from '../core/pet.js';
 import { slice, spot } from '../../ring.js';
 
 const NAMES = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win', space: 'Пробіл', left: '←', right: '→', up: '↑', down: '↓', multiply: 'Num *', add: 'Num +', subtract: 'Num -', divide: 'Num /', decimal: 'Num .' };
@@ -194,7 +194,7 @@ export function quickBoard(box, { flows }) {
 
   function value(x) {
     const k = KINDS[x.kind], f = (inner) => `<label class="lab">${k[2]}${inner}</label>`;
-    if (x.kind === 'pet') return f(`<select class="field" data-val>${Object.entries(MOVES).map(([id, m]) => `<option value="${id}" ${id === x.value ? 'selected' : ''}>${m[0]}</option>`).join('')}</select>`);
+    if (x.kind === 'pet') return f(`<select class="field" data-val>${Object.entries(movesNow(x.value)).map(([id, m]) => `<option value="${id}" ${id === x.value ? 'selected' : ''}>${m[0]}</option>`).join('')}</select>`);
     if (x.kind === 'sound') return f(`<select class="field" data-val>${x.value.startsWith('file:') ? `<option value="${esc(x.value)}" selected>Свій файл</option>` : ''}${Object.entries(SOUNDS).map(([id, n]) => `<option value="${id}" ${id === x.value ? 'selected' : ''}>${n}</option>`).join('')}</select>`) + `<button type="button" class="btn small" data-file>${icon('upload', 17)}Свій звук з файлу</button>`;
     if (x.kind === 'keys') return `<div class="lab">${k[2]}<button type="button" class="field qkeys" data-keys>${parts(x.value).map((p) => `<kbd>${esc(p)}</kbd>`).join('')}<span>${icon('pencil', 15)}</span></button></div>`;
     if (x.kind === 'type') return f(`<textarea class="field" rows="3" maxlength="4000" data-val placeholder="${esc(k[3])}">${esc(x.value)}</textarea>`);

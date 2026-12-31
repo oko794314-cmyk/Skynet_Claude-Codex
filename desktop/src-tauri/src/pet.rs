@@ -298,6 +298,7 @@ pub mod os {
         fn GetForegroundWindow() -> isize;
         fn FindWindowW(class: *const u16, title: *const u16) -> isize;
         fn GetCursorPos(p: *mut POINT) -> i32;
+        fn GetAsyncKeyState(key: i32) -> i16;
         fn SetWindowPos(h: isize, after: isize, x: i32, y: i32, w: i32, hh: i32, flags: u32) -> i32;
         fn SetWindowDisplayAffinity(h: isize, affinity: u32) -> i32;
     }
@@ -354,6 +355,11 @@ pub mod os {
     pub fn cursor() -> Option<(i32, i32)> {
         let mut p = POINT::default();
         (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
+    }
+
+    /// Чи натиснута зараз ліва або права кнопка миші (права теж, бо їх можуть поміняти місцями).
+    pub fn pressed() -> bool {
+        unsafe { GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 }
     }
 
     pub fn hide_from_capture(w: &tauri::WebviewWindow, on: bool) {
@@ -512,6 +518,9 @@ pub mod os {
         pub fn level(&self) -> f32 {
             0.0
         }
+    }
+    pub fn pressed() -> bool {
+        false
     }
     pub fn hide_from_capture(_w: &tauri::WebviewWindow, _on: bool) {}
     pub fn frame(_h: isize) -> Option<Rect> {
