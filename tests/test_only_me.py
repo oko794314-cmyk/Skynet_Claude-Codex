@@ -344,3 +344,60 @@ async def test_a_phrase_is_said_once_and_remembered(tmp_path, monkeypatch):
     assert woke == ["відкрий пошту"]
     again.forget()
     assert not wake.Phrase(tmp_path).text
+
+
+# ---- plain commands ----
+
+@pytest.mark.parametrize("said, command", [
+    ("Згорни всі вікна.", "Згорни всі вікна."), ("Зробити хіше.", "Зроби тихіше"), ("Скайнет, вимкни звук", "вимкни звук"),
+    ("Не вимикай звук", ""), ("Як зробити тихіше?", ""), ("Розкажи про вікна", ""), ("", ""),
+])
+def test_a_plain_command_is_known_and_mended(said, command):
+    assert phrases.plain(said) == command
+
+
+def test_the_commands_said_often_mean_something():
+    from skynet.protocols import quick
+
+    # opening a program depends on what is installed, so without it the phrase is simply not a command
+    assert [x for x in phrases.OFTEN if not quick(x) and x not in ("відкрий телеграм", "відкрий діскорд", "відкрий браузер")] == []
+
+
+async def test_a_plain_command_does_not_wait_for_the_long_pause(monkeypatch):
+    monkeypatch.setattr("skynet_core.ears.local.Louder", lambda: lambda x: x)
+
+    async def pause(words, plain):
+        model = Model()
+        model.read = lambda audio, language="": [(w, 0.0) for w in words.split()]
+        ear, said = Local(model, "uk", True), []
+        ear.plain = plain
+        job = asyncio.create_task(ear.run(lambda text, final: said.append(final)))
+        for p in piece(ME, 1):
+            ear.feed(p)
+        n = 0
+        while True not in said and n < 20:
+            n += 1
+            ear.feed(pcm(np.zeros(1600)))
+            await asyncio.sleep(0.02)
+        ear.finish()
+        await asyncio.wait_for(job, 5)
+        return n
+
+    known = lambda text: text  # noqa: E731
+    assert await pause("вимкни звук", known) <= 5 < await pause("розкажи казку", lambda text: "")
+    assert await pause("вимкни звук", known) < await pause("відкрий ютуб", known)  # it may go on
+
+
+async def test_the_name_and_a_command_need_no_talk(known, tmp_path, monkeypatch):
+    monkeypatch.setattr("skynet_core.ears.local.Louder", lambda: lambda x: x)
+    model, woke = Model(), []
+    model.text = lambda audio, language="": "Скайнет, згорни всі вікна"
+    w = wake.Wake(tmp_path, model, known, lambda: "", lambda *x: woke.append(x), own=wake.Phrase.written("Скайнет, прокидайся", known.portrait))
+    job = asyncio.create_task(w.run())
+    while not w.ready:
+        await asyncio.sleep(0.01)
+    for p in piece(OTHER, 1.5) + piece(0, 1) + piece(ME, 1.5) + piece(0, 1):
+        w.feed(p)
+    w.finish()
+    await asyncio.wait_for(job, 5)
+    assert woke == [("згорни всі вікна", True)]

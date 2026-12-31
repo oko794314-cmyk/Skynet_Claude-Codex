@@ -72,6 +72,8 @@ class LocalModel:
     def here(self) -> bool:
         return all((self.folder / n).is_file() for n in (*FILES, VAD[0]))
 
+    held = False  # somebody waits for a phrase: loading the model then would take longer than the answer
+
     @property
     def loaded(self) -> bool:
         return bool(self._ears)
@@ -115,7 +117,7 @@ class LocalModel:
     async def _let_go(self) -> None:
         while self._ears:
             await asyncio.sleep(60)
-            for k in [k for k in self._ears if time.monotonic() - self._used[k] > IDLE_S]:
+            for k in [k for k in self._ears if time.monotonic() - self._used[k] > IDLE_S and not (self.held and k == "uk")]:
                 del self._ears[k]
 
     # ---- the files ----
@@ -217,6 +219,9 @@ class LocalModel:
 
 BEFORE_S = 0.8       # kept from before the voice was noticed: the first sound of a word is quiet
 END_S = 0.7          # a pause that ends a phrase
+READY_S = 0.3        # and one that ends a plain command: there is nothing to wait for
+OPEN_READY_S = 0.5   # «відкрий ютуб» may still go on: «…і знайди котів», «згорни все, крім хрому»
+GOES_ON = re.compile(r"\b(відкри|запусти|увімкн|включи|постав|нагадай|порахуй|скільки)|\bвсе\W*$", re.IGNORECASE)
 LONG_S = 10.0        # a phrase this long ends at a shorter pause
 LONG_END_S = 0.3
 CUT_S = 6.0          # while a longer phrase goes on, its settled beginning is not read again: guesses stay quick
@@ -271,6 +276,7 @@ class Local:
         self.strange: Callable[[], None] = lambda: None  # such a phrase was heard
         self.playing: Callable[[], bool] = lambda: False  # the speakers are not silent: it may be they who speak
         self.echo: Callable[[np.ndarray, int], bool] = lambda x, end: False  # it was they; `end` counts samples since the start
+        self.plain: Callable[[str], str] = lambda text: ""  # the command, when the phrase is a plain one
         self.every, self.cut_s, self.sure = (0.12, CUT_S, SPEECH) if quick else (0.6, 14.0, SINGING)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -291,6 +297,7 @@ class Local:
         empty = np.zeros(0, np.float32)
         whole = phrase = empty               # all of the phrase; the part of it that is still being read
         settled = ""                         # the words before that part
+        tried = ""                           # the words last asked whether they are a command
         sure = False                         # it is the person who speaks
         asked = total = 0                    # samples: of the phrase when that was last asked; of all the sound
         quiet = 0.0
@@ -352,7 +359,7 @@ class Local:
         async def end() -> None:
             """A phrase that was read whole and to the last word is ready at once. One read in parts is read once more
             as a whole: with all of its sense in view the model makes fewer mistakes."""
-            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure, asked
+            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure, asked, tried
             was = len(whole)
             await check()
             ours = len(whole) < was  # it was the computer itself, there is nothing to tell about
@@ -370,12 +377,14 @@ class Local:
             elif not sure:
                 self.strange()
             else:
-                ending.put_nowait((whole, text()))
+                done = text()
+                ending.put_nowait((whole, self.plain(done) or done))
             sure = False
             whole = phrase = empty
             words = []
             voiced = known = asked = 0
             quiet = next_at = 0.0
+            tried = ""
 
         worker = asyncio.create_task(finals())
         more: asyncio.Task[bytes | None] | None = None
@@ -414,7 +423,15 @@ class Local:
                     sure = True
                 elif not sure and aloud and len(whole) >= VOICE_S * RATE and len(whole) - asked >= AGAIN_S * RATE:
                     await check()
-                if quiet >= (LONG_END_S if len(whole) > LONG_S * RATE else END_S) or len(whole) >= MAX_S * RATE:
+                elif not sure and aloud and quiet >= READY_S and asked < voiced:
+                    await check()
+                command = False
+                if quiet >= READY_S and reading is None and words and known >= voiced and text() != tried:
+                    now = text()
+                    if quiet >= OPEN_READY_S or not GOES_ON.search(now):
+                        tried = now
+                        command = bool(self.plain(now))
+                if command or quiet >= (LONG_END_S if len(whole) > LONG_S * RATE else END_S) or len(whole) >= MAX_S * RATE:
                     await end()
                 elif reading is None and (sure or not aloud) and known < voiced and self.queue.qsize() < 3 and (quiet or time.monotonic() >= next_at):
                     # in a pause it does not rest: these may be the last words

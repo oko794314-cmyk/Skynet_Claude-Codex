@@ -199,7 +199,7 @@ export function listen(fn, o = {}) {
       if (m.text) quietAt = Date.now();
       fn.words?.(all());
       // a conversation: after a finished phrase the person has a moment to go on
-      if (o.turn) { clearTimeout(rest); if (m.final && m.text) rest = setTimeout(finish, 300); }
+      if (o.turn) { clearTimeout(rest); if (m.final && m.text) rest = setTimeout(finish, m.command ? 0 : 300); } // a plain command is whole already
     };
     try { mic = await capture((pcm, rms) => {
       if (over || stopped) return;
