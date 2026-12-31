@@ -116,7 +116,7 @@ let pack = null, busy = false; // the installers lying on the site itself, encry
 const mb = (n) => Math.round(n / 1e6);
 function offer() {
   const o = GET[os], open = !early(), own = (file) => pack?.files[file];
-  const note = (file) => (own(file) ? t(`Версія ${pack.version}, ${mb(own(file).size)} МБ`, `Version ${pack.version}, ${mb(own(file).size)} MB`) : files[file]);
+  const note = (file) => (own(file) ? t(`Версія ${own(file).version || pack.version}, ${mb(own(file).size)} МБ`, `Version ${own(file).version || pack.version}, ${mb(own(file).size)} MB`) : files[file]);
   const has = open && (note(o.file) || state === 'busy');
   $$('#os button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.os === os));
   $('#install').innerHTML = o.how.map(([t, p]) => `<li><b>${t}</b><span>${p}</span></li>`).join('');
