@@ -178,6 +178,15 @@ def _status(e: Exception) -> int:
     return int(getattr(e, "code", 0) or getattr(e, "status_code", 0) or 0)
 
 
+# Measured on a real PC: nine answers of ten began within 3.4 s, a few hung for the whole 40. A silent call is asked again.
+FIRST_WORD, FIRST_WORD_THINKING = 9.0, 25.0
+
+
+def first_word(thinking: str | None, last_try: bool, total: float) -> float:
+    """How long a cloud model may stay silent. The last try gets more: a late answer is better than none."""
+    return min(total, FIRST_WORD_THINKING if thinking in ("medium", "high") else FIRST_WORD * 2 if last_try else FIRST_WORD)
+
+
 class Gemini:
     tries = 2  # more tries after a busy server; «Авто» sets 0 and goes to another service
 
@@ -191,17 +200,20 @@ class Gemini:
         c = client(self.key)
         contents = to_gemini(history)
         levels = [thinking, "low", None] if thinking else [None]
-        level_i, retries, fixed_sigs = 0, 0, False
+        level_i, retries, fixed_sigs, silent = 0, 0, False, 0
         while True:
             level = levels[level_i]
             turn = Turn(model=model)
             parts: list[Any] = []
-            got_any = False
+            got_any = heard = False
             try:
-                async with asyncio.timeout(self.timeout):
+                async with asyncio.timeout(first_word(level, bool(silent or not self.tries), self.timeout)) as limit:
                     it = await c.aio.models.generate_content_stream(
                         model=model, contents=contents, config=_config(system, tools, level))
                     async for chunk in it:
+                        if not heard:
+                            heard = True
+                            limit.reschedule(asyncio.get_running_loop().time() + self.timeout)
                         if chunk.usage_metadata:
                             turn.usage = {"in": chunk.usage_metadata.prompt_token_count or 0,
                                           "out": chunk.usage_metadata.candidates_token_count or 0,
@@ -229,7 +241,11 @@ class Gemini:
                 yield {"type": "done", "turn": turn}
                 return
             except TimeoutError:
-                raise ModelError(f"модель {model} не відповіла за {int(self.timeout)} с") from None
+                if not heard and not silent and self.tries and not STOP.is_set():
+                    silent = 1
+                    yield {"type": "retry", "reason": "Модель мовчить, питаю ще раз"}
+                    continue
+                raise ModelError(f"модель {model} не відповіла вчасно") from None
             except Exception as e:  # noqa: BLE001
                 if got_any:
                     raise ModelError(f"обрив відповіді: {str(e)[:200]}") from None
@@ -420,7 +436,7 @@ class OpenAICompat:
                     raise ModelError(f"локальна модель не запустилась: перевір {self.start or 'скрипт запуску'} "
                                      "і логи в C:\\AI\\logs")
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
-        retries = 0
+        retries = silent = 0
         n_images = count_images(body["messages"])
         while True:
             turn = Turn(model=f"{self.provider}/{model}")
@@ -428,9 +444,9 @@ class OpenAICompat:
                 turn.usage["images"] = n_images
             calls: dict[int, dict[str, Any]] = {}
             thoughts: dict[tuple, dict[str, Any]] = {}
-            got_any = False
+            got_any = heard = False
             try:
-                async with asyncio.timeout(self.timeout):
+                async with asyncio.timeout(self.timeout if self.local else first_word(thinking, bool(silent or not self.tries), self.timeout)) as limit:
                     http = shared_http(self.base, self.timeout)
                     async with http.stream("POST", f"{self.base}/chat/completions", json=body, headers=headers) as r:
                         if r.status_code == 400 and "reasoning" in body:
@@ -443,6 +459,9 @@ class OpenAICompat:
                         async for line in r.aiter_lines():
                             if not line.startswith("data:"):
                                 continue
+                            if not heard:
+                                heard = True
+                                limit.reschedule(asyncio.get_running_loop().time() + self.timeout)
                             data = line[5:].strip()
                             if data == "[DONE]":
                                 break
@@ -508,7 +527,11 @@ class OpenAICompat:
                 yield {"type": "done", "turn": turn}
                 return
             except TimeoutError:
-                raise ModelError(f"модель {model} не відповіла за {int(self.timeout)} с") from None
+                if not heard and not silent and self.tries and not self.local and not STOP.is_set():
+                    silent = 1
+                    yield {"type": "retry", "reason": "Модель мовчить, питаю ще раз"}
+                    continue
+                raise ModelError(f"модель {model} не відповіла вчасно") from None
             except httpx.HTTPStatusError as e:
                 code = e.response.status_code
                 if got_any:

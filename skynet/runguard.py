@@ -344,6 +344,11 @@ MORE = re.compile(r"\?|\b(?:скажи|розкажи|поясни|порадь|
 VERB = re.compile(r"\b(?:відкр|запуст|увімкн|ввімкн|вмик|включ|вруб|вимкн|виключ|закр|згорн|розгорн|постав|зроб|зміни|нагад|заблок|перемкн|перемот|зупин|прибер|покаж|переключ|продовж|налашт|додай|склад|створ|збереж|перейд|зайд)\w*", re.I)
 
 
+def single(asked: str) -> bool:
+    """One wish in one breath: nothing to say, nothing to do after it."""
+    return len(asked.split()) <= 14 and not MORE.search(asked) and len(VERB.findall(asked)) == 1
+
+
 def enough(asked: str, calls: list[dict[str, Any]], results: list[dict[str, Any]]) -> str:
     """The answer when the direct call has already done all that was asked, else "". The model is not asked again only to
     say «готово»: that second question takes as long as the first."""

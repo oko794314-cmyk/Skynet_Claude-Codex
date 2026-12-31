@@ -177,7 +177,7 @@ async def test_dropped_connection_waits_and_retries(monkeypatch):
     a = agent_mod.Agent(lambda cfg: fm)
     events, emit = collect()
     await a.handle("привіт", emit)
-    assert slept == [5] and any(e["type"] == "text" and "ок" in e["text"] for e in events)
+    assert slept == [1] and any(e["type"] == "text" and "ок" in e["text"] for e in events)
 
 
 async def test_stop_inside_a_tool_ends_the_task():

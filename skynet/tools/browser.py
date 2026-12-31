@@ -51,7 +51,18 @@ SNAPSHOT_JS = r"""
 
 
 async def page():
-    """The current page of Skynet's browser, started on first use."""
+    """The current page of Skynet's browser, started on first use and again when it has died."""
+    had = _ctx is not None
+    try:
+        return await _open_page()
+    except Exception:
+        if not had:
+            raise
+        await _forget()
+        return await _open_page()
+
+
+async def _open_page():
     global _pw, _ctx, _page
     async with _lock:
         if _ctx is not None and _page is not None and not _page.is_closed():
@@ -81,6 +92,19 @@ async def page():
         pages = [p for p in _ctx.pages if not p.is_closed()]
         _page = pages[-1] if pages else await _ctx.new_page()
         return _page
+
+
+async def _forget() -> None:
+    """The browser is gone (closed by hand, crashed, killed) but was not heard closing: every call then failed at once,
+    until SkyNet was restarted."""
+    global _pw, _ctx, _page
+    ctx, pw, _ctx, _page, _pw = _ctx, _pw, None, None, None
+    for close in (getattr(ctx, "close", None), getattr(pw, "stop", None)):
+        if close:
+            try:
+                await asyncio.wait_for(close(), 3)
+            except Exception:  # noqa: BLE001 - it is dead already
+                pass
 
 
 BLOCKER_JS = r"""

@@ -909,6 +909,7 @@ class Agent:
             except llm.ModelError as e:
                 # Free keys have a separate limit per model: the other model usually still answers.
                 msg = str(e)
+                await emit({"type": "model_failed", "model": name, "ms": int((time.perf_counter() - t0) * 1000), "why": msg})
                 if base.STOP.is_set():
                     self.answer_text = "(зупинено людиною)"
                     await emit({"type": "stopped"})
@@ -929,10 +930,17 @@ class Agent:
                     overflow_retry = True  # the estimate was too low: fold harder and ask once more
                     await self._fit_local(model, name, system, offered(), emit, share=0.4)
                     continue
+                if "не відповіла" in msg and first is None and not local and not switched and not pilot:
+                    other = (cfg["task_model"], cfg.get("task_thinking")) if name == cfg["chat_model"] else (cfg["chat_model"], cfg.get("chat_thinking"))
+                    if other[0] != name:  # it was silent twice: the other model is asked now, not in five seconds
+                        switched = True
+                        await emit({"type": "note", "text": f"{name} мовчить. Перемикаюсь на {other[0]}"})
+                        name, level = other[0], other[1] or None
+                        continue
                 if (("зв'язку" in msg or "не відповіла" in msg or "обрив" in msg) and first is None
                         and net_retries < (3 if local else 1)):
                     net_retries += 1  # all-day work: a dropped connection waits and tries again
-                    wait_s = (5, 15, 40)[net_retries - 1]
+                    wait_s = (5, 15, 40)[net_retries - 1] if local else 1
                     await emit({"type": "note", "text": f"{msg[:80]}. Спробую ще раз через {wait_s} с"})
                     await asyncio.sleep(wait_s)
                     continue
@@ -1066,7 +1074,12 @@ class Agent:
                     out, counted = "НЕ виконано: забагато пошуків. Відкрий найкраще посилання через fetch_page або відповідай з того, що є.", False
                     await emit({"type": "note", "text": "Зупинив зайві пошуки"})
                 else:
-                    out = await (ahead.pop(at) if at in ahead else self.call_tool(cname, args, ctx, emit, bad=call.get("bad", "")))
+                    # the only thing asked is to open a program: nobody types into it next, its window is not waited for
+                    mark = pc.LAST_STEP.set(cname == "open_app" and step == 0 and act and not follow and runguard.single(text))
+                    try:
+                        out = await (ahead.pop(at) if at in ahead else self.call_tool(cname, args, ctx, emit, bad=call.get("bad", "")))
+                    finally:
+                        pc.LAST_STEP.reset(mark)
                     searched = searched or cname in ("web_search", "fetch_page", "browser_open", "browser_read")
                 r: dict[str, Any] = {"id": call["id"], "name": cname}
                 if isinstance(out, dict) and out.get("image"):

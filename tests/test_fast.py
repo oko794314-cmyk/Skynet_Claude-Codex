@@ -121,3 +121,91 @@ async def test_one_connection_for_many_answers(monkeypatch):
         api = llm.OpenAICompat("custom", "k", "https://a.example/v1")
         assert [e async for e in api.stream("m", None, "s", [{"role": "user", "text": "x"}], [])][-1]["turn"].text == "ок"
     assert len(made) == 1
+
+
+async def test_a_silent_model_is_asked_again(monkeypatch):
+    """On a real PC a few calls hung for the whole 40 seconds while the usual answer began in one."""
+    asked = []
+    real = httpx.AsyncClient
+
+    async def answer(req):
+        asked.append(1)
+        if len(asked) == 1:
+            await asyncio.sleep(30)
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"ок"}}]}\n\ndata: [DONE]\n\n')
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(llm, "FIRST_WORD", 0.2)
+    t0 = time.monotonic()
+    got = [e async for e in llm.OpenAICompat("custom", "k", "https://b.example/v1").stream("m", "minimal", "s", [{"role": "user", "text": "x"}], [])]
+    assert got[-1]["turn"].text == "ок" and len(asked) == 2 and time.monotonic() - t0 < 2
+    assert [e["type"] for e in got] == ["retry", "text", "done"]
+
+
+async def test_silent_twice_means_the_other_model(home, monkeypatch):  # noqa: F811
+    used = []
+
+    class Mute(Model):
+        async def stream(self, name, level, system, history, tools):
+            used.append(name)
+            if len(used) == 1:
+                raise llm.ModelError(f"модель {name} не відповіла вчасно")
+            yield {"type": "done", "turn": llm.Turn(text="Ось.")}
+
+    a = agent_mod.Agent(lambda cfg: Mute())
+    t0 = time.monotonic()
+    await say(a, "розкажи про котів")
+    assert a.answer_text == "Ось." and len(set(used)) == 2 and time.monotonic() - t0 < 2
+
+
+def test_one_wish():
+    assert runguard.single("відкрий мені телеграм") and not runguard.single("відкрий блокнот і напиши список") and not runguard.single("відкрий хром, увімкни відео")
+
+
+async def test_a_dead_browser_is_started_again(monkeypatch):
+    from skynet.tools import browser
+
+    class Dead:
+        pages: list = []
+
+        async def new_page(self):
+            raise RuntimeError("Target page, context or browser has been closed")
+
+    class Page:
+        def is_closed(self):
+            return False
+
+    class Fresh:
+        pages = [Page()]
+
+        def on(self, *_):
+            pass
+
+    class Chromium:
+        async def launch_persistent_context(self, *a, **k):
+            return Fresh()
+
+    class Play:
+        chromium = Chromium()
+
+        async def start(self):
+            return self
+
+        async def stop(self):
+            pass
+
+    import playwright.async_api
+
+    monkeypatch.setattr(playwright.async_api, "async_playwright", Play)
+    monkeypatch.setattr(browser, "_ctx", Dead()); monkeypatch.setattr(browser, "_page", None); monkeypatch.setattr(browser, "_pw", None)
+    assert await browser.page() is Fresh.pages[0]
+
+
+def test_the_trace_says_why_without_the_words():
+    from skynet import trace
+
+    t = trace.Trace("x")
+    t.see({"type": "step_done", "tool": "browser_open", "ok": False, "ms": 4, "result": "помилка: не відкрив «моя сторінка» https://a.example/secret"})
+    t.see({"type": "model_failed", "model": "m", "ms": 9000, "why": "модель m не відповіла вчасно"})
+    rec = t.finish()
+    assert rec["steps"][0]["why"] == "помилка: не відкрив … …" and rec["failed"][0]["ms"] == 9000

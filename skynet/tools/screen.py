@@ -1027,7 +1027,7 @@ def settle(max_wait: float = 2.5) -> None:
         return
     end = time.time() + max_wait
     prev = None
-    sleep(0.35)
+    sleep(0.2)
     while time.time() < end:
         check_stop()
         try:
@@ -1037,4 +1037,4 @@ def settle(max_wait: float = 2.5) -> None:
         if prev is not None and _diff(prev, cur) < 0.004:
             return
         prev = cur
-        sleep(0.3)
+        sleep(0.15)

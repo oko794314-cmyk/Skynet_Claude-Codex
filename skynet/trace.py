@@ -9,6 +9,7 @@ passed through the secret filter. Turn off with "trace": false in config.json. R
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -64,10 +65,20 @@ class Trace:
             if ev.get("tool") == "огляд":
                 r["looks"].append({k2: ev.get(k2) for k2 in ("ms", "settle_ms", "capture_ms", "mode", "ok")})
             else:
-                r["steps"].append({"tool": ev.get("tool"), "ok": ev.get("ok"), "ms": ev.get("ms"),
-                                   "wait_ms": ev.get("wait_ms", 0)})
+                step = {"tool": ev.get("tool"), "ok": ev.get("ok"), "ms": ev.get("ms"), "wait_ms": ev.get("wait_ms", 0)}
+                if not ev.get("ok"):  # why it failed: without this a broken tool could not be explained afterwards
+                    step["why"] = self.short(ev.get("result"))
+                r["steps"].append(step)
+        elif k == "model_failed":
+            r.setdefault("failed", []).append({"model": ev.get("model"), "ms": ev.get("ms"), "why": self.short(ev.get("why"))})
         elif k in ("error", "stopped"):
             r["end"] = k
+
+    @staticmethod
+    def short(text: Any) -> str:
+        from .tools import base
+
+        return re.sub(r"https?://\S+|«[^»]*»", "…", base.redact(str(text or "")))[:160]  # the reason, not the person's words
 
     def finish(self, answer: str = "", finished: bool = True) -> dict[str, Any]:
         r = self.rec
