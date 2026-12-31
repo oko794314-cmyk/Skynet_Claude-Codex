@@ -177,15 +177,48 @@ async function decide(m, yes, rest = false, more = {}) {
 
 /* ---------- the line over all programs (ui/quick.html) talks in the same conversation ---------- */
 const line = 'BroadcastChannel' in window ? new BroadcastChannel('skynet-quick') : null;
+/** The same message in short, for the windows over all programs. */
+function brief(m) {
+  const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
+  return { steps: m.steps, busy: !!m.busy, error: m.error, stopped: !!m.stopped, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined, pay: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : '', cards: m.cards?.length || 0, status: m.status };
+}
+/* A question about a part of the screen (ui/zone.html) is an ordinary message with a photo, in a chat of its own. */
+let area = null, waiting = null; // area: {id, chat} of the selection being asked about; waiting: a question that lets the running task finish
+function toZone() {
+  const m = area && byId(area.chat)?.messages.at(-1);
+  if (m?.role === 'assistant') line.postMessage({ zone: { id: area.id, text: m.text, ...brief(m) } });
+}
+async function look(d) {
+  if (live && live.chat !== area?.chat) { waiting = d; return line.postMessage({ zone: { id: d.id, wait: true } }); }
+  waiting = null;
+  if (live) stop();
+  if (area?.id !== d.id || !byId(area.chat)) {
+    const chat = { id: uid(), title: nameOf(d.text), auto: 2, at: Date.now(), messages: [] };
+    chats.unshift(chat); area = { id: d.id, chat: chat.id };
+  }
+  current = area.chat;
+  const chat = byId(area.chat), p = d.photo;
+  chat.at = Date.now();
+  chat.messages.push({ id: uid(), role: 'user', text: d.text, files: p ? [{ name: 'Місце на екрані', size: p.size, pic: p.name }] : [], paths: p ? [p.path] : [], at: chat.at });
+  touch(); emit('chat-changed');
+  await answer(chat, d.text);
+}
 function toLine() {
   if (!line) return;
+  toZone();
+  if (waiting && !live) { const d = waiting; waiting = null; setTimeout(() => look(d)); }
   const list = byId(current)?.messages || [], m = list.at(-1);
   if (m?.role !== 'assistant') return;
-  const a = m.approval, what = a && (typeof a.args === 'string' ? a.args : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n').slice(0, 1200));
-  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { text: a?.tool === 'pay' ? `Чекаю на оплату ${a.args?.sum || ''}: підтверди повзунком у вікні SkyNet` : flat(m.text) + (m.cards?.length ? '\n(картинки й картки у вікні SkyNet)' : ''), steps: m.steps, busy: !!m.busy, error: m.error, choice: m.choice, approval: a && a.tool !== 'pay' ? { label: a.label, what } : undefined } } });
+  const b = brief(m);
+  line.postMessage({ state: { asked: list.at(-2)?.text || '', msg: { ...b, text: b.pay || flat(m.text) + (b.cards ? '\n(картинки й картки у вікні SkyNet)' : '') } } });
 }
 if (line) line.onmessage = async ({ data: d }) => {
   if (d.ask) { await send(d.ask); }
+  else if (d.look) look(d.look);
+  else if (d.leave) { if (waiting?.id === d.leave) waiting = null; }
+  else if (d.zoneStop) { if (live && (waiting || live.chat === area?.chat)) stop(); } // the one that is waited for, or the answer itself
+  else if (d.zoneOpen) { if (byId(area?.chat)) { current = area.chat; openTab('chat'); emit('open-chat', current); } else openTab('chat'); }
+  else if (d.zoneAllow !== undefined) { if (live && live.chat === area?.chat) decide(live.msg, d.zoneAllow); }
   else if (d.hello) toLine();
   else if (d.stop) stop();
   else if (d.fresh) { current = null; emit('chat-changed'); }

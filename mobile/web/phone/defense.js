@@ -3,7 +3,7 @@
 import { $, esc, icon, on, emit, toast, sheet, plural } from '../core/lib.js';
 import { btn, mascot, ask } from '../core/page.js';
 import { session, refresh, entered, watch, asking, decide, v1 } from '../core/session.js';
-import { again, addDevice, EVENT } from '../tabs/cloud.js';
+import { again, addDevice, noPassword, EVENT } from '../tabs/cloud.js';
 import { native } from './native.js';
 import { secret, saveSecret } from './keep.js';
 import { sha } from './seal.js';
@@ -51,19 +51,20 @@ export function guardApp() {
 asking.with = (r) => {
   let busy = false;
   native('buzz').catch(() => {});
-  return sheet('Це ти входиш?', (b, close) => {
+  const confirm = r.why === 'confirm';
+  return sheet(confirm ? 'Це ти просиш?' : 'Це ти входиш?', (b, close) => {
     b.closest('dialog').classList.add('df-ask');
-    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div><div data-its></div>
+    b.innerHTML = `<div class="df-who">${icon(KIND[r.kind] || 'monitor', 34, 1.6)}<b>${esc(r.device)}</b></div>${confirm ? `<p>Хоче ${esc(r.text)}.</p>` : ''}<div data-its></div>
       <p class="err" role="alert"></p>`;
     const send = async (ok, number) => {
       if (busy) return; busy = true;
       try {
         const a = await decide(r.id, ok, number);
         close(); native('buzz', { short: true }).catch(() => {});
-        toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустив. Якщо це був чужий, зміни пароль в Акаунті');
+        toast(a.status === 'approved' ? (confirm ? 'Підтверджено' : 'Пристрій впущено') : a.wrong_number ? (confirm ? 'Число не те, відхилено' : 'Число не те, вхід відхилено') : confirm ? 'Відхилено' : 'Не впустив. Якщо це був чужий, зміни пароль в Акаунті');
       } catch (e) { $('.err', b).textContent = e.message; back(); } finally { busy = false; }
     };
-    const back = itsYou($('[data-its]', b), r.choices, { yes: () => itsMe(`Впустити «${r.device}»`), no: () => send(false), done: (number) => send(true, number) });
+    const back = itsYou($('[data-its]', b), r.choices, { yes: () => itsMe(confirm ? 'Підтвердити дію' : `Впустити «${r.device}»`), no: () => send(false), done: (number) => send(true, number) });
   });
 };
 
@@ -152,7 +153,7 @@ export const defense = { mount(main) {
         if (s.status === 'pending') continue;
         held = null;
         if (s.status !== 'approved') throw new Error(s.status === 'denied' ? 'На комп’ютері відповіли «ні»' : 'Час вийшов. Візьми новий QR');
-        open = true; entered(s); refresh(); native('buzz', { short: true }).catch(() => {});
+        open = true; entered(s); refresh(); if (session.info.firebase) setTimeout(noPassword, 1500); native('buzz', { short: true }).catch(() => {});
         toast('Готово. Тепер цей телефон твій ключ'); emit('approved');
       }
     } catch (e) { held = null; error = e.message; if (session.signed) toast(error); }
@@ -160,7 +161,7 @@ export const defense = { mount(main) {
   }
   main.onclick = async (e) => {
     const off = e.target.closest('[data-off]')?.dataset.off, dev = off && session.me.devices.find((x) => x.id === off);
-    if (dev) return again(`Прибрати «${dev.name}»?`, 'Він одразу вийде з акаунта.', 'Прибрати', async (v) => { await v1(`devices/${off}/remove`, v); await refresh(); look(); });
+    if (dev) return again(`Прибрати «${dev.name}»?`, 'Він одразу вийде з акаунта.', 'Прибрати', async (v) => { await v1(`devices/${off}/remove`, v); await refresh(); look(); }, 'remove', off);
     const d = e.target.closest('[data-df]')?.dataset.df; if (!d) return;
     if (d === 'scan') { try { const text = await native('scan'); if (text) enter(text); } catch (x) { error = x.message; draw(); } }
     else if (d === 'pc') lockPc();

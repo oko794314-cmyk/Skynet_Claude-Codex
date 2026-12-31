@@ -211,6 +211,15 @@ def test_listening_is_started_from_the_menu_and_shown_as_running():
     assert {s["id"] for s in q.ring() if s["live"]} == {"do:captions"}
 
 
+def test_a_question_and_a_text_open_the_same_overlay(monkeypatch):
+    sent = []
+    monkeypatch.setattr(service.CONTROL, "signal", lambda e: sent.append(e))
+    q = quick()
+    q.press("do:zone")
+    q.press("do:words")
+    assert sent == [{"type": "zone-open", "mode": "ask"}, {"type": "zone-open", "mode": "text"}]
+
+
 def test_the_app_leaves_the_zone_key_to_the_table(tmp_path, monkeypatch):
     """Two owners of Ctrl+Alt+Z in one process: the second was refused and the key could not be changed."""
     import asyncio

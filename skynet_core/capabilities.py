@@ -109,10 +109,11 @@ def model_roles(cfg: Any, agent: Any = None) -> list[dict[str, Any]]:
                                  "екрана не бачить, а моделі зору не задано (SKYNET_VISION_MODEL)")),
     }]
     if vision or zone is not None:
+        sees = getattr(zone, "model_name", "") or vision or brain
         roles.append({
             "role": "Зір",
-            "model": vision or brain,
-            "local": is_local(vision or brain),
+            "model": sees,
+            "local": is_local(sees),
             "does": "дивиться на екран і на зону агента, читає текст із картинки",
             "sees_screen": True,
             "note": "отримує кадр лише коли питання стосується екрана чи зони; на «привіт» не дивиться",

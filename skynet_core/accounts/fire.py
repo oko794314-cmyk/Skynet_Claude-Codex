@@ -32,6 +32,8 @@ log = logging.getLogger("skynet.accounts")
 NOW = {".sv": "timestamp"}
 PAGE = 25
 TARIFFS = ("Про", "Макс", "Ультра")
+CONFIRM_TTL = 120  # seconds another device has to say yes to an action
+CONFIRM = {"remove": "прибрати пристрій", "unlock": "відкрити особисті дані", "recovery": "створити нові запасні коди"}
 LETTER_TTL = 3600
 SLOTS = ("1", "2", "3")
 LISTEN = 90  # seconds without a question from the window, after which the line to Google is closed: a free project has 100 of them
@@ -280,8 +282,11 @@ class Fire:
             ("POST", "delete"): lambda: self.delete(b["password"]),
             ("POST", "logout"): lambda: self.logout(),
             ("POST", "password"): lambda: self.change_password(b["old"], b["new"]),
-            ("POST", "unlock"): lambda: self.unlock(b["password"]),
-            ("POST", "recovery"): lambda: self.new_recovery(b["password"]),
+            ("POST", "unlock"): lambda: self.unlock(b),
+            ("POST", "recovery"): lambda: self.new_recovery(b),
+            ("POST", "confirm"): lambda: self.ask_confirm(str(b.get("what") or ""), str(b.get("device") or "")),
+            ("POST", "forgot"): lambda: self.forgot(),
+            ("POST", "password/new"): lambda: self.new_password(str(b.get("password") or "")),
             ("GET", "defense"): lambda: self.defense(),
             ("POST", "invite"): lambda: self.invite(),
             ("DELETE", "invite"): lambda: self.cancel_invite(),
@@ -295,10 +300,12 @@ class Fire:
         }
         if (method, path) in inside:
             return await inside[method, path]()
+        if method == "GET" and len(parts) == 2 and parts[0] == "confirm":
+            return await self.confirm_state(parts[1])
         if method == "POST" and len(parts) == 2 and parts[0] == "defense":
             return await self.decide(parts[1], bool(b.get("ok")), b.get("number"))
         if method == "POST" and len(parts) == 3 and parts[0] == "devices" and parts[2] == "remove":
-            return await self.remove_device(parts[1], b["password"])
+            return await self.remove_device(parts[1], b)
         raise AccountError(404, "route", "Немає такої дії")
 
     async def info(self) -> dict[str, Any]:
@@ -673,6 +680,81 @@ class Fire:
     async def events(self) -> list[dict[str, Any]]:
         return [{"at": at, "kind": kind, "note": note} for at, kind, note in reversed(self.keys.open(await self.mine("GET", "log"), "log")[-20:])]
 
+    # --- a yes without the password: another device of the account says it ------------
+    # The password before a serious action is this program's own question (the base lets any device of the account do these),
+    # so another device may answer it instead. The request lives in the sealed `live/secret`, which every device listens to.
+    async def _sealed(self) -> dict[str, Any]:
+        return self.keys.open(await self.mine("GET", "live/secret"), "secret")
+
+    async def _put_sealed(self, value: dict[str, Any]) -> None:
+        sealed = self.keys.seal(value, "secret")
+        await self.mine("PUT", "live/secret", sealed)
+        if self.live is not None:
+            self.live["secret"] = sealed
+
+    def _fresh(self, req: Any, cid: str) -> bool:
+        return bool(req) and req.get("id") == cid and -30 < self.now() - req["at"] < CONFIRM_TTL
+
+    async def ask_confirm(self, what: str, device: str) -> dict[str, Any]:
+        if what not in CONFIRM:
+            raise AccountError(422, "confirm", "Це підтверджується лише паролем")
+        rows, me = table(await self.mine("GET", "devices")), self.state["uid"]
+        if not any(d["uid"] != me and short(d["uid"]) != device for d in rows.values()):
+            raise AccountError(409, "alone", "Немає іншого пристрою, який міг би підтвердити. Впиши пароль")
+        req = {"id": secrets.token_hex(8), "uid": me, "what": what, "device": device, "number": secrets.randbelow(90) + 10, "at": int(self.now())}
+        await self._put_sealed({**await self._sealed(), "ok": req})
+        return {"id": req["id"], "number": req["number"], "ttl": CONFIRM_TTL}
+
+    async def confirm_state(self, cid: str) -> dict[str, Any]:
+        req = (await self._sealed()).get("ok")
+        if not self._fresh(req, cid):
+            return {"status": "expired"}
+        return {"status": {None: "pending", True: "approved", False: "denied"}[req.get("said")]}
+
+    async def _allow(self, what: str, b: dict[str, Any], device: str = "") -> None:
+        """Before something serious: the password, or the yes another device gave to exactly this, once."""
+        if not (cid := str(b.get("approval") or "")):
+            await self._again(str(b.get("password") or ""))
+            return
+        sealed = await self._sealed()
+        req = sealed.get("ok")
+        if not (self._fresh(req, cid) and req.get("said") is True and (req["uid"], req["what"], req["device"]) == (self.state["uid"], what, device)):
+            raise AccountError(403, "confirm", "Підтвердження вже не діє. Спробуй ще раз")
+        del sealed["ok"]
+        await self._put_sealed(sealed)
+
+    async def _confirm_ask(self) -> list[dict[str, Any]]:
+        """What another device of this account wants a yes to."""
+        req, me = self._secret().get("ok"), self.state["uid"]
+        if not req or req.get("said") is not None or req["uid"] == me or short(me) == req["device"] or not self._fresh(req, req["id"]):
+            return []
+        named = {d["id"]: d for d in self._devices(self.keys, table(await self.mine("GET", "devices")))}
+        who = named.get(short(req["uid"]))
+        if not who:
+            return []
+        target = named.get(req["device"], {}).get("name", "")
+        text = CONFIRM[req["what"]] + (f" «{target}»" if target else "")
+        return [{"id": "ok-" + req["id"], "why": "confirm", "text": text, "device": who["name"], "kind": who["kind"],
+                 "choices": self._choices({"id": "ok-" + req["id"], "number": req["number"]}), "left": round(req["at"] + CONFIRM_TTL - self.now())}]
+
+    async def _say(self, cid: str, ok: bool, number: Any) -> dict[str, Any]:
+        sealed = await self._sealed()
+        req = sealed.get("ok")
+        if not self._fresh(req, cid) or req.get("said") is not None or req["uid"] == self.state["uid"] or short(self.state["uid"]) == req["device"]:
+            raise AccountError(404, "login", "Цей запит уже не діє")
+        req["said"] = good = bool(ok) and number == req["number"]
+        await self._put_sealed(sealed)
+        return {"status": "approved"} if good else {"status": "denied", "wrong_number": bool(ok)}
+
+    async def new_password(self, password: str) -> dict[str, Any]:
+        """The person set a new one from the letter. Sign in with it once, so that it opens the copy of the key again."""
+        await self._again(password)
+        await self._keep(password)
+        return {"ok": True}
+
+    async def forgot(self) -> dict[str, Any]:
+        return await self.letter(self.keys.open(await self.mine("GET", "card"), "card")["email"])
+
     async def _again(self, password: str) -> dict[str, Any]:
         """The password once more, before something serious."""
         try:
@@ -682,8 +764,8 @@ class Fire:
                 raise AccountError(403, "wrong", "Пароль не підійшов") from None
             raise
 
-    async def unlock(self, password: str) -> dict[str, Any]:
-        await self._again(password)
+    async def unlock(self, b: dict[str, Any]) -> dict[str, Any]:
+        await self._allow("unlock", b)
         return {"ok": True}
 
     async def _new_secret(self, *gone: str) -> dict[str, Any]:
@@ -693,8 +775,8 @@ class Fire:
         return {"live/secret": self.keys.seal({**old, "code": secrets.token_hex(20), "back": {u: h for u, h in back.items() if u not in gone}}, "secret"),
                 **{f"recovery/{back[u]}": None for u in gone if u in back}}
 
-    async def remove_device(self, device: str, password: str) -> dict[str, Any]:
-        await self._again(password)
+    async def remove_device(self, device: str, b: dict[str, Any]) -> dict[str, Any]:
+        await self._allow("remove", b, device)
         rows = table(await self.mine("GET", "devices"))
         slot = next((s for s, d in rows.items() if short(d["uid"]) == device), "")
         if not slot:
@@ -731,8 +813,8 @@ class Fire:
         await self._keep(new)
         return await self.me()
 
-    async def new_recovery(self, password: str) -> dict[str, Any]:
-        await self._again(password)
+    async def new_recovery(self, b: dict[str, Any]) -> dict[str, Any]:
+        await self._allow("recovery", b)
         acc, key, codes = self.state["acc"], unb64(self.state["key"]), [random_code(10) for _ in range(RECOVERY_CODES)]
         closed = await asyncio.gather(*(asyncio.to_thread(recovery_seal, acc, c, key) for c in codes))
         mine = self.keys.open(await self.mine("GET", "live/secret"), "secret").get("back", {}).values()
@@ -823,6 +905,7 @@ class Fire:
         for ask in await self._asks():
             if not ask.get("code") and now < ask["until"]:
                 asks.append({"id": ask["id"], "why": ask["why"], "device": ask["name"], "kind": ask["kind"], "choices": self._choices(ask), "left": round(ask["until"] - now)})
+        asks += await self._confirm_ask()
         step = int(now // CODE_STEP)
         return {"code": rolling(self._secret()["code"], step), "left": round((step + 1) * CODE_STEP - now, 1), "step": CODE_STEP,
                 "rev": live.get("rev") or 0, "requests": asks}
@@ -908,6 +991,8 @@ class Fire:
 
     async def decide(self, lid: str, ok: bool, number: Any) -> dict[str, Any]:
         await self.look()
+        if str(lid).startswith("ok-"):
+            return await self._say(str(lid)[3:], ok, number)
         ask = next((a for a in await self._asks() if a["id"] == lid and not a["code"] and a["until"] > self.now()), None)
         if not ask:
             raise AccountError(404, "login", "Цей запит уже не діє")

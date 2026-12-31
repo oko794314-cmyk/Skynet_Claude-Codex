@@ -478,8 +478,8 @@ class Quick:
             self.open(what)
         elif what in EARS:
             self.ears(what)
-        elif what == "zone":
-            CONTROL.signal({"type": "zone-open"})
+        elif what in ("zone", "words"):
+            CONTROL.signal({"type": "zone-open", "mode": "text" if what == "words" else "ask"})
         elif what == "app":
             CONTROL.signal({"type": "app-toggle"})
         elif what == "stop":

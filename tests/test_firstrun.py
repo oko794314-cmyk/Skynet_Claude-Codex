@@ -36,6 +36,9 @@ def test_language_and_account(tmp_path):
     store = ChatStore(tmp_path / "chats.db")
     take(store, left(tmp_path, '{"lang": "en", "account": "in"}'))
     assert store.state() == {"v2.lang": '"en"', "v2.welcomed": "true"}
+    made = ChatStore(tmp_path / "made.db")
+    take(made, left(tmp_path, '{"account": "new"}'))
+    assert made.state() == {"v2.welcomed": "true", "v2.make": "true"}
     other = ChatStore(tmp_path / "other.db")
     take(other, left(tmp_path, '{"lang": "fr", "account": "later"}'))
     assert other.state() == {"v2.join-asked": "true"}

@@ -485,7 +485,7 @@ class Ears:
 
         def hear(pcm: bytes) -> None:
             if self.pipes.get(who) is pipe:
-                if recognizers.rms(pcm) > recognizers.LOUD:
+                if recognizers.rms(pcm) > recognizers.LOUD / 4:  # a whisper is not silence
                     self.heard_at, self._heard = self.clock(), True
                 if self.local.part is None or getattr(ear, "ready", True) or "record" in self.on:
                     ear.feed(pcm)  # subtitles do not need what was said minutes ago, before the model came

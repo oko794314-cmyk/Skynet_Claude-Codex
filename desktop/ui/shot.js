@@ -79,7 +79,7 @@ cv.onpointermove = (e) => {
 };
 cv.onpointerup = () => {
   if (!act) return; const a = act; act = null;
-  if (a.from) { if (!box || box.w < 8 || box.h < 8) { box = null; bar.hidden = true; hint.classList.remove('off'); } else if (info.mode === 'text') read(); else { drawBar(); placeBar(); } }
+  if (a.from) { if (!box || box.w < 8 || box.h < 8) { box = null; bar.hidden = true; hint.classList.remove('off'); } else { drawBar(); placeBar(); } }
   else if (Math.hypot(a.X - a.x, a.Y - a.y) > 4 * k() || a.pts.length > 4) marks.push(a);
   draw();
 };
@@ -105,7 +105,6 @@ function shut() {
   busy = false; document.body.classList.remove('busy'); desk('shot_hide'); core('/isle/shot', 'DELETE').catch(() => {}); tell({ type: 'over' });
   frame = info = box = act = null; marks = []; word.hidden = bar.hidden = lens.hidden = hex.hidden = true; g.clearRect(0, 0, cv.width, cv.height);
 }
-const read = () => { const b = box; hint.innerHTML = 'Читаю текст…'; hint.classList.remove('off'); return finish(async () => { const r = await (await core('/isle/shot/text', 'POST', { ...b, allow_cloud: true })).json(); tell({ type: 'text', text: r.text }); }); };
 function done() {
   if (!box || busy) return; putWord();
   const o = document.createElement('canvas'), b = box; o.width = b.w; o.height = b.h; const c = o.getContext('2d'); c.drawImage(frame, -b.x, -b.y); marks.forEach((m) => mark(c, m, b.x, b.y));
@@ -126,10 +125,9 @@ const HINT = { area: 'Виділи шматок екрана<small>Esc скас�
 window.__open = async () => {
   try {
     const i = await (await core('/isle/shot')).json();
-    if (i.mode === 'text' && i.blocked) throw new Error(i.destination ? 'Увімкнено режим «тільки локально», а модель хмарна' : 'Немає моделі, що бачить. Додай її в Налаштуваннях, Моделі');
     const img = await createImageBitmap(await (await core('/isle/shot/frame')).blob());
     info = i; frame = img; box = act = null; marks = []; tool = 'arrow'; cv.width = img.width; cv.height = img.height;
-    hint.innerHTML = HINT[i.mode] || ''; if (i.mode === 'text') { hint.textContent = 'Виділи текст'; const s = document.createElement('small'); s.textContent = `Його прочитає ${i.destination}`.replace(': фрагмент буде надіслано провайдеру', ', виділене піде до неї'); hint.append(s); }
+    hint.innerHTML = HINT[i.mode] || '';
     hint.classList.remove('off'); draw(); requestAnimationFrame(() => desk('shot_show'));
   } catch (e) { tell({ type: 'error', message: e.message }); shut(); }
 };

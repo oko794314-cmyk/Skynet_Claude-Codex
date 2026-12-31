@@ -24,7 +24,7 @@ from typing import Any, AsyncIterator, Callable
 import numpy as np
 
 from .fetch import download
-from .mine import SHORT, voiced
+from .mine import SHORT, WHISPER, voiced, whispered
 from .phrases import bare, plain, wakes
 
 log = logging.getLogger(__name__)
@@ -47,10 +47,11 @@ SOUNDS = ("S K AY1 N EH1 T|S K AY1 N EH2 T|S K AY2 N EH1 T|S K AY0 N EH1 T|S K A
 SCORE, THRESHOLD = 4.0, 0.03   # generous: the second step is strict
 BEFORE_S = 2.5                 # «Гей, Скайнет»: what was said before the name
 AFTER_S, PAUSE_S, LONGEST_S = 0.5, 0.35, 7.0
-QUIET = 0.0015
+QUIET = 0.0006         # a whisper into a quiet microphone is still louder
 
 
 LETTERS, VOICE_S, LONG_S = 8, 0.6, 4.0   # a recorded phrase: at least so many letters and so much voice, and not longer
+SURE = 0.3     # the voice detector, the same as for the microphone
 OWN_PAUSE_S, EARLY_S = 0.35, 0.1   # it is read already at the shorter pause, and counts if the person was silent till the longer one
 ALIKE = 0.72   # letters; less than for a written phrase, because the voice is checked too
 
@@ -102,7 +103,7 @@ class Take:
 
     async def run(self, say: Callable[[str, str], None]) -> None:
         await self.model.get("uk")
-        async for sound, whole in pieces(self.queue, self.model.voices(), LONG_S + 1, 0.7):
+        async for sound, whole in pieces(self.queue, self.model.voices(sure=SURE), LONG_S + 1, 0.7):
             x = voiced(sound)
             if not whole:
                 say("long", "")
@@ -122,8 +123,9 @@ class Take:
 async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, pause: float, early: float = 0.0) -> AsyncIterator[tuple[np.ndarray, bool | None]]:
     """What was said between two pauses, with a little of the silence before it. Of a long speech only the beginning
     comes, at once, with False; the rest of it is skipped. With `early` it comes also at so short a pause, with None."""
-    from .local import Louder
+    from .local import Fallen, Louder
 
+    fallen = Fallen(0.1)
     louder, now, skip, quiet, told = Louder(), [], False, 0.0, False
     before: deque[np.ndarray] = deque(maxlen=6)
     while (pcm := await queue.get()) is not None:
@@ -131,7 +133,7 @@ async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, p
         ear.accept_waveform(louder(x))
         while not ear.empty():
             ear.pop()
-        voice = ear.is_speech_detected()
+        voice = not fallen(x) and ear.is_speech_detected()
         quiet = 0.0 if voice else quiet + len(x) / RATE
         if skip:
             skip = quiet < pause
@@ -190,10 +192,13 @@ class Wake:
         await asyncio.to_thread(fetch, self.folder, self.over)
         if self.mine.known:
             await self.mine.get()
+        from .local import Louder
+
         net = await asyncio.to_thread(spotter, self.folder)
         stream = net.create_stream()
         past: deque[np.ndarray] = deque()
         size, quiet, self.ready = 0, 0.0, True
+        louder = Louder()
 
         def spot(x: np.ndarray) -> bool:
             nonlocal stream
@@ -216,7 +221,7 @@ class Wake:
             quiet = 0.0 if loud > QUIET else quiet + len(x) / RATE
             if quiet > 1.5 or self.busy():  # silence costs nothing at all
                 continue
-            if not await asyncio.to_thread(spot, x):
+            if not await asyncio.to_thread(spot, louder(x)):
                 continue
             parts = list(past)
             sound = await self._rest(parts)
@@ -240,7 +245,7 @@ class Wake:
         phrase = self.own
         ready: tuple[int, str] | None = None  # what was read at the short pause
         # of a longer speech the beginning is enough to know whether the phrase is there
-        async for sound, whole in pieces(self.queue, self.model.voices(), phrase.seconds * 1.4 + 1.0, OWN_PAUSE_S, EARLY_S):
+        async for sound, whole in pieces(self.queue, self.model.voices(sure=SURE), phrase.seconds * 1.4 + 1.0, OWN_PAUSE_S, EARLY_S):
             x = voiced(sound)
             if self.busy() or len(x) < phrase.seconds * RATE * 0.5:
                 continue
@@ -269,7 +274,8 @@ class Wake:
     def _by_the_same(self, x: np.ndarray) -> bool:
         n = int(self.own.seconds * 1.2 * RATE)
         parts = [x[i: i + n] for i in range(0, max(1, len(x) - n // 2), n // 2)]
-        return any(float(self.mine.print(p) @ self.own.voice) >= SHORT and (not self.mine.known or self.mine.passes(p)) for p in parts)
+        need = WHISPER if whispered(x) else SHORT
+        return any(float(self.mine.print(p) @ self.own.voice) >= need and (not self.mine.known or self.mine.passes(p)) for p in parts)
 
     async def _rest(self, parts: list[np.ndarray]) -> np.ndarray | None:
         """Up to the end of the phrase: perhaps the person goes on, «…прокидайся, відкрий ютуб»."""

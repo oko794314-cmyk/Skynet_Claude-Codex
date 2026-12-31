@@ -22,6 +22,7 @@ const short = async (uid) => (await sha(uid)).slice(0, 16);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const pretty = (codes) => codes.map((c) => `${c.slice(0, 5)}-${c.slice(5)}`);
 const TARIFFS = ['Про', 'Макс', 'Ультра'];
+const CONFIRM_TTL = 120, CONFIRM = { remove: 'прибрати пристрій', unlock: 'відкрити особисті дані', recovery: 'створити нові запасні коди' };
 /** The paid tariff that is on; '' for none. The date is typed as seconds or milliseconds. */
 const tariff = (info, at) => { let until = +info?.until || 0; if (until > 1e11) until /= 1000; return info?.plan && until > at ? String(info.plan).slice(0, 30) : ''; };
 const invited_ = async (code) => (await sha(`skynet/invite/${code}`)).slice(0, 40);
@@ -343,14 +344,62 @@ export function connect(url, cfg, box, save) {
     const email = (await keys().open(await mine('GET', 'card'), 'card')).email;
     try { return await byPassword(email, password); } catch (e) { if (e.code === 'wrong') throw new Refusal(403, 'wrong', 'Пароль не підійшов'); throw e; }
   }
+  /* a yes without the password, see the same part of fire.py: the finger on this phone, or another device of the account */
+  const sealedNow = async () => keys().open(await mine('GET', 'live/secret'), 'secret');
+  async function putSealed(value) { const shut = await keys().seal(value, 'secret'); await mine('PUT', 'live/secret', shut); if (live) live.secret = shut; }
+  const isFresh = (req, id) => !!req && req.id === id && now() - req.at > -30 && now() - req.at < CONFIRM_TTL;
+  async function askConfirm(what, device) {
+    if (!CONFIRM[what]) throw new Refusal(422, 'confirm', 'Це підтверджується лише паролем');
+    const rows = Object.values(table(await mine('GET', 'devices'))); let other = false;
+    for (const d of rows) if (d.uid !== st.uid && (await short(d.uid)) !== device) other = true;
+    if (!other) throw new Refusal(409, 'alone', 'Немає іншого пристрою, який міг би підтвердити. Впиши пароль');
+    const req = { id: hex(random(8)), uid: st.uid, what, device, number: 10 + below(90), at: Math.floor(now()) };
+    await putSealed({ ...await sealedNow(), ok: req });
+    return { id: req.id, number: req.number, ttl: CONFIRM_TTL };
+  }
+  async function confirmState(id) {
+    const req = (await sealedNow()).ok;
+    return { status: !isFresh(req, id) ? 'expired' : req.said === true ? 'approved' : req.said === false ? 'denied' : 'pending' };
+  }
+  async function allow(what, b, device = '') {
+    if (b.bio) {
+      try { await native('bio', { title: CONFIRM[what] }); } catch (e) { throw new Refusal(403, 'confirm', e.message || 'Не підтверджено'); }
+      return;
+    }
+    if (!b.approval) { await again(b.password); return; }
+    const { ok: req, ...rest } = await sealedNow();
+    if (!(isFresh(req, String(b.approval)) && req.said === true && req.uid === st.uid && req.what === what && req.device === device)) throw new Refusal(403, 'confirm', 'Підтвердження вже не діє. Спробуй ще раз');
+    await putSealed(rest);
+  }
+  async function confirmAsk() {
+    const req = (await secretOf()).ok;
+    if (!req || typeof req.said === 'boolean' || req.uid === st.uid || (await short(st.uid)) === req.device || !isFresh(req, req.id)) return [];
+    const named = await devicesOf(keys(), table(await mine('GET', 'devices'))), from = await short(req.uid);
+    const who = named.find((d) => d.id === from), target = named.find((d) => d.id === req.device)?.name;
+    if (!who) return [];
+    return [{ id: `ok-${req.id}`, why: 'confirm', text: CONFIRM[req.what] + (target ? ` «${target}»` : ''), device: who.name, kind: who.kind, choices: pick({ id: `ok-${req.id}`, number: req.number }), left: Math.round(req.at + CONFIRM_TTL - now()) }];
+  }
+  async function say(id, ok, number) {
+    const sealed_ = await sealedNow(), req = sealed_.ok;
+    if (!isFresh(req, id) || typeof req.said === 'boolean' || req.uid === st.uid || (await short(st.uid)) === req.device) throw new Refusal(404, 'login', 'Цей запит уже не діє');
+    req.said = !!ok && number === req.number;
+    await putSealed(sealed_);
+    return req.said ? { status: 'approved' } : { status: 'denied', wrong_number: !!ok };
+  }
+  async function newPassword(password) { await again(password); await keep(String(password)); return { ok: true }; }
+  async function forgot() {
+    const { email } = await keys().open(await mine('GET', 'card'), 'card');
+    await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email });
+    return { ok: true };
+  }
   /** After devices are taken out, the codes they could still show must stop working, and so must their own way back. */
   async function newSecret(...gone) {
     const old = await keys().open(await mine('GET', 'live/secret'), 'secret'), back = old.back || {}, put = {};
     for (const u of gone) if (back[u]) { put[`recovery/${back[u]}`] = null; delete back[u]; }
     return { ...put, 'live/secret': await keys().seal({ ...old, back, code: hex(random(20)) }, 'secret') };
   }
-  async function removeDevice(id, password) {
-    await again(password);
+  async function removeDevice(id, b) {
+    await allow('remove', b, id);
     const rows = table(await mine('GET', 'devices')); let slot = '';
     for (const s of Object.keys(rows)) if ((await short(rows[s].uid)) === id) slot = s;
     if (!slot) throw new Refusal(404, 'device', 'Такого пристрою вже немає');
@@ -380,8 +429,8 @@ export function connect(url, cfg, box, save) {
     if (st.acc !== acc) throw offline();
     await mine('PATCH', '', put); return pretty(codes);
   }
-  async function newRecovery(password) {
-    await again(password);
+  async function newRecovery(b) {
+    await allow('recovery', b);
     const put = { log: await logged('recovery_new') };
     const ways = Object.values((await keys().open(await mine('GET', 'live/secret'), 'secret')).back || {});
     for (const h of Object.keys((await mine('GET', 'recovery', undefined, { shallow: 'true' })) || {})) if (!ways.includes(h)) put[`recovery/${h}`] = null;
@@ -472,6 +521,7 @@ export function connect(url, cfg, box, save) {
     if (Date.now() - seenAt > 9e5) { seenAt = Date.now(); await mine('PUT', `seen/${st.slot}`, NOW); }
     await judge();
     const t = now(), requests = (await asks()).filter((a) => !a.code && t < a.until).map((a) => ({ id: a.id, why: a.why, device: a.name, kind: a.kind, choices: pick(a), left: Math.round(a.until - t) })), step = Math.floor(t / STEP);
+    requests.push(...await confirmAsk());
     return { code: await rolling((await secretOf()).code, step), left: Math.round(((step + 1) * STEP - t) * 10) / 10, step: STEP, rev: live?.rev || 0, requests };
   }
   function pick(a) {
@@ -533,6 +583,7 @@ export function connect(url, cfg, box, save) {
   }
   async function decide(id, ok, number) {
     await look();
+    if (String(id).startsWith('ok-')) return say(String(id).slice(3), ok, number);
     const a = (await asks()).find((x) => x.id === id && !x.code && x.until > now()), gone = () => new Refusal(404, 'login', 'Цей запит уже не діє');
     if (!a) throw gone();
     const good = ok && number === a.number;
@@ -663,7 +714,7 @@ export function connect(url, cfg, box, save) {
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
-    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { await burn(); return { ok: true }; },
+    'POST unlock': async (b) => { await allow('unlock', b); return { ok: true }; }, 'POST recovery': newRecovery, 'POST confirm': (b) => askConfirm(String(b.what || ''), String(b.device || '')), 'POST forgot': forgot, 'POST password/new': (b) => newPassword(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
     'GET plans': plans, 'POST tariff': (b) => setTariff(String(b.plan || '')), 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,
@@ -677,7 +728,8 @@ export function connect(url, cfg, box, save) {
     if (INSIDE[name]) return INSIDE[name](b);
     const p = way.split('/');
     if (method === 'POST' && p[0] === 'defense' && p.length === 2) return decide(p[1], !!b.ok, b.number);
-    if (method === 'POST' && p[0] === 'devices' && p[2] === 'remove') return removeDevice(p[1], b.password);
+    if (method === 'POST' && p[0] === 'devices' && p[2] === 'remove') return removeDevice(p[1], b);
+    if (method === 'GET' && p[0] === 'confirm' && p.length === 2) return confirmState(p[1]);
     throw new Refusal(404, 'route', 'Немає такої дії');
   }
   async function handle(method, path, body) {

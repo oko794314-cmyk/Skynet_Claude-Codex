@@ -32,8 +32,10 @@ def take(store: ChatStore, file: Path | None) -> None:
             new["v2.prefs"] = json.dumps({"pet": False})
         if got.get("lang") in ("uk", "en"):  # надсилається лише тоді, коли людина сама натиснула мову
             new["v2.lang"] = json.dumps(got["lang"])
-        if got.get("account") == "in" and "v2.welcomed" not in saved:
+        if got.get("account") in ("in", "new") and "v2.welcomed" not in saved:
             new["v2.welcomed"] = "true"  # програма одразу відкриє вхід, без вітання перед ним
+            if got["account"] == "new":
+                new["v2.make"] = "true"  # перемикач одразу на «Створення»
         if got.get("account") == "later" and "v2.join-asked" not in saved:
             new["v2.join-asked"] = "true"  # уже відповіли «Пізніше»
         store.set_state(new, [])
