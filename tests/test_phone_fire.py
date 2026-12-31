@@ -74,7 +74,7 @@ def mix(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None
 
 @pytest.mark.parametrize("scenario", [base.test_password_is_enough_when_no_device_is_left, base.test_the_only_device_is_lost, base.test_closed_in_the_middle_of_signing_up, base.test_old_rules_still_let_in_by_a_letter, base.test_account_from_start_to_deletion, base.test_defense_code_signs_in_once, base.test_recovery_code_password_and_wrong_number,
                                       base.test_invite_by_qr, base.test_sync_between_devices, base.test_full_account_is_told_so,
-                                      base.test_pro_is_one_device_without_sync, base.test_admin_switches_own_tariff_and_blocks_others], ids=lambda f: f.__name__[5:])
+                                      base.test_pro_is_one_device_without_sync, base.test_admin_switches_own_tariff_and_blocks_others, base.test_password_asks_the_other_device], ids=lambda f: f.__name__[5:])
 def test_phone(mix: None, scenario) -> None:
     scenario()
 

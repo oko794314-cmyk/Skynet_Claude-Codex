@@ -326,7 +326,7 @@ export function mountCloud(box, localName) {
     else if (d.acc === 'lost') { mode = 'lost'; spare = false; gate(); }
     else if (d.acc === 'how') { spare = !spare; gate(); }
     else if (d.acc === 'cancel') { hold = null; turn++; gate(); }
-    else if (d.acc === 'spare') { turn++; hold = { spare: true, busy: !hold.sure, body: hold.body }; gate(); }
+    else if (d.acc === 'spare') { turn++; hold = { spare: true, busy: true, body: hold.body }; gate(); }
     else if (d.acc === 'letter') { b.disabled = true; byLetter(hold.body).catch((x) => { b.disabled = false; $('.gate .err', box).textContent = x.message; }); }
     else if (d.acc === 'restart') { const { body } = hold; sheet('Почати заново?', (s, close) => { s.innerHTML = `<p>Пошта й пароль лишаться. Те, що було збережено в цьому акаунті, зникне назавжди. Дані на твоїх пристроях лишаться.</p>${btn('Почати заново', 'rotate-ccw', 'data-x', true)}<p class="err"></p>`; $('[data-x]', s).onclick = async (ev) => { ev.currentTarget.disabled = true; try { const r = await v1('restart', { ...body, name: localName() || body.email.split('@')[0] }); close(); signed(r); } catch (x) { $('.err', s).textContent = x.message; $('[data-x]', s).disabled = false; } }; }); }
     else if (d.acc === 'google') google();
