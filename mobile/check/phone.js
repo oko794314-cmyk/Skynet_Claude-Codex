@@ -51,7 +51,7 @@ async function openPhone(browser, address, phone = {}) {
     apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
     speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
-    'update.look': () => phone.release ?? null, 'update.get': async (m, part) => { phone.got = m; await part(.5); await phone.slow; return phone.allowed !== false; }, 'update.install': (m) => { phone.updated = m; }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
+    'update.look': () => (phone.early && phone.beta) || (phone.release ?? null), 'update.early': ({ on }) => (phone.early = on ?? !!phone.early), 'update.get': async (m, part) => { phone.got = m; await part(.5); await phone.slow; return phone.allowed !== false; }, 'update.install': (m) => { phone.updated = m; }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
     // the agent's browser: a page apart, as Walker.kt keeps it
     async 'web.go'({ url }) { walk ||= await (phone.sites || ctx).newPage(); try { await walk.goto(url); } catch (e) { return { error: e.message.split('\n')[0] }; } return ops['web.settle'](); },
     async 'web.settle'() { await walk.waitForTimeout(120); await walk.waitForLoadState(); return { url: walk.url(), title: await walk.title() }; },
@@ -81,6 +81,7 @@ async function openPhone(browser, address, phone = {}) {
 /** The shield pulled by a finger onto a number; `n` null: dropped halfway. */
 async function pullTo(page, n) {
   const mid = async (q) => { const r = await page.locator(q).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  await page.waitForSelector('[data-yes],.pull-puck'); if (await page.$('[data-yes]')) await page.click('[data-yes]');
   await page.waitForSelector('.pull-puck'); await page.waitForTimeout(700);
   const [x, y] = await mid('.pull-puck'), [a, b] = n === null ? [x, y - 30] : await mid(`.pull-to [data-n="${n}"]`);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + a) / 2, (y + b) / 2, { steps: 5 }); await page.mouse.move(a, b, { steps: 6 }); await page.mouse.up();
