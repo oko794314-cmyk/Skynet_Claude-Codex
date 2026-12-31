@@ -3548,7 +3548,7 @@
 "Такої програми немає. Встав адресу сайту або шлях до файлу .exe": "No such program. Paste a website or a path to an .exe file",
 "{0} уже є у твоїх програмах": "{0} is already in your programs",
 "{0} додано": "{0} added",
-"Тест тарифів, бачиш лише ти": "Tariff test, only you see this",
+"Ти розробник Skynet. Тест тарифів бачиш лише ти": "You are a Skynet developer. Only you see the tariff test",
 "Як у всіх": "Same as everyone",
 "Увімкнено тариф «{0}»": "“{0}” plan is on",
 "Тестовий тариф вимкнено": "Test plan is off",
