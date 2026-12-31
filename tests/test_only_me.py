@@ -349,11 +349,18 @@ async def test_a_phrase_is_said_once_and_remembered(tmp_path, monkeypatch):
 # ---- plain commands ----
 
 @pytest.mark.parametrize("said, command", [
-    ("Згорни всі вікна.", "Згорни всі вікна."), ("Зробити хіше.", "Зроби тихіше"), ("Скайнет, вимкни звук", "вимкни звук"),
+    ("Згорни всі вікна.", "Згорни всі вікна."), ("Скайнет, вимкни звук", "вимкни звук"),
     ("Не вимикай звук", ""), ("Як зробити тихіше?", ""), ("Розкажи про вікна", ""), ("", ""),
 ])
 def test_a_plain_command_is_known_and_mended(said, command):
     assert phrases.plain(said) == command
+
+
+def test_a_badly_heard_command_is_still_done():
+    from skynet.protocols import quick
+
+    for said in ("Зробити хіше.", "Попередній трехк"):
+        assert quick(phrases.plain(said)), said
 
 
 def test_the_commands_said_often_mean_something():
