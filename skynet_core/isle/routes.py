@@ -55,14 +55,6 @@ class FileIn(BaseModel):
     path: str = Field(default="", max_length=1000)
 
 
-class BoxIn(BaseModel):
-    x: int
-    y: int
-    w: int
-    h: int
-    allow_cloud: bool = False
-
-
 class WordsIn(BaseModel):
     text: str = Field(max_length=200_000)
 
@@ -120,7 +112,7 @@ async def _body(request: Request, limit: int, into: Any) -> None:
         into(part)
 
 
-def isle_router(isle: Isle, zone: Callable[[], Any], model: Callable[[], str]) -> APIRouter:
+def isle_router(isle: Isle, model: Callable[[], str]) -> APIRouter:
     r = APIRouter(prefix="/isle")
 
     def no(e: Exception, code: int = 400) -> HTTPException:
@@ -201,8 +193,7 @@ def isle_router(isle: Isle, zone: Callable[[], Any], model: Callable[[], str]) -
     @r.get("/shot")
     async def shot_now() -> dict[str, Any]:
         n = await off(isle.shots.now)
-        z = zone()
-        return {"mode": n["mode"], "w": n["w"], "h": n["h"], "destination": z.destination() if z else "", "blocked": bool(z is None or z.blocked)}
+        return {"mode": n["mode"], "w": n["w"], "h": n["h"]}
 
     @r.get("/shot/frame")
     async def shot_frame() -> Response:
@@ -217,15 +208,6 @@ def isle_router(isle: Isle, zone: Callable[[], Any], model: Callable[[], str]) -
         except QuickError as e:
             raise no(e) from None
         return await off(isle.shots.keep, bytes(data))
-
-    @r.post("/shot/text")
-    async def shot_text(body: BoxIn) -> dict[str, str]:
-        try:
-            return {"text": await isle.shots.read(zone(), (body.x, body.y, body.w, body.h), body.allow_cloud)}
-        except QuickError as e:
-            raise no(e) from None
-        except Exception as e:  # noqa: BLE001 - no key, no network
-            raise no(QuickError(f"Модель не відповіла: {str(e)[:160]}"), 502) from None
 
     @r.post("/shot/copy", status_code=204)
     async def shot_copy(body: WordsIn) -> None:

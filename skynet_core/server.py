@@ -30,6 +30,8 @@ from .accounts.local_data import LocalData, local_router
 from .chatstore import ChatStore, chats_router
 from .config import CORE_DIR, Config
 from .control import CONTROL
+from .desktop_api import AUTO_MODEL
+from .eyes import ChatEyes, EyesError
 from .llm import ChatModel
 from .session import open_agent
 from .tools.base import SENSITIVE_PREFIX
@@ -118,6 +120,20 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                     from skynet.tools import reminders as agent_reminders
 
                     agent_reminders.move_to_plan()
+            if agent.zone is not None:
+                async def for_run(model: str) -> dict[str, Any]:  # Skynet Free lives on a ticket for one run
+                    free = state["free"]
+                    if model not in ("skynet/free", AUTO_MODEL) or not free.address:
+                        return {}
+                    try:
+                        mine = await asyncio.wait_for(free.settings(), 6)
+                    except Exception as e:  # noqa: BLE001
+                        if model == AUTO_MODEL:  # the person's own keys still work
+                            return {}
+                        raise EyesError(str(getattr(e, "message", "")) or "Безкоштовна модель не відповідає. Спробуй пізніше") from None
+                    return mine if model == "skynet/free" else {k: v for k, v in mine.items() if k.startswith("skynet_")}
+
+                agent.zone.look_with(ChatEyes(chat_model, state["desk"]["models"], for_run))
             agent.plugins.scenarios = scenarios.service  # plugins add their commands to "Команди"
             from .scenarios.protocols import protocol_tools, reseed_missing, seed_protocols
 
@@ -282,7 +298,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     from .isle.routes import Isle, isle_router
 
     isle = Isle(quick, Path(cfg.data_dir or Path.home() / "Skynet"))
-    app.include_router(isle_router(isle, lambda: getattr(app.state.agent, "zone", None), chat_model))
+    app.include_router(isle_router(isle, chat_model))
 
     async def by_event(sc: dict[str, Any], rule: dict[str, Any]) -> None:
         if not scenarios.is_running(sc["id"]):  # nobody asked for it just now: a step that needs a yes is refused
@@ -363,42 +379,95 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         """For the UI bar "Агент керує ПК": {"controlling": bool, "stopped": bool}."""
         return CONTROL.state()
 
+    async def zone_now() -> Any:
+        """The zone with the model that is chosen in the chat this minute."""
+        service = app.state.agent.zone
+        return await service.refresh() if service else None
+
+    def may_look(service: Any, body: ZoneIn) -> Any:
+        """The rectangle, or the words that say why it cannot be looked at."""
+        if service is None:
+            return "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."
+        if service.blocked:
+            return f"Не надіслано: {service.destination()}."
+        if not is_local_model(service.model_name) and not body.allow_cloud:
+            return f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."
+        return normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+
+    def not_seen(e: Exception) -> dict[str, Any]:
+        return {"ok": False, "answer": str(e) if isinstance(e, EyesError) else f"Не вийшло: {type(e).__name__}: {str(e)[:160]}"}
+
     @app.get("/zone/destination")
     async def zone_destination() -> dict[str, Any]:
-        zone = app.state.agent.zone
+        zone = await zone_now()
         if zone is None:
             return {"available": False}
         return {"available": True, "destination": zone.destination(), "local": is_local_model(zone.model_name),
-                "blocked": zone.blocked}
+                "blocked": zone.blocked, "model": zone.model_name}
 
     @app.post("/zone")
     async def zone(body: ZoneIn) -> dict[str, Any]:
-        service = app.state.agent.zone
-        if service is None:
-            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        service = await zone_now()
         from .intent import needs_the_picture
 
-        if not needs_the_picture(body.question):
+        if service is not None and not needs_the_picture(body.question):
             return {"ok": True, "chat": True, "answer": await service.talk(body.question)}
-        if not is_local_model(service.model_name) and not body.allow_cloud:
-            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."}
-        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        region = may_look(service, body)
         if isinstance(region, str):
             return {"ok": False, "answer": region}
-        return {"ok": True, "answer": await service.ask(region, body.question)}
+        try:
+            return {"ok": True, "answer": await service.ask(region, body.question)}
+        except Exception as e:  # noqa: BLE001 - no key, no network, a model without eyes
+            return not_seen(e)
+
+    @app.post("/zone/photo")
+    async def zone_photo(body: ZoneIn) -> dict[str, Any]:
+        """The area as a photo in the chat's folder: the window sends it with the question to the same agent as in the chat."""
+        service = await zone_now()
+        region = may_look(service, body)
+        if isinstance(region, str):
+            return {"ok": False, "answer": region}
+        from skynet import pictures
+
+        pictures.FOLDER = app.state.agent.cfg.workspace / "uploads"
+        try:
+            name = await asyncio.to_thread(service.photo, region)
+        except Exception as e:  # noqa: BLE001 - a locked screen, a full disk
+            return not_seen(e)
+        path = pictures.folder() / name
+        return {"ok": True, "name": name, "path": str(path), "size": path.stat().st_size}
+
+    @app.post("/zone/text")
+    async def zone_text(body: ZoneIn) -> dict[str, Any]:
+        service = await zone_now()
+        region = may_look(service, body)
+        if isinstance(region, str):
+            return {"ok": False, "answer": region}
+        try:
+            text = await service.read(region)
+        except Exception as e:  # noqa: BLE001
+            return not_seen(e)
+        if not text:
+            return {"ok": False, "answer": "Тексту тут не видно"}
+        from .isle.shot import copy_text
+
+        try:
+            await asyncio.to_thread(copy_text, text)
+        except Exception:  # noqa: BLE001 - another program holds the clipboard: the text is still shown
+            return {"ok": True, "text": text, "copied": False}
+        return {"ok": True, "text": text, "copied": True}
 
     @app.post("/zone/translate")
     async def zone_translate(body: ZoneReadIn) -> dict[str, Any]:
         """The text of the area translated in place: where each piece stands (0..1 of the area) and what it says."""
-        service = app.state.agent.zone
-        if service is None:
-            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
-        if service.blocked or (not is_local_model(service.model_name) and not body.allow_cloud):
-            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}."}
-        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        service = await zone_now()
+        region = may_look(service, body)
         if isinstance(region, str):
             return {"ok": False, "answer": region}
-        items = await service.translate(region, body.to)
+        try:
+            items = await service.translate(region, body.to)
+        except Exception as e:  # noqa: BLE001
+            return not_seen(e)
         return {"ok": True, "items": items, "answer": "" if items else "Тексту тут не видно."}
 
     usage.configure(cfg.data_dir)
@@ -417,18 +486,12 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
     @app.post("/zone/live")
     async def zone_live_start(body: ZoneLiveIn) -> dict[str, Any]:
         """Keep watching the rectangle; answers arrive on GET /zone/live/events (and on /desktop/signals)."""
-        service = app.state.agent.zone
-        if service is None:
-            return {"ok": False, "answer": "Зона агента недоступна (керування ПК вимкнено або немає mss/pillow)."}
+        service = await zone_now()
         from .intent import needs_the_picture
 
-        if not needs_the_picture(body.question):  # "привіт" is a chat line, not a reason to watch the screen
+        if service is not None and not needs_the_picture(body.question):  # "привіт" is a chat line, not a reason to watch the screen
             return {"ok": True, "chat": True, "running": False, "answer": await service.talk(body.question)}
-        if service.blocked:
-            return {"ok": False, "answer": f"Не надіслано: {service.destination()}."}
-        if not is_local_model(service.model_name) and not body.allow_cloud:
-            return {"ok": False, "answer": f"Потрібне підтвердження: {service.destination()}. Повтори з allow_cloud=true."}
-        region = normalize_region(body.left, body.top, body.left + body.width, body.top + body.height, service.grabber.bounds())
+        region = may_look(service, body)
         if isinstance(region, str):
             return {"ok": False, "answer": region}
         await service.start_live(region, body.question, body.interval)

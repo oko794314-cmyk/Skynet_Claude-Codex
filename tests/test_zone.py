@@ -188,3 +188,105 @@ def test_http_live_zone_refuses_cloud_without_confirmation(cfg):
         assert r["ok"] is False and "allow_cloud" in r["answer"]
         assert c.get("/zone/live").json() == {"running": False}
         assert c.post("/zone/live/stop").json() == {"ok": True, "stopped": False}
+
+
+# ---- the model of the chat ----
+
+class Eyes:
+    """What the core hands the zone: the model that is chosen in the chat at this moment."""
+
+    name = ""
+
+    def __init__(self, chosen: list[str], said: str = "") -> None:
+        self.chosen, self.said, self.seen = chosen, said, []
+
+    async def refresh(self) -> str:
+        self.name = self.chosen[-1]
+        return self.name
+
+    async def chat(self, messages, tools=None):
+        self.seen.append((await self.refresh(), messages))
+        return Reply(content=self.said)
+
+
+AREA = {"left": 580, "top": 100, "width": 300, "height": 200}
+
+
+def zone_app(cfg, eyes, local_only=False):
+    from skynet_core.server import create_app
+
+    old = ScriptedLLM([])  # the model from the old settings: must never be asked again
+    app = create_app(cfg, old)
+    zone = ZoneService(FakeGrabber(), old, "ollama_chat/qwen2.5vl:3b", local_only)
+    zone.look_with(eyes)
+    return app, zone, old
+
+
+def test_text_from_the_screen_is_read_by_the_model_of_the_chat(cfg, monkeypatch):
+    copied = []
+    monkeypatch.setattr("skynet_core.isle.shot.copy_text", copied.append)
+    eyes = Eyes(["gemini/first"], "```\nРахунок № 184\nДо сплати: 1 240 грн\n```")
+    app, zone, old = zone_app(cfg, eyes)
+    with TestClient(app) as c:
+        app.state.agent.zone = zone
+        assert c.get("/zone/destination").json()["model"] == "gemini/first"
+        eyes.chosen.append("openrouter/second")  # another model picked in the chat
+        assert c.get("/zone/destination").json()["model"] == "openrouter/second"
+        assert c.post("/zone/text", json=AREA).json()["ok"] is False and not eyes.seen  # the window has to say yes to the cloud
+        got = c.post("/zone/text", json={**AREA, "allow_cloud": True}).json()
+        assert got["ok"] and got["text"] == "Рахунок № 184\nДо сплати: 1 240 грн" and copied == [got["text"]]
+    assert [name for name, _ in eyes.seen] == ["openrouter/second"] and not old.calls
+
+
+def test_a_photo_for_the_chat_has_only_the_area(cfg):
+    from pathlib import Path
+
+    app, zone, _ = zone_app(cfg, Eyes(["gemini/x"]))
+    with TestClient(app) as c:
+        app.state.agent.zone = zone
+        assert c.post("/zone/photo", json=AREA).json()["ok"] is False  # nothing is written before the yes
+        assert not list((cfg.workspace / "uploads").glob("*"))
+        got = c.post("/zone/photo", json={**AREA, "allow_cloud": True}).json()
+    path = Path(got["path"])
+    assert got["ok"] and path.parent == cfg.workspace / "uploads" and got["size"] == path.stat().st_size
+    with Image.open(path) as img:
+        assert img.size == (300, 200)
+        assert {img.convert("RGB").getpixel(p) for p in ((5, 5), (295, 195))} <= {(0, 128, 0), (0, 127, 0), (0, 128, 1)}
+
+
+def test_local_only_keeps_the_screen_at_home(cfg):
+    eyes = Eyes(["gemini/x"], "текст")
+    app, zone, _ = zone_app(cfg, eyes, local_only=True)
+    with TestClient(app) as c:
+        app.state.agent.zone = zone
+        for path in ("/zone/photo", "/zone/text", "/zone/translate"):
+            assert c.post(path, json={**AREA, "allow_cloud": True}).json()["ok"] is False
+    assert not eyes.seen
+
+
+async def test_chat_eyes_follow_the_choice_and_explain_a_blind_model(monkeypatch):
+    from skynet import llm as chat_llm
+    from skynet_core import eyes as mod
+
+    asked, chosen = [], [""]
+
+    async def ask(cfg, system, text, images=None, **k):
+        asked.append((cfg["model"], text, images))
+        if cfg["model"].endswith("blind"):
+            raise chat_llm.ModelError("this model does not support image input")
+        return "бачу"
+
+    async def listed():
+        return [{"id": "gemini/default"}]
+
+    async def extra(name):
+        return {}
+
+    monkeypatch.setattr(mod.notes, "ask", ask)
+    monkeypatch.setattr(mod.notes, "settings", lambda name: {"model": name})
+    e = mod.ChatEyes(lambda: chosen[0], listed, extra)
+    look = [{"role": "user", "content": [{"type": "text", "text": "що тут?"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(b"pic").decode()}}]}]
+    assert (await e.chat(look)).content == "бачу" and asked[-1] == ("gemini/default", "що тут?", [b"pic"])
+    chosen[0] = "openrouter/blind"
+    with pytest.raises(mod.EyesError, match="не бачить картинок"):
+        await e.chat(look)

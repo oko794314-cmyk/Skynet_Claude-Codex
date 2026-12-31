@@ -370,7 +370,6 @@ on('rec-stop', () => run(api('/isle/rec/stop', 'POST'), (r) => { fire('rec', nul
 /** The page of a screenshot (shot.html) says what became of it. */
 if ('BroadcastChannel' in window) new BroadcastChannel('skynet-shot').onmessage = ({ data: m }) => {
   if (m.type === 'ready') note({ mood: 'glad', thumb: m.thumb, title: 'Знімок готовий', sub: `У буфері й у теці · ${m.w}×${m.h}`, tone: '#9fd6a6', ms: 7000, actions: [{ icon: 'tray', name: 'На полицю', run: () => run(api('/isle/shelf/take', 'POST', { path: m.path }), () => open('shelf')) }, { icon: 'folder', name: 'Показати в теці', main: true, run: () => run(api('/isle/show', 'POST', { path: m.path })) }] });
-  else if (m.type === 'text') { S.draft = m.text; note({ mood: 'glad', title: 'Текст скопійовано', sub: m.text.slice(0, 90), tone: '#9fd6a6', ms: 7000, actions: [{ label: 'Змінити', main: true, run: () => open('text') }] }); }
   else if (m.type === 'color') note({ mood: 'glad', title: m.color, sub: 'Колір у буфері', tone: m.color, ms: 4000 });
   else if (m.type === 'over') fire('back');
   else if (m.type === 'error') { fire('back'); oops(new Error(m.message)); }

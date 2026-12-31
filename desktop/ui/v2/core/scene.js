@@ -1,5 +1,6 @@
 // Backgrounds. Each scene brings its own accent colour and the hue of the panels, so nothing stays brown on a blue picture.
 import { $, store, emit } from './lib.js';
+import { shareTint } from './tint.js';
 
 // name, accent, its light and dark end, hue and saturation of the panels
 export const SCENES = {
@@ -16,6 +17,7 @@ function paint() {
   const root = document.documentElement.style;
   root.setProperty('--p', p); root.setProperty('--p1', p1); root.setProperty('--p2', p2);
   root.setProperty('--h', h); root.setProperty('--sat', sat);
+  shareTint({ p, p1, p2, h, sat });
   if (own) tintFrom(scene.photo);
   bg.dataset.scene = scene.name;
   bg.classList.toggle('still', !scene.motion);
@@ -48,8 +50,9 @@ function tintFrom(src) {
     }
     const strong = weight ? Math.hypot(x, y) / weight : 0, root = document.documentElement.style;
     const h = weight ? Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360) : 28;
-    root.setProperty('--h', h); root.setProperty('--sat', (weight / 1024 < 0.06 ? 0.15 : Math.min(1, 0.4 + strong)).toFixed(2));
-    root.setProperty('--p', `hsl(${h} 70% 74%)`); root.setProperty('--p1', `hsl(${h} 76% 81%)`); root.setProperty('--p2', `hsl(${h} 62% 66%)`);
+    const own = { p: `hsl(${h} 70% 74%)`, p1: `hsl(${h} 76% 81%)`, p2: `hsl(${h} 62% 66%)`, h, sat: (weight / 1024 < 0.06 ? 0.15 : Math.min(1, 0.4 + strong)).toFixed(2) };
+    Object.entries(own).forEach(([k, v]) => root.setProperty(`--${k}`, v));
+    shareTint(own);
   };
   img.src = src;
 }
