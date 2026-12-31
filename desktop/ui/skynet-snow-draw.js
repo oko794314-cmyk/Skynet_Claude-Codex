@@ -80,7 +80,7 @@
     function frame(now) {
       raf = 0;
       if (resting) return;
-      const every = play?.lively ? 16 : battery || weak ? 48 : 32; // 30 кадрів: снігу досить, а відеокарті вдвічі легше
+      const every = play?.lively ? 16 : battery || weak ? 56 : 42; // 24 кадри: снігу досить, а відеокарті легше (екран на 144 Гц)
       const ms = now - last;
       if (ms >= every - 1) {
         last = now; if (ms < 200 && !battery && !play?.lively) watch(ms);

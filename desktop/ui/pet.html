@@ -175,7 +175,7 @@ try {
   view = createMascot(host, { quality: "tiny", shadow: true, followPointer: false, maxFps: 24, pixelRatio: Math.min(devicePixelRatio || 1, 1.25) });
   fit(view); pet = create(view, shell, { size, stay });
   if (waiting) window.__world(waiting);
-  setInterval(() => { hits(); view.fps = view.state === "sleep" ? 8 : view.state === "sit" && !view.model.emotion ? 15 : 24; }, 90); // сидить і спить — менше кадрів, менше роботи відеокарті
+  setInterval(() => { hits(); view.fps = view.state === "sleep" ? 8 : view.state === "sit" && !view.model.emotion ? 15 : view.state === "idle" && !pet.held && !view.model.emotion ? 18 : 24; }, 90); // сидить і спить — менше кадрів, менше роботи відеокарті
   setInterval(() => { if (shell.snow()) { const p = pet.pos; shell.toss({ type: "at", x: p.x, y: p.y, u: unit, away: pet.held || view.model.away }); } }, 120);
   setInterval(tune, 6000); tune();
   tell({ type: "hello" });
