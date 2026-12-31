@@ -67,6 +67,7 @@ class Updates:
         self.stage, self.percent, self.error = "idle", 0, ""
         self._job: asyncio.Task[None] | None = None
         self._wanted = False  # the person pressed: install as soon as the file is here
+        self._got = ""  # the version whose installer is on the disk
 
     def early(self) -> bool:
         return bool(self.folder and (self.folder / "early").exists())
@@ -106,7 +107,7 @@ class Updates:
         if not self.state()["latest"]:
             if self.found:  # up to date: the installer of the last update is no longer needed
                 (self.folder / ASSET).unlink(missing_ok=True)
-        elif installed() and self.stage in ("idle", "error"):
+        elif installed() and (self.stage in ("idle", "error") or (self.stage == "ready" and self._got != self.found["version"])):
             self._start()
 
     def _start(self) -> None:
@@ -156,7 +157,7 @@ class Updates:
     async def _download(self) -> None:
         try:
             setup = await self.fetch()
-            self.percent = 100
+            self.percent, self._got = 100, self.found["version"]
             if not self._wanted:
                 self.stage = "ready"
                 await windows_toast(f"Вийшла нова версія {self.found['version']}. Відкрий Скайнет і натисни «Оновити».")
@@ -165,6 +166,12 @@ class Updates:
         except (httpx.HTTPError, OSError, ValueError) as e:
             self.stage, self._wanted = "error", False
             self.error = str(e) if isinstance(e, ValueError) else "Оновлення не завантажилось. Спробуй ще раз"
+
+    async def keep_looking(self, every: float = 600) -> None:
+        """The core looks by itself: the window may be hidden, and Windows still says that a new version came."""
+        while True:
+            await asyncio.sleep(every)
+            await self.look(fresh=True)
 
     def _run(self, setup: Path) -> None:
         self.stage = "installing"
