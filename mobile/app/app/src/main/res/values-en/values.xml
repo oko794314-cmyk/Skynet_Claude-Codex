@@ -21,4 +21,13 @@
     <string name="alarm_later">%1$d more minutes</string>
     <string name="alarm_stop">I am awake</string>
     <string name="alarm_missed">The alarm rang, but nobody answered</string>
+    <string name="channel_wake">Waiting for the phrase</string>
+    <string name="channel_woke">Skynet heard the phrase</string>
+    <string name="waits">Waiting for “%1$s”</string>
+    <string name="waits_text">The sound is not saved and goes nowhere</string>
+    <string name="waits_off">Stop listening</string>
+    <string name="woke">Listening</string>
+    <string name="woke_text">Tap to speak</string>
+    <string name="asleep">I cannot hear “%1$s” yet</string>
+    <string name="asleep_text">Tap, and I will listen again</string>
 </resources>

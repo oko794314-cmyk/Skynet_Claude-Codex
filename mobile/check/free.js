@@ -41,6 +41,20 @@ const ok = (what, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '  
       const sound = await p.evaluate(async () => { const m = await import('/core/click.js'); m.click('tap', 'glass'); const r = await fetch('/sounds/glass-tap.mp3'); return (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await r.arrayBuffer())).duration > 0; });
       ok('the new click sounds play', sound); ok('no errors in the talk', !talk.phone.errors.length, talk.phone.errors); await talk.ctx.close();
     }
+    { // «Скайнет, прокидайся»: the switch, and the talk that begins with what was said after the phrase
+      const w = await open('good'), p = w.page; let hold; const until = async (f) => { for (let i = 0; i < 60 && !await f(); i++) await p.waitForTimeout(100); return !!await f(); }, text = () => p.textContent('[data-wakes]');
+      w.phone.slow = 900; Object.defineProperty(w.phone, 'words', { get: () => new Promise((yes) => { hold = yes; }) });
+      await p.fill('.welcome [name=n]', 'Світ'); await p.click('.welcome .btn.main');
+      await p.evaluate(() => { sessionStorage.setItem('sk-settings', 'voice'); }); await p.evaluate(async () => (await import('/core/shell.js')).openTab('settings'));
+      ok('waking: off at first, and says how much it downloads', await until(async () => /98 МБ/.test(await text())), await text().catch(() => ''));
+      await p.click('[data-wakes] .sw'); ok('waking: the download is seen', await until(async () => /Завантажую розпізнавач, 30%/.test(await text())), await text());
+      ok('waking: it waits for the phrase', await until(async () => /Чекаю на фразу/.test(await text())) && w.phone.wake.on, await text());
+      await p.selectOption('[data-wake=phrase]', 'Привіт, Скайнет'); ok('waking: another phrase', await until(() => w.phone.wake.phrase === 'Привіт, Скайнет'));
+      if (shots) { await p.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); document.querySelector('[data-wakes]').scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(500); await p.screenshot({ path: path.join(shots, 'wake.png') }); }
+      await p.click('[data-wake-over]'); await w.phone.event('woke', 'яка завтра погода');
+      ok('waking: what was said after the phrase is the first request', await until(() => w.phone.said.some((t) => /Чую: яка завтра погода/.test(t))), w.phone.said);
+      ok('waking: no errors', !w.phone.errors.length, w.phone.errors); await w.ctx.close();
+    }
     const other = await open('bad'), no = await other.page.evaluate(() => globalThis.skynetPhone.api('/providers'));
     ok('without the account it says what is missing', !no[0].connected && /акаунт/.test(no[0].note), no[0]);
     // a QR of an old account that lives inside a computer: the address is dead, the cloud is not to blame

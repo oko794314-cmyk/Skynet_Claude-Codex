@@ -30,6 +30,7 @@ android {
         targetSdk = 36
         versionCode = 27
         versionName = "1.0.7"
+        ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") } // -Pabi=x86_64 for a virtual phone
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -48,6 +49,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("phoneWeb"))
+    packaging { jniLibs { useLegacyPackaging = true; excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") } } // packed: 9 MB in the file instead of 25
     lint { warningsAsErrors = false; disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable") }
 }
 
@@ -61,6 +63,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.webkit:webkit:1.14.0")
+    implementation("k2fsa:sherpa-onnx:1.12.34@aar") // Apache-2.0
+    implementation("org.itadaki:bzip2:0.9.1") // MIT
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // the real one: in unit tests Android gives only empty stubs

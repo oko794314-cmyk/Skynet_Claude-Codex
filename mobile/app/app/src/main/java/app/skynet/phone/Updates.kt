@@ -24,7 +24,7 @@ class Updates : BroadcastReceiver() {
                 Notice.show(context, "update", "done", context.getString(R.string.updated, nice(version(context))), context.getString(R.string.updated_text), "home")
                 watch(context)
             }
-            Intent.ACTION_BOOT_COMPLETED -> watch(context)
+            Intent.ACTION_BOOT_COMPLETED -> { watch(context); WakeEar.sleeping(context) }
             LOOK -> if (!MainActivity.front) goAsync().let { wait -> Thread { try { look(context) } catch (_: IOException) { /* the next time */ } finally { wait.finish() } }.start() }
         }
     }
