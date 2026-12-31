@@ -10,7 +10,7 @@ import { quickBoard, loadBinds } from './quick-set.js';
 import { petBoard } from './pet-set.js';
 import { isleView, isleStage } from './isle-set.js';
 import { drawFace, heads } from '../core/faces.js';
-import { click } from '../core/click.js';
+import { click, CLICKS } from '../core/click.js';
 import { $, $$, icon, esc, store, toast, on, emit, shrinkImage, sheet, calm } from '../core/lib.js';
 import { slice } from '../../ring.js';
 import { head, btn, ask, choose, glide as slide } from '../core/page.js';
@@ -110,7 +110,7 @@ const VIEW = {
     ${row('Тепло екрана', 'Менше синього ввечері', range('data-level="warmth"', levels.get('warmth'), 0, 100, 1, '%'), 'нічне світло')}
     ${row('Щовечора', evening.get() ? `Гучність ${evening.get().volume ?? 'як є'}, тепло ${evening.get().warmth ?? 'як є'}` : 'Ввімкни, щоб поточні гучність і тепло вмикались самі', `<input class="field" type="time" data-a="eveningat" aria-label="О котрій" value="${evening.at}"><label class="sw"><input type="checkbox" data-a="evening" ${evening.get() ? 'checked' : ''}><i></i></label>`, 'вечір автоматично')}
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
-    ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
+    ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', CLICKS).replace('class="seg"', 'class="seg many" data-quiet-click'), 'клік кнопки звуки')}
     ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
     ${pcOnly(`<h3>Кого Скайнет слухає</h3>${slot('me')}
     <h3>Як Скайнет тебе чує</h3>${slot('stt')}
@@ -428,7 +428,7 @@ export const settings = { mount(main) {
     else if (d.home !== undefined) home();
     else if (d.pageGo) open(d.pageGo);
     else if (d.goTab) openTab(d.goTab);
-    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks' || d.pref === 'clickVol') click('go'); redraw(); }
+    else if (d.pref) { setPref(d.pref, JSON.parse(d.v)); if (d.pref === 'clicks' || d.pref === 'clickVol') click(); redraw(); }
     else if (d.accent !== undefined) { setPref('accent', d.accent); if (!d.accent) setScene({}); redraw(); }
     else if (d.scene === 'photo') { if (scene.photo && scene.name !== 'photo') { setScene({ name: 'photo' }); redraw(); } else photo(); }
     else if (d.scene) { setScene({ name: d.scene }); redraw(); }
