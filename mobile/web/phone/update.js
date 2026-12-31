@@ -3,6 +3,7 @@
 import { $, $$, esc, icon, on, emit, toast, sheet } from '../core/lib.js';
 import { btn, mascot } from '../core/page.js';
 import { lines } from '../core/update.js';
+import { data, saveData } from './keep.js';
 import { native } from './native.js';
 import { notice } from './notice.js';
 
@@ -10,8 +11,8 @@ const OFTEN = 6 * 36e5, SOON = 6e5;
 export const update = { version: '', next: null, part: null, ready: false, allowed: true, at: 0 };
 
 /* what this phone remembers about its versions; on purpose not in the synchronised store: the computer has versions of its own */
-const kept = () => { try { return JSON.parse(localStorage.getItem('skynet-update')) || {}; } catch { return {}; } };
-const keep = (o) => localStorage.setItem('skynet-update', JSON.stringify({ ...kept(), ...o }));
+const kept = () => data.update || {};
+const keep = (o) => { data.update = { ...kept(), ...o }; return saveData('update'); };
 
 export const newer = (a, b) => { const [x, y] = [a, b].map((v) => v.replace(/^v/, '').split('.').map(Number)); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 export const nice = (v) => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0$/, '$1');
@@ -45,9 +46,9 @@ const download = () => (coming ||= (async () => {
   try {
     update.allowed = await native('update.get', { version: next.version, urls: next.urls, sum: next.sum, size: next.size }, (p) => { update.part = p; emit('update'); }) !== false;
     update.ready = update.next?.sum === next.sum;
-    keep({ version: next.version, notes: next.notes });
+    await keep({ version: next.version, notes: next.notes });
     if (kept().told !== next.version && !pressed) {
-      keep({ told: next.version });
+      await keep({ told: next.version });
       notice({ id: 'update', kind: 'new', title: `Вийшов Skynet ${nice(next.version)}`, text: 'Уже завантажено. Натисни «Оновити»', tab: '', action: ['Оновити', offer] });
     }
   } finally { coming = null; update.part = null; emit('update'); }
@@ -78,7 +79,7 @@ export function offer() {
 async function greet() {
   const now = await myVersion(), { seen, version, notes } = kept();
   if (seen === now) return;
-  keep({ seen: now });
+  await keep({ seen: now });
   if (!seen || !newer(now, seen)) return; // just installed: there is another welcome for that
   // after the sign-in, the finger lock and any other question
   for (let quiet = 0; quiet < 3; await new Promise((r) => setTimeout(r, 300))) quiet = document.hidden || !$('#boot')?.hidden || $('dialog[open],.welcome') ? 0 : quiet + 1;
