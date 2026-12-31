@@ -1,8 +1,8 @@
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const EN = document.documentElement.lang === 'en', t = (uk, en) => (EN ? en : uk);
 const ROOT = new URL('./', import.meta.url).href; // the English page lives one folder down
-// Копія сайту на безкоштовному *.pages.dev тримає лише сторінки; великі файли й ключ беруться з GitHub.
-const FILES = location.hostname.endsWith('.pages.dev') ? 'https://oko794314-cmyk.github.io/skynet-releases/' : ROOT;
+// Копія сайту на *.vercel.app (чи *.pages.dev) тримає лише сторінки; великі файли й ключ беруться з GitHub.
+const FILES = /\.(vercel\.app|pages\.dev)$/.test(location.hostname) ? 'https://oko794314-cmyk.github.io/skynet-releases/' : ROOT;
 const press = (list, b) => list.forEach((x) => x.setAttribute('aria-pressed', x === b));
 const bg = (el, name) => { el.style.backgroundImage = `url(${ROOT}app/scenes/${name}.svg)`; };
 $$('[data-bg]:not([data-bg=dyuny])').forEach((el) => bg(el, el.dataset.bg));
