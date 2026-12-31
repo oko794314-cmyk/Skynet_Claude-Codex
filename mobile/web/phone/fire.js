@@ -65,7 +65,8 @@ export function connect(url, cfg, box, save) {
   const AUTH = test ? `${test}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
   const TOKEN = test ? `${test}/securetoken.googleapis.com/v1/token` : 'https://securetoken.googleapis.com/v1/token';
   const base = new URL(cfg.databaseURL), tokens = new Map(), waiting = new Map(), choices = new Map();
-  let offset = 0, live = null, liveAt = 0, askedAt = 0, seenAt = 0, streaming = false, line = null, invite = null, pushing = Promise.resolve(), judging = null, sealed = null;
+  let offset = 0, live = null, liveAt = 0, askedAt = 0, seenAt = 0, streaming = false, line = null, invite = null, knocks = [], pushing = Promise.resolve(), judging = null, sealed = null;
+  const mailed = new Set(); // accounts a letter for a lost device was sent to
   const now = () => Date.now() / 1000 + offset;
 
   /* ---------- talking to Google ---------- */
@@ -145,12 +146,13 @@ export function connect(url, cfg, box, save) {
   /** The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in. */
   async function byLetter(b) {
     const p = await byPassword(cleanEmail(b.email), b.password);
-    if (await isConfirmed(p)) {
-      const out = await login(b);
+    if (await isConfirmed(p)) { // only a letter opened just now says anything: an address confirmed long ago would make this the password alone
+      if (!mailed.has(p.uid)) throw new Refusal(409, 'confirmed', 'Пошту вже підтверджено раніше, тож лист нічого не доведе. Увійди запасним кодом');
+      const out = await login(b, true);
       if (out.me) await mine('PUT', 'live/ask', null).catch(() => {}); // its own request from a minute ago: nobody has to answer it now
       return out;
     }
-    if (b.send) await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) });
+    if (b.send) { await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token(p) }); mailed.add(p.uid); }
     return { letter_sent: true };
   }
   /** Nobody is left in the account and nothing opens its data: the person starts it from an empty page. */
@@ -199,7 +201,7 @@ export function connect(url, cfg, box, save) {
 
   /* ---------- signing in ---------- */
   const byPassword = async (email, password) => person(await auth('signInWithPassword', { email, password: String(password || '').slice(0, 200), returnSecureToken: true }));
-  async function login(b) {
+  async function login(b, proved = false) {
     const p = await byPassword(cleanEmail(b.email), b.password), acc = p.uid, [name, kind] = cleanDevice(b.device), self = await device(), replace = String(b.replace || '');
     const [pub, info, raw] = await Promise.all(['pub', 'info', 'devices'].map((x) => db('GET', `a/${acc}/${x}`, p))), rows = table(raw);
     if (info?.frozen) throw new Refusal(403, 'frozen', 'Цей акаунт заблоковано');
@@ -210,9 +212,11 @@ export function connect(url, cfg, box, save) {
     await who(p, cleanEmail(b.email));
     let key = st.keys[acc];
     const many = Object.keys(rows).length, sure = many === 1 && await isConfirmed(p);
-    // every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
-    if (!key && (!many || sure)) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`);
-    if (key) { // or this one left the account by itself
+    // while another device is in the account, it is asked (Skynet Defense), even if this one has the key or the password opens it.
+    // Without the question: nobody else is in, or the only one is lost and a letter was opened just now
+    const others = Object.values(rows).some((d) => d.uid !== self.uid), free = proved || !others;
+    if (!key && free) [key] = await opened(acc, p, 'pass', `password/${String(b.password).slice(0, 200)}`);
+    if (key && free) {
       if (!slot) throw await full(new Keys(acc, key), rows);
       try {
         await db('PUT', `a/${acc}/devices/${slot}`, p, await rowOf(new Keys(acc, key), self.uid, name, kind));
@@ -227,27 +231,31 @@ export function connect(url, cfg, box, save) {
       await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, key), self.uid, name, kind, { via: entry }), [`recovery/${entry}`]: null });
       const out = await entered(acc, key, slot); await note('recovery_used', name); keep(String(b.password)); return out;
     }
+    async function askFirst() {
+      if (!many) return { need_recovery: true };
+      const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
+      waiting.get(held.id).password = String(b.password);
+      if (!code) return { ...held, alone: many === 1, sure };
+      for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
+        await pause(1000);
+        const out = await wait(held.id, held.secret);
+        if (out.status === 'approved') return out;
+        if (out.status !== 'pending') throw new Refusal(401, 'bad_code', 'Код не підійшов');
+      }
+      throw new Refusal(504, 'nobody', 'Код перевіряє твій інший пристрій. Відкрий на ньому Скайнета й спробуй ще раз');
+    }
     if (cfg.device && !b.code) { // the same phone after the app was installed again: it takes its former place
       const [mineKey, via] = await opened(acc, p, '', `device/${cfg.device}`);
       if (mineKey) {
         const was = (await devicesOf(new Keys(acc, mineKey), rows)).filter((d) => d.kind === kind && d.name === name).map((d) => d.id);
         for (const s of SLOTS) if (rows[s] && was.includes(await short(rows[s].uid))) slot = s;
         if (!slot) throw await full(new Keys(acc, mineKey), rows);
+        if (others && !was.length) return askFirst();
         await db('PATCH', `a/${acc}`, p, { [`devices/${slot}`]: await rowOf(new Keys(acc, mineKey), self.uid, name, kind, { via }), [`recovery/${via}`]: null });
         const out = await entered(acc, mineKey, slot); await note('device_added', name); keep(String(b.password)); return out;
       }
     }
-    if (!many) return { need_recovery: true };
-    const code = cleanCode(b.code).slice(0, 20), held = await knock(p, pub, name, kind, code, replace);
-    waiting.get(held.id).password = String(b.password);
-    if (!code) return { ...held, alone: many === 1, sure };
-    for (let i = 0; i < 25; i++) { // a trusted device checks the code: only they know the secret it is made from
-      await pause(1000);
-      const out = await wait(held.id, held.secret);
-      if (out.status === 'approved') return out;
-      if (out.status !== 'pending') throw new Refusal(401, 'bad_code', 'Код не підійшов');
-    }
-    throw new Refusal(504, 'nobody', 'Код перевіряє твій інший пристрій. Відкрий на ньому Скайнета й спробуй ще раз');
+    return askFirst();
   }
   async function knock(p, pub, name, kind, code, replace) {
     const acc = p.uid, self = await device(), [priv, point] = await newPair(), number = 10 + below(90);
@@ -411,7 +419,7 @@ export function connect(url, cfg, box, save) {
   }
 
   /* ---------- the line to the base: changes come by themselves over one open connection ---------- */
-  function quiet() { line?.abort(); line = null; live = null; liveAt = 0; streaming = false; invite = null; seenAt = 0; choices.clear(); }
+  function quiet() { line?.abort(); line = null; live = null; liveAt = 0; streaming = false; invite = null; knocks = []; seenAt = 0; choices.clear(); }
   async function listen() {
     const mineLine = (line = new AbortController()); let rest = 2000;
     while (!mineLine.signal.aborted && Date.now() - askedAt < LISTEN * 1000) {
@@ -477,8 +485,9 @@ export function connect(url, cfg, box, save) {
     if (live?.ask) found.push(['login', live.ask, live.ask.id]);
     if (invite && !invite.answered) {
       if (!invite.claim && now() < invite.until) { const mineInvite = invite, c = await db('GET', `invites/${invite.name}/claim`, st); mineInvite.claim ||= c; }
-      if (invite?.claim) found.push(['invite', invite.claim, invite.name.slice(0, 16)]);
     }
+    knocks = knocks.filter((k) => !k.answered && k.claim.at / 1000 + LOGIN > now());
+    for (const one of [...knocks, invite]) if (one?.claim && !one.answered) found.push(['invite', one.claim, one.name.slice(0, 16)]);
     for (const [why_, a, id] of found) {
       try {
         const got = await boxOpen((await secretOf()).box, a.box), [name, kind] = cleanDevice(got);
@@ -517,7 +526,8 @@ export function connect(url, cfg, box, save) {
     const said = { ...(no ? { no } : {}), ...(value ? { box: await boxSeal(a.pub, value) } : {}) };
     if (a.why === 'login') return mine('PATCH', '', { ...put, 'live/ask': null, answer: { id: a.id, ...said } });
     if (Object.keys(put).length) await mine('PATCH', '', put);
-    await db('PUT', `invites/${invite.name}/answer`, st, said); invite.answered = true;
+    const one = [...knocks, invite].find((i) => i?.name.slice(0, 16) === a.id);
+    await db('PUT', `invites/${one.name}/answer`, st, said); one.answered = true;
   }
   async function decide(id, ok, number) {
     await look();
@@ -541,7 +551,14 @@ export function connect(url, cfg, box, save) {
     const nice = `${code.slice(0, 4)}-${code.slice(4)}`;
     return { id: name.slice(0, 16), code: nice, ttl: INVITE, url: `${url}/d#${nice}` };
   }
-  async function burn() { if (invite) await db('DELETE', `invites/${invite.name}`, st).catch((e) => { if (!(e instanceof Denied)) throw e; }); invite = null; }
+  /** The code works no more. A device that has shown it already keeps waiting: closing the QR must not take the question away. */
+  async function burn() {
+    const one = invite; invite = null;
+    if (!one || one.answered) return;
+    one.claim ||= await db('GET', `invites/${one.name}/claim`, st);
+    if (one.claim) { knocks.push(one); return; }
+    await db('DELETE', `invites/${one.name}`, st).catch((e) => { if (!(e instanceof Denied)) throw e; });
+  }
 
   /* ---------- synced data ---------- */
   async function pull(since) {
@@ -643,7 +660,7 @@ export function connect(url, cfg, box, save) {
   };
   const INSIDE = {
     'GET me': me, 'PATCH me': setProfile, 'POST delete': (b) => erase(b.password), 'POST logout': logout, 'POST password': (b) => changePassword(b.old, b.new),
-    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { if (invite && !invite.answered) await burn(); return { ok: true }; },
+    'POST unlock': async (b) => { await again(b.password); return { ok: true }; }, 'POST recovery': (b) => newRecovery(b.password), 'GET defense': defense, 'POST invite': newInvite, 'DELETE invite': async () => { await burn(); return { ok: true }; },
     'GET events': async () => (await keys().open(await mine('GET', 'log'), 'log')).slice(-20).reverse().map(([at, kind, text]) => ({ at, kind, note: text })),
     'GET plans': plans, 'POST tariff': (b) => setTariff(String(b.plan || '')), 'POST buy': (b) => desk('subscribe', { plan: b.plan }), 'POST unsubscribe': () => desk('cancel', {}, false),
     'GET far': computers, 'POST far/hear': hearPc, 'POST far/screen': screenOf, 'POST far/tell': tellPc,

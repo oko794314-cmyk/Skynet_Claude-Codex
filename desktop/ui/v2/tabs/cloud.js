@@ -179,7 +179,7 @@ export function mountCloud(box, localName) {
     else if (hold?.letter) { title = `<p>Я надіслав лист на ${esc(hold.email)}. Відкрий посилання в ньому, і я впущу тебе сам. Листа немає? Глянь у «Спам».</p>`; extra = '<button type="button" class="btn" data-acc="cancel">Скасувати</button>'; }
     else if (hold?.spare) { title = `<p>${hold.busy ? 'Введи запасний код, який я показав, коли ти створював акаунт.' : 'Твої дані закриті, а цей пристрій їх ще не відкривав. Введи запасний код або почни з чистого акаунта.'}</p>`; fields = input('recovery', 'Запасний код', 'autocomplete="off" required'); ok = 'Увійти'; extra = `${quick && !hold.busy ? '<button type="button" class="btn" data-acc="restart">Почати заново</button>' : ''}<button type="button" class="btn" data-acc="cancel">Назад</button>`; }
     else if (hold) {
-      title = `<p>${hold.invite ? 'На пристрої з кодом потягни щит на це число.' : 'Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.'}</p><b class="bignum">${+hold.number}</b>`;
+      title = `<p>${hold.invite ? 'На пристрої з кодом натисни «Так, це я» і вибери це число.' : 'Відкрий Скайнет на пристрої, де ти вже в акаунті, натисни «Так, це я» і вибери це число.'}</p><b class="bignum">${+hold.number}</b>`;
       fields = hold.body ? input('code', 'Або код із бейджа на тому пристрої', 'autocomplete="one-time-code" autocapitalize="characters" required') : ''; ok = hold.body ? 'Увійти з кодом' : '';
       extra = `<button type="button" class="btn" data-acc="cancel">Скасувати</button>${hold.alone && !hold.sure ? '<button type="button" class="btn" data-acc="letter">Підтвердити поштою</button>' : ''}${hold.body ? '<button type="button" class="btn" data-acc="spare">Пристрою немає під рукою</button>' : ''}`;
     } else if (picking) {
@@ -326,7 +326,7 @@ export function mountCloud(box, localName) {
     else if (d.acc === 'lost') { mode = 'lost'; spare = false; gate(); }
     else if (d.acc === 'how') { spare = !spare; gate(); }
     else if (d.acc === 'cancel') { hold = null; turn++; gate(); }
-    else if (d.acc === 'spare') { turn++; hold = { spare: true, busy: !hold.sure, body: hold.body }; gate(); }
+    else if (d.acc === 'spare') { turn++; hold = { spare: true, busy: true, body: hold.body }; gate(); }
     else if (d.acc === 'letter') { b.disabled = true; byLetter(hold.body).catch((x) => { b.disabled = false; $('.gate .err', box).textContent = x.message; }); }
     else if (d.acc === 'restart') { const { body } = hold; sheet('Почати заново?', (s, close) => { s.innerHTML = `<p>Пошта й пароль лишаться. Те, що було збережено в цьому акаунті, зникне назавжди. Дані на твоїх пристроях лишаться.</p>${btn('Почати заново', 'rotate-ccw', 'data-x', true)}<p class="err"></p>`; $('[data-x]', s).onclick = async (ev) => { ev.currentTarget.disabled = true; try { const r = await v1('restart', { ...body, name: localName() || body.email.split('@')[0] }); close(); signed(r); } catch (x) { $('.err', s).textContent = x.message; $('[data-x]', s).disabled = false; } }; }); }
     else if (d.acc === 'google') google();

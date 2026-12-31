@@ -126,10 +126,12 @@ class Fire:
         self.loop: Any = None
         self.tokens: dict[str, tuple[str, float]] = {}
         self.offset = 0.0  # Google's clock minus ours: the Defense codes must agree on every device
+        self.mailed: set[str] = set()  # accounts a letter for a lost device was sent to
         self.waiting: dict[str, dict[str, Any]] = {}  # sign-ins of this device that wait for an answer
         self.people: dict[str, dict[str, Any]] = {}  # Google tickets
         self.choices: dict[str, list[int]] = {}
         self.invited: dict[str, Any] | None = None
+        self.knocks: list[dict[str, Any]] = []  # older codes that a new device has shown and that still wait for an answer
         self.live: dict[str, Any] | None = None
         self.live_at = self.asked_at = self.seen_at = 0.0
         self.listener: asyncio.Task[None] | None = None
@@ -327,15 +329,19 @@ class Fire:
         return await self.create(person, name, device, profile, password=password)
 
     async def by_letter(self, email: str, password: str, device: Any, send: bool) -> dict[str, Any]:
-        """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in."""
+        """The only device of the account is lost: a letter shows that the address is theirs, and then the password lets in.
+        Only a letter opened just now says anything: an address confirmed long ago would make this the password alone."""
         person = await self._password(clean_email(email), password)
         if await self._confirmed(person):
-            out = await self._second_step(person, device, password=password)
+            if person["uid"] not in self.mailed:
+                raise AccountError(409, "confirmed", "Пошту вже підтверджено раніше, тож лист нічого не доведе. Увійди запасним кодом")
+            out = await self._second_step(person, device, password=password, proved=True)
             if out.get("me"):  # its own request from a minute ago: nobody has to answer it now
                 await self.mine("PUT", "live/ask", None)
             return out
         if send:
             await self.auth("sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": await self.token(person)})
+            self.mailed.add(person["uid"])
         return {"letter_sent": True}
 
     async def restart(self, email: str, password: str, name: str, device: Any) -> dict[str, Any]:
@@ -419,7 +425,7 @@ class Fire:
     async def login(self, email: str, password: str, device: Any, code: str, recovery: str, replace: str) -> dict[str, Any]:
         return await self._second_step(await self._password(clean_email(email), password), device, code, recovery, replace, password)
 
-    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "", password: str = "") -> dict[str, Any]:
+    async def _second_step(self, person: dict[str, Any], device: Any, code: str = "", recovery: str = "", replace: str = "", password: str = "", proved: bool = False) -> dict[str, Any]:
         acc, (name, kind), me = person["uid"], clean_device(device), await self.device()
         public, info, rows = await asyncio.gather(*(self.db("GET", f"a/{acc}/{x}", person) for x in ("pub", "info", "devices")))
         rows = table(rows)
@@ -432,10 +438,12 @@ class Fire:
         await self._who(person)
         key = unb64(self.state["keys"].get(acc, ""))
         sure = len(rows) == 1 and await self._confirmed(person)
-        # every device has left: nobody to ask, and the password is enough. With a single one, perhaps lost: the password and a letter
-        if not key and password and (not rows or sure):
+        # while another device is in the account, it is asked (Skynet Defense), even if this one has the key or the password opens it.
+        # Without the question: nobody else is in, or the only one is lost and a letter was opened just now
+        free = proved or all(d.get("uid") == me["uid"] for d in rows.values())
+        if not key and password and free:
             key = await self._by_password(acc, person, password)
-        if key:  # or this one left the account by itself
+        if key and free:
             if not slot:
                 raise self._full(Keys(acc, key), rows)
             try:
@@ -744,6 +752,7 @@ class Fire:
         if self.listener:
             self.listener.cancel()
         self.listener, self.live, self.live_at, self.streaming, self.invited, self.seen_at = None, None, 0.0, False, None, 0.0
+        self.knocks = []
 
     async def _listen(self) -> None:
         """Changes come by themselves over one open connection, so questions from the window cost nothing."""
@@ -833,8 +842,10 @@ class Fire:
         if self.invited and not self.invited["answered"]:
             if self.invited["claim"] is None and self.now() < self.invited["until"]:
                 self.invited["claim"] = await self.db("GET", f"invites/{self.invited['name']}/claim", self.state)
-            if self.invited["claim"]:
-                found.append(("invite", self.invited["claim"], self.invited["name"][:16]))
+        self.knocks = [k for k in self.knocks if not k["answered"] and k["claim"]["at"] / 1000 + LOGIN_TTL > self.now()]
+        for one in [*self.knocks, *([self.invited] if self.invited and not self.invited["answered"] else [])]:
+            if one["claim"]:
+                found.append(("invite", one["claim"], one["name"][:16]))
         for why, ask, lid in found:
             try:
                 got = box_open(self._secret()["box"], ask["box"])
@@ -891,9 +902,9 @@ class Fire:
         else:
             if put:
                 await self.mine("PATCH", "", put)
-            assert self.invited is not None
-            await self.db("PUT", f"invites/{self.invited['name']}/answer", self.state, answer)
-            self.invited["answered"] = True
+            one = next(i for i in [*self.knocks, self.invited] if i and i["name"][:16] == ask["id"])
+            await self.db("PUT", f"invites/{one['name']}/answer", self.state, answer)
+            one["answered"] = True
 
     async def decide(self, lid: str, ok: bool, number: Any) -> dict[str, Any]:
         await self.look()
@@ -916,8 +927,7 @@ class Fire:
         rows = table(await self.mine("GET", "devices"))
         if len(rows) >= seats(await self.mine("GET", "info"), self.now()):
             raise self._full(self.keys, rows)
-        if self.invited:
-            await self._burn_invite()
+        await self._burn_invite()
         code, public = random_code(8), await self._public()
         name = invite_name(code)
         await self.db("PUT", f"invites/{name}", self.state, {"p": self.state["acc"], "pub": public, "until": round((self.now() + INVITE_TTL) * 1000)})
@@ -934,16 +944,21 @@ class Fire:
         return b64(_point(serialization.load_der_private_key(unb64(self._secret()["box"]), None).public_key()))  # type: ignore[arg-type]
 
     async def _burn_invite(self) -> None:
-        if self.invited:
-            try:
-                await self.db("DELETE", f"invites/{self.invited['name']}", self.state)
-            except Denied:
-                pass
-        self.invited = None
+        """The code works no more. A device that has shown it already keeps waiting: closing the QR must not take the question away."""
+        one, self.invited = self.invited, None
+        if not one or one["answered"]:  # an answer is still on its way to the new device, which clears it itself
+            return
+        one["claim"] = one["claim"] or await self.db("GET", f"invites/{one['name']}/claim", self.state)
+        if one["claim"]:
+            self.knocks.append(one)
+            return
+        try:
+            await self.db("DELETE", f"invites/{one['name']}", self.state)
+        except Denied:
+            pass
 
     async def cancel_invite(self) -> dict[str, Any]:
-        if self.invited and not self.invited["answered"]:  # an answer is still on its way to the new device, which clears it itself
-            await self._burn_invite()
+        await self._burn_invite()
         return {"ok": True}
 
     async def claim(self, code: str, device: Any) -> dict[str, Any]:

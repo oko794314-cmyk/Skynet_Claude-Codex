@@ -233,6 +233,7 @@ const FILL = {
     if (host.phone) return await (await import('../phone/update.js')).about() + team() + `<p class="muted">${esc(c.note)}</p>`;
     const u = await check(true);
     return row('Версія', `${esc(short(h.version))}. ${u.latest ? `Є нова: ${esc(short(u.latest))}` : u.error || 'Це найновіша'}`, u.latest ? btn('Оновити', 'download', 'data-a="update"', true) : btn('Перевірити', 'refresh-cw', 'data-a="checkupdate"'), 'версія оновити оновлення')
+      + row('Ранні оновлення', 'Нова версія приходить тобі першою, ще до всіх. У ній можуть бути помилки', btn(u.early ? 'Увімкнено' : 'Увімкнути', u.early ? 'check' : 'rocket', `data-a="early" data-on="${!!u.early}"`, !u.early), 'бета ранні оновлення тест')
       + team()
       + row('Ядро', `модель ${esc(h.model || 'не вибрана')}`, btn('Що вміє', 'info', 'data-a="can"'))
       + (c.note ? `<p class="muted">${esc(c.note)}</p>` : '');
@@ -341,6 +342,7 @@ export const settings = { mount(main) {
     locknow: () => lock(),
     update: () => offer(),
     checkupdate: () => fill('about'),
+    early: (b) => attempt(() => api('/update/early', 'POST', { on: b.dataset.on !== 'true' }), 'about'),
     pinon: () => sheet('Код на вхід', (b, close) => {
       b.innerHTML = `<p>Від 4 до 12 знаків.</p><form><input class="field" type="password" name="a" placeholder="Код" minlength="4" maxlength="12" autocomplete="off" required><input class="field" type="password" name="b" placeholder="Ще раз" maxlength="12" autocomplete="off" required><button type="submit" class="btn main">Поставити</button></form><p class="err"></p>`;
       $('form', b).onsubmit = async (e) => {

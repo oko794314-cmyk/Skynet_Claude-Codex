@@ -79,3 +79,26 @@ def test_an_installed_app_downloads_by_itself_and_waits_for_the_press(tmp_path, 
         assert u.state()["stage"] == "installing" and started == [[str(tmp_path / "update" / "Skynet-Setup.exe"), "/U"]]
 
     asyncio.run(run())
+
+
+def test_who_asked_gets_a_version_before_everyone(tmp_path):
+    feeds = {updates.LATEST: manifest(version="9.0.1"), updates.EARLY: manifest(version="9.0.2")}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        found = feeds.get(str(request.url))
+        return httpx.Response(200, json=found) if found else httpx.Response(404)
+
+    u = updates.Updates(tmp_path, httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+    async def run() -> list[str]:
+        seen = [(await u.look(fresh=True))["latest"], (await u.set_early(True))["latest"]]
+        del feeds[updates.EARLY]  # tried out and copied away: the common feed still counts
+        seen.append((await u.look(fresh=True))["latest"])
+        return seen + [(await u.set_early(False))["latest"]]
+
+    assert asyncio.run(run()) == ["9.0.1", "9.0.2", "9.0.1", "9.0.1"]
+
+
+def test_a_file_may_also_lie_in_a_release_of_the_site_repository():
+    assert updates.read(manifest(urls=[updates.PLACES[1] + "v9/Skynet-Setup.exe"]))
+    assert updates.read(manifest(urls=["https://github.com/someone/else/releases/download/v9/x.exe"])) is None

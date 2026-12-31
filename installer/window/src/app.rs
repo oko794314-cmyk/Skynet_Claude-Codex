@@ -399,7 +399,13 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
                                 say(json!({"go": true}));
                                 let (job, proxy) = (job.clone(), proxy.clone());
                                 thread::spawn(move || {
+                                    // an update is a restart: the old app goes away now, not when the files are already unpacked
+                                    let had = job.old.clone().unwrap_or_else(|| dir.clone());
+                                    if job.update { win::close_app(&had); }
                                     let r = install(&job, &dir, |p| send(&proxy, json!({"p": p})));
+                                    if r.is_err() && job.update && had.join("Skynet.exe").exists() {
+                                        let _ = win::open_app(&had); // not updated: the old one comes back
+                                    }
                                     match r {
                                         _ if job.stage.load(SeqCst) == CANCEL => { let _ = proxy.send_event(Do::Quit); }
                                         Ok(()) => send(&proxy, json!({"done": true})),

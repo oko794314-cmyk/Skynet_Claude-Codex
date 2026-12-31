@@ -2,7 +2,7 @@
 // rolling code fresh and, when somebody signs in on another device, asks the person on top of any tab.
 import { $, $$, esc, on, emit, toast, store, sheet } from './lib.js';
 import { host, api } from './host.js';
-import { pull, pullHtml } from './pull.js';
+import { itsYou } from './pull.js';
 
 export const session = { ready: false, signed: false, me: null, server: '', shared: '', info: {}, device: null, problem: '', defense: null, moved: false };
 
@@ -99,8 +99,8 @@ function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let shut;
   open.set(r.id, () => shut());
-  shut = sheet(r.why === 'invite' ? 'Під’єднати пристрій?' : 'Це ти входиш?', (b, close) => {
-    b.innerHTML = `<p><b>${esc(r.device)}</b></p>${pullHtml(r.choices)}<p class="err" role="alert"></p><button type="button" class="btn" data-no>Це не я</button>`;
+  shut = sheet('Це ти входиш?', (b, close) => {
+    b.innerHTML = `<p><b>${esc(r.device)}</b> хоче увійти у твій акаунт.</p><div data-its></div><p class="err" role="alert"></p>`;
     const send = async (ok, number) => {
       try {
         const a = await decide(r.id, ok, number);
@@ -108,8 +108,7 @@ function ask(r) {
         toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
       } catch (e) { $('.err', b).textContent = e.message; back(); }
     };
-    const back = pull(b, (number) => send(true, number));
-    $('[data-no]', b).onclick = () => send(false);
+    const back = itsYou($('[data-its]', b), r.choices, { no: () => send(false), done: (number) => send(true, number) });
   });
 }
 
@@ -130,7 +129,7 @@ async function beat() {
   } catch (e) { session.problem = e.message; }
   beating = false;
   clearTimeout(timer);
-  if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 2500 : document.hidden ? 12000 : 6000);
+  if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 1500 : document.hidden ? 12000 : 6000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && session.signed) refresh(); });
 on('host', () => { if (host.real) refresh(); });

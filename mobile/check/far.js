@@ -25,7 +25,7 @@ await tab('pc');await until(()=>text('.pc-wall h2').then(t=>/ще не в ака
 const pc=spawn(P.PY,[path.join(__dirname,'far_pc.py'),...process.argv.slice(3,5)],{cwd:P.ROOT,stdio:['pipe','pipe','inherit']});let got=[],buf='';pc.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){got.push(JSON.parse(buf.slice(0,i)));buf=buf.slice(i+1)}});
 const tell=o=>pc.stdin.write(JSON.stringify(o)+'\n'),heard=k=>until(async()=>{const i=got.findIndex(x=>k in x);return i>=0&&got.splice(i,1)[0]},30000);
 await tab('account');await page.click('[data-acc=add]');const code=await until(()=>text('dialog[open] .codes'));await shot('6-invite');ok('a code, not a link',/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code),code);
-tell({do:'claim',code});const {number}=await heard('number');await page.waitForSelector('.pull-puck',{timeout:20000});await wait(500);await shot('6-pull');await P.pullTo(page,number);
+tell({do:'claim',code});const {number}=await heard('number');await page.waitForSelector('[data-yes]',{timeout:20000});await wait(500);await shot('6-is-it-you');await page.click('[data-yes]');await page.waitForSelector('.pull-puck');await wait(500);await shot('6-pull');await P.pullTo(page,number);
 ok('the PC is in',(await heard('status'))?.status==='approved');await wait(500);
 for(const d of await page.$$('dialog[open]'))await page.keyboard.press('Escape');
 await tab('home');await tab('pc');ok('asks to allow on the PC',await until(()=>text('.pc-wall h2').then(t=>/ще не дозволив/.test(t))),await text('.pcs'));await shot('7-how');
@@ -75,7 +75,7 @@ await page.evaluate(()=>document.querySelector('.hey')?.remove());await look();a
 ok('a strange file is not taken',await page.evaluate(async()=>{const {read}=await import('/phone/update.js');return read('{"version":"1.0.1","apk":{"urls":["x"],"sha256":"no"}}')===null&&read('<html>')===null&&read('{"version":"1.0.1","exe":{}}')===null}));
 phone.version='1.0.1';await page.reload();ok('greets after the update',await until(()=>text('.up-hi').then(t=>/1\.0\.1/.test(t)&&/Швидший вхід/.test(t))));await wait(900);await shot('e-hello');
 await page.click('.up-hi .btn');await page.reload();await wait(2500);ok('greets once',!await page.$('.up-hi'));ok('up to date: no button',!await page.$('.up'));
-await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');
+await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');phone.got=null;phone.beta=JSON.stringify({version:'1.0.9',apk:{urls:['https://github.com/oko794314-cmyk/skynet-releases/releases/download/v1.0.9/Skynet.apk'],size:9e6,sha256:'b'.repeat(64)}});ok('early updates are off at first',!phone.early&&!phone.got);await page.click('label.sw:has([data-early])');ok('switched on, the early version comes',await until(async()=>phone.early===true&&/v1\.0\.9/.test(phone.got?.urls[0])));await page.click('label.sw:has([data-early])');ok('switched off, it is not offered',await until(async()=>phone.early===false&&!await page.$('.set[data-upd] [data-up=go]')));
 ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await import('/phone/update.js');return newer('v1.0.1','1.0.0')&&newer('v1.10.0','1.9.9')&&!newer('v1.0.0','1.0.0')&&nice('v1.0.0')==='1.0'}));
 // the other language
 await page.reload();await wait(1500);await tab('settings');await wait(400);await page.click('.stile[data-page=look]');await wait(500);await page.click('[data-lang=en]');await wait(2500);

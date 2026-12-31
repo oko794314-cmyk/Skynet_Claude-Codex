@@ -100,8 +100,16 @@ export function watchUpdates() {
     else if (what === 'install') install();
     else if (what === 'look') check().then(() => { if (!update.next) toast('У тебе найновіша версія'); }, (x) => toast(x.message));
   });
+  document.addEventListener('change', async (e) => { // «Ранні оновлення»
+    if (!('early' in e.target.dataset)) return;
+    try { await native('update.early', { on: e.target.checked }); await check(); } catch (x) { toast(x.message); }
+  });
   on('update', () => $$('[data-upd]').forEach((b) => { const how = b.dataset.upd; if (how === 'main') b.innerHTML = main(); else b.outerHTML = how === 'badge' ? badge() : line(); }));
 }
 export const badge = () => (update.next ? `<button type="button" class="round up" data-upd="badge" data-up="go" aria-label="Оновити до ${esc(nice(update.next.version))}">${update.part === null ? icon('download', 20) : `<small>${percent()}%</small>`}</button>` : '<span data-upd="badge" hidden></span>');
 export const line = () => `<div class="set" data-upd="line" data-words="версія оновлення"><span><b>Версія ${esc(nice(update.version))}</b><small>${update.part !== null ? `Завантажую, ${percent()}%` : update.next ? `Є нова: ${esc(nice(update.next.version))}` : 'Нові версії приходять самі'}</small></span>${update.next ? btn('Оновити', 'download', 'data-up="go"', true) : btn('Перевірити', 'rotate-ccw', 'data-up="look"')}</div>`;
-export async function about() { await myVersion(); return line(); }
+export async function about() {
+  await myVersion();
+  const early = await native('update.early');
+  return `${line()}<div class="set" data-words="бета ранні оновлення тест"><span><b>Ранні оновлення</b><small>Нова версія приходить тобі першою, ще до всіх. У ній можуть бути помилки</small></span><label class="sw"><input type="checkbox" data-early aria-label="Ранні оновлення" ${early ? 'checked' : ''}><i></i></label></div>`;
+}

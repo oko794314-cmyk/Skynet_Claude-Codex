@@ -22,6 +22,11 @@ class TextTest {
     @Test fun updatesComeOnlyFromOurSite() {
         assertTrue(Updates.ours(Updates.SITE + "files/Skynet-1.0.1.apk.1"))
         listOf("https://evil.example/skynet-releases/a.apk", Updates.SITE + "../other/a.apk", Updates.SITE + "%2e%2e/a.apk", "http://oko794314-cmyk.github.io/skynet-releases/a.apk").forEach { assertTrue(it, !Updates.ours(it)) }
+        assertTrue(Updates.ours("https://github.com/oko794314-cmyk/skynet-releases/releases/download/v1.0.3/Skynet.apk"))
+        listOf("https://github.com/evil/skynet-releases/releases/download/v1/a.apk", "https://github.com/oko794314-cmyk/skynet-releases/releases/download/../../../../evil/a.apk").forEach { assertTrue(it, !Updates.ours(it)) }
+        val all = """{"version":"1.0.3","apk":{}}"""; val early = """{"version":"1.0.4","apk":{}}"""
+        assertEquals(early, Updates.pick(all, early)); assertEquals(early, Updates.pick(null, early)); assertEquals(all, Updates.pick(all, null)); assertEquals(all, Updates.pick(all, "<html>"))
+        assertEquals(all, Updates.pick(all, """{"version":"1.0.9","exe":{}}""")); assertEquals(early, Updates.pick(early, all))
         assertTrue(Updates.newer("1.0.1", "1.0.0") && Updates.newer("v1.10.0", "1.9.9") && Updates.newer("2", "1.9"))
         assertTrue(!Updates.newer("1.0", "1.0.0") && !Updates.newer("", "1.0.0") && !Updates.newer("next", "1.0.0"))
         assertEquals("1.1", Updates.nice("1.1.0")); assertEquals("1.1.2", Updates.nice("1.1.2"))
