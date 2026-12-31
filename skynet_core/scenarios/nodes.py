@@ -71,6 +71,8 @@ NODES: list[dict[str, Any]] = [
        ports=["try", "catch", "done"], portLabels={"try": "Спроба", "catch": "Помилка", "done": "Готово"}),
     _n("parallel", "Паралельно", "flow", "branch", "Запускає гілки одночасно й чекає всіх, потім «Готово».", [P("branches", "Гілок", "number", 2)], ["b1", "b2", "done"], dynamic="branches", portLabels={"done": "Готово"}),
     # ---- дії вікна SkyNet і записані «Покажи раз» ----
+    _n("act:type", "Надрукувати, де курсор", "flow", "text", "Друкує текст там, де стоїть курсор.",
+       [P("value", "Текст", "textarea"), P("app", "У якій програмі", "text", "")]),
     *[_n(f"act:{kind}", label, "flow", icon, desc, [P("value", what, "text", "")]) for kind, label, icon, what, desc in (
         ("app", "Відкрити програму", "app-window", "Назва програми", "Запускає програму."),
         ("keys", "Натиснути клавіші", "keyboard", "Поєднання", "Натискає поєднання клавіш у вікні, що спереду."),

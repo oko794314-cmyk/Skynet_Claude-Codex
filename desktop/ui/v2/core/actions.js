@@ -69,6 +69,10 @@ export function run(a, from = '') {
       if (host.real) api('/system/keys', 'POST', { keys: v }).catch((e) => toast(e.message));
       else toast('Клавіші натискаються тільки на ноутбуці');
       return done('keyboard', `Натиснув ${v}`);
+    case 'type':
+      if (host.real) api('/system/type', 'POST', { text: String(v || ''), app: a.app || '' }).catch((e) => toast(e.message));
+      else toast('Текст друкується тільки в додатку');
+      return done('text', 'Надрукував текст');
     case 'click': case 'drag': done('mouse-pointer-click', a.kind === 'drag' ? 'Перетягнув мишкою' : 'Клацнув мишкою'); return replay(v);
     case 'url': openUrl(v); return done('globe', `Відкрив сайт ${String(v).replace(/^https?:\/\//, '')}`);
     case 'speak': speak(v); return done('message-square', `Сказав: ${v}`);
