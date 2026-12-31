@@ -339,7 +339,8 @@ def kit(tmp_path, monkeypatch):
 
 
 def ear(k, who):
-    return k.e.pipes[who].ear
+    e = k.e.pipes[who].ear
+    return getattr(e, "ear", e)  # the microphone is cleaned before the recognizer
 
 
 async def settle():

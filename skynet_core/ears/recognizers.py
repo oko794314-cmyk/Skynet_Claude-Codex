@@ -206,8 +206,9 @@ class GoogleLive:
 
 # ---------- which one ----------
 
-def make(engine: str, local: Any, language: str = "", smart: bool = False) -> Recognizer:
-    """local: ears.local.LocalModel. `smart`: one person talks to Skynet, so words are shown as early as possible."""
+def make(engine: str, local: Any, language: str = "", smart: bool = False, mine: Any = None) -> Recognizer:
+    """local: ears.local.LocalModel. `smart`: one person talks to Skynet, so words are shown as early as possible.
+    mine: tells whether a phrase is the person's own (not for Google: it gives only words)."""
     if engine == "google":
         codes = {"uk": "uk-UA", "en": "en-US", "pl": "pl-PL", "de": "de-DE", "ru": "ru-RU"}
         return GoogleLive(codes.get(language, language), smart)
@@ -215,4 +216,4 @@ def make(engine: str, local: Any, language: str = "", smart: bool = False) -> Re
     async def groq(audio: np.ndarray) -> str:
         return await cloud_transcribe("groq", audio, language or None, prompt=PROMPT if language == "uk" else "")
 
-    return Local(local, language, smart, groq if engine == "groq" else None)
+    return Local(local, language, smart, groq if engine == "groq" else None, mine)

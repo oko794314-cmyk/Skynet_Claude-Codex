@@ -161,6 +161,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                     asyncio.run_coroutine_threadsafe(ears.toggle(job), loop)
 
             quick.ears = listen
+            ears.watch_for_phrase()
             accounts.far.start()  # only if the person allowed the phone to run this computer
             events_watch = None
             if llm is None:

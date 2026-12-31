@@ -6,7 +6,9 @@ import { btn, mascot, ask } from '../core/page.js';
 import { host, api, stream } from '../core/host.js';
 import { openTab, hasTab, pin, say as say2island } from '../core/shell.js';
 import { ears } from '../core/ears.js';
+import { canSay } from '../core/yes.js';
 import { log } from '../core/log.js';
+import { playSound } from '../core/jingle.js';
 import { run as runAct, openUrl } from '../core/actions.js';
 import { levels } from '../core/sound.js';
 import { tasks } from '../core/tasks.js';
@@ -135,7 +137,7 @@ async function answer(chat, text) {
       else if (kind === 'choice') msg.choice = { question: d.question, options: d.options };
       else if (kind === 'approval.requested') {
         if (msg.allowRest && !d.always_confirm) api(`/runs/${r.id}/approvals/${d.id}`, 'POST', { approved: true }).catch((e) => toast(e.message));
-        else { msg.approval = d; if (talk.on) loud?.note(`Потрібен твій дозвіл: ${d.label}.`); }
+        else { msg.approval = d; if (talk.on) loud?.note(`Потрібен твій дозвіл: ${d.label}. ${canSay(d) ? 'Скажи «дозволяю» або «ні».' : 'Натисни кнопку сам.'}`); }
       }
       else if (kind === 'approval.resolved') delete msg.approval;
       else if (kind === 'error') msg.error = d.message;
@@ -202,6 +204,8 @@ const talkTo = (state) => {
 };
 const toggle = () => { if (talk.on) { stop(); endTalk(); } else converse(); };
 on('talk-key', toggle);
+/** «Скайнет, прокидайся»: the talk begins, with what was said after the phrase as the first request. */
+on('talk-wake', (first) => { if (talk.on) return; playSound('pop'); openTab('chat'); converse(first.split(' ').length > 1 ? first : ''); });
 /** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
 const hear = (loud) => new Promise((res) => {
   let broke = false;
@@ -221,11 +225,12 @@ export function farewell(text) {
   return new RegExp(`^${lead}${bye}${tail}$`, 'u').test(t) ? 'bye' : new RegExp(`^${lead}${end}${tail}$`, 'u').test(t) ? 'end' : '';
 }
 function endTalk() { talk.on = talk.last = false; talk.rec?.cancel(); talk.rec = null; hush(); talkTo(''); }
-async function converse() {
+async function converse(first = '') {
   if (!host.real) { toast('Розмова працює в додатку на комп’ютері'); return; }
   hush(); talk.on = true; talk.loud = null;
   for (let silent = 0; talk.on && silent < 2;) { // nobody speaks twice in a row: the talk is over
-    const said = await hear(talk.loud), words = said?.text;
+    const said = first ? { text: first } : await hear(talk.loud), words = said?.text;
+    first = '';
     if (!talk.on || !said) break;
     if (!words) { silent += 1; continue; }
     silent = 0;
@@ -288,7 +293,7 @@ const step = (s, busy) => ({ cls: s.ok === undefined ? (busy ? 'run' : 'off') : 
 const plain = (a) => { const t = Object.entries(a).filter(([, v], i, all) => v !== '' && v != null && all.findIndex((x) => x[1] === v) === i).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n'); return t.length > 900 ? `${t.slice(0, 900)}…` : t; };
 const asked = (a) => (typeof a === 'string' ? a && `<small class="what">${esc(a)}</small>` : a && Object.keys(a).length ? `<small>${esc(plain(a))}</small>` : '');
 const paying = (a) => `<div class="allow box pay"><b>Оплатити?</b><p>${esc(a.args?.what || a.label)}</p><strong>${esc(a.args?.sum || '')}</strong><div class="slide"><span>Потягни, щоб оплатити →</span><input type="range" min="0" max="100" value="0" data-pay aria-label="Оплатити ${esc(a.args?.sum || '')}"></div><div class="chips-row">${btn('Відміна', 'x', 'data-c="no"')}</div><small>Без твого повзунка нічого не плачу. Дані картки вводиш тільки ти.</small></div>`;
-const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : question(m.approval) || `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : ''}</div>`;
+const asking = (m) => m.approval.tool === 'pay' ? paying(m.approval) : question(m.approval) || `<div class="allow box"><b>Дозволити?</b><p>${esc(m.approval.label)}</p>${asked(m.approval.args)}<div class="chips-row">${btn('Дозволити', 'check', 'data-c="yes"', true)}${m.approval.always_confirm ? '' : btn('Дозволяти, поки не закінчить', 'check-check', 'data-c="all"')}${btn('Ні', 'x', 'data-c="no"')}</div>${m.approval.always_confirm ? '<small>Оплату, надсилання, видалення й заміну файлів питаю щоразу</small>' : canSay(m.approval) ? '<small>Або скажи вголос: «дозволяю»</small>' : ''}</div>`;
 
 /** A part of an answer is redrawn only when what it shows has changed. */
 function part(el, key, html) {
