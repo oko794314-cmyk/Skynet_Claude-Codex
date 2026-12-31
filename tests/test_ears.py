@@ -595,7 +595,7 @@ def test_the_window_microphone(tmp_path, monkeypatch):
             got = [ws.receive_json()]
             while got[-1]["type"] != "end":
                 got.append(ws.receive_json())
-            assert got[-2] == {"type": "words", "text": "слово слово слово", "final": True}
+            assert got[-2] == {"type": "words", "text": "слово слово слово", "final": True, "command": False}
         with c.websocket_connect("/ears/mic") as ws:
             ws.send_json({"token": "other"})
             with pytest.raises(WebSocketDisconnect):
