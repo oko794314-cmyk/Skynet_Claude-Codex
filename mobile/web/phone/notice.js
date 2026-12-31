@@ -5,7 +5,7 @@ import { native } from './native.js';
 /* the interface is loaded after this file (core.js), so its parts are taken only when they are needed */
 const ui = () => Promise.all([import('../core/lib.js'), import('../core/page.js'), import('../core/shell.js')]);
 
-const LOOK = { done: ['check', 'Готово'], ask: ['circle-help', 'Питаю'], remind: ['bell', 'Нагадую'], pc: ['monitor', 'Готово'], bad: ['triangle-alert', 'Увага'] };
+const LOOK = { done: ['check', 'Готово'], ask: ['circle-help', 'Питаю'], remind: ['bell', 'Нагадую'], pc: ['monitor', 'Готово'], bad: ['triangle-alert', 'Увага'], new: ['download', 'Оновлення'] };
 const here = (tab) => tab && document.querySelector('#main')?.classList.contains(`t-${tab}`) && !document.querySelector('dialog[open]');
 let box = null, timer = 0;
 const hide = () => { clearTimeout(timer); const old = box; box = null; if (!old) return; old.classList.add('out'); setTimeout(() => old.remove(), 320); };
@@ -29,7 +29,7 @@ export async function notice({ id = 'skynet', kind = 'done', title, text = '', t
   el.onpointerdown = (e) => { from = e.clientY; moved = false; };
   el.onpointermove = (e) => { if (from === null) return; const d = Math.min(0, e.clientY - from); if (d < -6) moved = true; el.style.translate = `0 ${d}px`; if (d < -46) { from = null; hide(); } };
   el.onpointerup = el.onpointercancel = () => { from = null; if (el === box) el.style.translate = ''; };
-  timer = setTimeout(hide, kind === 'ask' || kind === 'remind' ? 14000 : 8000);
+  timer = setTimeout(hide, ['ask', 'remind', 'new'].includes(kind) ? 14000 : 8000);
   // the person got to that section some other way: the question is in front of them already
   const watch = setInterval(() => { if (el !== box) clearInterval(watch); else if (here(tab)) { clearInterval(watch); hide(); } }, 300);
 }

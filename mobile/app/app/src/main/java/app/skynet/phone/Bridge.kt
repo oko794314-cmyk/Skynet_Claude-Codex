@@ -109,7 +109,9 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "copy" -> { copy(m.getString("text")); call.ok() }
             "save" -> call.later { save(m.getString("name"), m.optString("type"), Base64.decode(m.getString("data"), Base64.DEFAULT)); null }
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
-            "update" -> call.later { update(m.getString("url"), m.getString("sum"), call::part); null }
+            "update.look" -> call.later { Updates.watch(home); net.text(Updates.SITE + "update.json") }
+            "update.get" -> call.later { fetch(m.getJSONArray("urls").let { a -> List(a.length()) { a.getString(it) } }, m.optLong("size"), m.getString("sum"), call::part); Updates.tell(home, m.getString("version")); home.packageManager.canRequestPackageInstalls() }
+            "update.install" -> call.later { install(m.getString("sum")); null }
             "web.go" -> home.walker.go(m.getString("url"), call::ok)
             "web.settle" -> home.walker.settle(call::ok)
             "web.run" -> home.walker.run(m.getString("js"), call::ok)
@@ -192,20 +194,28 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
         home.contentResolver.openOutputStream(to)!!.use { it.write(data) }
     }
 
-    /** A new version: only from our own releases, only the file the release promises. Android itself refuses one signed by somebody else. */
-    private fun update(url: String, sum: String, part: (Any) -> Unit) {
-        if (!url.startsWith(RELEASES)) throw Refused("Це не файл Скайнета")
-        val file = home.cacheDir.resolve("update").apply { mkdirs() }.resolve("Skynet.apk")
-        if (net.download(url, file, part) != sum) { file.delete(); throw Refused("Файл завантажився пошкодженим. Спробуй ще раз") }
-        val new = home.packageManager.getPackageArchiveInfo(file.path, 0)
+    /** The new version to the disk, whole or not at all. What is already there is not downloaded again. */
+    private fun fetch(urls: List<String>, size: Long, sum: String, part: (Any) -> Unit) {
+        if (urls.isEmpty() || !urls.all(Updates::ours)) throw Refused("Це не файл Скайнета")
+        val file = Updates.file(home)
+        if (file.exists() && Net.sha256(file) == sum) return
+        val half = file.resolveSibling("Skynet.apk.part")
+        if (net.download(urls, size, half, part) != sum) { half.delete(); throw Refused("Файл завантажився пошкодженим. Спробуй ще раз") }
+        val new = home.packageManager.getPackageArchiveInfo(half.path, 0)
         val now = home.packageManager.getPackageInfo(home.packageName, 0)
-        if (new?.packageName != home.packageName || new.longVersionCode <= now.longVersionCode) { file.delete(); throw Refused("У тебе вже найновіша версія") }
+        if (new?.packageName != home.packageName || new.longVersionCode <= now.longVersionCode) { half.delete(); throw Refused("У тебе вже найновіша версія") }
+        if (!half.renameTo(file)) throw Refused("На телефоні закінчилось місце")
+    }
+
+    /** Android shows its own window and asks the person; it also checks that both versions are signed with the same key. */
+    private fun install(sum: String) {
+        val file = Updates.file(home)
+        if (!file.exists() || Net.sha256(file) != sum) { file.delete(); throw Refused("Файл завантажився пошкодженим. Спробуй ще раз") }
         val at = FileProvider.getUriForFile(home, "${home.packageName}.files", file)
         home.runOnUiThread { home.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(at, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
     }
 
     private companion object {
-        const val RELEASES = "https://github.com/oko794314-cmyk/skynet-releases/releases/download/"
         val GAVE_UP = setOf(BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED)
     }
 }

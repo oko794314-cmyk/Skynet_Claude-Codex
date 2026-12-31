@@ -3566,5 +3566,15 @@
 "Потягни щит на число з його екрана": "Pull the shield onto the number on its screen",
 "На комп’ютері потягни щит на це число": "On the computer, pull the shield onto this number",
 "На пристрої з кодом потягни щит на це число.": "On the device with the code, pull the shield onto this number.",
-"Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.": "Open Skynet on a device already in the account and pull the shield onto this number."
+"Відкрий Скайнет на пристрої, де ти вже в акаунті, і потягни щит на це число.": "Open Skynet on a device already in the account and pull the shield onto this number.",
+"Вийшов Skynet {0}": "Skynet {0} is out",
+"Уже завантажено. Натисни «Оновити»": "Already downloaded. Press “Update”",
+"Натисни «Оновити» внизу": "Press “Update” below",
+"Телефон спитає дозвіл. Увімкни його й повернись": "The phone will ask for permission. Turn it on and come back",
+"Підтвердь у вікні Android": "Confirm in the Android window",
+"Потім «Відкрити»": "Then “Open”",
+"Усе твоє лишиться на місці": "Everything of yours stays in place",
+"Skynet оновився": "Skynet is updated",
+"Привіт! Тепер у тебе Skynet {0}": "Hi! You now have Skynet {0}",
+"Усе твоє на місці": "Everything of yours is in place"
 }

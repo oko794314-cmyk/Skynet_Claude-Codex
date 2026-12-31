@@ -39,37 +39,52 @@ class Net {
         } finally { lines.remove(n); line.open?.disconnect() }
     }
 
-    /** A large file to the disk. Returns its SHA-256; `part` hears how much is done, from 0 to 1. GitHub sends to its store of files: https only. */
-    fun download(from: String, to: File, part: (Double) -> Unit): String {
+    /** The parts of a large file, one after another, into one file on the disk. Returns its SHA-256; `part` hears how much is done, from 0 to 1. */
+    fun download(from: List<String>, size: Long, to: File, part: (Double) -> Unit): String {
+        val sum = MessageDigest.getInstance("SHA-256")
+        var done = 0L
+        var told = 0.0
+        to.outputStream().use { o ->
+            for (url in from) open(url) { c ->
+                if (c.responseCode != 200) throw IOException("Файл не віддали: ${c.responseCode}")
+                c.inputStream.use { i ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        o.write(buf, 0, n); sum.update(buf, 0, n); done += n
+                        if (size > 0 && done > size) throw IOException("Файл більший, ніж має бути")
+                        val now = if (size > 0) done.toDouble() / size else 0.0
+                        if (now - told >= .01) { told = now; part(now) }
+                    }
+                }
+            }
+        }
+        return hex(sum)
+    }
+
+    /** A small public text, or null when there is no such page. */
+    fun text(url: String): String? = open(url) { c ->
+        when (val status = c.responseCode) {
+            200 -> c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            404 -> null
+            else -> throw IOException("Сайт не відповів: $status")
+        }
+    }
+
+    /** A public address of our site. It may move (to a domain of its own), but only to https. */
+    private fun <T> open(from: String, use: (HttpURLConnection) -> T): T {
         var url = URL(from)
         repeat(5) {
             if (url.protocol != "https") throw IOException("Лише захищені адреси https")
             val c = url.openConnection() as HttpURLConnection
             c.connectTimeout = 15_000
-            c.readTimeout = 60_000
+            c.readTimeout = 30_000
             c.instanceFollowRedirects = false
+            c.useCaches = false
             try {
-                when (val status = c.responseCode) {
-                    in 300..399 -> { url = URL(url, c.getHeaderField("Location") ?: throw IOException("Файл не знайдено")); return@repeat }
-                    200 -> {
-                        val all = c.contentLengthLong
-                        val sum = MessageDigest.getInstance("SHA-256")
-                        var done = 0L
-                        var told = 0.0
-                        c.inputStream.use { i -> to.outputStream().use { o ->
-                            val buf = ByteArray(1 shl 16)
-                            while (true) {
-                                val n = i.read(buf)
-                                if (n < 0) break
-                                o.write(buf, 0, n); sum.update(buf, 0, n); done += n
-                                val now = if (all > 0) done.toDouble() / all else 0.0
-                                if (now - told >= .01) { told = now; part(now) }
-                            }
-                        } }
-                        return sum.digest().joinToString("") { "%02x".format(it) }
-                    }
-                    else -> throw IOException("Файл не віддали: $status")
-                }
+                if (c.responseCode !in 300..399) return use(c)
+                url = URL(url, c.getHeaderField("Location") ?: throw IOException("Файл не знайдено"))
             } finally { c.disconnect() }
         }
         throw IOException("Забагато переадресацій")
@@ -100,6 +115,14 @@ class Net {
     private fun HttpURLConnection.body(): InputStream? = if (responseCode >= 400) errorStream else inputStream
 
     companion object {
+        fun hex(sum: MessageDigest) = sum.digest().joinToString("") { "%02x".format(it) }
+
+        fun sha256(file: File): String {
+            val sum = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { i -> val buf = ByteArray(1 shl 16); while (true) { val n = i.read(buf); if (n < 0) break; sum.update(buf, 0, n) } }
+            return hex(sum)
+        }
+
         /** Whole characters only: neither a letter nor an emoji is ever cut in two. */
         fun pieces(from: InputStream, piece: (String) -> Unit) = from.reader(Charsets.UTF_8).use { r ->
             val buf = CharArray(8192)
