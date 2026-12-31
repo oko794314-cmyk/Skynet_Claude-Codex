@@ -224,6 +224,7 @@ kbd{font:13px Onest;border:1px solid var(--line);border-radius:6px;padding:3px 8
 @container (max-width:640px){.set{flex-wrap:wrap}.set .ctl{max-width:100%}}
 .set .seg{flex:none;max-width:100%}.set .seg button{flex:none;padding:0 14px;white-space:nowrap}
 .set .seg:has([data-perm]) button{white-space:normal}
+.set:has(.seg.many){flex-wrap:wrap}.set .seg.many{flex-wrap:wrap;overflow:visible}.set:has(.seg.many) .ctl{max-width:100%}@media(min-width:900px){.set .seg.many{max-width:540px}}
 .chat>header .chip{min-width:0;flex:0 1 auto}
 
 /* settings move: a sliding highlight, rows that answer the pointer, jelly switches */

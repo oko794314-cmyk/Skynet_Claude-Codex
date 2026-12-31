@@ -1,6 +1,7 @@
 // Everything about this window the agent may set for the person: one table with names people use, allowed values, and
 // how to read and write each one. A new choice in prefs.js appears here by itself. Permissions, folders, keys, accounts
 // and erasing data are left out on purpose: only the person changes those.
+import { CLICKS } from './click.js';
 import * as prefs from './prefs.js';
 import { store, emit, clamp } from './lib.js';
 import { scene, setScene, SCENES } from './scene.js';
@@ -18,7 +19,7 @@ const YES = /^(1|true|так|on|yes|увімк|ввімк|вмик|включ|п
 const OWN = 'це вмикає й вимикає лише людина. Поясни їй: Налаштування → Острівець → «Де показувати»';
 
 // name, words people say, and for choices {value: name}
-const P = { clickVol: 'Гучність натискань', clicks: 'Звук натискання кнопок',
+const P = { clickVol: 'Гучність натискань', clicks: { name: 'Звук натискання кнопок', words: 'клік клацання', of: Object.fromEntries(CLICKS) },
   accent: { name: 'Колір кнопок', words: 'акцент кольор', type: 'color' },
   textSize: { name: 'Розмір усього', words: 'масштаб шрифт тексту інтерфейс додаток більше', min: 80, max: 150, step: 10, unit: '%' },
   motion: { name: 'Анімації', words: 'рух анімація', of: { full: 'всі', less: 'менше', off: 'без' } },
