@@ -215,6 +215,9 @@ class Engine:
             from skynet import player
 
             tasks.append(asyncio.create_task(player.loop()))  # which game is on, for its playlist
+            from skynet import config as settings, llm as models
+
+            tasks.append(asyncio.create_task(models.warm(settings.load())))  # the first answer does not pay for imports and handshakes
             loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
 
             async def fire(r: dict[str, Any]) -> None:
@@ -374,8 +377,6 @@ class Engine:
                 text += f"\n[Фото, які не відкрились: {len(images or []) - len(photos)}. Скажи про це]"
             await self.agent.handle(text, emit, overrides, photos)
             run.status = "cancelled" if failed.get("stopped") else "failed" if failed["err"] else "completed"
-            if naming is not None and run.status == "completed":
-                run.emit("chat.title", {"title": await naming})
             if run.status == "completed":
                 run.emit("message.completed", {"text": getattr(self.agent, "answer_text", ""), "finish_reason": "stop"})
                 if failed.get("model"):  # done with a model: the same steps can be kept as a command that needs none
@@ -384,6 +385,12 @@ class Engine:
                     recipe = RECIPES.learn(run.id, text, getattr(self.agent, "did", []))
                     if recipe:
                         run.emit("recipe", recipe)
+                if naming is not None:  # the name may be ready already; a slow one does not keep the chat busy
+                    try:
+                        title = await asyncio.wait_for(naming, 0.6 if failed.get("model") else 0.01)
+                    except asyncio.TimeoutError:
+                        title = titles.fallback(text)
+                    run.emit("chat.title", {"title": title})
         except asyncio.CancelledError:
             run.status = "cancelled"
         except Exception as e:  # noqa: BLE001

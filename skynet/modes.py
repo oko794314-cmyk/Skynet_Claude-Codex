@@ -17,6 +17,10 @@ DEFAULT_VOLUME, DEFAULT_BRIGHTNESS = 60, 80
 STEP_WORDS = r"запусти|відкрий|увімкни|включи|закрий|вимкни|постав|вистав|гучність|звук|яскравість|згорни|пауза|зачекай|зроби"
 
 
+# «вимкни комп через годину» is not a program to close
+NOT_A_PROGRAM = re.compile(r"(?:комп|пк\b|ноут|світло|таймер|будильник|інтернет|вай|wi-?fi|блютуз|bluetooth|режим|музик|пісн|плеєр|екран|це\b|цю\b|цей\b|поточн)", re.I)
+
+
 def tidy(text: str) -> str:
     t = text.lower().replace("’", "'").replace("ʼ", "'").replace("`", "'")
     t = re.sub(r"\s*,?\s*\b(?:будь[ -]ласка|пожалуйста|плиз|плз)\b\s*,?", " ", t)  # «включи, будь ласка, музику» is one clause
@@ -88,7 +92,7 @@ def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
     if m:
         return "wait", {"seconds": int(m.group(1))}
     m = re.fullmatch(r"(?:закрий|вимкни|закрити|убий) (?:програму |гру )?(.{2,40})", t)
-    if m and not re.search(r"звук|вкладк|мікрофон|запис|трансляц|сторінк|\b(?:крім|окрім|всі|усі|все|усе)\b", t):
+    if m and not NOT_A_PROGRAM.match(m.group(1)) and not re.search(r"звук|вкладк|мікрофон|запис|трансляц|сторінк|\b(?:крім|окрім|всі|усі|все|усе)\b", t):
         return "close_app", {"name": m.group(1)}
     m = re.fullmatch(rf"{OPEN} (?:музику|пісню|ютуб|youtube|трек) ?(.{{0,80}})", t)
     if m and (m.group(1) or "музик" in t):

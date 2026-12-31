@@ -356,6 +356,35 @@ async def start_local(base: str, script: str, wait: float = 180, key: str = "") 
     return False
 
 
+_pool: dict[tuple[int, str, Any], httpx.AsyncClient] = {}
+
+
+def shared_http(base: str, timeout: float) -> httpx.AsyncClient:
+    """One open connection per provider: a new one costs certificates and a handshake before every single model call."""
+    key = (id(asyncio.get_running_loop()), base, httpx.AsyncClient)
+    http = _pool.get(key)
+    if http is None or http.is_closed:
+        http = _pool[key] = httpx.AsyncClient(timeout=timeout, limits=httpx.Limits(max_connections=8, keepalive_expiry=90))
+    return http
+
+
+async def warm(cfg: dict[str, Any]) -> None:
+    """Imports, certificates and the handshake, done before the first message instead of inside it. Sends no words."""
+    provider, _ = split_model(cfg["chat_model"])
+    if provider in OWN or provider == "auto":
+        return
+    try:
+        if provider == "gemini":
+            if cfg.get("gemini_key"):
+                c = await asyncio.to_thread(client, cfg["gemini_key"])
+                await asyncio.wait_for(c.aio.models.get(model=split_model(cfg["chat_model"])[1]), 6)  # opens the connection
+        else:
+            api = Router(cfg)._for(provider)
+            await shared_http(api.base, api.timeout).head(api.base, timeout=5)
+    except Exception:  # noqa: BLE001 - the first message will say what is wrong
+        pass
+
+
 class OpenAICompat:
     tries = 2
 
@@ -402,57 +431,57 @@ class OpenAICompat:
             got_any = False
             try:
                 async with asyncio.timeout(self.timeout):
-                    async with httpx.AsyncClient(timeout=self.timeout) as http:
-                        async with http.stream("POST", f"{self.base}/chat/completions", json=body, headers=headers) as r:
-                            if r.status_code == 400 and "reasoning" in body:
-                                body.pop("reasoning")  # a gateway that will not take it: better a slower answer than none
-                                body["messages"] = to_openai(system, history)
+                    http = shared_http(self.base, self.timeout)
+                    async with http.stream("POST", f"{self.base}/chat/completions", json=body, headers=headers) as r:
+                        if r.status_code == 400 and "reasoning" in body:
+                            body.pop("reasoning")  # a gateway that will not take it: better a slower answer than none
+                            body["messages"] = to_openai(system, history)
+                            continue
+                        if r.status_code != 200:
+                            text = (await r.aread()).decode("utf-8", "replace")[:300]
+                            raise httpx.HTTPStatusError(text, request=r.request, response=r)
+                        async for line in r.aiter_lines():
+                            if not line.startswith("data:"):
                                 continue
-                            if r.status_code != 200:
-                                text = (await r.aread()).decode("utf-8", "replace")[:300]
-                                raise httpx.HTTPStatusError(text, request=r.request, response=r)
-                            async for line in r.aiter_lines():
-                                if not line.startswith("data:"):
-                                    continue
-                                data = line[5:].strip()
-                                if data == "[DONE]":
-                                    break
-                                try:
-                                    ev = json.loads(data)
-                                except ValueError:
-                                    continue
-                                if isinstance(ev.get("skynet"), dict):  # the phone gateway: queue / waking / started
-                                    note = gateway_note(ev["skynet"])
-                                    if note:
-                                        yield {"type": "retry", "reason": note}
-                                    continue
-                                if isinstance(ev.get("error"), dict) and not ev.get("choices"):
-                                    raise ModelError(f"{self.provider}: {str(ev['error'].get('message', ''))[:200]}")
-                                if ev.get("usage"):
-                                    u = ev["usage"]
-                                    turn.usage.update({"in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0),
-                                                       "think": (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0})
-                                if isinstance(ev.get("timings"), dict):
-                                    turn.usage.update(llama_timings(ev["timings"]))
-                                for ch in ev.get("choices") or []:
-                                    if ch.get("finish_reason") in ("length", "content_filter"):
-                                        turn.stop = ch["finish_reason"]
-                                    d = ch.get("delta") or {}
-                                    if d.get("content"):
-                                        got_any = True
-                                        turn.text += d["content"]
-                                        yield {"type": "text", "text": d["content"]}
-                                    for part in d.get("reasoning_details") or []:
-                                        merge_reasoning(thoughts, part)
-                                    for tc in d.get("tool_calls") or []:
-                                        slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
-                                        if tc.get("id"):
-                                            slot["id"] = tc["id"]
-                                        fn = tc.get("function") or {}
-                                        if fn.get("name"):
-                                            slot["name"] += fn["name"]
-                                        if fn.get("arguments"):
-                                            slot["args"] += fn["arguments"]
+                            data = line[5:].strip()
+                            if data == "[DONE]":
+                                break
+                            try:
+                                ev = json.loads(data)
+                            except ValueError:
+                                continue
+                            if isinstance(ev.get("skynet"), dict):  # the phone gateway: queue / waking / started
+                                note = gateway_note(ev["skynet"])
+                                if note:
+                                    yield {"type": "retry", "reason": note}
+                                continue
+                            if isinstance(ev.get("error"), dict) and not ev.get("choices"):
+                                raise ModelError(f"{self.provider}: {str(ev['error'].get('message', ''))[:200]}")
+                            if ev.get("usage"):
+                                u = ev["usage"]
+                                turn.usage.update({"in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0),
+                                                   "think": (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0})
+                            if isinstance(ev.get("timings"), dict):
+                                turn.usage.update(llama_timings(ev["timings"]))
+                            for ch in ev.get("choices") or []:
+                                if ch.get("finish_reason") in ("length", "content_filter"):
+                                    turn.stop = ch["finish_reason"]
+                                d = ch.get("delta") or {}
+                                if d.get("content"):
+                                    got_any = True
+                                    turn.text += d["content"]
+                                    yield {"type": "text", "text": d["content"]}
+                                for part in d.get("reasoning_details") or []:
+                                    merge_reasoning(thoughts, part)
+                                for tc in d.get("tool_calls") or []:
+                                    slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
+                                    if tc.get("id"):
+                                        slot["id"] = tc["id"]
+                                    fn = tc.get("function") or {}
+                                    if fn.get("name"):
+                                        slot["name"] += fn["name"]
+                                    if fn.get("arguments"):
+                                        slot["args"] += fn["arguments"]
                 for i in sorted(calls):
                     c = calls[i]
                     bad = ""
@@ -511,7 +540,7 @@ class OpenAICompat:
                 if got_any or retries >= min(1, self.tries) or STOP.is_set():
                     raise ModelError(f"немає зв'язку з {self.provider}: {str(e)[:150]}") from None
                 retries += 1
-                await asyncio.sleep(1)
+                await asyncio.sleep(0.2)  # most often an idle connection the server had closed
 
 
 def llama_timings(t: dict[str, Any]) -> dict[str, Any]:

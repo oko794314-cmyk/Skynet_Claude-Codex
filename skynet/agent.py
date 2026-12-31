@@ -691,11 +691,15 @@ class Agent:
             await emit({"type": "route", "how": "швидка команда"})
             outs, bad = [], 0
             for name, args in q:
-                res = str(await self.call_tool(name, args, ctx, emit, trusted=True))
+                mark = pc.LAST_STEP.set(True)
+                try:
+                    res = str(await self.call_tool(name, args, ctx, emit, trusted=True))
+                finally:
+                    pc.LAST_STEP.reset(mark)
                 bad += res.startswith(("помилка", "НЕ виконано")) and protocols.ASK_CITY not in res
                 outs.append(res.removeprefix("помилка: ") if protocols.ASK_CITY in res else
                             res if name in ("capabilities", "weather", "currency_rate", "briefing", "day_plan") else res[:200])
-            out = ("\n" if any("\n" in o for o in outs) else "; ").join(outs)
+            out = ("\n" if any("\n" in o for o in outs) else "; ").join(dict.fromkeys(outs))
             if not bad:
                 out = re.sub(r" \[[a-z]*\d+\](?=\n|$)", "", out)  # row numbers of the plan are for the model
                 self.answer_text = out[:1].upper() + out[1:]
@@ -723,17 +727,25 @@ class Agent:
         can_show = bool(sent) or screen.IS_WIN  # marks need a photo or the Windows screen
         screen.new_run()
         now = datetime.now()  # in the message, not the system prompt: a stable prompt keeps the local model's cache
-        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M:%S}]" + ("" if hello else await open_windows_note() + appctl.window_note())
-        try:
-            note += await asyncio.to_thread(vault.profile, cfg)
-            note += "" if hello else await asyncio.to_thread(vault.lessons, text, cfg)
-            note += "" if hello else await asyncio.wait_for(asyncio.to_thread(vault.recall, text, cfg), 2)
-            if not hello and not any(m["role"] == "user" for m in self.history):
-                recent = await asyncio.to_thread(vault.recent_journal, cfg, 5)
-                if recent:
-                    note += "\n[Що було раніше (це довідка, НЕ завдання):\n" + recent + "]"
-        except Exception:  # noqa: BLE001
-            pass
+        first_talk = not hello and not any(m["role"] == "user" for m in self.history)
+
+        async def aside(wait: float, fn: Any, *args: Any) -> str:
+            """One helpful note from the disk or the desktop; a slow disk (OneDrive) must not hold the answer."""
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(fn, *args), wait) or ""
+            except Exception:  # noqa: BLE001
+                return ""
+
+        async def nothing() -> str:
+            return ""
+
+        opened, profile, lessons, recalled, recent = await asyncio.gather(
+            nothing() if hello else open_windows_note(), aside(1.0, vault.profile, cfg),
+            nothing() if hello else aside(1.0, vault.lessons, text, cfg), nothing() if hello else aside(1.0, vault.recall, text, cfg),
+            aside(1.0, vault.recent_journal, cfg, 5) if first_talk else nothing())
+        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M:%S}]" + ("" if hello else opened + appctl.window_note()) + profile + lessons + recalled
+        if recent:
+            note += "\n[Що було раніше (це довідка, НЕ завдання):\n" + recent + "]"
         note += done_note
         counted = clock.facts(text, now)
         note += f"\n[Пораховано за годинником ПК: {counted}]" if counted else ""
@@ -1007,9 +1019,14 @@ class Agent:
                     await emit({"type": "note", "text": f"⚠ Останній крок не вдався: {failed}"})
                 self._trim()
                 return
+            ahead: dict[int, asyncio.Task[Any]] = {}
+            names = [c["name"] for c in turn.calls]
+            if len(names) > 1 and set(names) <= runguard.TOGETHER - set(self.rules) and names.count("web_search") + sum(k.startswith("web_search") for k in seen) <= 3 \
+                    and len({call_signature(c["name"], c["args"]) for c in turn.calls}) == len(names) and not any(call_signature(c["name"], c["args"]) in seen for c in turn.calls):
+                ahead = {i: asyncio.create_task(self.call_tool(c["name"], c["args"], ctx, emit, bad=c.get("bad", ""))) for i, c in enumerate(turn.calls)}
             results = []
             halt = ""  # why the run ends here; the model is not asked again
-            for call in turn.calls:
+            for at, call in enumerate(turn.calls):
                 cname, args = call["name"], call["args"]
                 # Changing marks or checking the window list is not a desktop action.
                 refused = ""
@@ -1049,7 +1066,7 @@ class Agent:
                     out, counted = "НЕ виконано: забагато пошуків. Відкрий найкраще посилання через fetch_page або відповідай з того, що є.", False
                     await emit({"type": "note", "text": "Зупинив зайві пошуки"})
                 else:
-                    out = await self.call_tool(cname, args, ctx, emit, bad=call.get("bad", ""))
+                    out = await (ahead.pop(at) if at in ahead else self.call_tool(cname, args, ctx, emit, bad=call.get("bad", "")))
                     searched = searched or cname in ("web_search", "fetch_page", "browser_open", "browser_read")
                 r: dict[str, Any] = {"id": call["id"], "name": cname}
                 if isinstance(out, dict) and out.get("image"):
@@ -1085,6 +1102,8 @@ class Agent:
                 halt = state.too_many_failures()
                 if halt:
                     break
+            for left in ahead.values():  # the run ended before their turn
+                left.cancel()
             stopped = base.STOP.is_set()
             if stopped or halt:
                 reason = "скасовано людиною" if stopped else "НЕ виконано: запуск зупинено"
@@ -1107,6 +1126,14 @@ class Agent:
             state.plan = ctx.extra.get("plan", [])
             if ctx.extra.get("choice"):  # the person decides now; the rest of the task goes on from the answer
                 await self._offer(ctx.extra.pop("choice"), "", emit)
+                return
+            if step == 0 and act and not follow and not chosen and not done_note and not sent and not plan_tool.unfinished(ctx.extra.get("plan", [])) \
+                    and (told := runguard.enough(text, turn.calls, results)):
+                said_now = (turn.text or "").strip()
+                if not said_now:
+                    await emit({"type": "text", "text": told})
+                self.answer_text = said_now or told
+                self.history.append({"role": "assistant", "text": told, "calls": [], "provider": "quick"})
                 return
             self._shrink_run()
             self.save_checkpoint(text, open_=True)

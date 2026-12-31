@@ -335,6 +335,36 @@ def sends(name: str, args: dict[str, Any], always: bool) -> bool:
                 or (name == "browser_type" and args.get("submit")))
 
 
+# Tools whose own words are a full answer to a plain request: «гучність 40%», «відкрито: Telegram».
+FINAL = {"open_app", "close_app", "set_volume", "media_key", "set_brightness", "window", "open_url", "open_path", "open_settings", "lock_pc", "music",
+         "app_mode", "app_control", "app_settings", "set_reminder", "exit_fullscreen", "save_screenshot", "play_youtube", "play_film", "video_fullscreen", "video_seek"}
+# together with the action the person wants to be told something, or the task goes on after it
+MORE = re.compile(r"\?|\b(?:скажи|розкажи|поясни|порадь|що|як|чи|скільки|чому|де|потім|після|далі|якщо|коли|щоб|знайди|пошукай|напиши|набери|введи|надрукуй|натисни|клікни|"
+                  r"перевір|прочитай|подивись|глянь|зроби так|запам\S*ятай|купи|замов|кожн\w*|весь|всі|усі)\b", re.I)
+VERB = re.compile(r"\b(?:відкр|запуст|увімкн|ввімкн|вмик|включ|вруб|вимкн|виключ|закр|згорн|розгорн|постав|зроб|зміни|нагад|заблок|перемкн|перемот|зупин|прибер|покаж|переключ|продовж|налашт|додай|склад|створ|збереж|перейд|зайд)\w*", re.I)
+
+
+def enough(asked: str, calls: list[dict[str, Any]], results: list[dict[str, Any]]) -> str:
+    """The answer when the direct call has already done all that was asked, else "". The model is not asked again only to
+    say «готово»: that second question takes as long as the first."""
+    if not calls or len(calls) != len(results) or any(c["name"] not in FINAL for c in calls):
+        return ""
+    if len(asked.split()) > 14 or MORE.search(asked) or len(VERB.findall(asked)) > len(calls) or re.search(r"\w,? (?:і|й|та) \w", asked) and len(calls) < 2:
+        return ""
+    said = []
+    for r in results:
+        out = r.get("output")
+        if not isinstance(out, str) or r.get("image") or classify(r["name"], out) != "success" or re.search(r"\b(?:не|але|немає|нічого)\b", out, re.I) or "\n" in out or len(out) > 220:
+            return ""
+        said.append(re.sub(r"\s*\((?:вікно|№)[^)]*\)", "", out).strip(" ."))
+    text = "; ".join(dict.fromkeys(said))
+    return text[:1].upper() + text[1:] + "."
+
+
+# reading several things at once is safe: none of them changes anything or asks the person
+TOGETHER = {"web_search", "fetch_page", "weather", "currency_rate", "calculate", "find_files", "read_file", "file_info", "list_folder", "memory_search", "system_info"}
+
+
 # a step the rules held back because nobody asked for it: nothing failed for the person, only the model needs to know
 NOT_ASKED = re.compile(r"помилка: (?:людина не просила|людина сказала НЕ|це питання, а не прохання)")
 

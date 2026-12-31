@@ -207,7 +207,7 @@ def wait_window(name: str, seconds: float = 8.0) -> tuple[int, str, str] | None:
         w = match_window(name, windows())
         if w or time.time() > end:
             return w
-        time.sleep(0.3)
+        time.sleep(0.12)
 
 
 def focus(hwnd: int) -> None:
