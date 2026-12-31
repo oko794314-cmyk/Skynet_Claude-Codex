@@ -22,6 +22,7 @@
 <meta name="description" content="SkyNet: AI-асистент на ПК. Помічник, який сам працює за комп’ютером: відкриває програми, знаходить файли, прибирає стіл. Windows 11 і Android.">
 <link rel="preload" href="app/core/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>if (/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || matchMedia("(max-width:640px)").matches) { document.documentElement.classList.add("ph"); document.documentElement.dataset.tab = "home"; }</script>
 </head>
 <body data-scene="hory">
 <header class="top">
@@ -57,6 +58,16 @@
 <section class="news wrap" id="news">
   <div class="head"><h2>Новини</h2></div>
   <div class="cards"><!--news--></div>
+</section>
+
+<section class="feat ph-only wrap" id="can">
+  <h2>Що вміє SkyNet</h2>
+  <article><h3>Кажи, що зробити</h3><p>Відкриє програму, знайде файл, поставить нагадування.</p></article>
+  <article><h3>Режими одним рухом</h3><p>Гра, робота, чил або ніч: звук і світло міняються самі.</p></article>
+  <article><h3>Чистий стіл</h3><p>Один змах, і файли в теках. Можна повернути назад.</p></article>
+  <article><h3>План і нотатки</h3><p>Однакові на комп’ютері й телефоні.</p></article>
+  <article><h3>Комп’ютер з телефона</h3><p>Пиши йому з дороги, він виконає.</p></article>
+  <article><h3>Нічого без твого «так»</h3><p>Оплата, надсилання й видалення чекають дозволу.</p></article>
 </section>
 
 <section class="ask wrap">
@@ -179,6 +190,7 @@
 </main>
 
 <footer data-bg="hory"><img src="img/mascot.webp" width="200" height="200" alt="" loading="lazy"><p>SkyNet. Розробники: команда DevOops, 2026</p><nav aria-label="Унизу"><a href="#features">Що вміє</a><a href="#trust">Безпека</a><a href="#phone">Телефон</a><a href="#get">Завантажити</a><a href="#start">Нагору</a></nav></footer>
+<nav class="tabs ph-only" aria-label="Меню телефона"><button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10H3z"/></svg>Головна</button><button type="button" data-tab="can"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8z"/></svg>Що вміє</button><button type="button" data-tab="video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l15 8-15 8z"/></svg>Відео</button><button type="button" data-tab="get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 21h16"/></svg>Завантажити</button></nav>
 <script type="module" src="main.js"></script>
 </body>
 </html>

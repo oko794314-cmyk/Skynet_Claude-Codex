@@ -63,6 +63,27 @@ $('#rules').onclick = (e) => { const b = e.target.closest('button'); if (!b) ret
 /* the advert: put a file into site/video and name it here; phones get the upright one */
 const VIDEO = { wide: EN ? 'video/overview.mp4' : 'video/ohliad.mp4', tall: EN ? 'video/overview-tall.mp4' : 'video/ohliad-tall.mp4' };
 const small = matchMedia('(max-width:640px)');
+
+/* a phone gets its own layout: four screens with a bar at the bottom instead of one long page */
+const onPhone = document.documentElement.classList.contains('ph');
+const TAB_OF = { start: 'home', top: 'home', features: 'can', trust: 'can', phone: 'can', can: 'can', video: 'video', news: 'video', get: 'get', team: 'get', demo: 'home' };
+function tab(name, id) {
+  if (!onPhone) return;
+  document.documentElement.dataset.tab = name;
+  $$('.tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === name));
+  const at = id === 'news' && document.getElementById(id);
+  if (at) at.scrollIntoView(); else scrollTo({ top: 0, behavior: 'instant' });
+}
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => { history.replaceState(null, '', `#${b.dataset.tab}`); tab(b.dataset.tab); }));
+addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#"]');
+  if (!onPhone || !a || a.dataset.file) return; // a file link downloads, handled further down
+  const id = a.getAttribute('href').slice(1);
+  if (!TAB_OF[id]) return;
+  e.preventDefault();
+  tab(TAB_OF[id], id);
+});
+tab(TAB_OF[location.hash.slice(1)] || 'home', location.hash.slice(1));
 function screen() {
   const tall = small.matches, file = VIDEO[tall ? 'tall' : 'wide'] || VIDEO.wide || VIDEO.tall;
   const poster = file ? ROOT + file.replace('.mp4', '.jpg') : SHOTS + (tall ? 'phone-home.webp' : 'music.webp');
@@ -153,6 +174,7 @@ addEventListener('click', (e) => {
   const a = e.target.closest?.('a[data-file]');
   if (!a?.dataset.file) return;
   e.preventDefault();
+  tab('get');
   $('#file').scrollIntoView({ behavior: 'smooth', block: 'center' });
   save(a.dataset.file);
 });

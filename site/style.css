@@ -144,3 +144,52 @@ footer{background:50% 100%/cover;min-height:380px;display:flex;flex-direction:co
 .news h3, .news p { margin: 0; }
 @media (max-width: 640px) { .screen.wide { aspect-ratio: 16/9; max-width: none; } }
 @media (max-width: 640px) { .lang { min-height: 40px; display: grid; place-items: center; } .screen { max-width: min(420px, 100%); } }
+
+/* ---- phone layout: chosen by the device (html.ph), four screens and a bottom bar ---- */
+.ph-only { display: none; }
+html.ph { scroll-behavior: auto; }
+html.ph body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+html.ph .top { position: absolute; }
+html.ph .top > .btn, html.ph .top nav { display: none; }
+html.ph .top { justify-content: space-between; }
+html.ph main > *, html.ph footer { display: none; }
+html.ph:not([data-tab=can]) .swipe { display: none !important; }
+html.ph[data-tab=home] .hero { display: block; }
+html.ph[data-tab=can] .feat, html.ph[data-tab=can] .swipe { display: block !important; }
+html.ph[data-tab=video] .video, html.ph[data-tab=video] .news { display: block; }
+html.ph[data-tab=get] .get { display: grid; }
+html.ph[data-tab=get] .faq { display: grid; }
+html.ph[data-tab=get] .team { display: flex; }
+html.ph .hero { padding: 104px 0 24px; }
+html.ph .hero h1 { font-size: 34px; line-height: 1.12; }
+html.ph .say { justify-items: center; text-align: center; gap: 22px; }
+html.ph .say .row, html.ph .say .row .btn { width: 100%; justify-content: center; }
+html.ph .say .scenes, html.ph .window > #shot, html.ph .window > .handset { display: none !important; }
+html.ph .window { margin-top: 8px; height: 250px; }
+html.ph .pet { position: static; display: block; margin: auto; width: 250px; }
+html.ph .count { justify-self: stretch; }
+html.ph .video, html.ph .news, html.ph .get, html.ph .feat { padding-top: 96px; }
+html.ph .news { padding-top: 40px; }
+html.ph .video .head { margin-bottom: 20px; }
+html.ph .get .free { display: none; }
+html.ph .how h2 { font-size: 28px; }
+html.ph .how .row, html.ph .how .row .btn { width: 100%; }
+html.ph .how .row .btn { min-height: 58px; justify-content: center; }
+html.ph .faq, html.ph .team { margin-top: 48px; }
+html.ph .feat h2 { text-align: center; font-size: 30px; margin: 0 0 24px; }
+html.ph .feat article { padding: 22px; margin-bottom: 14px; border-radius: 24px; background: var(--bar); border: 1px solid var(--edge); }
+html.ph .feat h3 { margin: 0 0 8px; font-size: 21px; }
+html.ph .feat p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--soft); }
+html.ph .swipe { padding: 28px 0 24px; }
+html.ph .tabs { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--edge); }
+.tabs button { display: grid; justify-items: center; gap: 4px; min-height: 56px; background: none; border: 0; border-radius: 18px; color: var(--soft); font: inherit; font-size: 12px; font-weight: 600; }
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.tabs [aria-pressed=true] { color: var(--p1); background: #ffe2c814; }
+html.ph .video .screen { max-width: max(220px, min(420px, calc((100svh - 330px) * 9 / 16))); }
+html.ph .how { display: flex; flex-direction: column; gap: 14px; }
+html.ph .how > * { margin: 0; order: 5; }
+html.ph .how > h2 { order: 0; }
+html.ph .how > p { order: 1; }
+html.ph .how > .count { order: 2; }
+html.ph .how > .row { order: 3; display: grid; gap: 10px; }
+html.ph .how > #file { order: 4; text-align: center; }
