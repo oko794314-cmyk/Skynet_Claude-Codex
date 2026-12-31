@@ -101,8 +101,40 @@ def taste(kind: str, k: int = 5) -> list[str]:
                 add(name, 6)
     for name, x in _load().get(kind, {}).items():
         add(name, min(len(x["days"]), 14) + x["extra"])
+    if kind == "music":  # an advert or a news channel that played in a browser is not whom the person listens to
+        from . import player
+
+        refused |= {n for n, x in player.load()["artists"].items() if x.get("real") is False} | {n for n in points if player.is_genre(n)}
     best = sorted((n for n in points if points[n] >= 1 and n not in refused), key=lambda n: -points[n])
     return [shown[n] for n in best[:k]]
+
+
+LIKES = re.compile(r"подоба|люби|обожню|слуха|фанат|улюблен", re.I)
+NOT = re.compile(r"\bне (?:\w+ )?(?:подоба|люби|слуха|хоче)|ненавид", re.I)
+PROPER = re.compile(r"(?:[A-ZА-ЯІЇЄҐ0-9][\w'’&.$-]*)(?: (?:(?:of|the|and|&|та|і) )?[A-ZА-ЯІЇЄҐ0-9][\w'’&.$-]*)*")
+
+
+def music_names() -> tuple[dict[str, bool], list[str]]:
+    """({named by the person: is it certainly about music}, [only counted while playing]). «Подобається Cavetown (наприклад, Devil Town)»
+    has no kind and no quotes, and still says whom to play; whether the name is an artist is checked where the songs are looked for."""
+    said: dict[str, bool] = {}
+    off: set[str] = set()
+    for f in memory.facts():
+        kind, colon, rest = f.partition(": ")
+        known = colon and kind in KINDS.values()
+        body = rest if known else f
+        if known and kind not in (KINDS["music"], KINDS["other"], KINDS["dislike"]):
+            continue
+        names = NAME.findall(body) or [m for m in PROPER.findall(re.sub(r"^\W*\w+", lambda x: x[0] if x[0].isascii() else "", re.sub(r"\([^)]*\)", "", body))) if len(m) > 2]
+        if kind == KINDS["dislike"] or NOT.search(body):
+            off |= {n.casefold() for n in names}
+        elif known and kind == KINDS["music"] or LIKES.search(body):
+            for n in names:
+                said[n] = said.get(n, False) or bool(known and kind == KINDS["music"])
+    seen = _load().get("music", {})
+    chosen = {n: True for n, x in seen.items() if x["extra"] > 0}
+    counted = sorted((n for n, x in seen.items() if x["extra"] == 0), key=lambda n: -len(seen[n]["days"]))
+    return {n: v for n, v in {**chosen, **said}.items() if n.casefold() not in off}, [n for n in counted if n.casefold() not in off]
 
 
 def line() -> str:

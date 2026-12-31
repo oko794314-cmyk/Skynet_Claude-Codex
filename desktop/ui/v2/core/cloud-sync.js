@@ -16,7 +16,7 @@ const SETTINGS = ['profile', 'home', 'prefs', 'scene', 'persona', 'modes', 'like
   .filter((k) => !host.phone || !['home', 'prefs', 'modes', 'candle'].includes(k)); // the phone's Home and sizes are its own
 const LISTS = { chat: 'chats', note: 'notes', capsule: 'capsules' };
 const CORE = { task: 'plan', fact: 'facts', scenario: 'scenarios' }; // these live in the core; the event tells the tabs to read them again
-const SOON = 500; // ms of quiet after a change before it goes to the account
+const SOON = 400; // ms of quiet after a change before it goes to the account
 const MAX = 3.9e6; // bytes of one item, a little under the server's limit
 export const cloud = { at: 0, busy: false, error: '', chats: 0, notes: 0, tasks: 0, flows: 0, facts: 0, skipped: 0, big: 0, unfit: 0 };
 
@@ -321,7 +321,12 @@ export function takeAll() { if (M) { M.skip = {}; keep(); syncNow(); } }
 const WATCHED = new Set([...SETTINGS, ...Object.values(LISTS)]);
 on('stored', (key) => { if (WATCHED.has(key) && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, SOON); } });
 for (const e of ['tasks', 'scenarios', 'facts']) on(e, () => { if (host.real && session.signed) { clearTimeout(timer); timer = setTimeout(syncNow, SOON); } });
-setInterval(() => { if (session.signed && !cloud.busy) syncNow(); }, 60000); // what the agent changed by itself
+// what the other devices and the agent changed by itself: every 20 s while the window is looked at, every minute behind
+let looked = 0;
+const soon = (age) => { if (session.signed && !cloud.busy && Date.now() - looked >= age) { looked = Date.now(); syncNow(); } };
+setInterval(() => soon(document.hidden ? 59000 : 19000), 10000);
+addEventListener('focus', () => soon(3000)); // coming back to the window shows the news at once
+document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(3000); });
 on('session', () => { if (session.signed && session.moved) carry = true; if (session.signed && session.me && M?.acc !== session.me.id) syncNow(); });
 on('defense', () => { if (M && session.defense?.rev > M.rev) syncNow(); });
 on('account-deleted', () => { M = null; alive = new Set(); store.set('sync', null); });

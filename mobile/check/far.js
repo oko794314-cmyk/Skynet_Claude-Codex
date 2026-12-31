@@ -80,6 +80,8 @@ await tab('settings');await page.click('.stile[data-page=data]');await wait(1200
   await page.evaluate((c) => document.documentElement.classList.add(c), mark); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.58) });
   for (const t of ['home', 'chat', 'pc', 'morning', 'notes', 'defense', 'settings', 'account']) { await tab(t); await wait(250); if (await page.evaluate(() => document.querySelector('#main').getBoundingClientRect().width < innerWidth - 2)) narrow.push(t); }
   ok('the keyboard hides no page', !narrow.length, narrow.join());
+  await page.setViewportSize(size); await tab('home'); await wait(400); await page.click('.ph-home input,.ph-home .pi-ghost,.ph-home textarea'); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.58) }); await wait(500); await shot('k-home');
+  ok('the field of the first page is over the keyboard', await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return e.matches('input,textarea') && r.top > 0 && r.bottom < innerHeight; }));
   await tab('chat'); await page.click('.pi-ghost'); await wait(700); await shot('k-chat');
   ok('the field of the chat is over the keyboard', await page.evaluate(() => { const r = document.querySelector('.pi textarea').getBoundingClientRect(); return document.activeElement.matches('.pi textarea') && r.width > 300 && r.top > 0 && r.bottom < innerHeight; }));
   await page.evaluate((c) => { document.activeElement.blur(); document.documentElement.classList.remove(c); }, mark); await page.setViewportSize(size); await wait(300);

@@ -17,6 +17,8 @@ from typing import Any, Awaitable, Callable
 
 from . import config
 
+# what was asked of these says why they failed, and is no more than the request itself
+SHOWN = {"window", "music", "playlist", "open_app", "set_volume", "media_key"}
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
 
@@ -37,6 +39,7 @@ class Trace:
                                     "looks": []}
         if tag:
             self.rec["tag"] = tag
+        self.args: dict[str, str] = {}
         self.t0 = time.perf_counter()
 
     def wrap(self, emit: Emit) -> Emit:
@@ -61,6 +64,8 @@ class Trace:
                 if ev.get(k2):
                     m[k2] = ev[k2]
             r["model"].append(m)
+        elif k == "step" and ev.get("tool") in SHOWN:
+            self.args[str(ev.get("id"))] = self.short(json.dumps(ev.get("args") or {}, ensure_ascii=False))
         elif k == "step_done":
             if ev.get("tool") == "огляд":
                 r["looks"].append({k2: ev.get(k2) for k2 in ("ms", "settle_ms", "capture_ms", "mode", "ok")})
@@ -68,6 +73,8 @@ class Trace:
                 step = {"tool": ev.get("tool"), "ok": ev.get("ok"), "ms": ev.get("ms"), "wait_ms": ev.get("wait_ms", 0)}
                 if not ev.get("ok"):  # why it failed: without this a broken tool could not be explained afterwards
                     step["why"] = self.short(ev.get("result"))
+                if str(ev.get("id")) in self.args:
+                    step["args"] = self.args.pop(str(ev.get("id")))
                 r["steps"].append(step)
         elif k == "model_failed":
             r.setdefault("failed", []).append({"model": ev.get("model"), "ms": ev.get("ms"), "why": self.short(ev.get("why"))})

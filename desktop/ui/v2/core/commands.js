@@ -55,7 +55,7 @@ const settledSong = async (was) => {
   for (let i = 0; i < 90; i++) {
     const n = player.now;
     if (!n) return { ok: false, message: 'музика зупинилась' };
-    if (!n.waiting && (n.playing || i > 12) && (n.id !== was || i > 12)) return { ok: n.playing, message: n.playing ? `грає: «${[n.artist, n.title].filter(Boolean).join(' — ')}»` : 'не заграло' };
+    if (!n.waiting && (n.playing || i > 12) && (n.id + n.title !== was || i > 12)) return { ok: n.playing, message: n.playing ? `грає: «${[n.artist, n.title].filter(Boolean).join(' — ')}»` : 'не заграло' };
     await new Promise((r) => setTimeout(r, 200));
   }
   return { ok: false, message: 'пісня не відповідає' };
@@ -64,7 +64,7 @@ const DO = {
   'player.play': ({ tracks, name }) => player.play(tracks, 0, name),
   'player.resume': () => { player.resume(); return settledSong(''); },
   'player.pause': () => { player.pause(); return { ok: true, verified: !player.now?.playing, message: `пауза: «${player.now?.title || 'музика'}»` }; },
-  'player.next': () => { const n = player.now; if (player.at >= player.queue.length - 1 && !n?.set) return { ok: false, message: 'це остання пісня в черзі' }; player.next(); return settledSong(n?.id); },
+  'player.next': () => { const n = player.now; if (player.at >= player.queue.length - 1 && !n?.set && !n?.sound) return { ok: false, message: 'це остання пісня в черзі' }; const was = n ? n.id + n.title : ''; player.next(); return settledSong(was); },
   'player.prev': () => { player.prev(); return settledSong(''); },
   'app.color': ({ target, hue }) => {
     if (target === 'background') {
@@ -225,6 +225,7 @@ NEWS['quick.pet'] = ({ move }) => petMove(move);
 NEWS['quick.event'] = ({ on: what }) => petEvent(what);
 
 NEWS['player.key'] = ({ action, seconds }) => (action === 'seek' ? player.seek(seconds) : player[{ play: 'resume' }[action] || action]?.());
+NEWS['player.more'] = ({ after, tracks }) => player.more(after, tracks);
 NEWS['player.changed'] = () => emit('playlists');
 /** A game has started and there is music for it: with the person's leave it starts, otherwise it is offered. */
 NEWS['player.offer'] = async ({ game, name, when, auto }) => {

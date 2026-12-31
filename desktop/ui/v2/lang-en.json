@@ -1957,6 +1957,7 @@
 "Під’єдную": "Connecting",
 "Пізніше": "Later",
 "Пізніше за": "Later than",
+"Вийшла нова версія {0}": "A new version {0} is out",
 "Після «{0}»": "After “{0}”",
 "Після «{0}», {1}": "After “{0}”, {1}",
 "П’ятий": "Fifth",
@@ -3745,5 +3746,8 @@
 "Тепер я знаю твій голос": "Now I know your voice",
 "Почув: дозволено": "Heard: allowed",
 "Почув: ні": "Heard: no",
-"Або скажи вголос: «дозволяю»": "Or say aloud: “дозволяю”"
+"Або скажи вголос: «дозволяю»": "Or say aloud: “дозволяю”",
+"SoundCloud дає лише уривки цих пісень": "SoundCloud gives only previews of these songs",
+"на цій сторінці немає пісень": "there are no songs on this page",
+"ці пісні щойно були": "these songs have just played"
 }

@@ -103,7 +103,8 @@ async def music_options() -> dict[str, Any]:
         options.append({"label": f"Плейлист «{tied['name']}»", "do": ("playlist", {"action": "play", "name": tied["name"]})})
     elif mix:
         options.append({"label": f"Мікс: {mix['name']}", "do": ("playlist", {"action": "play"})})
-    liked = await asyncio.to_thread(about.taste, "music", 8)
+    async with httpx.AsyncClient(timeout=4) as http:
+        liked = await player.liked_artists(http, 8)
     artists = liked[:1] + random.sample(liked[1:], min(1 if options else 2, len(liked[1:])))  # not the same three every time
 
     async def best(http: httpx.AsyncClient, a: str) -> dict[str, Any]:
@@ -115,7 +116,7 @@ async def music_options() -> dict[str, Any]:
             when, name = songs[0]
             fresh = datetime.now() - when < timedelta(days=150)
             return {"label": f"{a}: «{name}»" + (" (новий трек)" if fresh else ""), "do": ("music", {"action": "play", "query": f"{a} {name}"}), "taste": a}
-        return {"label": f"{a}: мікс", "do": ("music", {"action": "play", "query": f"{a} mix"}), "taste": a}
+        return {"label": f"{a}: мікс", "do": ("music", {"action": "play", "query": a}), "taste": a}
 
     if artists:
         async with httpx.AsyncClient(timeout=5) as http:
