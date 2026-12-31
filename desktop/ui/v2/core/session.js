@@ -129,7 +129,8 @@ async function beat() {
   } catch (e) { session.problem = e.message; }
   beating = false;
   clearTimeout(timer);
-  if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 1500 : document.hidden ? 12000 : 6000);
+  if (session.signed) timer = setTimeout(beat, session.problem ? 15000 : watching ? 1500 : document.hidden ? 12000 : 3000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && session.signed) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session.signed) { beat(); refresh(); } });
+addEventListener('account-live', () => { if (session.signed) beat(); }); // the phone's open line brought something
 on('host', () => { if (host.real) refresh(); });

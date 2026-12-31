@@ -14,7 +14,7 @@ import java.io.IOException
 /**
  * New versions of the app, from our own site. `update.json` there names the newest one and its files; 404 means that there is none.
  * `early.json` is the same for those who asked to get a new version before everyone (skynet_core/updates.py does it on the computer).
- * The page looks and downloads while it is open; this looks twice a day when it is not, and says so with a notification.
+ * The page looks and downloads while it is open; this looks every hour when it is not, and says so with a notification.
  */
 class Updates : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -80,7 +80,7 @@ class Updates : BroadcastReceiver() {
 
         fun watch(context: Context) {
             val go = PendingIntent.getBroadcast(context, 0, Intent(context, Updates::class.java).setAction(LOOK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            context.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_HALF_DAY, AlarmManager.INTERVAL_HALF_DAY, go)
+            context.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_HOUR, go)
         }
     }
 }
