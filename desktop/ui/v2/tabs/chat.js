@@ -114,8 +114,7 @@ async function answer(chat, text) {
   try {
     loud = talk.on || pref('readAloud') ? reader({ start: () => talk.on && talkTo('Кажу'), done: () => { if (talk.on && talk.rec) talkTo('Слухаю'); } }) : null;
     talk.loud = loud;
-    const model = store.get('model', '') || (await api('/models'))[0]?.id;
-    if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
+    const model = store.get('model', '') || (await api('/models'))[0]?.id || 'none'; // without a model the core still does plain commands
     const persona = [store.get('persona', ''), inEnglish() ? 'Answer in English.' : ''].filter(Boolean).join('\n');
     const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice || m.files?.length)).map(forModel);
     const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...history] });
