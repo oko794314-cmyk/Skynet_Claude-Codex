@@ -43,12 +43,20 @@ MUSIC = re.compile(r"музи|пісн|песн|трек|плейл|playlist|м�
 YES = re.compile(r"^\W*(так|ага|угу|давай|добре|ок|окей|ok|okay|yes|можна|звісно|хочу|go|вмикай|перше|друге|третє|\d)\b.{0,25}$", re.I)
 
 
-def may_play(asked: str, history: list[dict] = ()) -> bool:
+OTHER = re.compile(r"\b(?:інш\w+|другу|не (?:цю|цей|це|то|той|ту)|далі|наступн\w*|ще\b|набрид\w*|переми?кни|зміни|поміняй|давай|хочу|запусти|постав)", re.I)
+
+
+def may_play(asked: str, history: list[dict] = (), query: str = "", playing: bool = False) -> bool:
     """Music starts only when it was asked for: «сідаю працювати» is not a request for a song. A «так» counts when the
     question before it was about music."""
     asked = asked or ""
-    if MUSIC.search(asked):
+    if MUSIC.search(asked) or playing and OTHER.search(asked):
         return True
+    from . import player
+
+    named = {player.plain(w) for w in player.words(query)}
+    if OTHER.search(asked) and len(named & {player.plain(w) for w in player.words(asked)}) * 2 >= max(len(named), 1):
+        return True  # «хочу Скрябіна», «давай Imagine Dragons»
     before = next((str(m.get("text", "")) for m in reversed(list(history)) if m.get("role") == "assistant" and m.get("text")), "")
     return bool(YES.search(asked) and re.search(r"музи|пісн|трек|плейл|мікс|увімкн", before, re.I))
 

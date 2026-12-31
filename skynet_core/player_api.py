@@ -41,6 +41,11 @@ class HeardIn(BaseModel):
     seconds: float = Field(ge=0)
     duration: float = Field(default=0, ge=0)
     end: str = "stop"
+    auto: bool = False
+    title: str = Field(default="", max_length=300)  # one song inside an artist's page or a set
+    artist: str = Field(default="", max_length=200)
+    link: str = Field(default="", max_length=300)
+    cover: str = Field(default="", max_length=500)
 
 
 class SeenIn(BaseModel):
@@ -146,7 +151,11 @@ def add_player_routes(router: APIRouter) -> None:
     async def heard(body: HeardIn) -> dict[str, str]:
         if not learns():
             return {"how": ""}
-        return {"how": await asyncio.to_thread(player.heard, body.id, body.seconds, body.duration, body.end, at(), None, player.FOUND.get(body.id))}
+        i, info = body.id, player.FOUND.get(body.id)
+        if body.title and (link := player.sc_link(body.link)):
+            info = player.track("sc", link, body.title, body.artist, cover=body.cover if body.cover.startswith("https://") else "")
+            i = info["id"]
+        return {"how": await asyncio.to_thread(player.heard, i, body.seconds, body.duration, body.end, at(), None, info, body.auto)}
 
     @router.post("/player/seen")
     async def seen(body: SeenIn) -> dict[str, bool]:

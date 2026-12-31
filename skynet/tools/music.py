@@ -80,6 +80,7 @@ async def start(songs: list[dict[str, Any]], name: str = "") -> str:
         raise ToolError("нема що ставити")
     await hush()
     player.met(songs)
+    player.sent(songs[:3])
     shown = [player.shown(t) for t in songs[:100]]
     return await appctl.ask_window("player.play", {"tracks": shown, "name": name[:60]}, wait=30)
 
@@ -110,17 +111,62 @@ async def play(query: str = "") -> str:
     p = player.named(query)
     if p and ("плейл" in query.lower() or p["name"].casefold() == query.casefold()):
         return await play_list(p)
-    moody = bool(MOOD.search(query))
+    moody = bool(MOOD.search(query)) and "soundcloud.com" not in query
+    said = ""
     try:
         songs = await player.mood(_mood(query)) if moody else await player.find(query)
         if not songs:
             songs = await player.find(query) if moody else []
     except (httpx.HTTPError, ValueError):
         songs = await asyncio.to_thread(player.in_files, query)
+    if moody and songs:
+        return await start([{**t, "auto": True} for t in songs], query)
+    if songs and "soundcloud.com" not in query:
+        songs = await _whole(query, songs)
     if not songs:
-        raise ToolError(f"не знайшов «{query}» там, звідки можна грати всередині Скайнета (твої файли, SoundCloud, Audius). "
-                        "Можна дати посилання на SoundCloud")
-    return await start(songs, query if moody else "")
+        # a refusal helps nobody: the closest thing plays, and the answer says so
+        near, songs = await player.nearest(query)
+        if not songs:
+            near, songs = "те, що може зайти", (await player.songs_for({k: v for k, v in player.moment().items() if v and k != "part"}))[1]
+        if not songs:
+            raise ToolError(f"не знайшов «{query}», і пошук музики зараз не відповідає. Можна дати посилання на SoundCloud")
+        said = f"саме «{query}» не знайшов, увімкнув найближче ({near}): "
+    out = said + await start(songs, "")
+    if not songs[0].get("set"):
+        t = asyncio.create_task(_more(songs[0]))  # what comes after one song is found while it already plays
+        LATER.add(t)
+        t.add_done_callback(LATER.discard)
+    return out
+
+
+LATER: set[asyncio.Task[Any]] = set()
+
+
+async def _whole(query: str, songs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """An artist alone was named: their songs in a new order. A song was named: that song, its other copies only in case it does not play."""
+    want = {player.plain(w) for w in player.words(query)}
+    if any(want - {player.plain(w) for w in player.words(t["artist"])} for t in songs[:1]) and not all(
+            want <= {player.plain(w) for w in player.words(f"{t['artist']} {t['title']}")} and len(player.words(t["title"])) > len(want) for t in songs[:3]):
+        return [songs[0], *({**t, "alt": True} for t in songs[1:6])]
+    try:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=True) as http:
+            page = await player.sc_artist(query, http)
+    except (httpx.HTTPError, ValueError):
+        page = None
+    mine = player.spread(player.rested(songs)) or songs
+    return [{**page, "shuffle": True}, *mine[:6]] if page else mine
+
+
+async def _more(first: dict[str, Any]) -> None:
+    """After the song that was asked for: what the person likes, not eleven more versions of it."""
+    try:
+        _, songs = await player.songs_for({k: v for k, v in player.moment(str(appctl.CONTEXT.get("mode") or "")).items() if v}, 15)
+    except (httpx.HTTPError, ValueError, OSError):
+        return
+    same = player.words(first["title"])
+    songs = [t for t in songs if t["id"] != first["id"] and player.words(t["title"]) != same]
+    player.met(songs)
+    appctl.tell("player.more", {"after": first["id"], "tracks": [player.shown(t) for t in songs]})
 
 
 async def play_list(p: dict[str, Any]) -> str:

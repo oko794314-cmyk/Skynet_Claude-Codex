@@ -11,10 +11,11 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from skynet import config, player, runguard, winenv
+from skynet import about, config, memory, player, runguard, winenv
 from skynet.tools import appctl, music
 from skynet.tools.base import ToolError
 from skynet_core import desktop_media
@@ -131,6 +132,90 @@ def test_soundcloud_links():
     assert not player.sc_link("https://soundcloud.com/search/sounds?q=x") and not player.sc_link("https://evil.example/soundcloud")
 
 
+# ---- taste ----
+
+@pytest.fixture
+def offline(monkeypatch):
+    """No sites: the artist pages, the catalogue and Audius are stand-ins."""
+    async def page(name, http):
+        return player.track("sc", f"https://soundcloud.com/{player.slugs(name)[0]}", name, name, set=True)
+
+    async def real(name, http):
+        return None if name == "Невідомо" else name in ("Cavetown", "Скрябін", "Artist Seen")
+
+    async def aud(path, http, **q):
+        return [song(i, f"Новий {i % 9}") for i in range(30)]
+
+    monkeypatch.setattr(player, "sc_artist", page); monkeypatch.setattr(player, "is_artist", real); monkeypatch.setattr(player, "audius", aud)
+
+
+async def test_what_was_said_leads_and_adverts_do_not_count(offline, monkeypatch):
+    monkeypatch.setattr(memory, "facts", lambda: ["Подобається Cavetown (наприклад, Devil Town)", "Подобається Піца", "Музика: любить «Dark Synthwave»", "Не подобається Скрябін"])
+    for name in ("Сільпо", "CNBC-TV18", "Artist Seen"):
+        about.saw("music", name, NOW)
+    async with httpx.AsyncClient() as http:
+        assert await player.liked_artists(http) == ["Cavetown", "Artist Seen"]
+    firsts = set()
+    for _ in range(6):
+        _, songs = await player.songs_for({"part": "evening"})
+        assert "Cavetown" in [t["artist"] for t in songs[:2]] and len({t["id"] for t in songs}) == len(songs) and all(t["auto"] for t in songs)
+        firsts |= {t["id"] for t in songs[2:4]}
+    assert len(firsts) > 3  # not one and the same
+
+
+async def test_a_mood_is_another_handful_each_time(offline):
+    seen = []
+    for _ in range(5):
+        got = await player.mood("synthwave", 10)
+        player.sent(got[:3])
+        seen += [t["id"] for t in got[:3]]
+    assert len(set(seen)) == 15
+
+
+def test_what_skynet_chose_itself_does_not_become_a_favourite():
+    a, b = song(1, "Сам"), song(2, "Людина")
+    for k in range(5):
+        player.heard(a["id"], 200, 200, "done", GAME, NOW - timedelta(days=5 + k), a, auto=True)
+        player.heard(b["id"], 200, 200, "done", GAME, NOW - timedelta(days=5 + k), b)
+    s = player.scores(player.load(), GAME, NOW)
+    assert s[b["id"]]["all"] > 4 * s[a["id"]]["all"]
+    skip = song(3, "Набрид")
+    player.heard(skip["id"], 5, 200, "skip", GAME, NOW - timedelta(days=1), skip, auto=True)
+    assert skip["id"] not in {t["id"] for t in player.rested([a, b, skip], NOW)}
+
+
+async def test_no_refusal_when_the_name_was_heard_wrong(offline, monkeypatch):
+    async def none(q, n=12):
+        return []
+
+    said = []
+
+    async def window(kind, args, wait=8):
+        said.append(args["tracks"])
+        return "грає"
+
+    async def quiet():
+        return None
+
+    monkeypatch.setattr(player, "find", none); monkeypatch.setattr(appctl, "ask_window", window); monkeypatch.setattr(music, "_now", quiet)
+    monkeypatch.setattr(memory, "facts", lambda: ["Музика: любить «Cavetown»"])
+    out = await music.play("покислар псонг очень шестьдесят")
+    assert out.startswith("саме «покислар") and said[0]
+    out = await music.play("девіл таун кавтаун")
+    assert "Cavetown" in out and said[1][0]["set"] and said[1][0]["shuffle"]
+
+
+def test_names_in_two_alphabets():
+    t = player.track("sc", "x", "Obiymy", "Okean Elzy")
+    assert player.fit("Океан Ельзи", t) > 1 and player.slugs("Океан Ельзи")[:2] == ["okeanelzy", "okean-elzy"]
+
+
+@pytest.mark.parametrize("asked,query,playing,ok", [("давай Imagine Dragons", "Imagine Dragons", False, True), ("не цю, іншу", "", True, True),
+                                                    ("сідаю працювати", "lofi", False, False), ("запусти кс", "gaming mix", False, False)])
+def test_a_named_artist_is_a_request(asked, query, playing, ok):
+    assert runguard.may_play(asked, [], query, playing) is ok
+
+
 # ---- the window's side of the core ----
 
 def tone(path: Path, seconds: float = 3, **tags) -> Path:
@@ -191,13 +276,16 @@ def test_playlists_and_state(home):
 
 WIDGET = """<script>
 const say = (method, value) => parent.postMessage(JSON.stringify({ method, value }), '*'); let pos = 0, on = false, dur = 5000, subs = {};
-const url = new URLSearchParams(location.search).get('url');
+const url = new URLSearchParams(location.search).get('url'); let n = 0; const many = [0, 1, 2, 3].map((i) => ({ id: i, title: 'p' + i, policy: i < 2 ? 'SNIP' : 'ALLOW', permalink_url: 'https://soundcloud.com/page/p' + i, user: { username: 'Page' } }));
 const ev = (m, v) => subs[m] && say(m, v), at = () => ({ currentPosition: pos, relativePosition: pos / dur });
 addEventListener('message', (e) => { const m = JSON.parse(e.data);
   if (m.method === 'addEventListener') subs[m.value] = 1;
   if (m.method === 'play') { if (url.includes('blocked')) return ev('error'); on = true; ev('play', at()); }
   if (m.method === 'pause') { on = false; ev('pause', at()); }
   if (m.method === 'getDuration') say('getDuration', dur);
+  if (m.method === 'getSounds') say('getSounds', many);
+  if (m.method === 'skip') { n = m.value; pos = 0; on = true; ev('play', at()); }
+  if (m.method === 'getCurrentSound' && url.endsWith('/page')) return say('getCurrentSound', many[n]);
   if (m.method === 'getCurrentSound') say('getCurrentSound', { title: 'x', policy: url.includes('snip') ? 'SNIP' : 'ALLOW' });
 });
 setInterval(() => { if (!on) return; pos += 100; ev('playProgress', at()); if (pos >= dur) { on = false; ev('finish', at()); } }, 100);
@@ -259,6 +347,13 @@ async def test_it_plays_inside_the_window(home, monkeypatch):
             assert ("Перша", "done") in plays and ("second", "done") in plays and not any(t in ("blocked", "snip") for t, _ in plays)
             with pytest.raises(ToolError, match="не заграло"):
                 await music.start([sc("blocked")])
+            page_ = player.track("sc", "https://soundcloud.com/page", "Page", "Page", set=True)
+            first = await music.start([{**page_, "shuffle": True}])  # an artist's page: only whole songs, every time another one
+            assert "Page — p2" in first or "Page — p3" in first
+            nxt = await music.music("next")
+            assert {first.split("«")[1][:9], nxt.split("«")[1][:9]} == {"Page — p2", "Page — p3"}
+            await asyncio.sleep(0.3)
+            assert ("p2" if "p2" in first else "p3", "skip") in {(player.load()["tracks"][i]["title"], how) for i, _, how, *_ in player.load()["plays"]}
             assert not errors
             await b.close()
     finally:

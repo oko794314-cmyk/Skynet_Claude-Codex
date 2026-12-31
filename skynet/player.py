@@ -13,6 +13,7 @@ is drawn from those counts with limits: no artist takes it over, favourites get 
 from __future__ import annotations
 
 import asyncio
+import difflib
 import hashlib
 import hmac
 import json
@@ -24,6 +25,8 @@ import secrets
 import threading
 from collections import Counter
 from datetime import datetime, timedelta
+from functools import lru_cache
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import quote, urlsplit
@@ -40,6 +43,7 @@ SOUNDS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav"}  # what the 
 MAX_FILES, MAX_PLAYS, MAX_TRACKS, MAX_LISTS = 5000, 4000, 3000, 60
 PARTS = {"morning": "Ранок", "day": "День", "evening": "Вечір", "night": "Ніч"}
 MIX_FROM = 4  # different songs in one moment before a mix for it is offered
+PASSING = {"url", "take", "want", "shuffle", "alt", "auto"}  # how a song is played this time; not kept with the song
 KEY = secrets.token_bytes(16)  # signs addresses of files: <audio> cannot send the launch token
 
 _lock = threading.RLock()
@@ -61,10 +65,10 @@ def load() -> dict[str, Any]:
         d = json.loads(_path().read_text("utf-8"))
         if isinstance(d, dict):
             return {"tracks": d.get("tracks") or {}, "lists": d.get("lists") or [], "plays": d.get("plays") or [],
-                    "folders": d.get("folders") or [], "no": d.get("no") or {}}
+                    "folders": d.get("folders") or [], "no": d.get("no") or {}, "sent": d.get("sent") or [], "artists": d.get("artists") or {}}
     except (OSError, ValueError):
         pass
-    return {"tracks": {}, "lists": [], "plays": [], "folders": [], "no": {}}
+    return {"tracks": {}, "lists": [], "plays": [], "folders": [], "no": {}, "sent": [], "artists": {}}
 
 
 def save(d: dict[str, Any]) -> None:
@@ -98,7 +102,7 @@ def sign(what: str, i: str) -> str:
 def shown(t: dict[str, Any]) -> dict[str, Any]:
     """A track as the window needs it: with the address the sound comes from."""
     mine, t = t["id"], {**t, **(t.get("via") or {})}
-    out = {"id": mine, **{k: t[k] for k in ("src", "title", "artist", "cover", "duration", "liked") if t.get(k)}}
+    out = {"id": mine, **{k: t[k] for k in ("src", "title", "artist", "cover", "duration", "liked", "set", "take", "want", "shuffle", "alt", "auto") if t.get(k)}}
     i = quote(t["id"])
     if t["src"] == "file":
         out["url"] = f"/player/file/{i}?k={sign('file', t['id'])}"
@@ -126,7 +130,7 @@ def keep(d: dict[str, Any], tracks: Iterable[dict[str, Any]]) -> list[str]:
     ids = []
     for t in tracks:
         old = d["tracks"].get(t["id"], {})
-        d["tracks"][t["id"]] = {**old, **{k: v for k, v in t.items() if k != "url"}}
+        d["tracks"][t["id"]] = {**old, **{k: v for k, v in t.items() if k not in PASSING}}
         ids.append(t["id"])
     return ids
 
@@ -219,13 +223,22 @@ def words(s: str) -> list[str]:
     return [w for w in _word.findall(s.casefold().replace("’", "'")) if len(w) > 1 and w not in FILLER]
 
 
+@lru_cache(4000)
+def plain(w: str) -> str:
+    """«Ельзи» and «Elzy», «Скрябін» and «Skryabin» written one way."""
+    from .tools.pc import _TRANSLIT
+
+    w = w.casefold().translate(_TRANSLIT).replace("ie", "e").replace("ia", "ya").replace("iu", "yu").replace("ck", "k")
+    return w.replace("c", "k").replace("y", "i")
+
+
 def fit(query: str, t: dict[str, Any]) -> float:
     """0..1.3: how much of the wish is in the name; the artist named in full counts more than a stray word."""
-    want, have = words(query), words(f"{t.get('artist', '')} {t.get('title', '')}")
+    want, have = [plain(w) for w in words(query)], [plain(w) for w in words(f"{t.get('artist', '')} {t.get('title', '')}")]
     if not want:
         return 0
     hit = sum(1 for w in want if any(h == w or (len(w) > 4 and h[:5] == w[:5]) for h in have))
-    a = words(t.get("artist", ""))
+    a = [plain(w) for w in words(t.get("artist", ""))]
     return hit / len(want) + (0.3 if a and all(x in want for x in a) else 0)
 
 
@@ -298,6 +311,129 @@ async def sc_search(query: str, http: httpx.AsyncClient, n: int = 4) -> list[dic
     return [t for t in found if isinstance(t, dict)][:n]
 
 
+def slugs(name: str) -> list[str]:
+    """How an artist or a song may be written in a SoundCloud address."""
+    from .tools.pc import _TRANSLIT
+
+    out = []
+    for x in dict.fromkeys((name.casefold(), name.casefold().translate(_TRANSLIT))):
+        w = re.findall(r"[a-z0-9]+", x.replace("'", "").replace("’", ""))
+        if w and re.sub(r"[\W_]", "", x).isascii():
+            out += ["".join(w), "-".join(w)]
+    return list(dict.fromkeys(out))[:4]
+
+
+async def _embed(path: str, http: httpx.AsyncClient) -> dict[str, Any]:
+    r = await http.get("https://soundcloud.com/oembed", params={"format": "json", "url": f"https://soundcloud.com/{path}"})
+    return r.json() if r.status_code == 200 else {}
+
+
+async def sc_artist(name: str, http: httpx.AsyncClient) -> dict[str, Any] | None:
+    """The artist's own page on SoundCloud: the official widget plays all of it. Found by its address, remembered for a month."""
+    k = name.casefold()
+    was = load()["artists"].get(k) or {}
+    if was.get("page_at", "") > (datetime.now() - timedelta(days=30)).isoformat():
+        page = was.get("page")
+    else:
+        tries = [s for s in slugs(name) if s not in SC_PAGES and len(s) > 2]
+        got = [x if isinstance(x, dict) else {} for x in await asyncio.gather(*(_embed(s, http) for s in tries), return_exceptions=True)]
+        same = [plain(w) for w in words(name)]
+        # the name on the page says it; a page with another name counts when its address is the artist's name itself
+        hit = next((x for x in got if x and same and all(w in [plain(y) for y in words(str(x.get("title")))] for w in same)), None) or \
+            next((x for x, s in zip(got, tries) if x and len(s) > 5 and s == re.sub(r"[\W_]", "", k)), None)
+        page = [str(hit.get("author_url") or ""), str(hit.get("thumbnail_url") or "")] if hit else None
+        if hit or tries and all(x == {} for x in got):
+            _know(k, page=page, page_at=datetime.now().isoformat(timespec="minutes"))
+    if not page or not page[0].startswith("https://soundcloud.com/"):
+        return None
+    return track("sc", page[0], name, name, cover=page[1] if page[1].startswith("https://") and "placeholder" not in page[1] else "", set=True)
+
+
+async def sc_guess(query: str, http: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """«Imagine Dragons Believer» is most likely at soundcloud.com/imaginedragons/believer: asked directly, without a search."""
+    w = query.replace("—", " ").replace(" - ", " ").split()
+    if not 2 <= len(w) <= 7:
+        return []
+    ways = []
+    for k in range(1, min(len(w), 5)):
+        for who, what in ((w[:k], w[k:]), (w[-k:], w[:-k])):
+            title = [s for s in slugs(" ".join(what)) if "-" in s or len(what) == 1][:1]
+            ways += [f"{a}/{t}" for a in slugs(" ".join(who))[:2] for t in title if a not in SC_PAGES and t not in SC_TABS]
+    got = await asyncio.gather(*(sc_track(f"https://soundcloud.com/{x}", http) for x in dict.fromkeys(ways)), return_exceptions=True)
+    return [t for t in got if isinstance(t, dict) and fit(query, t) >= 0.8][:4]
+
+
+def _know(k: str, **more: Any) -> None:
+    with _lock:
+        d = load()
+        d["artists"][k] = {**(d["artists"].get(k) or {}), **more}
+        for old in list(d["artists"])[:-400]:
+            del d["artists"][old]
+        save(d)
+
+
+async def is_artist(name: str, http: httpx.AsyncClient) -> bool | None:
+    """Does Apple's open catalogue know such an artist. None: it did not answer."""
+    k = name.casefold()
+    was = load()["artists"].get(k) or {}
+    if "real" in was:
+        return was["real"]
+    try:
+        r = await http.get("https://itunes.apple.com/search", params={"term": name, "entity": "musicArtist", "limit": 5})
+        rows = r.json().get("results") or [] if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        rows = None
+    if rows is None:
+        return None
+    same = [plain(w) for w in words(name)]
+    hit = next((x for x in rows if [plain(w) for w in words(str(x.get("artistName", "")))] == same), None)
+    _know(k, real=bool(hit), genre=APPLE.get(g := str((hit or {}).get("primaryGenreName") or ""), g))
+    return bool(hit)
+
+
+async def liked_artists(http: httpx.AsyncClient, k: int = 12) -> list[str]:
+    """Whom the person likes: said in words first, then those they come back to. A shop's advert or a news channel that sounded in
+    a browser is not an artist, and a genre is not one either."""
+    from . import about
+
+    said, seen_ = await asyncio.to_thread(about.music_names)
+    names = [n for n in dict.fromkeys([*said, *seen_]) if not is_genre(n)][:20]
+    real = await asyncio.gather(*(is_artist(n, http) for n in names))
+    return [n for n, ok in zip(names, real) if ok or said.get(n)][:k]  # Apple does not know everyone: the person's word is enough
+
+
+GENRE = re.compile(r"\b(?:\w*wave|phonk|lo-?fi|techno|house|trance|dubstep|drum (?:and|&|n) bass|ambient|rock|pop|rap|hip-?hop|jazz|metal|punk|edm|electro\w*|mix|remix|"
+                   r"фонк|рок|поп|реп|техно|хаус|джаз|метал|мікс|сінтвейв|синтвейв)$", re.I)
+
+
+def is_genre(name: str) -> bool:
+    return bool(GENRE.search(name)) and len(name.split()) < 3
+
+
+APPLE = {"Hip-Hop/Rap": "Hip-Hop/Rap", "Dance": "House", "Singer/Songwriter": "Acoustic", "Indie Pop": "Alternative", "Indie Rock": "Alternative", "Hard Rock": "Rock",
+         "Heavy Metal": "Metal", "Pop/Rock": "Rock", "Ukrainian": "Pop", "Worldwide": "World", "K-Pop": "Pop"}
+KINDRED = {"lofi": "Lo-Fi", "lo-fi": "Lo-Fi", "chill": "Downtempo", "relax": "Ambient", "sleep": "Ambient", "focus": "Ambient", "study": "Lo-Fi", "ambient": "Ambient",
+           "energ": "Electronic", "workout": "Electronic", "gaming": "Electronic", "techno": "Techno", "house": "House", "hip hop": "Hip-Hop/Rap", "rap": "Hip-Hop/Rap",
+           "rock": "Rock", "metal": "Metal", "jazz": "Jazz", "classical": "Classical", "happy": "Pop", "upbeat": "Pop", "pop": "Pop"}
+
+
+async def nearest(query: str) -> tuple[str, list[dict[str, Any]]]:
+    """Nothing is called exactly so (or speech was heard wrong): (what was taken instead, its songs)."""
+    w = words(query)
+    async with httpx.AsyncClient(timeout=5, follow_redirects=True) as http:
+        spans = [" ".join(w[a:b]) for size in (3, 2, 1) if size <= len(w) for a in range(len(w) - size + 1) if (b := a + size)]
+        known_ = {plain(n): n for n in await liked_artists(http)}
+        hit = next((n for s in spans for k, n in known_.items() if difflib.SequenceMatcher(None, plain(s), k).ratio() >= (0.66 if len(k) > 5 else 0.8)), "")
+        if hit and (page := await sc_artist(hit, http)):
+            return hit, [{**page, "shuffle": True}]
+        sure = [s for s in spans[:6] if len(s) > 4]
+        pages = await asyncio.gather(*(is_artist(s, http) for s in sure))
+        for s in (s for s, ok in zip(sure, pages) if ok):
+            if page := await sc_artist(s, http):
+                return s, [{**page, "shuffle": True}]
+    return "", []
+
+
 async def find(query: str, n: int = 12) -> list[dict[str, Any]]:
     """The best first: own files, then the open sources, only what really matches the wish."""
     query = " ".join(query.split())[:300]
@@ -308,7 +444,7 @@ async def find(query: str, n: int = 12) -> list[dict[str, Any]]:
             t = await sc_track(link or query, http)
             return [t] if t else []
         mine = await asyncio.to_thread(in_files, query)
-        got = await asyncio.gather(audius("tracks/search", http, query=query), sc_search(query, http), return_exceptions=True)
+        got = await asyncio.gather(audius("tracks/search", http, query=query), sc_search(query, http), sc_guess(query, http), return_exceptions=True)
     for g in got:
         if isinstance(g, BaseException):
             log.info("music search: %s", type(g).__name__)
@@ -316,17 +452,22 @@ async def find(query: str, n: int = 12) -> list[dict[str, Any]]:
     rank = {"file": 0.2, "sc": 0.05, "audius": 0.0}
     for t in sorted([*mine, *(t for g in got if isinstance(g, list) for t in g)], key=lambda t: -(fit(query, t) + rank[t["src"]])):
         name = (tuple(words(t["title"])), tuple(words(t["artist"])))
-        if fit(query, t) >= 0.5 and name not in seen:
+        if fit(query, t) >= 0.6 and name not in seen:
             seen.add(name)
             out.append(t)
     return out[:n]
 
 
 async def mood(query: str, n: int = 20) -> list[dict[str, Any]]:
-    """«Щось спокійне», «lofi»: no exact song is meant, so Audius' own order is the answer."""
+    """«Щось спокійне», «lofi»: no exact song is meant, so every time it is a different handful."""
     async with httpx.AsyncClient(timeout=8, follow_redirects=True) as http:
-        got = [t for t in await audius("tracks/search", http, query=query) if t.get("duration", 0) > 60]
-    return spread(got[:n * 2])[:n]
+        kind = next((g for w, g in KINDRED.items() if w in query.casefold()), "")
+        got = await asyncio.gather(audius("tracks/search", http, query=query, limit=50), *([audius("tracks/trending", http, genre=kind, time="month")] if kind else []),
+                                   return_exceptions=True)
+    if isinstance(got[0], (httpx.HTTPError, ValueError)) and len(got) < 2:
+        raise got[0]
+    songs = list({t["id"]: t for g in got if isinstance(g, list) for t in g if 60 < t.get("duration", 0) < 1200}.values())
+    return spread(rested(songs)[:n])
 
 
 async def resolve(i: str) -> dict[str, Any] | None:
@@ -362,8 +503,9 @@ def moment(mode: str = "", now: datetime | None = None) -> dict[str, str]:
     return {"game": GAME, "mode": mode, "part": part_of(now or datetime.now())}
 
 
-def heard(i: str, seconds: float, duration: float, end: str, at: dict[str, str], now: datetime | None = None, info: dict[str, Any] | None = None) -> str:
-    """One listen is over: «done», «part» or «skip»."""
+def heard(i: str, seconds: float, duration: float, end: str, at: dict[str, str], now: datetime | None = None, info: dict[str, Any] | None = None,
+          auto: bool = False) -> str:
+    """One listen is over: «done», «part» or «skip». `auto`: Skynet chose the song, so hearing it out says little about taste."""
     how = "done" if end == "done" or (duration and seconds >= min(duration * 0.6, 240)) else "skip" if end == "skip" and seconds < 30 else "part"
     if how == "part" and seconds < 15:
         return ""  # stopped at once: says nothing about the song
@@ -375,8 +517,13 @@ def heard(i: str, seconds: float, duration: float, end: str, at: dict[str, str],
         keep(d, [t])
         if duration and not t.get("duration"):
             d["tracks"][i]["duration"] = round(duration, 1)
-        d["plays"].append([i, (now or datetime.now()).isoformat(timespec="minutes"), how, at.get("game", ""), at.get("mode", ""), at.get("part", "")])
+        d["plays"].append([i, (now or datetime.now()).isoformat(timespec="minutes"), "auto" if auto and how == "done" else how,
+                           at.get("game", ""), at.get("mode", ""), at.get("part", "")])
         save(d)
+    if how == "done" and not auto and t.get("artist"):
+        from . import about
+
+        about.heard(f"{t['artist']} — {t['title']}")
     return how
 
 
@@ -403,7 +550,7 @@ def seen(title: str, artist: str, app: str, at: dict[str, str], now: datetime | 
     return bool(heard(x["id"], 60, 60, "done", at, now, info=x))
 
 
-WEIGHT = {"done": 1.0, "part": 0.3, "skip": -1.0}
+WEIGHT = {"done": 1.0, "auto": 0.2, "part": 0.3, "skip": -1.0}  # auto: Skynet chose it and the person only did not mind
 
 
 def scores(d: dict[str, Any], at: dict[str, str], now: datetime) -> dict[str, dict[str, Any]]:
@@ -429,6 +576,8 @@ def weight(t: dict[str, Any], s: dict[str, Any] | None, now: datetime) -> float:
         return 0.8 if t.get("liked") else 0.45
     if s["skips"] >= 3 and s["skips"] > s["n"]:
         return 0  # passed over again and again
+    if s["skips"] and not s["n"] and now - s["last"] < timedelta(days=30):
+        return 0  # passed over at the first meeting
     w = 0.3 + 1.6 * math.log1p(max(s["here"], 0)) + 0.35 * math.log1p(max(s["all"], 0)) + (0.4 if t.get("liked") else 0)
     if s["here"] < 0:
         w *= 0.25
@@ -606,7 +755,7 @@ def forget() -> None:
     """Everything learned; the playlists and likes the person made stay."""
     with _lock:
         d = load()
-        d["plays"], d["no"] = [], {}
+        d["plays"], d["no"], d["sent"] = [], {}, []
         save(d)
 
 
@@ -669,6 +818,44 @@ def view() -> dict[str, Any]:
             "files": len(_files), "folders": d["folders"], "game": GAME, "plays": len(d["plays"])}
 
 
+def rested(tracks: list[dict[str, Any]], now: datetime | None = None, d: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The same songs in a new order: nearer the beginning is likelier, what has just been put on goes last, what was passed over is left out."""
+    now, d = now or datetime.now(), d or load()
+    lately = (now - timedelta(days=3)).isoformat()
+    s = scores(d, {}, now)
+    old = {i for i, when in d["sent"] if when > lately} | {i for i, x in s.items() if x["last"].isoformat() > lately}
+    good = [t for t in tracks if t["id"] not in s or weight(t, s[t["id"]], now) > 0]
+    order = sorted(range(len(good)), key=lambda k: -(random.random() ** (1 + k / 12)))
+    return [good[k] for k in sorted(order, key=lambda k: good[k]["id"] in old)]
+
+
+def sent(tracks: list[dict[str, Any]], now: datetime | None = None) -> None:
+    """What was put on now is not the first thing to put on next time."""
+    with _lock:
+        d = load()
+        when = (now or datetime.now()).isoformat(timespec="minutes")
+        d["sent"] = [*d["sent"], *([t["id"], when] for t in tracks)][-300:]
+        save(d)
+
+
+async def from_taste(n: int = 12) -> list[dict[str, Any]]:
+    """Songs of the artists the person named or keeps coming back to (one from each at a time), and new ones of the same kinds."""
+    async with httpx.AsyncClient(timeout=5, follow_redirects=True) as http:
+        names = await liked_artists(http)
+        some = random.sample(names, min(len(names), 6))
+        pages = await asyncio.gather(*(sc_artist(a, http) for a in some), return_exceptions=True)
+        have = load()["artists"]
+        kinds = list(dict.fromkeys(g for a in some if (g := (have.get(a.casefold()) or {}).get("genre")) in GENRES))[:2]
+        got = await asyncio.gather(*(audius("tracks/trending", http, time="month", **({"genre": g} if g else {})) for g in kinds or [""]), return_exceptions=True)
+    new = rested([t for g in got if isinstance(g, list) for t in g[:40] if 60 < t.get("duration", 0) < 600])
+    mine = [{**t, "take": 1, "shuffle": True} for t in pages if isinstance(t, dict)]
+    out: list[dict[str, Any]] = []
+    while len(out) < n and (mine or new):  # the person's own first, then one unknown after every two
+        out += [mine.pop(0) for _ in range(2) if mine]
+        out += [new.pop(0)] if new else []
+    return out[:n]
+
+
 async def songs_for(at: dict[str, str], n: int = 25) -> tuple[str, list[dict[str, Any]]]:
     """(name, songs) for a moment: its own playlist, else a fresh mix with something new in it."""
     d = load()
@@ -679,10 +866,24 @@ async def songs_for(at: dict[str, str], n: int = 25) -> tuple[str, list[dict[str
         # the whole playlist, but what sounded today goes to the end
         songs.sort(key=lambda t: (random.random() + (0.8 if t["id"] in s and datetime.now() - s[t["id"]]["last"] < timedelta(hours=20) else 0)))
         return p["name"], spread(songs)
-    new = await fresh_for(at, max(2, n // 4))
-    await asyncio.to_thread(scan)
+
+    async def soon(what: Any) -> list[dict[str, Any]]:
+        try:
+            return await asyncio.wait_for(what, 7)
+        except (httpx.HTTPError, ValueError, asyncio.TimeoutError):
+            return []
+
+    new, taste, _ = await asyncio.gather(soon(fresh_for(at, max(2, n // 4))), soon(from_taste()), asyncio.to_thread(scan))
     got = await asyncio.to_thread(mix, at, n, None, None, new)
-    return next((PARTS.get(v, v) for k in ("game", "mode", "part") if (v := at.get(k))), "Мікс"), got
+    learned = sum(1 for x in scores(d, at, datetime.now()).values() if x["here"] > 0)
+    if learned < 8:  # too little is known about this moment: what the person said they like leads
+        got = [t for t in got if t["id"] in _files or t.get("liked") or weight(t, scores(d, at, datetime.now()).get(t["id"]), datetime.now()) > 0.45]
+    first, second = (got, taste) if learned >= 8 else (taste, got)
+    out = [t for pair in zip_longest(first, second) for t in pair if t]
+    out = list({t["id"]: t for t in out}.values())[:n]
+    late = {i for i, when in d["sent"] if when > (datetime.now() - timedelta(hours=12)).isoformat()}
+    out.sort(key=lambda t: t["id"] in late and not t.get("take"))
+    return next((PARTS.get(v, v) for k in ("game", "mode", "part") if (v := at.get(k))), "Мікс"), [{**t, "auto": True} for t in out]
 
 
 # ---- which game is on ----
