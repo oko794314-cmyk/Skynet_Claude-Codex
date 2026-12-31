@@ -499,9 +499,9 @@ class Quick:
 
             appctl.tell("act", {"kind": "timer", "value": 25})
         elif what == "boss":
-            from ..desktop_media import _reader
+            from ..desktop_media import now_playing
 
-            if (_reader.get() or {}).get("playing"):
+            if (now_playing() or {}).get("playing"):
                 self.act("pause")
             self.act("desk")
         elif what in ("desk", "pause", "next", "prev", "louder", "quieter", "silent", "photo", "lock"):

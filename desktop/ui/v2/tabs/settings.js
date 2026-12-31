@@ -240,7 +240,7 @@ const FILL = {
 };
 
 /** A folder chosen by walking through the computer. */
-function pickFolder(done) {
+export function pickFolder(done) {
   sheet('Вибери теку', (b, close) => {
     let here = null;
     const go = async (path) => {

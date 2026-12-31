@@ -21,6 +21,7 @@ dependencies = [
     "cryptography>=43",
     "pyjwt>=2.8",
     "segno>=1.6",
+    "tinytag>=2.1",  # names and covers of the person's own music files
     "tzdata; sys_platform == 'win32'",
 ]
 

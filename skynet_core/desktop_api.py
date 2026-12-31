@@ -545,7 +545,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
 
         before = dict(appctl.CONTEXT)
         appctl.CONTEXT.clear()
-        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music", "city")}, modes=modes, talk=bool(body.get("talk")),
+        appctl.CONTEXT.update({k: str(body.get(k) or "")[:120] for k in ("tab", "mode", "music", "city")}, music_self=body.get("musicSelf") is True, music_tab=body.get("musicTab") is True, modes=modes, talk=bool(body.get("talk")),
                               proactive=body.get("proactive") is True, warns=body.get("warns") is True, learn=body.get("learn") is not False)
         await asyncio.to_thread(initiative.saw_window, before, dict(appctl.CONTEXT))
         return {"ok": True}
@@ -575,7 +575,7 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         from skynet.tools.base import ToolError
 
         try:
-            return {"message": await music.play(str(body.get("query") or "")[:120])}
+            return {"message": await music.play(str(body.get("query") or "")[:300])}
         except ToolError as e:
             raise HTTPException(400, {"message": str(e)}) from None
 
@@ -607,6 +607,9 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             os.startfile(webbridge.FOLDER)
 
     add_media_routes(router)
+    from .player_api import add_player_routes
+
+    add_player_routes(router)
 
     return router
 

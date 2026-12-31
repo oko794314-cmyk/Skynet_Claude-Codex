@@ -1,7 +1,8 @@
-// "Now playing". In the app: whatever Windows is playing (Spotify, YouTube...).
+// "Now playing". In the app: SkyNet's own player (player.js), or whatever Windows is playing (Spotify, YouTube...).
 // In a browser: three short tunes synthesised here, so the buttons can really be tried.
 import { emit, on, toast, store } from './lib.js';
 import { host, api, apiBlob } from './host.js';
+import { player } from './player.js';
 
 const TUNES = [
   { title: 'Вечірнє місто', len: 64, bpm: 76, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 65]] },
@@ -38,18 +39,31 @@ const local = () => { music.now = { title: TUNES[i].title, artist: 'Проба �
 
 let cover = '', coverFor = '', coverTry = 0, got = 0, timer = 0, soon = 0, missed = 0;
 let hoped = null; // what a press should lead to: {until, playing | title | at}. Windows tells it a little later, and until then the old news is not shown
+let own = false; // the song is our own player's: its buttons are pressed directly, without asking Windows
+function fromOwn() {
+  if (!host.real || host.phone) return;
+  const n = player.now;
+  if (!n) { if (own) { own = false; music.now = null; music.waiting = false; poll(); emit('music'); } return; }
+  if (!own && !n.playing && !n.waiting) return; // paused, while another program plays
+  own = true; music.waiting = !!n.waiting;
+  music.now = { title: n.title, artist: n.artist || '', playing: n.playing || !!n.waiting, duration: n.duration || 0, cover: n.cover || '', own: n };
+  emit('music');
+}
+on('player', fromOwn);
 async function poll() {
   clearTimeout(timer);
   let m = null;
   try { m = await api('/system/media'); } catch { /* the core is restarting */ }
   const t = performance.now(), old = music.now;
   timer = setTimeout(poll, t < soon ? 150 : document.hidden ? 4000 : 1000);
+  if (player.now && (player.now.playing || player.now.waiting || !m?.playing || m.app === 'skynet' || m.title === player.now.title)) { own = true; hoped = null; return fromOwn(); }
+  own = false;
   if (!m) { // between two songs a browser shows nothing for a moment
     if (old && ++missed < 3) return;
     music.now = null; coverFor = ''; music.waiting = false; emit('music'); return;
   }
   missed = 0;
-  const key = m.title + m.artist, now = { title: m.title || 'Без назви', artist: m.artist, playing: m.playing, duration: m.duration_s, at: m.position_s, cover: key === coverFor ? cover : '' };
+  const key = m.title + m.artist, now = { title: m.title || 'Без назви', artist: m.artist, playing: m.playing, app: m.app || '', duration: m.duration_s, at: m.position_s, cover: key === coverFor ? cover : '' };
   if (hoped && t < hoped.until && old) {
     if (hoped.playing !== undefined && now.playing !== hoped.playing) { now.playing = old.playing; now.at = music.position; }
     else if (hoped.title && key === hoped.title) return; // still the song before
@@ -78,10 +92,12 @@ export const music = {
   waiting: false, // the next song was asked for and has not come yet
   get canSeek() { return !!this.now?.duration; },
   get position() {
+    if (own) return player.position;
     if (!host.real) return playing ? ctx.currentTime - startedAt : pos;
     const n = this.now; return !n ? 0 : Math.min(n.duration || 0, n.at + (n.playing ? (performance.now() - got) / 1000 : 0));
   },
   toggle() {
+    if (own) return player.toggle();
     if (host.real) {
       const n = this.now; if (!n) return key('toggle', {});
       music.now = { ...n, at: this.position, playing: !n.playing }; got = performance.now();
@@ -93,6 +109,7 @@ export const music = {
   play() { if (!this.now?.playing) this.toggle(); },
   pause() { if (this.now?.playing) this.toggle(); },
   jump(d) {
+    if (own) return d > 0 ? player.next() : player.prev();
     if (host.real) {
       const n = this.now; if (!n) return key(d > 0 ? 'next' : 'prev', {});
       const back = d < 0 && this.position > 3; // most players only start the song again
@@ -101,8 +118,9 @@ export const music = {
     }
     i = (i + d + TUNES.length) % TUNES.length; pos = 0; if (playing) run(); local(); },
   next() { this.jump(1); },
-  prev() { if (!host.real && this.position > 4) return this.seek(0); this.jump(-1); },
+  prev() { if (!own && !host.real && this.position > 4) return this.seek(0); this.jump(-1); },
   seek(sec) {
+    if (own) return player.seek(sec);
     if (host.real) {
       const n = this.now; if (!n) return;
       n.at = sec; got = performance.now(); emit('music'); // shown at once; the next look at Windows corrects it

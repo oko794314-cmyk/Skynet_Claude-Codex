@@ -275,6 +275,11 @@ VK = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "mute": 
 @tool("media_key", "Медіа-клавіша: пауза/продовжити, наступний, попередній трек, вимкнути звук.",
       {"action": {"type": "string", "enum": list(VK)}}, ["action"], level=FREE, timeout=5, category="media")
 def media_key(action: str) -> str:
+    from skynet_core.desktop_media import OWN, _is_own, now_playing
+
+    if action in ("play_pause", "next", "previous") and _is_own(now_playing()):  # SkyNet's own player takes no keys, it is told
+        OWN.press({"play_pause": "toggle", "previous": "prev"}.get(action, action))
+        return f"натиснув {action}"
     if not IS_WIN:
         raise ToolError("медіа-клавіші працюють лише на Windows")
     import ctypes

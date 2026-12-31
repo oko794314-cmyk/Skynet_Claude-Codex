@@ -80,7 +80,7 @@ LABELS = {
     "message_draft": ("Набираю повідомлення", "keyboard"), "message_send": ("Надсилаю повідомлення", "keyboard"),
     "message_batch": ("Розсилка", "keyboard"), "check_messages": ("Переглядаю повідомлення", "eye"),
     "app_control": ("Керую SkyNet", "app"), "app_mode": ("Режим SkyNet", "app"), "app_settings": ("Налаштування SkyNet", "app"), "briefing": ("Збираю брифінг", "plan"), "day_plan": ("План дня", "plan"),
-    "music": ("Музика", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
+    "music": ("Музика", "music"), "playlist": ("Плейлисти", "music"), "watch_video": ("Дивлюсь відео", "play"), "weather": ("Погода", "globe"), "currency_rate": ("Курс НБУ", "globe"),
     "google": ("Відкриваю пошук", "globe"),
     "listen": ("Слухаю комп'ютер", "volume"), "summarize_media": ("Слухаю запис", "volume"), "recall_recording": ("Шукаю в записах", "memory"),
     "show_picture": ("Показую в чаті", "eye"), "show_links": ("Перевіряю посилання", "globe"),
@@ -207,11 +207,14 @@ class Engine:
             from skynet import initiative, webbridge
             from skynet.tools import music
 
-            from .desktop_media import _reader
+            from .desktop_media import now_playing
 
-            music.NOW = _reader.get
+            music.NOW = now_playing
             tasks.append(asyncio.create_task(webbridge.run()))  # the person's own browser, through the extension
             tasks.append(asyncio.create_task(initiative.loop()))
+            from skynet import player
+
+            tasks.append(asyncio.create_task(player.loop()))  # which game is on, for its playlist
             loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
 
             async def fire(r: dict[str, Any]) -> None:

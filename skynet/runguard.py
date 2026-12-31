@@ -38,6 +38,21 @@ def may_close(name: str, asked: str) -> bool:
     return name not in ("close_app", "kill_process") or bool(CLOSING.search((asked or "").lower()))
 
 
+MUSIC = re.compile(r"музи|пісн|песн|трек|плейл|playlist|мікс|\bmix|саунд ?клауд|soundcloud|spotify|спотіфа|audius|альбом|сингл|послуха|заграй|врубай|"
+                   r"(?:увімкн|ввімкн|вмика|включ|постав|грай)|\bplay\b|music|song|lo-?fi|лоу?фай", re.I)
+YES = re.compile(r"^\W*(так|ага|угу|давай|добре|ок|окей|ok|okay|yes|можна|звісно|хочу|go|вмикай|перше|друге|третє|\d)\b.{0,25}$", re.I)
+
+
+def may_play(asked: str, history: list[dict] = ()) -> bool:
+    """Music starts only when it was asked for: «сідаю працювати» is not a request for a song. A «так» counts when the
+    question before it was about music."""
+    asked = asked or ""
+    if MUSIC.search(asked):
+        return True
+    before = next((str(m.get("text", "")) for m in reversed(list(history)) if m.get("role") == "assistant" and m.get("text")), "")
+    return bool(YES.search(asked) and re.search(r"музи|пісн|трек|плейл|мікс|увімкн", before, re.I))
+
+
 EXPLAIN_STARTS = ("поясни", "объясни", "розкажи", "расскажи", "чому", "почему", "що таке", "что такое", "як ", "как ",
                   "порадь", "придумай", "переклади", "перефразуй")
 TALK_WORDS = EXPLAIN_STARTS[:8] + ("хто так", "як працює", "напиши ", "що думаєш", "привіт", "привет", "дякую",
