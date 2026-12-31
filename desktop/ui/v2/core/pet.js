@@ -31,7 +31,10 @@ function speak({ text, actions = [], ms = 9000, keep = false, always = false }) 
 const react = (kind) => shown && send({ type: 'react', kind });
 const rule = (what) => pref('petRules').find((r) => r[0] === what)?.[1] || '';
 const conf = () => send({ type: 'conf', size: pref('petSize'), stay: pref('petStay'), menu: pref('petMenu'), name: pref('petName'), rules: { music: rule('music'), think: rule('think'), idle: rule('idle') } });
-export const petMove = (move) => { if (shown && MOVES[move]) send({ type: 'move', move }); };
+export const petMove = (move) => {
+  const now = move === 'palm' && ![5, 6, 7].includes(new Date().getMonth()) ? 'sit' : move; // no beach in winter, whatever was chosen
+  if (shown && MOVES[now]) send({ type: 'move', move: now });
+};
 /** Something happened; the lasting things (music, thinking, nobody here) the pet's own window sees by itself. */
 export const petEvent = (what) => petMove(rule(what));
 const mode = () => shown && send({ type: 'mode', work: !!(working || answering), voice: talking });
