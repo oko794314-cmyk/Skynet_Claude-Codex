@@ -200,13 +200,15 @@ const talkTo = (state) => {
   talk.state = state; emit('talk', state);
   if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
 };
-on('talk-key', () => { if (talk.on) { stop(); endTalk(); } else converse(); });
+const toggle = () => { if (talk.on) { stop(); endTalk(); } else converse(); };
+on('talk-key', toggle);
 /** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
 const hear = (loud) => new Promise((res) => {
   let broke = false;
   const over = (x) => { talk.rec = null; emit('talk-words', ''); res(x); };
   talk.rec = listen({ state: (s) => talkTo(s !== 'listening' ? 'Розбираю' : loud?.on ? 'Кажу' : 'Слухаю'),
     words: (text) => { if (text && loud?.on) { broke = true; loud.drop(); talkTo('Слухаю'); } emit('talk-words', text); },
+    level: (v) => emit('talk-level', v),
     done: (text) => over({ text, broke }), fail: (m) => { toast(m); over(null); } }, { turn: true, with: loud });
 });
 /** «пока», «ну все, дякую, бувай», «заверши розмову»: the whole phrase is a goodbye, not a word inside a request. */
@@ -354,10 +356,10 @@ const HELLO = host.phone ? [['Подзвони', 'Подзвони на '], ['Н
 
 export function mount(main) {
   main.innerHTML = `<div class="chat">
-    <header><button type="button" class="chip" data-c="list">${icon('messages-square', 17)}<span></span>${icon('chevron-down', 15)}</button><span class="grow"></span><button type="button" class="chip" data-c="talk"></button><button type="button" class="chip" data-c="new">${icon('plus', 17)}Новий чат</button></header>
+    <header><button type="button" class="chip" data-c="list">${icon('messages-square', 17)}<span></span>${icon('chevron-down', 15)}</button><span class="grow"></span><button type="button" class="chip" data-c="new">${icon('plus', 17)}Новий чат</button></header>
     <div class="feed" aria-live="polite"></div><button type="button" class="round down" data-c="down" aria-label="Униз">${icon('arrow-down', 19)}</button><div class="foot"></div></div>`;
   const feed = $('.feed', main), title = $('[data-c=list] span', main), jump = $('.down', main);
-  const input = composer($('.foot', main), { send: (text, files) => { send(text, files); draw(); down(); }, stop, running: () => !!live && live.chat === current });
+  const input = composer($('.foot', main), { send: (text, files) => { send(text, files); draw(); down(); }, stop, running: () => !!live && live.chat === current, talk: toggle, talking: () => (talk.on ? talk.state || 'Слухаю' : '') });
   let shown = null, stick = true, frame = 0, was = 0;
   const down = () => { stick = true; feed.scrollTop = feed.scrollHeight; jump.classList.remove('on'); };
   // the feed follows the answer only while the person is at the bottom
@@ -434,7 +436,6 @@ export function mount(main) {
     else if (c === 'mark') toStep(box, shown_, +e.target.closest('[data-i]').dataset.i);
     else if (c === 'pic-url') openUrl(shown_.url);
     else if (c === 'open-file') { if (host.real) api('/chat/open-file', 'POST', { path: shown_.path }).catch((err) => toast(err.message)); else toast('Файл відкриється в додатку на комп’ютері'); }
-    else if (c === 'talk') { if (talk.on) { stop(); endTalk(); } else converse(); }
     else if (c === 'new') { current = null; draw(); input.focus(); }
     else if (c === 'list') list();
     else if (c === 'down') feed.scrollTo({ top: feed.scrollHeight, behavior: calm() ? 'auto' : 'smooth' });
@@ -458,9 +459,7 @@ export function mount(main) {
   };
   main.onchange = (e) => { const s = e.target.closest('[data-pay]'); if (s && !s.disabled) s.value = 0; };
   const takePending = () => { if (!pending) return false; const p = pending; pending = null; current = null; send(p.text, p.files); draw(); down(); return true; };
-  const drawTalk = () => { const b = $('[data-c=talk]', main); b.setAttribute('aria-pressed', talk.on); b.innerHTML = `${icon(talk.on ? 'square' : 'headphones', 17)}${talk.on ? talk.state || 'Слухаю' : 'Розмова'}`; };
-  drawTalk();
-  const offs = [on('talk', drawTalk), on('talk-words', (t) => input.hear(t)), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
+  const offs = [on('talk', () => input.refresh()), on('talk-words', (t) => input.hear(t)), on('talk-level', input.level), on('chat-changed', later), on('chat-pending', takePending), on('open-chat', (id) => { current = id === 'new' ? null : id; draw(); }), on('prefs', () => { shown = null; draw(); })];
   draw(); down();
   if (!takePending() && innerWidth > 760) input.focus();
   return () => { offs.forEach((f) => f()); cancelAnimationFrame(frame); watch.disconnect(); input.destroy(); main.ondragover = main.ondrop = main.ondragleave = main.onclick = main.oninput = main.onchange = null; main.classList.remove('over'); };
