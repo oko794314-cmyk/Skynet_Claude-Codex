@@ -23,7 +23,11 @@ function watch() {
   clearTimeout(again);
   if (pressed) return;
   if (update.stage === 'downloading') again = setTimeout(() => check(), 10000);
-  else if (update.stage === 'ready' && told !== update.latest) { told = update.latest; offer(); } // the notice says what to press
+  else if (update.stage === 'ready' && told !== update.latest) {
+    told = update.latest; offer(); // the notice says what to press
+    // and the island says it too: the window may be hidden
+    say({ icon: 'download', text: `Вийшла нова версія ${short(update.latest)}`, keep: true, always: true, actions: [{ label: 'Оновити', run: install, main: true }, { label: 'Пізніше', run: () => {} }] });
+  }
 }
 /** The first look after an update: greet and say what is new. */
 function greet() {
