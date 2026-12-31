@@ -114,8 +114,7 @@ async function answer(chat, text) {
   try {
     loud = talk.on || pref('readAloud') ? reader({ start: () => talk.on && talkTo('Кажу'), done: () => { if (talk.on && talk.rec) talkTo('Слухаю'); } }) : null;
     talk.loud = loud;
-    const model = store.get('model', '') || (await api('/models'))[0]?.id;
-    if (!model) throw new Error('Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі');
+    const model = store.get('model', '') || (await api('/models'))[0]?.id || 'none'; // without a model the core still does plain commands
     const persona = [store.get('persona', ''), inEnglish() ? 'Answer in English.' : ''].filter(Boolean).join('\n');
     const history = chat.messages.filter((m) => m !== msg && (m.text || m.cards || m.choice || m.files?.length)).map(forModel);
     const r = await api('/runs', 'POST', { model, messages: [...(persona ? [{ role: 'system', content: persona }] : []), ...history] });
@@ -207,7 +206,7 @@ const talkTo = (state) => {
 const toggle = () => { if (talk.on) { stop(); endTalk(); } else converse(); };
 on('talk-key', toggle);
 /** «Скайнет, прокидайся»: the talk begins, with what was said after the phrase as the first request. */
-on('talk-wake', (first) => { if (talk.on) return; playSound('pop'); openTab('chat'); converse(first.split(' ').length > 1 ? first : ''); });
+on('talk-wake', ({ text: first, command }) => { if (talk.on) return; if (command) { playSound('pop'); if (!live) return send(first); } playSound('pop'); openTab('chat'); converse(first.split(' ').length > 1 ? first : ''); });
 /** One turn of the person. Skynet may still be speaking: the first words of the person silence it. */
 const hear = (loud) => new Promise((res) => {
   let broke = false;

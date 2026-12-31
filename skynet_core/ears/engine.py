@@ -26,7 +26,7 @@ from .clean import Heard
 from .library import Library
 from .local import Local, LocalModel
 from .mine import Lesson, Mine
-from .phrases import bare
+from .phrases import bare, plain
 from .wake import Phrase, Take, Wake
 
 log = logging.getLogger(__name__)
@@ -336,6 +336,7 @@ class Ears:
         mine = await self._portrait()
         ear = self._make(self.set["engine"], self.local, "uk", True, **({"mine": mine} if mine else {}))
         ear.strange = strange  # type: ignore[attr-defined]
+        ear.plain = plain  # type: ignore[attr-defined]
         return self._cleaned(ear)
 
     async def yes(self) -> recognizers.Recognizer:
@@ -355,6 +356,7 @@ class Ears:
 
     def forget_me(self) -> None:
         self.mine.forget()
+        self.watch_for_phrase()
         self._tell()
 
     # ---- the phrase that wakes ----
@@ -379,6 +381,7 @@ class Ears:
             self._wake_task.cancel()
             self._wake_task = None
         self.waking, self.wake_error = None, ""
+        self.local.held = bool(self.set["wake"])
         if self.set["wake"]:
             self._wake_task = asyncio.create_task(self._wait_for_phrase())
 
@@ -393,8 +396,11 @@ class Ears:
                 why = text
                 loop.call_soon_threadsafe(broke.set)
 
+            own = self.phrase
+            if not own.text and self.mine.portrait is not None:
+                own = Phrase.written(self.set["wake_phrase"], self.mine.portrait)
             wake = Wake(self.local.folder.parent, self.local, self.mine, lambda: self.set["wake_phrase"], self._woke,
-                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over, self.phrase)
+                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over, own)
             ear, source = self._cleaned(wake), self._source("me")
             jobs = [asyncio.create_task(ear.run(None)), asyncio.create_task(broke.wait())]
             try:
@@ -425,8 +431,8 @@ class Ears:
             await asyncio.sleep(wait)
             wait = min(60.0, wait * 2)
 
-    def _woke(self, rest: str) -> None:
-        self._emit({"type": "wake", "text": rest})
+    def _woke(self, rest: str, command: bool = False) -> None:
+        self._emit({"type": "wake", "text": rest, "command": command})
 
     def talk(self) -> None:
         """The hotkey: the window starts or ends a spoken conversation, whatever program is in front."""

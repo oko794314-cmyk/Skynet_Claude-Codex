@@ -19,7 +19,7 @@ class Net {
         try {
             val status = c.responseCode
             return JSONObject().put("status", status).put("date", c.getHeaderField("Date")).put("body", c.body()?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty())
-        } finally { c.disconnect() }
+        } catch (e: Exception) { c.disconnect(); throw e } // an answer read to its end leaves the line open: the next request goes without a new handshake
     }
 
     /** The answer piece by piece; for a refusal, its text. */
@@ -115,6 +115,9 @@ class Net {
     private fun HttpURLConnection.body(): InputStream? = if (responseCode >= 400) errorStream else inputStream
 
     companion object {
+        /** Open lines are kept for a short while only: after a sleep or a change of the network an old one would hang. Read by Android before the first request. */
+        init { System.setProperty("http.keepAliveDuration", "25000") }
+
         fun hex(sum: MessageDigest) = sum.digest().joinToString("") { "%02x".format(it) }
 
         fun sha256(file: File): String {

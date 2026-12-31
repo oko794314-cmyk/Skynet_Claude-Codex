@@ -504,7 +504,9 @@ export function connect(url, cfg, box, save) {
       if (v === null) delete node[last]; else node[last] = v;
     }
     liveAt = Date.now();
+    clearTimeout(telling); telling = setTimeout(() => globalThis.dispatchEvent?.(new Event('account-live')), 120); // the screen hears of it at once (core/session.js)
   }
+  let telling = 0;
   async function look() {
     askedAt = Date.now();
     if (!line) listen();
@@ -622,8 +624,9 @@ export function connect(url, cfg, box, save) {
   const counters = async () => (await Promise.all([mine('GET', 'live/rev'), mine('GET', 'used')])).map((x) => x || 0);
   /** One write for each item: the rules count every byte and every revision. */
   async function push(items) {
-    if (tariff(await mine('GET', 'info'), now()) === 'Про') throw new Refusal(403, 'plan', 'У тарифі «Про» синхронізації немає: усе лишається на цьому пристрої');
-    const saved = [], revs = {}, stale = []; let [rev, used] = await counters();
+    const [info, [startRev, startUsed]] = await Promise.all([mine('GET', 'info'), counters()]);
+    if (tariff(info, now()) === 'Про') throw new Refusal(403, 'plan', 'У тарифі «Про» синхронізації немає: усе лишається на цьому пристрої');
+    const saved = [], revs = {}, stale = []; let rev = startRev, used = startUsed;
     for (const { kind, id: raw, data = null, base: was, updated: at } of items.slice(0, 200)) {
       const id = String(raw || '').slice(0, 80), key = `${kind}/${id}`;
       if (!SYNC.includes(kind) || !id) throw new Refusal(400, 'item', 'Невідомий запис');

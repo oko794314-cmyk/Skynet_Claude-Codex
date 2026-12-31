@@ -5,9 +5,10 @@ the sounds of the word «Скайнет»: about 2 % of one processor core. It i
 checked: is it the voice of the person, and does the big recognizer read there the phrase that was chosen. The sound stays
 in memory for some seconds and is not saved or sent anywhere.
 
-A phrase the person has recorded may be any («Доброго ранку, друже»), and the keyword model does not know its sounds. Then
-the first step is the voice itself: only what sounds like the one who recorded it is read. What is compared is not how the
-phrase is spelled but what the same recognizer heard in the recording, so its mistakes are the same both times."""
+A phrase the person has recorded may be any («Доброго ранку, друже»), and the keyword model does not know its sounds.
+Then, and also when the voice of the person is known, the first step is the voice itself: only what sounds like the
+person is read. A recorded phrase is compared not with how it is spelled but with what the same recognizer heard in the
+recording, so its mistakes are the same both times."""
 
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ import numpy as np
 
 from .fetch import download
 from .mine import SHORT, voiced
-from .phrases import bare, wakes
+from .phrases import bare, plain, wakes
 
 log = logging.getLogger(__name__)
 
@@ -45,12 +46,12 @@ SOUNDS = ("S K AY1 N EH1 T|S K AY1 N EH2 T|S K AY2 N EH1 T|S K AY0 N EH1 T|S K A
           "S K AY1 N IH1|S K AY1 N AH0|S K AY1 N Y EH1|K AY1 N EH1 T|S K AA1 N EH1 T").split("|")
 SCORE, THRESHOLD = 4.0, 0.03   # generous: the second step is strict
 BEFORE_S = 2.5                 # «Гей, Скайнет»: what was said before the name
-AFTER_S, PAUSE_S, LONGEST_S = 0.7, 0.6, 7.0
+AFTER_S, PAUSE_S, LONGEST_S = 0.5, 0.35, 7.0
 QUIET = 0.0015
 
 
 LETTERS, VOICE_S, LONG_S = 8, 0.6, 4.0   # a recorded phrase: at least so many letters and so much voice, and not longer
-OWN_PAUSE_S = 0.35
+OWN_PAUSE_S, EARLY_S = 0.35, 0.1   # it is read already at the shorter pause, and counts if the person was silent till the longer one
 ALIKE = 0.72   # letters; less than for a written phrase, because the voice is checked too
 
 
@@ -68,6 +69,13 @@ class Phrase:
                 self.text, self.seconds, self.voice = text, seconds, voice
         except (OSError, ValueError, KeyError, TypeError):
             pass
+
+    @classmethod
+    def written(cls, text: str, voice: np.ndarray) -> Phrase:
+        """A phrase that was not recorded, for a person whose voice is known: the same quick way, nothing is saved."""
+        p = cls.__new__(cls)
+        p.text, p.seconds, p.voice = text, 0.075 * len("".join(bare(text))), voice
+        return p
 
     def keep(self, text: str, seconds: float, voice: np.ndarray) -> None:
         self.text, self.seconds, self.voice = text, seconds, voice
@@ -111,12 +119,12 @@ class Take:
             return
 
 
-async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, pause: float) -> AsyncIterator[tuple[np.ndarray, bool]]:
+async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, pause: float, early: float = 0.0) -> AsyncIterator[tuple[np.ndarray, bool | None]]:
     """What was said between two pauses, with a little of the silence before it. Of a long speech only the beginning
-    comes, at once, with False; the rest of it is skipped."""
+    comes, at once, with False; the rest of it is skipped. With `early` it comes also at so short a pause, with None."""
     from .local import Louder
 
-    louder, now, skip, quiet = Louder(), [], False, 0.0
+    louder, now, skip, quiet, told = Louder(), [], False, 0.0, False
     before: deque[np.ndarray] = deque(maxlen=6)
     while (pcm := await queue.get()) is not None:
         x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
@@ -131,6 +139,11 @@ async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, p
             now = now or list(before)
             now.append(x)
             size = sum(map(len, now)) / RATE
+            if voice:
+                told = False
+            elif early and not told and early <= quiet < pause and size < longest:
+                told = True
+                yield np.concatenate(now), None
             if quiet >= pause or size >= longest:
                 yield np.concatenate(now), quiet >= pause
                 skip, now = quiet < pause, []
@@ -155,7 +168,7 @@ def spotter(folder: Path) -> Any:
 class Wake:
     """Eats the sound of the microphone like a recognizer; woke(rest) is called when the phrase was said."""
 
-    def __init__(self, folder: Path, model: Any, mine: Any, phrase: Callable[[], str], woke: Callable[[str], None],
+    def __init__(self, folder: Path, model: Any, mine: Any, phrase: Callable[[], str], woke: Callable[..., None],
                  busy: Callable[[], bool] = lambda: False, over: threading.Event | None = None, own: Phrase | None = None) -> None:
         self.own = own if own and own.text else None  # the phrase recorded by the person
         self.folder, self.model, self.mine, self.phrase, self.woke = folder / "wake-word", model, mine, phrase, woke
@@ -205,13 +218,18 @@ class Wake:
                 continue
             if not await asyncio.to_thread(spot, x):
                 continue
-            sound = await self._rest(list(past))
+            parts = list(past)
+            sound = await self._rest(parts)
             stream = net.create_stream()
             past.clear()
             size = 0
             if sound is None:
                 return
-            await self._check(sound)
+            if not await self._check(sound):  # perhaps a slow «Скайнет… прокидайся»
+                if (sound := await self._rest(parts)) is None:
+                    return
+                if len(voiced(sound)) and float(np.abs(sound[-int(0.8 * RATE):]).max()) > 4 * QUIET:
+                    await self._check(sound)
             while self.queue.qsize() > 20:  # what was said during the check is old by now
                 self.queue.get_nowait()
 
@@ -220,17 +238,25 @@ class Wake:
         await self.model.get("uk")
         self.ready = True
         phrase = self.own
+        ready: tuple[int, str] | None = None  # what was read at the short pause
         # of a longer speech the beginning is enough to know whether the phrase is there
-        async for sound, whole in pieces(self.queue, self.model.voices(), phrase.seconds * 1.4 + 1.0, OWN_PAUSE_S):
+        async for sound, whole in pieces(self.queue, self.model.voices(), phrase.seconds * 1.4 + 1.0, OWN_PAUSE_S, EARLY_S):
             x = voiced(sound)
             if self.busy() or len(x) < phrase.seconds * RATE * 0.5:
                 continue
-            if not await asyncio.to_thread(self._by_the_same, x):
+            if whole is None or ready is None or len(sound) - ready[0] > (OWN_PAUSE_S - EARLY_S + 0.12) * RATE:
+                text = ""
+                if await asyncio.to_thread(self._by_the_same, x):
+                    await self.model.get("uk")
+                    text = await asyncio.to_thread(self.model.text, sound, "uk")
+                ready = (len(sound), text)
+            if whole is None:
                 continue
-            await self.model.get("uk")
-            text = await asyncio.to_thread(self.model.text, sound, "uk")
+            text, ready = ready[1], None
             rest = wakes(text, phrase.text, ALIKE)
             if rest is None:
+                if whole and self._command(text) and not self.busy():
+                    self.woke(plain(text), True)
                 continue
             if not whole:  # «…, відкрий ютуб»: to the end of the request
                 if (more := await self._rest([sound])) is None:
@@ -259,20 +285,34 @@ class Wake:
             quiet = 0.0 if float(np.sqrt(np.mean(x * x))) > max(QUIET, top * 0.12) else quiet + len(x) / RATE
         return np.concatenate(parts)
 
-    async def _check(self, sound: np.ndarray) -> None:
+    async def _check(self, sound: np.ndarray) -> bool:
+        """False when the name is there, but not yet the phrase."""
         t = time.monotonic()
         try:
             if self.mine.known:
                 await self.mine.get()
                 if not await asyncio.to_thread(self.mine.passes, sound):
                     log.info("wake: another voice")
-                    return
+                    return True
             await self.model.get("uk")
             text = await asyncio.to_thread(self.model.text, sound, "uk")
         except RuntimeError as e:
             log.warning("wake: %s", e)
-            return
+            return True
         rest = wakes(text, self.phrase())
         log.info("wake: %s in %.1f s", "yes" if rest is not None else "not the phrase", time.monotonic() - t)
-        if rest is not None and not self.busy():
+        if self.busy():
+            return True
+        if rest is not None:
             self.woke(rest)
+        elif self._command(text):
+            self.woke(plain(text), True)
+        else:
+            return False
+        return True
+
+    @staticmethod
+    def _command(text: str) -> bool:
+        """«Скайнет, згорни всі вікна»: the name and a plain command, done at once and without a talk."""
+        words = bare(text)
+        return len(words) > 1 and words[0] == "скайнет" and bool(plain(text))

@@ -2201,6 +2201,8 @@
 "Ви офлайн": "You are offline",
 "Розробники": "Developers",
 "Ранні оновлення": "Early updates",
+"Сповіщати про нові версії?": "Tell you about new versions?",
+"Напишу, щойно вийде оновлення, навіть коли Скайнет закритий": "I will write as soon as an update is out, even when Skynet is closed",
 "Нова версія приходить тобі першою, ще до всіх. У ній можуть бути помилки": "A new version reaches you first, before everyone else. It may have bugs",
 "Привіт! Скайнет оновився до {n}": "Hi! Skynet is now {n}",
 "Усе твоє лишилося на місці.": "Everything of yours is where you left it.",

@@ -50,7 +50,7 @@ on('host', async () => {
         if (kind === 'state') take(d);
         else if (kind === 'job') { ears.job = d.job; emit('ears-job'); }
         else if (kind === 'talk') emit('talk-key');
-        else if (kind === 'wake') emit('talk-wake', d.text);
+        else if (kind === 'wake') emit('talk-wake', d);
         else if (kind === 'record') {
           emit('ears-record', d.record);
           if (d.record.state === 'ready') say({ icon: 'sparkles', text: `Підсумок готовий: ${d.record.title}`, ms: 20000, actions: [{ label: 'Відкрити', run: () => emit('open-record', d.record.id) }] });

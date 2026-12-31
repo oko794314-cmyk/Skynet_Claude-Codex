@@ -34,6 +34,7 @@ from .tools.base import SENSITIVE_PREFIX
 LOCAL_ENV = "SKYNET_UI_LOCAL_PROVIDERS"
 QWEN = "qwen"  # the local Qwen4-35B (llama.cpp) of the new core, also through the laptop's token tunnel  # keyless providers the person switched on in the window (ollama, lmstudio)
 
+NO_MODEL = "none"  # the window has no model yet: plain commands still work
 AUTO_MODEL = "auto/free"  # «Авто»: the free tiers of the person's own keys as one model (skynet/auto.py)
 AUTO = ("gemini", "groq", "openrouter")
 
@@ -420,10 +421,12 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
                 given = await free.settings()
             except AccountError as exc:
                 raise HTTPException(400, {"message": exc.message}) from None
+        if body.model == NO_MODEL and without_model(user)[0] is None:
+            raise HTTPException(400, {"message": "Не підключено жодної моделі. Додай ключ у Налаштуваннях → Моделі"})
         run = Run(id=f"run{next(ids)}", model=body.model, title=" ".join(user.content.split()))
         runs[run.id] = run
         persona = "\n".join(m.content for m in body.messages if m.role == "system" and m.content.strip())
-        engine, overrides = new_core(body.model) if run_state.get("new_core", True) else (None, {})
+        engine, overrides = without_model(user) if body.model == NO_MODEL else new_core(body.model) if run_state.get("new_core", True) else (None, {})
         if engine is not None:
             run.engine = "full"
             overrides.update(given, persona=persona[:2000])
@@ -660,6 +663,18 @@ async def ask_in_window(run: Run, description: str) -> bool:
 
 
 # ---------------- the new core (skynet package) ----------------
+
+def without_model(m: MessageIn) -> tuple[Any, dict[str, Any]]:
+    """The engine for a request that needs no model at all («згорни всі вікна», «звук на 30»), else (None, {})."""
+    from . import full_engine
+
+    engine = full_engine.get() if full_engine.enabled() and not m.images else None
+    if engine is None:
+        return None, {}
+    from skynet import clock, protocols
+
+    return (engine, {}) if protocols.quick(m.content) or protocols.match(m.content) or clock.answer(m.content) else (None, {})
+
 
 def new_core(model: str) -> tuple[Any, dict[str, Any]]:
     """(engine, settings) when the new core answers this model, else (None, {})."""

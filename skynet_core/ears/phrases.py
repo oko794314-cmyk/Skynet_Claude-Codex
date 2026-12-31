@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from difflib import SequenceMatcher
+
+log = logging.getLogger(__name__)
 
 LATIN = str.maketrans("abcdefghiklmnoprstuvwyzj", "абцдефгхіклмнопрстувуизй")
 YES = {"дозволяю", "підтверджую", "погоджуюсь", "погоджуюся", "дозволено", "підтверджено", "роби", "згоден", "згодна"}
@@ -43,3 +46,31 @@ def verdict(said: str) -> str:
     if words[0] in NO or any(w in NO for w in words) and all(w in NO | YES | AROUND for w in words):
         return "no"
     return "yes" if any(w in YES for w in words) and all(w in YES | AROUND for w in words) else ""
+
+
+# Said often and heard badly («Зробити хіше», «Відкрой ютуб»). What each of them means is known to skynet.protocols.quick.
+OFTEN = ("згорни всі вікна", "згорни все", "розгорни вікна", "зроби тихіше", "зроби гучніше", "тихіше", "гучніше", "вимкни звук", "пауза",
+         "постав на паузу", "наступний трек", "попередній трек", "продовж музику", "вимкни музику", "зроби скріншот", "відкрий ютуб",
+         "відкрий телеграм", "відкрий діскорд", "відкрий браузер", "відкрий калькулятор")
+
+
+def plain(text: str) -> str:
+    """The command when this is a plain one that needs no thinking, '' otherwise. A badly heard one comes back mended."""
+    from skynet.protocols import quick
+
+    words = bare(text)
+    if not words or len(words) > 12:
+        return ""
+    if words[0] == "скайнет":  # the name before it changes nothing
+        text = re.sub(r"^\W*\w+(?:\s*net\b)?\W*", "", text, count=1, flags=re.IGNORECASE)
+        words = words[1:]
+    try:
+        if quick(text):
+            return text
+        heard = "".join(words)
+        near = sorted(((SequenceMatcher(None, heard, "".join(bare(x)), autojunk=False).ratio(), x) for x in OFTEN), reverse=True)
+        if len(heard) >= 7 and near[0][0] >= 0.85 and near[0][0] - near[1][0] >= 0.06 and quick(near[0][1]):
+            return near[0][1][:1].upper() + near[0][1][1:]
+    except Exception as e:  # noqa: BLE001 - then it is an ordinary request
+        log.warning("plain command: %s: %s", type(e).__name__, e)
+    return ""

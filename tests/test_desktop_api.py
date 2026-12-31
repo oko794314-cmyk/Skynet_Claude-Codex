@@ -107,3 +107,21 @@ def test_models_offer_only_qwen_when_connected(cfg, tmp_path, monkeypatch):
         assert [m["id"] for m in client.get("/models", headers=h).json()] == ["local/qwen4-35b", "sky/1.0"]
         monkeypatch.setenv("SKYNET_UI_QWEN_ONLY", "0")
         assert len(client.get("/models", headers=h).json()) > 1
+
+
+def test_plain_commands_work_without_any_model(cfg, monkeypatch):
+    from skynet.tools import base
+
+    async def fake(t, args, ctx):
+        return f"зроблено {t.name}"
+
+    monkeypatch.setattr(base, "run", fake)
+    monkeypatch.setenv("SKYNET_ENGINE", "full")
+    with TestClient(create_app(cfg, llm=ScriptedLLM([]), token="")) as client:
+        say = lambda text: client.post("/runs", json={"model": "none", "messages": [{"role": "user", "content": text}]})  # noqa: E731
+        r = say("ну згорни мені всі вікна")
+        assert r.status_code == 202
+        got = sse(client.get(f"/runs/{r.json()['id']}/events").text)
+        assert ("run.status", {"status": "completed"}) in got and any(k == "message.completed" and "window" in d["text"] for k, d in got)
+        r = say("напиши вірш про сніг")
+        assert r.status_code == 400 and "жодної моделі" in r.json()["detail"]["message"]

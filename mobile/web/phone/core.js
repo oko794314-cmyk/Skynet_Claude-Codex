@@ -129,3 +129,9 @@ globalThis.skynetPhone = {
     emit('phone');
   },
 };
+
+/* The keyboard makes the page lower. Android's WebView does not bring the field the person writes in back into sight, so do it here, on every tab and in every window. */
+addEventListener('resize', () => requestAnimationFrame(() => {
+  const el = document.activeElement; if (!el?.matches('input,textarea,[contenteditable]')) return;
+  const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 12) el.scrollIntoView({ block: 'center' });
+}));
