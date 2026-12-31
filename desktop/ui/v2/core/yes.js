@@ -9,7 +9,7 @@ const WAIT = 40000;
 let end = null, about = '';
 
 /** Whether this question can be answered aloud. */
-export const canSay = (a) => !!(a && host.real && !host.phone && ears.me && ears.set.voice_yes && !a.always_confirm && !['pay', 'call', 'message', 'hand'].includes(a.tool));
+export const canSay = (a) => !!(a && host.real && !host.phone && ears.me && ears.set.voice_yes && a.always_confirm === false && !['pay', 'call', 'message', 'hand'].includes(a.tool));
 
 on('question', (q) => {
   const id = q && canSay(q) ? `${q.run} ${q.id}` : '';
