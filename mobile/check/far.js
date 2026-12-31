@@ -75,7 +75,26 @@ await page.evaluate(()=>document.querySelector('.hey')?.remove());await look();a
 ok('a strange file is not taken',await page.evaluate(async()=>{const {read}=await import('/phone/update.js');return read('{"version":"1.0.1","apk":{"urls":["x"],"sha256":"no"}}')===null&&read('<html>')===null&&read('{"version":"1.0.1","exe":{}}')===null}));
 phone.version='1.0.1';await page.reload();ok('greets after the update',await until(()=>text('.up-hi').then(t=>/1\.0\.1/.test(t)&&/Швидший вхід/.test(t))));await wait(900);await shot('e-hello');
 await page.click('.up-hi .btn');await page.reload();await wait(2500);ok('greets once',!await page.$('.up-hi'));ok('up to date: no button',!await page.$('.up'));
-await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');phone.got=null;phone.beta=JSON.stringify({version:'1.0.9',apk:{urls:['https://github.com/oko794314-cmyk/skynet-releases/releases/download/v1.0.9/Skynet.apk'],size:9e6,sha256:'b'.repeat(64)}});ok('early updates are off at first',!phone.early&&!phone.got);await page.click('label.sw:has([data-early])');ok('switched on, the early version comes',await until(async()=>phone.early===true&&/v1\.0\.9/.test(phone.got?.urls[0])));await page.click('label.sw:has([data-early])');ok('switched off, it is not offered',await until(async()=>phone.early===false&&!await page.$('.set[data-upd] [data-up=go]')));
+await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');{ // while an update downloads only the number changes
+  let next, go; phone.slow = async (part) => { next = part; await new Promise((y) => { go = y; }); };
+  const was = phone.release;
+  phone.release = JSON.stringify({ version: '1.0.8', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
+  await tab('home'); await look();
+  const up = () => text('header .up');
+  ok('the circle shows how much is here', await until(() => up().then((t) => /50%/.test(t))));
+  await wait(700);
+  await page.evaluate(() => { const b = document.querySelector('header .up'); b.mine = 1; b.starts = 0; b.addEventListener('animationstart', () => { b.starts += 1; }); });
+  const same = () => page.evaluate(() => { const b = document.querySelector('header .up'); return b.mine === 1 && b.starts === 0; });
+  await page.click('header .up'); await until(() => page.$('.up-sheet .up-bar'));
+  await page.evaluate(() => { document.querySelector('.up-bar').mine = 1; });
+  await next(0.61); await next(0.62);
+  ok('only the number changes', await until(() => up().then((t) => /62%/.test(t))) && await same() && /62%/.test(await text('.up-sheet .up-bar')) && await page.evaluate(() => document.querySelector('.up-bar').mine === 1));
+  await wait(500); await shot('e-coming');
+  go(); ok('the circle stays when all is here', await until(() => page.$('header .up svg')) && await same());
+  phone.slow = null; phone.release = was; await page.keyboard.press('Escape');
+  await look(); await tab('settings'); await page.click('.stile[data-page=data]'); await wait(900);
+}
+phone.got=null;phone.beta=JSON.stringify({version:'1.0.9',apk:{urls:['https://github.com/oko794314-cmyk/skynet-releases/releases/download/v1.0.9/Skynet.apk'],size:9e6,sha256:'b'.repeat(64)}});ok('early updates are off at first',!phone.early&&!phone.got);await page.click('label.sw:has([data-early])');ok('switched on, the early version comes',await until(async()=>phone.early===true&&/v1\.0\.9/.test(phone.got?.urls[0])));await page.click('label.sw:has([data-early])');ok('switched off, it is not offered',await until(async()=>phone.early===false&&!await page.$('.set[data-upd] [data-up=go]')));
 ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await import('/phone/update.js');return newer('v1.0.1','1.0.0')&&newer('v1.10.0','1.9.9')&&!newer('v1.0.0','1.0.0')&&nice('v1.0.0')==='1.0'}));
 // the other language
 await page.reload();await wait(1500);await tab('settings');await wait(400);await page.click('.stile[data-page=look]');await wait(500);await page.click('[data-lang=en]');await wait(2500);

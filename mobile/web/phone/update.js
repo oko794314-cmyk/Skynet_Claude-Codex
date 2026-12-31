@@ -44,7 +44,7 @@ const download = () => (coming ||= (async () => {
   const next = update.next;
   update.part = 0; emit('update');
   try {
-    update.allowed = await native('update.get', { version: next.version, urls: next.urls, sum: next.sum, size: next.size }, (p) => { update.part = p; emit('update'); }) !== false;
+    update.allowed = await native('update.get', { version: next.version, urls: next.urls, sum: next.sum, size: next.size }, (p) => { const was = percent(); update.part = p; if (percent() !== was) emit('update'); }) !== false;
     update.ready = update.next?.sum === next.sum;
     await keep({ version: next.version, notes: next.notes });
     if (kept().told !== next.version && !pressed) {
@@ -64,7 +64,7 @@ export async function install() {
 
 const list = (notes) => { const what = lines(notes); return what.length ? `<ul class="up-new">${what.map((l) => `<li>${icon('check', 18, 2.4)}<span>${esc(l)}</span></li>`).join('')}</ul>` : ''; };
 const percent = () => Math.round(update.part * 100);
-const main = () => (update.part === null ? btn('Оновити', 'download', 'data-up="install"', true) : `<button type="button" class="btn main up-bar" style="--p-done:${percent()}%" data-up="install"><span>Завантажую, ${percent()}%</span></button>`);
+const main = () => (update.part === null ? btn('Оновити', 'download', 'data-up="install"', true) : `<button type="button" class="btn main up-bar" style="--p-done:${percent()}%" data-up="install"><span data-pc>Завантажую, ${percent()}%</span></button>`);
 
 /** What is new and what to press: here first, then in Android's window. */
 export function offer() {
@@ -89,6 +89,17 @@ async function greet() {
   });
 }
 
+/** While it downloads only the number changes: a button made anew each percent would play its entrance again and blink. */
+function redraw(b) {
+  const how = b.dataset.upd, t = document.createElement('template');
+  t.innerHTML = how === 'main' ? `<div data-upd="main">${main()}</div>` : how === 'badge' ? badge() : line();
+  const now = t.content.firstElementChild, [old, fresh] = [b, now].map((x) => $('[data-pc]', x));
+  if (now.tagName !== b.tagName) return b.replaceWith(now);
+  if (old && fresh) { old.textContent = fresh.textContent; old.closest('.up-bar')?.style.setProperty('--p-done', `${percent()}%`); return; }
+  for (const a of now.attributes) if (b.getAttribute(a.name) !== a.value) b.setAttribute(a.name, a.value);
+  b.replaceChildren(...now.childNodes);
+}
+
 /** Looks for a new version when the app is opened, not more often than four times a day. */
 export function watchUpdates() {
   const look = () => { if (!document.hidden && Date.now() - update.at > OFTEN) { update.at = Date.now(); check().catch(() => { update.at = Date.now() - OFTEN + SOON; }); } };
@@ -104,10 +115,10 @@ export function watchUpdates() {
     if (!('early' in e.target.dataset)) return;
     try { await native('update.early', { on: e.target.checked }); await check(); } catch (x) { toast(x.message); }
   });
-  on('update', () => $$('[data-upd]').forEach((b) => { const how = b.dataset.upd; if (how === 'main') b.innerHTML = main(); else b.outerHTML = how === 'badge' ? badge() : line(); }));
+  on('update', () => $$('[data-upd]').forEach(redraw));
 }
-export const badge = () => (update.next ? `<button type="button" class="round up" data-upd="badge" data-up="go" aria-label="Оновити до ${esc(nice(update.next.version))}">${update.part === null ? icon('download', 20) : `<small>${percent()}%</small>`}</button>` : '<span data-upd="badge" hidden></span>');
-export const line = () => `<div class="set" data-upd="line" data-words="версія оновлення"><span><b>Версія ${esc(nice(update.version))}</b><small>${update.part !== null ? `Завантажую, ${percent()}%` : update.next ? `Є нова: ${esc(nice(update.next.version))}` : 'Нові версії приходять самі'}</small></span>${update.next ? btn('Оновити', 'download', 'data-up="go"', true) : btn('Перевірити', 'rotate-ccw', 'data-up="look"')}</div>`;
+export const badge = () => (update.next ? `<button type="button" class="round up" data-upd="badge" data-up="go" aria-label="Оновити до ${esc(nice(update.next.version))}">${update.part === null ? icon('download', 20) : `<small data-pc>${percent()}%</small>`}</button>` : '<span data-upd="badge" hidden></span>');
+export const line = () => `<div class="set" data-upd="line" data-words="версія оновлення"><span><b>Версія ${esc(nice(update.version))}</b><small${update.part !== null ? ' data-pc' : ''}>${update.part !== null ? `Завантажую, ${percent()}%` : update.next ? `Є нова: ${esc(nice(update.next.version))}` : 'Нові версії приходять самі'}</small></span>${update.next ? btn('Оновити', 'download', 'data-up="go"', true) : btn('Перевірити', 'rotate-ccw', 'data-up="look"')}</div>`;
 export async function about() {
   await myVersion();
   const early = await native('update.early');
