@@ -6,6 +6,7 @@
   const { cut, CELL } = base;
   const SMALL = 24;            // до такого розміру це сніжка: її кидають
   const BIG = 80, BASE = 30;   // найбільша куля; з якої пет уже бачить майбутнього сніговика
+  const PACKED = 14;           // більша вже злежалась: від звичайного кидка чи падіння не розсипається
   const MANY = 14;             // більше куль одночасно не лежить
   const GRIP = 22;             // смужка снігу внизу, з якої можна ліпити
   const NEST = .8;             // наскільки кулі в сніговику втоплені одна в одну
@@ -29,7 +30,7 @@
     /** Закрита вікном програми: не малюється й не береться. */
     hidden(b) { return !b.ammo && this.hold?.b !== b && !b.way && this.man(b).some((o) => this.snow.under(o.x, o.y)); }
     ball(x, y, r, more) {
-      const b = { id: ++this.ids, x, y, r, vx: 0, vy: 0, rot: this.rnd() * 6, on: null, top: null, way: "", dress: 0, born: this.t, show: 0, ...more };
+      const b = { id: ++this.ids, x, y, r, vx: 0, vy: 0, rot: this.rnd() * 6, on: null, top: null, way: "", dress: 0, crack: 0, born: this.t, show: 0, ...more };
       if (this.balls.length >= MANY) { const old = this.balls.find((o) => o.r < BASE && !o.on && !o.top && !o.way && this.hold?.b !== o) || this.balls.find((o) => !o.way && this.hold?.b !== o); if (old) this.drop(old); }
       this.balls.push(b); return b;
     }
@@ -40,6 +41,17 @@
       const n = Math.min(60, 8 + b.r * .8);
       for (let i = 0; i < n; i++) { const a = this.rnd() * 6.28, k = Math.sqrt(this.rnd()) * b.r; this.snow.toss(b.x + Math.cos(a) * k, b.y + Math.sin(a) * k, vx * .25 + Math.cos(a) * (60 + this.rnd() * 160), vy * .1 + Math.sin(a) * 120 - 70, 1.4 + this.rnd() * (1.5 + b.r * .05)); }
       this.drop(b);
+    }
+
+    /** Удар: сильний лишає тріщину, а коли їх забагато, куля розсипається. Повертає, чи вціліла. */
+    hurt(b, much, vx = 0, vy = 0) {
+      b.crack += much; if (b.crack >= 1) { this.burst(b, vx, vy); return false; }
+      this.fresh++; for (let i = 0; i < b.r / 3; i++) this.snow.toss(b.x + (this.rnd() - .5) * b.r * 1.6, b.y + (this.rnd() - .5) * b.r, (this.rnd() - .5) * 240, -70 - this.rnd() * 130, 1.3 + this.rnd() * 2.2);
+      return true;
+    }
+    /** Куля, на яку ця може стати: вільна зверху, не надто мала, вежа ще не з трьох. */
+    seat(b, near = 1) {
+      return this.balls.find((o) => o !== b && !o.top && !o.way && !o.ammo && this.hold?.b !== o && b.r > 8 && o.r > PACKED && b.r <= o.r * 1.25 && this.man(o).length < 3 && !this.hidden(o) && Math.abs(b.x - o.x) < o.r * near && b.y < o.y) || null;
     }
 
     /* ---------- рука ---------- */
@@ -84,6 +96,7 @@
     /** Котиться по снігу й росте. */
     roll(b, dx) {
       b.rot += dx / b.r; const way = Math.min(Math.abs(dx), 160); if (way < .3) return;
+      b.crack = Math.max(0, b.crack - way / 500); // свіжий сніг заліплює тріщини
       const had = this.scoop(b.x, b.r * .5, .22);
       if (b.r < BIG) b.r = Math.min(BIG, b.r + way * 1.2 / b.r * clamp(had / 9, .4, 1)); // сніг під нею рідшає, але зовсім рости вона не перестає
       b.y = Math.min(b.y, this.floor(b.x) - b.r * .92);
@@ -91,7 +104,9 @@
     let() {
       const h = this.hold; if (!h) return; this.hold = null; const b = h.b, v = Math.hypot(h.vx, h.vy);
       const top = b.r <= SMALL ? 2100 : 700, k = v > top ? top / v : 1; b.vx = h.vx * k; b.vy = h.vy * k;
-      if (b.r <= SMALL && v > 480) b.way = "fly"; else { b.way = "fall"; if (b.r > SMALL) { b.vx *= .5; b.vy = Math.max(-300, b.vy * .5); } else { b.vx *= .4; b.vy *= .4; } }
+      const o = this.seat(b, 1.15);
+      if (o && b.y > o.y - (o.r + b.r) * 1.7) { b.way = "fall"; b.vx = b.vy = 0; } // відпустили над кулею: стає на неї, хоч би як швидко вела рука
+      else if (b.r <= SMALL && v > (b.r <= PACKED ? 750 : 1300)) b.way = "fly"; else { b.way = "fall"; if (b.r > SMALL) { b.vx *= .5; b.vy = Math.max(-300, b.vy * .5); } else { b.vx *= .4; b.vy *= .4; } }
       this.quiet = 0;
     }
 
@@ -127,16 +142,18 @@
       }
       if (b.on) { const o = b.on; b.x += (o.x - b.x) * Math.min(1, dt * 14); b.y += (o.y - (o.r + b.r) * NEST - b.y) * Math.min(1, dt * 14); return; }
       if (b.way === "fly" || b.way === "fall") {
-        const y0 = b.y; b.vy += (b.way === "fly" ? 1000 : 1700) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * dt / b.r;
+        b.vy += (b.way === "fly" ? 1000 : 1700) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * dt / b.r;
         const p = this.pet;
         if (p && b.way === "fly" && Math.hypot(b.x - p.x, b.y - (p.y - 5.6 * p.u)) < 4.4 * p.u + b.r) { this.send({ type: "hit", power: Math.hypot(b.vx, b.vy) }); return this.burst(b, b.vx, b.vy); }
-        if (b.vy > 0) for (const o of this.balls) if (o !== b && !o.top && !o.way && this.hold?.b !== o && b.r > 11 && b.r <= o.r * 1.12 && this.man(o).length < 3 && !this.hidden(o) && Math.abs(b.x - o.x) < o.r * .8 && b.y + b.r * .8 >= o.y - o.r * .8 && y0 < o.y) { b.way = ""; return this.put(b, o); }
+        if (b.vy > 0 && b.way === "fall") { const o = this.seat(b, 1.15); if (o && b.y + b.r * .8 >= o.y - o.r * .8) { b.way = ""; return this.put(b, o); } }
+        if (b.way === "fly") for (const o of this.balls) if (o !== b && !o.way && !o.ammo && !this.hidden(o) && Math.hypot(b.x - o.x, b.y - o.y) < o.r + b.r * .6) { this.burst(b, b.vx, b.vy); this.hurt(o, .34); return; } // три влучання розбивають і сніговика
         const low = this.floor(b.x) - b.r * .92;
         if (b.x < -60 || b.x > W + 60) return this.drop(b);
         if (b.way === "fall") { if (b.x < b.r) { b.x = b.r; b.vx *= -.3; } if (b.x > W - b.r) { b.x = W - b.r; b.vx *= -.3; } }
         if (b.y >= low) {
-          if (b.way === "fly" || b.vy > 1500 && b.r <= SMALL) return this.burst(b, b.vx, b.vy);
-          b.y = low; if (b.vy > 240) { b.vy *= -.16; for (let i = 0; i < b.r / 3; i++) this.snow.toss(b.x + (this.rnd() - .5) * b.r * 1.6, low + b.r * .7, (this.rnd() - .5) * 190, -60 - this.rnd() * 110, 1.2 + this.rnd() * 2); }
+          if (b.way === "fly" && b.r <= PACKED) return this.burst(b, b.vx, b.vy);
+          b.y = low; const hit = b.way === "fly" ? .5 : b.vy > 1250 ? .25 + (b.vy - 1250) / 1600 : 0; // падіння з пів екрана куля витримує цілою
+          if (hit && !this.hurt(b, hit, b.vx, b.vy)) return; b.way = "fall"; if (b.vy > 240) { b.vy *= -.16; for (let i = 0; i < b.r / 3; i++) this.snow.toss(b.x + (this.rnd() - .5) * b.r * 1.6, low + b.r * .7, (this.rnd() - .5) * 190, -60 - this.rnd() * 110, 1.2 + this.rnd() * 2); }
           else { b.vy = 0; b.way = ""; this.fresh++; }
         }
         return;
@@ -144,7 +161,7 @@
       b.vx *= Math.exp(-dt * 3.4); if (Math.abs(b.vx) > 4) { b.x = clamp(b.x + b.vx * dt, b.r * .6, W - b.r * .6); b.rot += b.vx * dt / b.r; }
       b.y = this.floor(b.x) - b.r * .92;
       for (const o of this.balls) if (o !== b && !o.on && !o.way && !o.ammo && !b.ammo && this.hold?.b !== o) { const gap = Math.abs(o.x - b.x), need = (o.r + b.r) * .97; if (gap < need && b.r <= o.r) b.x += Math.sign(b.x - o.x || 1) * Math.min(need - gap, 160 * dt); }
-      if (b.r <= SMALL && !b.top && this.t - b.born > 120) this.burst(b); // забуті сніжки тануть
+      if (b.r <= SMALL && !b.top && this.t - b.born > (b.r <= PACKED ? 180 : 900)) this.burst(b); // забуті сніжки тануть
     }
     put(b, o) { b.on = o; o.top = b; b.vx = b.vy = 0; b.ammo = 0; this.fresh++; for (let i = 0; i < 8; i++) this.snow.toss(b.x + (this.rnd() - .5) * b.r * 1.6, b.y + b.r * .8, (this.rnd() - .5) * 150, -40 - this.rnd() * 70, 1.2 + this.rnd() * 1.6); }
     spark(x, y) { this.sparks.push({ x, y, vx: (this.rnd() - .5) * 40, vy: -20 - this.rnd() * 40, t: 0, life: .5 + this.rnd() * .5, r: 2 + this.rnd() * 3 }); }
@@ -183,7 +200,7 @@
         this.shots.push({ x: m.x, y: m.y, tx: clamp(tx, 70, W - 70), ty: clamp(ty, 70, H - 90), t: 0, d: .62, r: 46 + this.rnd() * 26 });
       }
       else if (m.type === "ammo") { // «Сніжки» з меню пета: кілька готових сніжок поруч, навіть коли вікно розгорнуте
-        for (let i = 0; i < 4; i++) { const x = clamp(m.x + (m.x > this.snow.W / 2 ? -1 : 1) * (150 + i * 52), 30, this.snow.W - 30); this.ball(x, this.floor(x) - 60, 17, { ammo: 40, way: "fall", mine: true }); }
+        for (let i = 0; i < 4; i++) { const x = clamp(m.x + (m.x > this.snow.W / 2 ? -1 : 1) * (150 + i * 52), 30, this.snow.W - 30); this.ball(x, this.floor(x) - 60, 17, { ammo: 90, way: "fall", mine: true }); }
       }
       else if (m.type === "roll" && j?.root) { const b = j.b && this.balls.includes(j.b) ? j.b : this.ball(m.from, 0, 12); j.b = b; b.way = "roll"; b.path = { from: j.b === b && b.r > 12 ? b.x : m.from, to: j.root.x + j.side * (j.root.r + j.r + 4), t: 0, d: m.ms / 1000, r0: b.r, r1: j.r }; b.x = b.path.from; }
       else if (m.type === "lift" && j?.b && this.balls.includes(j.b) && this.balls.includes(j.top)) { const b = j.b; b.way = "lift"; b.path = { x: b.x, y: b.y, on: j.top, t: 0, d: 1.25 }; }
@@ -214,6 +231,9 @@
     g.globalAlpha = alpha; g.drawImage(orb(), b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
     if (b.r < 9) return; const c = Math.cos(b.rot), s = Math.sin(b.rot); // вм'ятинки крутяться разом із кулею
     for (const [x, y, r] of DENTS) { const X = b.x + (x * c - y * s) * b.r, Y = b.y + (x * s + y * c) * b.r; g.fillStyle = "rgba(150,178,216,.2)"; g.beginPath(); g.ellipse(X, Y, r * b.r, r * b.r * .72, b.rot, 0, 6.29); g.fill(); g.fillStyle = "rgba(255,255,255,.45)"; g.beginPath(); g.ellipse(X + r * b.r * .16, Y + r * b.r * .2, r * b.r * .8, r * b.r * .52, b.rot, 0, 6.29); g.fill(); }
+    if (!(b.crack > .05)) return; // тріщини: видно, що ще удар-другий, і розсиплеться
+    g.lineCap = g.lineJoin = "round"; g.strokeStyle = "rgba(86,114,160,.75)"; g.lineWidth = Math.max(1.2, b.r * .035); g.beginPath();
+    for (let i = 0; i < Math.min(5, Math.ceil(b.crack * 5)); i++) { const a = b.rot + i * 2.4, at = (k, off) => [b.x + Math.cos(a + off) * b.r * k, b.y + Math.sin(a + off) * b.r * k]; g.moveTo(...at(.94, 0)); g.lineTo(...at(.7, .16)); g.lineTo(...at(.5, -.1)); g.lineTo(...at(.28, .14)); } g.stroke();
   }
   const dot = (g, x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 6.29); g.fill(); };
   function dress(g, [, mid, head], k, alpha, look, t) {
