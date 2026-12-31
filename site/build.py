@@ -56,7 +56,7 @@ page_uk = (DIST / "index.html").read_text(encoding="utf-8")
 assert "<!--news-->" in page_uk, "у index.html немає місця для новин"
 (DIST / "index.html").write_text(page_uk.replace("<!--news-->", "".join(cards)), encoding="utf-8")
 # the public page: no internal notes, the demo speaks under a made-up name
-URL = "https://oko794314-cmyk.github.io/skynet-releases/"
+URL = "https://skynet-releases.vercel.app/"
 html = (DIST / "index.html").read_text(encoding="utf-8")
 html = re.sub(r'<meta name="claude:search"[^>]*>\n', "", html)
 (DIST / "index.html").write_text(html, encoding="utf-8")
