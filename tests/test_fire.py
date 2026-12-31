@@ -327,6 +327,28 @@ def test_recovery_code_password_and_wrong_number() -> None:
 
 
 @emulator
+def test_a_scanned_code_waits_for_the_answer() -> None:
+    """The person scans the QR and closes it, or a new code comes in its place: the question with the numbers must still appear."""
+    async def go() -> None:
+        pc, _, _ = await newcomer()
+        phone, tablet = Pc("Телефон"), Pc("Планшет")
+        held = await phone.go("POST", "claim", {"code": (await pc.go("POST", "invite", {}))["code"]})
+        await pc.go("DELETE", "invite")
+        ask = await asked(pc)
+        assert ask["why"] == "invite" and ask["device"] == "Телефон" and held["number"] in ask["choices"]
+        second = await tablet.go("POST", "claim", {"code": (await pc.go("POST", "invite", {}))["code"]})
+        fresh = await pc.go("POST", "invite", {})
+        await pc.go("POST", f"defense/{ask['id']}", {"ok": True, "number": held["number"]})
+        assert (await phone.go("POST", "wait", held))["status"] == "approved"
+        ask = await asked(pc)
+        assert ask["device"] == "Планшет"
+        await pc.go("POST", f"defense/{ask['id']}", {"ok": False, "number": 0})
+        assert (await tablet.go("POST", "wait", second))["status"] == "denied"
+        assert (await tablet.go("POST", "claim", {"code": fresh["code"]}))["number"]
+    run(go())
+
+
+@emulator
 def test_invite_by_qr() -> None:
     async def go() -> None:
         pc, _, _ = await newcomer()

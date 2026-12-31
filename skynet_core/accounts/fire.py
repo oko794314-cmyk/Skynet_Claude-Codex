@@ -131,6 +131,7 @@ class Fire:
         self.people: dict[str, dict[str, Any]] = {}  # Google tickets
         self.choices: dict[str, list[int]] = {}
         self.invited: dict[str, Any] | None = None
+        self.knocks: list[dict[str, Any]] = []  # older codes that a new device has shown and that still wait for an answer
         self.live: dict[str, Any] | None = None
         self.live_at = self.asked_at = self.seen_at = 0.0
         self.listener: asyncio.Task[None] | None = None
@@ -751,6 +752,7 @@ class Fire:
         if self.listener:
             self.listener.cancel()
         self.listener, self.live, self.live_at, self.streaming, self.invited, self.seen_at = None, None, 0.0, False, None, 0.0
+        self.knocks = []
 
     async def _listen(self) -> None:
         """Changes come by themselves over one open connection, so questions from the window cost nothing."""
@@ -840,8 +842,10 @@ class Fire:
         if self.invited and not self.invited["answered"]:
             if self.invited["claim"] is None and self.now() < self.invited["until"]:
                 self.invited["claim"] = await self.db("GET", f"invites/{self.invited['name']}/claim", self.state)
-            if self.invited["claim"]:
-                found.append(("invite", self.invited["claim"], self.invited["name"][:16]))
+        self.knocks = [k for k in self.knocks if not k["answered"] and k["claim"]["at"] / 1000 + LOGIN_TTL > self.now()]
+        for one in [*self.knocks, *([self.invited] if self.invited and not self.invited["answered"] else [])]:
+            if one["claim"]:
+                found.append(("invite", one["claim"], one["name"][:16]))
         for why, ask, lid in found:
             try:
                 got = box_open(self._secret()["box"], ask["box"])
@@ -898,9 +902,9 @@ class Fire:
         else:
             if put:
                 await self.mine("PATCH", "", put)
-            assert self.invited is not None
-            await self.db("PUT", f"invites/{self.invited['name']}/answer", self.state, answer)
-            self.invited["answered"] = True
+            one = next(i for i in [*self.knocks, self.invited] if i and i["name"][:16] == ask["id"])
+            await self.db("PUT", f"invites/{one['name']}/answer", self.state, answer)
+            one["answered"] = True
 
     async def decide(self, lid: str, ok: bool, number: Any) -> dict[str, Any]:
         await self.look()
@@ -923,8 +927,7 @@ class Fire:
         rows = table(await self.mine("GET", "devices"))
         if len(rows) >= seats(await self.mine("GET", "info"), self.now()):
             raise self._full(self.keys, rows)
-        if self.invited:
-            await self._burn_invite()
+        await self._burn_invite()
         code, public = random_code(8), await self._public()
         name = invite_name(code)
         await self.db("PUT", f"invites/{name}", self.state, {"p": self.state["acc"], "pub": public, "until": round((self.now() + INVITE_TTL) * 1000)})
@@ -941,16 +944,21 @@ class Fire:
         return b64(_point(serialization.load_der_private_key(unb64(self._secret()["box"]), None).public_key()))  # type: ignore[arg-type]
 
     async def _burn_invite(self) -> None:
-        if self.invited:
-            try:
-                await self.db("DELETE", f"invites/{self.invited['name']}", self.state)
-            except Denied:
-                pass
-        self.invited = None
+        """The code works no more. A device that has shown it already keeps waiting: closing the QR must not take the question away."""
+        one, self.invited = self.invited, None
+        if not one or one["answered"]:  # an answer is still on its way to the new device, which clears it itself
+            return
+        one["claim"] = one["claim"] or await self.db("GET", f"invites/{one['name']}/claim", self.state)
+        if one["claim"]:
+            self.knocks.append(one)
+            return
+        try:
+            await self.db("DELETE", f"invites/{one['name']}", self.state)
+        except Denied:
+            pass
 
     async def cancel_invite(self) -> dict[str, Any]:
-        if self.invited and not self.invited["answered"]:  # an answer is still on its way to the new device, which clears it itself
-            await self._burn_invite()
+        await self._burn_invite()
         return {"ok": True}
 
     async def claim(self, code: str, device: Any) -> dict[str, Any]:

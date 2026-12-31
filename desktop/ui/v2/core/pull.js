@@ -4,6 +4,22 @@ import { $, $$, icon, calm } from './lib.js';
 export const pullHtml = (choices) => `<div class="pull"><div class="pull-to">${choices.map((n) => `<button type="button" data-n="${n}" aria-label="Впустити, число ${n}">${n}</button>`).join('')}</div>
   <div class="pull-from"><i></i><span class="pull-puck">${icon('shield', 27, 2)}</span></div><p class="muted">Потягни щит на число з його екрана</p></div>`;
 
+/** First «is it you», then the number, as with Google. `yes` runs after the first answer (a finger on the phone may stop it); done(number) and no() end the question.
+    Returns what sends the shield back. */
+export function itsYou(root, choices, { yes = async () => true, no, done }) {
+  root.innerHTML = `<div class="its"><button type="button" class="btn main" data-yes>${icon('check', 19)}Так, це я</button><button type="button" class="btn" data-no>Ні, це не я</button></div>`;
+  let back = () => {};
+  root.onclick = async (e) => {
+    if (e.target.closest('[data-no]')) return no();
+    const y = e.target.closest('[data-yes]'); if (!y || y.disabled) return;
+    y.disabled = true;
+    if (!await yes()) { y.disabled = false; return; }
+    root.innerHTML = `${pullHtml(choices)}<button type="button" class="its-no" data-no>Це не я</button>`;
+    back = pull(root, done);
+  };
+  return () => back();
+}
+
 /** Calls done(number) once the handle lies on a number. Returns what sends it back. */
 export function pull(root, done) {
   const box = $('.pull', root), puck = $('.pull-puck', box), spots = $$('[data-n]', box);
