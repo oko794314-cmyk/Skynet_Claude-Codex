@@ -23,10 +23,9 @@ LISTING: Callable[[], str] | None = None
 
 DEFAULT_PROTOCOLS: list[dict[str, Any]] = [
     {"name": "Навчання", "phrases": ["режим навчання", "протокол навчання", "навчання"],
-     "say": "Режим навчання: Discord закрито, гучність 30%, лофі грає.",
+     "say": "Режим навчання: Discord закрито, гучність 30%.",
      "steps": [{"tool": "close_app", "args": {"name": "discord"}},
-               {"tool": "set_volume", "args": {"percent": 30}},
-               {"tool": "music", "args": {"action": "play", "query": "lofi hip hop"}}]},
+               {"tool": "set_volume", "args": {"percent": 30}}]},
     {"name": "Гра", "phrases": ["ігровий режим", "режим гри", "протокол гра"],
      "say": "Ігровий режим: Steam відкрито, гучність 70%.",
      "steps": [{"tool": "open_app", "args": {"name": "steam"}},

@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import re
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 
+from . import appctl
 from .base import FREE, Context, ToolError, section, tool
 
 section(__name__, "memory")
@@ -92,7 +94,17 @@ async def music_options() -> dict[str, Any]:
         now = None
     if now and now.get("title") and not now.get("playing"):
         options.append({"label": f"Продовжити «{music._name(now)}»", "do": ("music", {"action": "play"})})
-    artists = await asyncio.to_thread(about.taste, "music", 3)
+    from .. import player
+
+    when = {k: v for k, v in player.moment(str(appctl.CONTEXT.get("mode") or "")).items() if v}
+    tied = await asyncio.to_thread(player.for_moment, when)
+    mix = next((m for m in await asyncio.to_thread(player.mixes) if all(when.get(k) == v for k, v in m["when"].items())), None)
+    if tied:
+        options.append({"label": f"Плейлист «{tied['name']}»", "do": ("playlist", {"action": "play", "name": tied["name"]})})
+    elif mix:
+        options.append({"label": f"Мікс: {mix['name']}", "do": ("playlist", {"action": "play"})})
+    liked = await asyncio.to_thread(about.taste, "music", 8)
+    artists = liked[:1] + random.sample(liked[1:], min(1 if options else 2, len(liked[1:])))  # not the same three every time
 
     async def best(http: httpx.AsyncClient, a: str) -> dict[str, Any]:
         try:

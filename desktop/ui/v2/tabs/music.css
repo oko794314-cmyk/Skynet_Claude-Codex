@@ -1,0 +1,25 @@
+/* «Музика»: the shelf beside the record, and the seat of SoundCloud's own widget */
+.vinyl-page .deck{grid-template-columns:minmax(0,1fr) minmax(300px,380px)}
+.vinyl-page .from a{color:var(--p);text-decoration:none}.vinyl-page .from a:hover{text-decoration:underline}
+.mshelf{display:grid;gap:18px;align-content:start;min-width:0}
+.mfind{display:flex;align-items:center;gap:10px;padding:0 16px;height:46px;border-radius:23px;border:1px solid var(--line);background:hsl(calc(var(--h) - 6) calc(16.7% * var(--sat)) 9.4% / .7);color:var(--dim);transition:border-color .2s}
+.mfind:focus-within{border-color:var(--p)}.mfind input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink,inherit);font:inherit}
+.mlib{display:grid;gap:4px;min-width:0}.mlib h2{margin:10px 0 10px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mlib header{display:flex;align-items:center;gap:8px;min-width:0}.mlib header h2{flex:1;min-width:0}
+.mlib .acts{justify-content:flex-start;margin-left:0;padding:0;display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 12px;margin-bottom:8px}
+.mtile{display:block;text-align:left;min-width:0;animation:up .4s var(--ease) backwards}.mtile b,.mtile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtile b{font-size:14px;margin-top:8px}.mtile small{color:var(--dim);font-size:12px}
+.mtile i{display:grid;aspect-ratio:1;border-radius:18px;overflow:hidden;background:var(--raise);place-items:center;box-shadow:0 10px 24px #0007;transition:transform .25s var(--ease)}.mtile:hover i{transform:translateY(-4px)}
+.mtile i.n4{grid-template-columns:1fr 1fr}.mtile u{width:100%;height:100%;background:center/cover}.mtile.new i{background:none;border:1.5px dashed color-mix(in srgb,var(--dim) 45%,transparent);box-shadow:none;color:var(--dim)}
+.msong{display:flex;align-items:center;gap:4px;border-radius:16px;min-width:0;transition:background .2s}.msong:hover,.msong:focus-within{background:hsl(calc(var(--h) + 2) calc(100% * var(--sat)) 90.2% / .051)}
+.msong>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;text-align:left}.msong>.round{opacity:0;width:36px;height:36px;flex:none;transition:opacity .2s}.msong:hover>.round,.msong:focus-within>.round{opacity:1}@media (hover:none){.msong>.round{opacity:1}}
+.msong span{min-width:0}.msong b,.msong small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msong b{font-size:15px}.msong small{color:var(--dim);font-size:13px}
+.msong i{position:relative;width:48px;height:48px;flex:none;border-radius:12px;background:var(--raise) center/cover;display:grid;place-items:center;overflow:hidden}
+.msong u{position:absolute;inset:0;background:center/cover}
+.msong em{position:absolute;bottom:8px;left:14px;width:4px;height:6px;border-radius:2px;background:#fff;display:none}.msong em:nth-of-type(2){left:22px;animation-delay:-.4s}.msong em:nth-of-type(3){left:30px;animation-delay:-.8s}
+.msong[aria-current=true] b{color:var(--p)}.msong[aria-current=true] u{filter:brightness(.6)}.msong[aria-current=true] i svg{display:none}.msong[aria-current=true] em{display:block;animation:eq 1s ease-in-out infinite}
+.mset .seg{width:100%}.mset .seg button{flex:1;white-space:nowrap}
+.mset{display:grid;gap:10px;justify-items:start}.mset h3{margin-top:10px;font-size:16px}.mfolder{display:flex;align-items:center;gap:8px;width:100%}.mfolder span{flex:1;min-width:0;overflow-wrap:anywhere}
+.scslot{width:min(420px,100%);height:120px}
+#sc-seat{position:fixed;left:-2000px;top:0;width:420px;height:120px;pointer-events:none;border-radius:18px;overflow:hidden;z-index:2}#sc-seat.here{pointer-events:auto}#sc-seat iframe{width:100%;height:100%;border:0}
+@container (max-width:760px){.vinyl-page .deck{grid-template-columns:1fr}}
+.motion-off .mtile,.motion-off .msong em{animation:none!important}

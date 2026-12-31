@@ -8,7 +8,9 @@ import { levels } from '../core/sound.js';
 import { log } from '../core/log.js';
 import { pref, setPref } from '../core/prefs.js';
 import { host, api } from '../core/host.js';
-import { openTab } from '../core/shell.js';
+import { openTab, say } from '../core/shell.js';
+import { music } from '../core/music.js';
+import { startMoment } from '../core/player.js';
 import { flows, runRemote, runLocal } from './flows.js';
 
 const BASE = [
@@ -71,8 +73,11 @@ export const modes = {
     // the look: what this mode does not choose goes back to the person's own
     setPref('dots', m.dots ? m.dots === 'on' : was.dots ?? true);
     setPref('motion', m.motion || was.motion || 'full');
-    if (m.song && host.real) api('/music/play', 'POST', { query: m.song }).catch((e) => toast(e.message));
-    else if (m.music || m.song) run({ kind: 'music' }, m.name);
+    if ((m.song || m.music) && !music.now?.playing) {
+      const start = () => (!host.real ? run({ kind: 'music' }, m.name) : (m.song ? api('/music/play', 'POST', { query: m.song }) : startMoment('mode', m.name)).catch((e) => toast(e.message)));
+      // a song the person named for this mode is their own order; «якусь музику» is asked about first, unless they allowed it
+      if (m.song || pref('musicSelf')) start(); else say({ icon: 'music', text: `Увімкнути музику для режиму «${m.name}»?`, ms: 12000, actions: [{ label: 'Увімкни', run: start }, { label: 'Не треба', run: () => {} }] });
+    }
     if (m.pause) run({ kind: 'music', value: 'pause' }, m.name);
     if (m.timer) run({ kind: 'timer', value: m.timer }, m.name);
     (m.sites || []).forEach((u) => run({ kind: 'url', value: /^https?:/.test(u) ? u : `https://${u}` }, m.name));

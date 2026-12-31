@@ -11,6 +11,7 @@ import { openTab, say, tabName, tabIds } from './shell.js';
 import { timer } from './timer.js';
 import { quiet, run as runAct } from './actions.js';
 import { music } from './music.js';
+import { player, startMoment } from './player.js';
 import { apps } from './apps.js';
 import { log } from './log.js';
 import { live } from './agent-live.js';
@@ -49,7 +50,22 @@ const activeMode = () => modes.all().find((m) => m.id === modes.active);
 const about = (m) => [`гучність ${m.volume}`, m.quiet && 'тиша', `фон «${SCENES[m.scene]?.[0] || m.scene}»`, m.music && 'музика', m.timer && `таймер ${m.timer} хв`,
   m.apps?.length ? `програми: ${apps.all().filter((a) => m.apps.includes(a.id)).map((a) => a.n).join(', ')}` : ''].filter(Boolean).join(', ');
 
+/** After a press the song changes in a moment: the answer names what really plays. */
+const settledSong = async (was) => {
+  for (let i = 0; i < 90; i++) {
+    const n = player.now;
+    if (!n) return { ok: false, message: 'музика зупинилась' };
+    if (!n.waiting && (n.playing || i > 12) && (n.id !== was || i > 12)) return { ok: n.playing, message: n.playing ? `грає: «${[n.artist, n.title].filter(Boolean).join(' — ')}»` : 'не заграло' };
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return { ok: false, message: 'пісня не відповідає' };
+};
 const DO = {
+  'player.play': ({ tracks, name }) => player.play(tracks, 0, name),
+  'player.resume': () => { player.resume(); return settledSong(''); },
+  'player.pause': () => { player.pause(); return { ok: true, verified: !player.now?.playing, message: `пауза: «${player.now?.title || 'музика'}»` }; },
+  'player.next': () => { const n = player.now; if (player.at >= player.queue.length - 1 && !n?.set) return { ok: false, message: 'це остання пісня в черзі' }; player.next(); return settledSong(n?.id); },
+  'player.prev': () => { player.prev(); return settledSong(''); },
   'app.color': ({ target, hue }) => {
     if (target === 'background') {
       const name = hue < 40 || hue > 350 ? 'hory' : hue < 70 ? 'dyuny' : hue < 165 ? 'lis' : hue < 185 ? 'siayvo' : hue < 240 ? 'more' : hue < 300 ? 'nich' : 'misto';
@@ -208,6 +224,17 @@ NEWS['quick.sound'] = ({ sound }) => playSound(sound);
 NEWS['quick.pet'] = ({ move }) => petMove(move);
 NEWS['quick.event'] = ({ on: what }) => petEvent(what);
 
+NEWS['player.key'] = ({ action, seconds }) => (action === 'seek' ? player.seek(seconds) : player[{ play: 'resume' }[action] || action]?.());
+NEWS['player.changed'] = () => emit('playlists');
+/** A game has started and there is music for it: with the person's leave it starts, otherwise it is offered. */
+NEWS['player.offer'] = async ({ game, name, when, auto }) => {
+  const start = () => startMoment(...Object.entries(when)[0]).catch((e) => say({ icon: 'triangle-alert', text: e.message }));
+  if (auto) return start();
+  if (quiet.on || sleeping()) return;
+  const answer = (yes) => api('/player/offer', 'POST', { game, yes }).catch(() => {});
+  say({ icon: 'gamepad-2', text: `${game}. Увімкнути «${name}»?`, ms: 15000, actions: [{ label: 'Увімкни', run: () => { answer(true); start(); } }, { label: 'Не треба', run: () => answer(false) }] });
+};
+
 /** Skynet speaks first. It only offers: nothing happens until the person presses the button. */
 NEWS.suggest = ({ id, icon, text, act, yes, brief }) => {
   const answer = (ok) => api(`/ui/suggest/${encodeURIComponent(id)}`, 'POST', { yes: ok }).catch((e) => ({ message: e.message }));
@@ -248,7 +275,7 @@ let told = '', wait = 0;
 function context() {
   clearTimeout(wait);
   wait = setTimeout(() => {
-    const now = { talk: own.talking, tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? music.now.title : '', proactive: !!pref('proactive') && !quiet.on && !sleeping(), warns: pref('remindBefore') > 0, city: weather.city || '', learn: !!pref('learnMe'), modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
+    const now = { talk: own.talking, tab: tabName() || '', mode: activeMode()?.name || '', music: music.now?.playing ? [music.now.artist, music.now.title].filter(Boolean).join(' — ') : '', musicSelf: !!pref('musicSelf'), musicTab: !!pref('musicTab'), proactive: !!pref('proactive') && !quiet.on && !sleeping(), warns: pref('remindBefore') > 0, city: weather.city || '', learn: !!pref('learnMe'), modes: modes.all().map((m) => ({ id: m.id, name: m.name })) };
     if (JSON.stringify(now) === told) return;
     api('/ui/context', 'POST', now).then(() => { told = JSON.stringify(now); }).catch(() => {});
   }, 150);

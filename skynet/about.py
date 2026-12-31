@@ -108,7 +108,7 @@ def taste(kind: str, k: int = 5) -> list[str]:
 def line() -> str:
     """For every request: what the person returns to most, so an offer starts from it."""
     parts = [f"{KINDS[k]}: {', '.join(t)}" for k in ("music", "video", "film", "game") if (t := taste(k, 4))]
-    return "\n[Що людина любить (для порад, не завдання): " + "; ".join(parts) + "]" if parts else ""
+    return "\n[Що людина любить (для порад, не завдання; згадуй зрідка й не пропонуй щоразу те саме): " + "; ".join(parts) + "]" if parts else ""
 
 
 PERSONAL = re.compile(r"\b(я|мені|мене|мій|моя|моє|мої|моєму|моїй|зі мною|нам|ми|наш\w*|люблю|обожнюю|ненавиджу|подобає\w+|улюблен\w+|"

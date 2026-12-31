@@ -205,7 +205,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         async def require_token(request: Request, call_next: Any) -> Any:
             path = request.url.path  # /ui/commands, feed and context are the agent's link with the window, not pages: they need the token
             # Google's sign-in returns through the ordinary browser, which has no launch token; it is checked by `state`
-            if (path.startswith("/ui/") and not path.startswith(("/ui/commands", "/ui/feed", "/ui/context"))) or path == GOOGLE_CALLBACK or request.method == "OPTIONS":
+            if (path.startswith("/ui/") and not path.startswith(("/ui/commands", "/ui/feed", "/ui/context"))) or path == GOOGLE_CALLBACK or request.method == "OPTIONS" \
+                    or path.startswith(("/player/file/", "/player/cover/")):  # opened by <audio> and <img>: the address itself is signed
                 return await call_next(request)
             scheme, _, value = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not secrets.compare_digest(value, token):

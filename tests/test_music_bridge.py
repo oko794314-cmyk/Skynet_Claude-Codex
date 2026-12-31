@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from skynet import modes, webbridge
-from skynet.tools import music
+from skynet.tools import appctl, music
 from skynet.tools.base import ToolError
 
 EXT = Path(__file__).resolve().parent.parent / "extension"
@@ -66,7 +66,7 @@ def test_plain_music_is_background_not_youtube():
 
 @pytest.mark.skipif(not (os.path.exists("/opt/pw-browsers/chromium") or shutil.which("chromium")), reason="needs Chromium")
 @pytest.mark.xdist_group("bridge")
-async def test_plays_in_the_open_tab(tmp_path):
+async def test_plays_in_the_open_tab(tmp_path, monkeypatch):
     from playwright.async_api import async_playwright
 
     exe = "/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else shutil.which("chromium")
@@ -86,6 +86,7 @@ async def test_plays_in_the_open_tab(tmp_path):
                 await asyncio.sleep(0.25)
             assert webbridge.state()["connected"] and webbridge.state()["tabs"] == 1
 
+            monkeypatch.setitem(appctl.CONTEXT, "music_tab", True)  # the person chose their own tab in the music settings
             out = await music.play("Океан Ельзи")
             assert "у твоїй вкладці SoundCloud" in out and "Океан Ельзи one" in out  # the track, not the playlist above it
             assert await tab.evaluate("window.loads") == 1  # inside the page: no reload, nothing opened

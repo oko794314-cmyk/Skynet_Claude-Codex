@@ -187,7 +187,7 @@ async def choose_episode(p, season: int, episode: int) -> str:
     return f"Сезон {season or '-'}, серія {episode or '-'}. "
 
 
-@tool("play_soundcloud", "Увімкнути трек на SoundCloud фоном: у відкритій вкладці людини або у згорнутому плеєрі.",
+@tool("play_soundcloud", "Увімкнути трек у внутрішньому плеєрі SkyNet.",
       {"query": {"type": "string"}}, ["query"], timeout=60, category="internal")
 async def play_soundcloud(query: str) -> str:
     from . import music  # saved scenarios use this name

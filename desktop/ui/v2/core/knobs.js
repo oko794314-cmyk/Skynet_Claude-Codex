@@ -33,6 +33,7 @@ const P = { clickVol: 'Гучність натискань', clicks: 'Звук �
   isle: { name: 'Острівець', words: 'завжди показувати сховай прибери вимкни', own: OWN },
   isleClock: { name: 'Годинник в острівці', words: 'час' }, isleSeconds: { name: 'Секунди в острівці', words: 'час' },
   isleWeather: { name: 'Погода в острівці', words: 'температура' }, isleBattery: { name: 'Батарея в острівці', words: 'заряд' },
+  musicSelf: { name: 'Музика вмикається сама', words: 'автоматично без питання режим гра плеєр', of: { false: 'спершу питає', true: 'сама' } }, musicTab: { name: 'Музика у вкладці SoundCloud', words: 'браузер плеєр де грати' },
   hotkeys: { name: 'Швидкі клавіші', words: 'комбінації' },
   voice: { name: 'Голос Скайнета', words: 'озвучка', of: Object.fromEntries(VOICES.map(([id, name]) => [id, name.toLowerCase()])) },
   beeps: { name: 'Звуки таймера й нагадувань', words: 'сигнал' }, reminders: { name: 'Нагадування про справи', words: 'задачі' },

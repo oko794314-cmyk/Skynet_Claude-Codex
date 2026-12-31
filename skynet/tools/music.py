@@ -1,23 +1,27 @@
-"""Music in the background: in the SoundCloud tab the person already has open, never full screen, never over their work.
+"""Music for the person: SkyNet's own player inside the window, its playlists, and what other programs already play.
 
-Order: the open tab (through the extension) → what the computer already plays (media keys) → SkyNet's own small
-player in a minimized window."""
+What to play is found by skynet/player.py, the window plays it. Only when the person chose so in Settings, music goes to the
+SoundCloud tab of their own browser (through the extension) instead."""
 from __future__ import annotations
 
 import asyncio
-import sys
+import re
 from typing import Any, Callable
-from urllib.parse import quote_plus
 
-from .. import webbridge
-from . import appctl, browser
-from .base import ToolError, section, tool
+import httpx
+
+from .. import player, webbridge
+from . import appctl
+from .base import ALWAYS, FREE, ToolError, section, tool
 
 section(__name__, "media")
 
-NOW: Callable[[], dict[str, Any] | None] | None = None  # what Windows is playing, set by the app
-DEFAULT = "lofi chill mix"
-_page: Any = None  # SkyNet's own player
+NOW: Callable[[], dict[str, Any] | None] | None = None  # what sounds now, set by the app
+MOOD = re.compile(r"\b(mix|мікс\w*|lo-?fi|лоу?фа?й|chill|чіл\w*|focus|energy|instrumental|ambient|релакс\w*|спокійн\w*|енергійн\w*|фонов\w*|сумн\w*|весел\w*|бадьор\w*|"
+                  r"phonk|фонк\w*|synthwave|jazz|джаз\w*|rock|рок|rap|реп|techno|техно|house|хаус|класик\w*|для (?:роботи|сну|навчання|тренування|гри))\b", re.I)
+ENGLISH = {"спокій": "chill", "енергій": "energetic", "фонов": "background", "сумн": "sad", "весел": "happy", "бадьор": "upbeat", "релакс": "relax", "джаз": "jazz",
+           "рок": "rock", "реп": "hip hop", "техно": "techno", "хаус": "house", "класик": "classical", "фонк": "phonk", "чіл": "chill", "лофай": "lofi", "лоуфай": "lofi",
+           "для роботи": "focus", "для навчання": "study", "для сну": "sleep", "для тренування": "workout", "для гри": "gaming", "мікс": ""}
 
 
 def _name(r: dict[str, Any]) -> str:
@@ -50,120 +54,100 @@ async def _key(action: str, ok: Callable[[dict[str, Any]], bool]) -> dict[str, A
     return None
 
 
-async def _open_in_browser() -> bool:
-    """Is SoundCloud on the screen in some browser window? (Only the title of the active tab is visible.)"""
-    if sys.platform != "win32":
-        return False
-    from .windows import windows
-
-    try:
-        return any("soundcloud" in t.lower() for _, t, _ in await asyncio.to_thread(windows))
-    except Exception:  # noqa: BLE001
-        return False
+def _own(now: dict[str, Any] | None) -> bool:
+    return bool(now) and now.get("app") == "skynet"  # type: ignore[union-attr]
 
 
-async def _own_page() -> Any:
-    """A separate minimized window of SkyNet's browser, so the site the agent works with stays as it is."""
-    global _page
-    if _page is not None and not _page.is_closed():
-        return _page
-    was = browser._page if browser._page is not None and not browser._page.is_closed() else None
-    first = was or await browser.page()
-    cdp = await first.context.new_cdp_session(first)
-    try:
-        async with first.context.expect_page(timeout=8000) as opened:
-            await cdp.send("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True})
-        _page = await opened.value
-    finally:
-        await cdp.detach()
-    browser._page = first  # the new window is not the page the agent reads and clicks
-    await browser.window_state(_page, "minimized")
-    if was is None:
-        await browser.window_state(first, "minimized")  # opened only for the music: nothing to look at
-    return _page
+def _in_tab() -> bool:
+    """Did the person choose their own SoundCloud tab, and is it there."""
+    link = webbridge.state()
+    return bool(appctl.CONTEXT.get("music_tab") and link["connected"] and link["tabs"])
 
 
-async def _own(query: str, hush: Callable[[], Any]) -> str:
-    p = await _own_page()
-    try:
-        await p.goto(f"https://soundcloud.com/search/sounds?q={quote_plus(query)}", wait_until="domcontentloaded", timeout=15000)
-        first = p.locator(".searchList__item a.soundTitle__title").first
-        await first.wait_for(state="attached", timeout=12000)
-        href = await first.get_attribute("href")
-    except Exception:  # noqa: BLE001
-        raise ToolError(f"на SoundCloud нічого не знайшов за «{query}»") from None
-    await hush()  # what plays now stops first: not two songs at once
-    # The site itself asks to sign in before it plays; its own embeddable player does not.
-    await p.goto("https://w.soundcloud.com/player/?auto_play=true&visual=true&url=" + quote_plus(f"https://soundcloud.com{href}"),
-                 wait_until="domcontentloaded", timeout=15000)
-    button = p.locator(".playButton").first
-    for attempt in range(10):
+async def hush() -> None:
+    """Another program plays: it is paused first, not two songs at once."""
+    now = await _now()
+    if now and now.get("playing") and not _own(now):
         try:
-            if "playing" in (await button.get_attribute("class", timeout=3000) or ""):
-                return " — ".join([x.strip() for x in (await p.evaluate("document.body.innerText")).split("\n") if x.strip()][:2])
-            if attempt == 3:
-                await button.click(timeout=2000)
-        except Exception:  # noqa: BLE001 - the player is still loading
+            await _key("play_pause", lambda m: not m.get("playing") or _own(m))
+        except ToolError:  # not Windows
             pass
-        await asyncio.sleep(0.6)
-    raise ToolError("трек на SoundCloud не заграв")
 
 
-async def _own_button(play: bool) -> bool:
-    if _page is None or _page.is_closed():
-        return False
-    try:
-        b = _page.locator(".playButton").first
-        if ("playing" in (await b.get_attribute("class", timeout=2000) or "")) != play:
-            await b.evaluate("b => b.click()")
-        return True
-    except Exception:  # noqa: BLE001
-        return False
+async def start(songs: list[dict[str, Any]], name: str = "") -> str:
+    """Hands the songs to the window and waits until the first one really sounds."""
+    if not songs:
+        raise ToolError("нема що ставити")
+    await hush()
+    player.met(songs)
+    shown = [player.shown(t) for t in songs[:100]]
+    return await appctl.ask_window("player.play", {"tracks": shown, "name": name[:60]}, wait=30)
+
+
+def _mood(query: str) -> str:
+    q = query.lower()
+    for uk, en in ENGLISH.items():
+        q = re.sub(rf"\b{uk}\w*" if " " not in uk else uk, en, q)
+    return " ".join(re.findall(r"[a-z0-9&' -]+", q)).strip() or query
 
 
 async def play(query: str = "") -> str:
-    link = webbridge.state()
-    why = ""
-    if link["connected"] and link["tabs"]:
+    query = " ".join(query.split())
+    if _in_tab():
         r = await webbridge.ask("play", query=query)
         if r["ok"]:
-            await _own_button(False)
             return f"грає у твоїй вкладці SoundCloud, фоном: «{_name(r)}»"
-        why = r["message"]
-        if r.get("code") in ("silent", "nothing"):  # the tab is fine, a second player beside it would only confuse
-            raise ToolError(why)
+        raise ToolError(r["message"])
     now = await _now()
-    if not query and now:
-        if now.get("playing"):
-            return f"вже грає: «{_name(now)}»"
-        got = await _key("play_pause", lambda m: bool(m.get("playing")))
-        if got:
-            return f"продовжив: «{_name(got)}»"
-    if not query and await _own_button(True):
-        return "продовжив музику SkyNet"
-    if not why and not link["connected"] and await _open_in_browser():
-        why = "бачу твою вкладку SoundCloud, але керувати нею зможу після під'єднання: SkyNet → Музика → «Під'єднати браузер»"
-
-    async def hush() -> None:
-        if _page is not None and not _page.is_closed() and await _own_button(False):
-            return
+    if not query:
         if now and now.get("playing"):
-            await _key("play_pause", lambda m: not m.get("playing"))
+            return f"вже грає: «{_name(now)}»"
+        if _own(now):
+            return await appctl.ask_window("player.resume", {}, wait=12)
+        if now and (got := await _key("play_pause", lambda m: bool(m.get("playing")))):
+            return f"продовжив: «{_name(got)}»"
+        return await play_moment()
+    p = player.named(query)
+    if p and ("плейл" in query.lower() or p["name"].casefold() == query.casefold()):
+        return await play_list(p)
+    moody = bool(MOOD.search(query))
+    try:
+        songs = await player.mood(_mood(query)) if moody else await player.find(query)
+        if not songs:
+            songs = await player.find(query) if moody else []
+    except (httpx.HTTPError, ValueError):
+        songs = await asyncio.to_thread(player.in_files, query)
+    if not songs:
+        raise ToolError(f"не знайшов «{query}» там, звідки можна грати всередині Скайнета (твої файли, SoundCloud, Audius). "
+                        "Можна дати посилання на SoundCloud")
+    return await start(songs, query if moody else "")
 
-    name = await _own(query or DEFAULT, hush)
-    return f"грає фоном у згорнутому вікні SkyNet: «{name}»" + (f" ({why})" if why else "")
+
+async def play_list(p: dict[str, Any]) -> str:
+    d = player.load()
+    songs = [t for i in p["tracks"] if (t := player.known(d, i))]
+    if not songs:
+        raise ToolError(f"плейлист «{p['name']}» порожній")
+    return await start(songs, p["name"])
 
 
-@tool("music", "Музика ФОНОМ: у вкладці SoundCloud, яку людина вже відкрила, інакше у згорнутому плеєрі. "
-      "play (query; порожньо = продовжити), pause, next, prev, now (що грає).",
+async def play_moment(when: dict[str, str] | None = None) -> str:
+    """The playlist tied to this moment, or a fresh mix for it."""
+    when = when or {k: v for k, v in player.moment(str(appctl.CONTEXT.get("mode") or "")).items() if v}
+    name, songs = await player.songs_for(when)
+    if not songs:
+        raise ToolError("ще не знаю, що людині подобається: спитай виконавця, жанр або настрій")
+    return await start(songs, name)
+
+
+@tool("music", "Музика у внутрішньому плеєрі SkyNet, без браузера, ЛИШЕ коли людина просить музику. play (query: пісня, виконавець, настрій, назва плейлиста "
+      "чи посилання SoundCloud; порожньо = продовжити або мікс під цей момент), pause, next, prev, now (що грає).",
       {"action": {"type": "string", "enum": ["play", "pause", "next", "prev", "now"]},
-       "query": {"type": "string", "maxLength": 120}}, ["action"], timeout=60)
+       "query": {"type": "string", "maxLength": 200}}, ["action"], timeout=60)
 async def music(action: str, query: str = "") -> str:
-    query = " ".join(query.split())
     if action == "play":
         return await play(query)
-    link = webbridge.state()
-    if link["connected"] and link["tabs"]:
+    if _in_tab():
         r = await webbridge.ask({"pause": "pause", "now": "state"}.get(action, "skip"), back=action == "prev")
         if r["ok"] and (action != "now" or r.get("title")):
             return ("пауза: " if action == "pause" else "грає: " if r.get("playing") else "на паузі: ") + f"«{_name(r)}»"
@@ -171,18 +155,133 @@ async def music(action: str, query: str = "") -> str:
     if action == "now":
         playing = appctl.CONTEXT.get("music")
         return f"{'грає' if now.get('playing') else 'на паузі'}: «{_name(now)}»" if now else f"грає: «{playing}»" if playing else "нічого не грає"
+    if action == "pause" and (not now or not now.get("playing")):
+        return "і так нічого не грає"
+    if not now:
+        raise ToolError("нічого не грає, перемикати нема чого")
+    if _own(now):
+        return await appctl.ask_window(f"player.{action}", {}, wait=20)
     if action == "pause":
-        if await _own_button(False) and not (now and now.get("playing")):
-            return "музику на паузі"
-        if not now or not now.get("playing"):
-            return "і так нічого не грає"
         got = await _key("play_pause", lambda m: not m.get("playing"))
         if got is None:
             raise ToolError("пауза не спрацювала")
         return f"пауза: «{_name(got)}»"
-    if not now:
-        raise ToolError("нічого не грає, перемикати нема чого")
     got = await _key("next" if action == "next" else "previous", lambda m: m.get("title") != now.get("title"))
     if got is None:
         raise ToolError("пісня не перемкнулась: у цього плеєра може не бути черги")
     return f"грає: «{_name(got)}»"
+
+
+PART_WORDS = {"ран": "morning", "вран": "morning", "зран": "morning", "ден": "day", "вдень": "day", "веч": "evening", "увеч": "evening", "ніч": "night", "ноч": "night", "вноч": "night"}
+
+
+def _when(text: str) -> dict[str, str]:
+    """«Counter-Strike», «режим Робота», «вечір» as the moment a playlist belongs to."""
+    t = " ".join(text.split()).strip(" «»\"'.")
+    if not t:
+        return {}
+    mode = appctl.find_mode(t)
+    if mode and (t.lower().startswith("режим") or mode["name"].lower() == t.lower()):
+        return {"mode": mode["name"]}
+    part = next((v for k, v in PART_WORDS.items() if t.lower().startswith(k) and len(t) < 9), "")
+    return {"part": part} if part else {"game": re.sub(r"^(?:гра|гри|гру)\s+", "", t, flags=re.I)}
+
+
+async def _collect(items: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The songs for these wishes, and the wishes nothing was found for. A named song gives one track, an artist a few."""
+    gate = asyncio.Semaphore(4)
+
+    async def one(q: str) -> list[dict[str, Any]]:
+        async with gate:
+            try:
+                got = await player.find(q)
+            except (httpx.HTTPError, ValueError):
+                got = []
+        if got and all(w in player.words(got[0].get("artist", "")) for w in player.words(q)):
+            return got[:4]  # only an artist was named
+        return got[:1]
+
+    parts = await asyncio.gather(*(one(q) for q in items))
+    return [t for p in parts for t in p], [q for q, p in zip(items, parts) if not p]
+
+
+@tool("playlist", "Плейлисти у плеєрі SkyNet: list, show, create (songs і/або mix=true: з того, що людина слухає), add, remove (songs), "
+      "play (name або moment), tie (name, moment: коли вмикати), delete. Різноманітно: не все навколо одного вподобання.",
+      {"action": {"type": "string", "enum": ["list", "show", "create", "add", "remove", "play", "tie", "delete"]},
+       "name": {"type": "string", "maxLength": 40}, "songs": {"type": "array", "items": {"type": "string"}, "maxItems": 30, "description": "«Виконавець Пісня», виконавець або посилання SoundCloud"},
+       "moment": {"type": "string", "maxLength": 60, "description": "гра («CS2»), режим («режим Робота») або час (ранок, день, вечір, ніч)"},
+       "mix": {"type": "boolean"}}, ["action"], timeout=90,
+      danger=lambda a: ALWAYS if a.get("action") == "delete" else FREE)
+async def playlist(action: str, name: str = "", songs: list | None = None, moment: str = "", mix: bool = False) -> str:
+    when = _when(moment)
+    want = [" ".join(str(s).split())[:200] for s in songs or [] if str(s).strip()]
+    if action == "list":
+        d = player.load()
+        rows = [f"«{p['name']}»: {len(p['tracks'])} пісень{_tied(p)}" for p in player.lists(d)]
+        rows += [f"мікс «{m['name']}»: Скайнет збирає сам із {m['n']} пісень" for m in player.mixes(d=d)]
+        return "\n".join(rows) or "плейлистів ще немає"
+    if action == "play" and not name:
+        return await play_moment(when or None)
+    if action == "create":
+        found, lost = await _collect(want)
+        if mix or not want:
+            at = when or {k: v for k, v in player.moment(str(appctl.CONTEXT.get("mode") or "")).items() if v}
+            await asyncio.to_thread(player.scan)
+            new = await player.fresh_for(at, 6)
+            have = {t["id"] for t in found}
+            found += [t for t in await asyncio.to_thread(player.mix, at, 25, None, None, new) if t["id"] not in have]
+        if not found:
+            raise ToolError("не знайшов жодної пісні, плейлист не створив" if want else "ще замало знаю про смак людини: назви пісні чи виконавців")
+        try:
+            p = player.put(name or next(iter(when.values()), "") or "Мікс", found, when, by="sky")
+        except ValueError as e:
+            raise ToolError(str(e)) from None
+        _changed()
+        return f"створив «{p['name']}», пісень: {len(p['tracks'])}{_tied(p)}: " + "; ".join(_name(t) for t in found[:12]) + _lost(lost)
+    p = player.named(name)
+    if p is None:
+        raise ToolError(f"плейлиста «{name}» немає. Є: " + (", ".join(x["name"] for x in player.lists()) or "жодного"))
+    d = player.load()
+    now = [t for i in p["tracks"] if (t := player.known(d, i))]
+    if action == "play":
+        return await play_list(p)
+    if action == "show":
+        return f"«{p['name']}»{_tied(p)}:\n" + "\n".join(f"{n}. {_name(t)}" for n, t in enumerate(now, 1))
+    if action == "delete":
+        player.drop(p["id"])
+        _changed()
+        return f"видалив плейлист «{p['name']}»"
+    if action == "tie":
+        player.tie(p["id"], when)
+        _changed()
+        return f"«{p['name']}»" + (_tied(player.named(p["id"]) or p) or ": більше ні до чого не прив'язаний")
+    if not want:
+        raise ToolError("назви пісні: songs")
+    if action == "add":
+        found, lost = await _collect(want)
+        if not found:
+            raise ToolError("нічого не знайшов" + _lost(lost))
+        player.put(p["name"], [*now, *found], pid=p["id"])
+        _changed()
+        return f"додав у «{p['name']}»: " + "; ".join(_name(t) for t in found) + _lost(lost)
+    gone = [t for t in now if any(player.fit(q, t) >= 0.9 for q in want)]
+    if not gone:
+        raise ToolError("таких пісень у плейлисті немає")
+    player.put(p["name"], [t for t in now if t not in gone], pid=p["id"])
+    _changed()
+    return f"прибрав із «{p['name']}»: " + "; ".join(_name(t) for t in gone)
+
+
+def _tied(p: dict[str, Any]) -> str:
+    w = p.get("when") or {}
+    said = [*([f"гри {w['game']}"] if w.get("game") else []), *([f"режиму «{w['mode']}»"] if w.get("mode") else []),
+            *([{"morning": "ранку", "day": "дня", "evening": "вечора", "night": "ночі"}.get(w["part"], "")] if w.get("part") else [])]
+    return f" (для {', '.join(said)})" if said else ""
+
+
+def _lost(lost: list[str]) -> str:
+    return f". Не знайшов: {', '.join(lost)}" if lost else ""
+
+
+def _changed() -> None:
+    appctl.tell("player.changed", {})

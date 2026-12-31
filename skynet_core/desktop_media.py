@@ -145,6 +145,65 @@ class _Reader:
 _reader = _Reader()
 
 
+class _Own:
+    """SkyNet's own player (desktop/ui/v2/core/player.js) as everybody else sees it. While it has a song, it is «the music»:
+    the island, the pet, the media buttons and the agent look at one answer and press one set of buttons."""
+
+    FRESH_S = 20  # the window reports every few seconds; a closed one plays nothing
+
+    def __init__(self) -> None:
+        self.now: dict[str, Any] | None = None
+        self.at = 0.0
+        self.cover: tuple[str, bytes] = ("", b"")
+
+    def take(self, data: dict[str, Any] | None) -> None:
+        self.now, self.at = data, time.monotonic()
+
+    def state(self) -> dict[str, Any] | None:
+        n, gone = self.now, time.monotonic() - self.at
+        if not n or gone > self.FRESH_S:
+            return None
+        spot = n["position_s"] + (gone if n["playing"] else 0)
+        end = n["duration_s"]
+        return {**n, "position_s": round(min(spot, end) if end else spot, 2), "app": "skynet", "has_cover": bool(n.get("cover"))}
+
+    def picture(self) -> bytes:
+        url = (self.now or {}).get("cover") or ""
+        if url and url != self.cover[0]:
+            from skynet import player
+
+            data = b""
+            if m := re.match(r"/player/cover/(\w+)", url):
+                data = (player.picture(m[1]) or (b"", ""))[0]
+            elif player.host_ok(url):
+                with urlopen(Request(url, headers={"User-Agent": "SkyNet"}), timeout=6) as r:  # noqa: S310 - https only, checked above
+                    data = r.read(4_000_000)
+            self.cover = (url, data)
+        return self.cover[1] if url else b""
+
+    @staticmethod
+    def press(action: str, **more: Any) -> None:
+        from skynet.tools import appctl
+
+        appctl.tell("player.key", {"action": action, **more})
+
+
+OWN = _Own()
+
+
+def now_playing() -> dict[str, Any] | None:
+    """What sounds now. SkyNet's own song wins, unless it is paused and something else plays."""
+    own = OWN.state()
+    if own and own["playing"]:
+        return own
+    other = _reader.get()
+    return other if other and other.get("playing") and other.get("title") != (own or {}).get("title") else own or other
+
+
+def _is_own(now: dict[str, Any] | None) -> bool:
+    return bool(now) and now.get("app") == "skynet"  # type: ignore[union-attr]
+
+
 def _pointer() -> dict[str, Any]:
     """Pointer position as a share of the primary screen, and whether something runs full screen (a game, a film)."""
     if sys.platform != "win32":
@@ -240,17 +299,24 @@ class Volume(BaseModel):
 def add_media_routes(router: APIRouter) -> None:
     @router.get("/system/media")
     def media() -> dict[str, Any] | None:
-        return _reader.get()
+        return now_playing()
 
     @router.get("/system/media-cover")
     def cover() -> Response:
-        if not _reader.cover:
+        try:
+            data = OWN.picture() if _is_own(now_playing()) else _reader.cover
+        except (OSError, ValueError):
+            data = b""
+        if not data:
             raise HTTPException(404, {"message": "Обкладинки немає"})
-        kind = "image/png" if _reader.cover.startswith(b"\x89PNG") else "image/jpeg"
-        return Response(_reader.cover, media_type=kind)
+        kind = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=kind)
 
     @router.post("/system/media-seek")
     def seek(body: Seek) -> dict[str, bool]:
+        if _is_own(now_playing()):
+            OWN.press("seek", seconds=body.seconds)
+            return {"ok": True}
         if sys.platform != "win32":
             raise HTTPException(400, {"message": "Лише для Windows"})
         done = _reader.seek(body.seconds)
@@ -268,6 +334,9 @@ def add_media_routes(router: APIRouter) -> None:
     @router.post("/system/media/{action}")
     def control(action: str) -> dict[str, bool]:
         key = _KEYS.get(action)
+        if key is not None and _is_own(now_playing()):
+            OWN.press(action)
+            return {"ok": True}
         if key is None or sys.platform != "win32":
             raise HTTPException(400, {"message": "Невідома дія"})
         import ctypes
