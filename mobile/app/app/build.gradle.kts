@@ -34,8 +34,8 @@ android {
         applicationId = "app.skynet.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.0.7"
+        versionCode = 28
+        versionName = "1.0.8"
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") } // -Pabi=x86_64 for a virtual phone
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

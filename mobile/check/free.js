@@ -1,5 +1,5 @@
 // node mobile/check/free.js [folder for pictures]: Skynet Free on the phone, with the real deploy/free/worker.js and a made-up model.
-const { serve, openPhone, chromium, ROOT } = require('./phone.js');
+const { later, serve, openPhone, chromium, ROOT } = require('./phone.js');
 const { spawn } = require('child_process'), path = require('path');
 
 const HOME = 'https://home.test', shots = process.argv[2];
@@ -60,7 +60,7 @@ const ok = (what, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '  
     // a QR of an old account that lives inside a computer: the address is dead, the cloud is not to blame
     for (const [net, want] of [[true, /живе лише на комп’ютері/], [false, /без інтернету/]]) {
       const lost = await openPhone(browser, address, { scan: () => 'http://127.0.0.1:1/d#ABCD-EFGH', net: (u) => { if (!net && !u.includes('127.0.0.1')) throw new Error('Unable to resolve host'); return /googleapis/.test(u) ? '{}' : ''; } });
-      await lost.page.fill('.welcome [name=n]', 'Світ'); await lost.page.click('.welcome .btn.main');
+      await lost.page.fill('.welcome [name=n]', 'Світ'); await lost.page.click('.welcome .btn.main'); await later(lost.page);
       await lost.page.evaluate(async () => (await import('/core/shell.js')).openTab('defense')); await lost.page.click('[data-df=scan]');
       const said = await lost.page.waitForFunction(() => document.querySelector('.df .err')?.textContent, null, { timeout: 12000 }).then((h) => h.jsonValue(), () => '');
       ok(net ? 'a dead QR address: names the computer, not the internet' : 'no internet: says so', want.test(said), said);
