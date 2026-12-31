@@ -37,7 +37,7 @@ export function mountPlans(box) {
   }
   /* Only for the admin: switch the own tariff to try how each one works. The server refuses everybody else. */
   function admin() {
-    box.insertAdjacentHTML('beforeend', `<div class="box"><small class="muted">Тест тарифів, бачиш лише ти</small><div class="chips-row">${[...PLANS.map((x) => x.name), ''].map((n) => `<button type="button" class="btn${own() === n ? ' main' : ''}" data-tier="${n}">${n || 'Як у всіх'}</button>`).join('')}</div></div>`);
+    box.insertAdjacentHTML('beforeend', `<div class="box"><small class="muted">Ти розробник Skynet. Тест тарифів бачиш лише ти</small><div class="chips-row">${[...PLANS.map((x) => x.name), ''].map((n) => `<button type="button" class="btn${own() === n ? ' main' : ''}" data-tier="${n}">${n || 'Як у всіх'}</button>`).join('')}</div></div>`);
     $$('[data-tier]', box).forEach((x) => { x.onclick = async () => {
       x.disabled = true;
       try { await v1('tariff', { plan: x.dataset.tier }); await refresh(); toast(x.dataset.tier ? `Увімкнено тариф «${x.dataset.tier}»` : 'Тестовий тариф вимкнено'); } catch (e) { toast(e.message); x.disabled = false; }
