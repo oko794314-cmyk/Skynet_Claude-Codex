@@ -61,6 +61,9 @@ class AlarmRing : Service() {
         catch (_: Exception) { Notice.show(this, "alarm", "remind", title.ifEmpty { getString(R.string.alarm) }, LocalTime.now().format(HOUR), "morning"); stopSelf(); return START_NOT_STICKY }
         on = true
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "skynet:alarm").apply { acquire(PATIENCE + 10_000) }
+        // with the permission Android opens the big screen by itself, but only while the phone still sleeps, so the light waits
+        val big = Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        hand.postDelayed({ light() }, if (big) 4000L else 0L)
         play()
         getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 700), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         hand.postDelayed({
@@ -71,6 +74,11 @@ class AlarmRing : Service() {
         if (MainActivity.front) startActivity(Intent(this, AlarmActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return START_REDELIVER_INTENT
     }
+
+    /** Android 14 may refuse to open the alarm over the lock. The screen lights up anyway, and the notification with both answers is on it. */
+    @Suppress("DEPRECATION")
+    private fun light() = getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "skynet:alarm-light").acquire(60_000)
 
     private fun play() {
         val ways = listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION).flatMap { listOf(RingtoneManager.getActualDefaultRingtoneUri(this, it), RingtoneManager.getDefaultUri(it)) }.filterNotNull()
@@ -137,7 +145,7 @@ class AlarmActivity : ComponentActivity() {
         fun text(size: Float, color: Int, weight: Int) = TextView(this).apply { textSize = size; setTextColor(color); gravity = Gravity.CENTER; typeface = android.graphics.Typeface.create(resources.getFont(R.font.onest), weight, false) }
         val hour = text(92f, getColor(R.color.ink), 700).apply { letterSpacing = -.04f; includeFontPadding = false }
         val tick = object : Runnable { override fun run() { hour.text = LocalTime.now().format(HOUR); clock.postDelayed(this, 1000) } }
-        val pet = ImageView(this).apply { setImageResource(R.drawable.face); contentDescription = null }
+        val pet = ImageView(this).apply { setImageResource(R.drawable.pet); contentDescription = null }
         fun button(label: String, main: Boolean, what: String) = text(19f, if (main) Color.parseColor("#2B1408") else getColor(R.color.ink), 650).apply {
             text = label; isClickable = true; isFocusable = true; setPadding(0, px(21), 0, px(21))
             background = (if (main) GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#F9C89F"), Color.parseColor("#EBA06C"))) else GradientDrawable().apply { setColor(Color.parseColor("#1FFFEBD9")) }).apply { cornerRadius = 34 * dp }
@@ -154,7 +162,7 @@ class AlarmActivity : ComponentActivity() {
                 v.setPadding(px(24) + bars.left, bars.top + px(48), px(24) + bars.right, bars.bottom + px(28)); all
             }
             addView(hour, row(wrap, 0))
-            addView(text(20f, getColor(R.color.peach), 600).apply { text = AlarmRing.name.ifEmpty { getString(R.string.alarm_hello) }; maxLines = 2 }, row(wrap, 6))
+            addView(text(20f, getColor(R.color.peach), 600).apply { text = AlarmRing.name.ifEmpty { getString(if (LocalTime.now().hour in 4..11) R.string.alarm_hello else R.string.alarm) }; maxLines = 2 }, row(wrap, 6))
             addView(pet, row(0, 12, 1f))
             addView(button(getString(R.string.alarm_later, Alarms.PAUSE), false, AlarmRing.LATER), row(wrap, 16))
             addView(button(getString(R.string.alarm_stop), true, AlarmRing.STOP), row(wrap, 12))
