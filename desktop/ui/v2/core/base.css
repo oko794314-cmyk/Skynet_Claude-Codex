@@ -16,7 +16,9 @@
 #boot[hidden],#boot button[hidden]{display:none}#boot img{border-radius:28px;animation:bootin 1.4s ease-in-out infinite alternate}
 @keyframes bootin{to{transform:translateY(-10px)}}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+/* digits all one width: a clock or a counter must not push its neighbours about when a number changes */
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+button,input,select,textarea,output{font-variant-numeric:tabular-nums}
 button,input,textarea,select{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
 h1,h2,h3,p{margin:0}

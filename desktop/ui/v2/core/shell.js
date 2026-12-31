@@ -170,7 +170,7 @@ function drawIsle() {
     html = `${m.cover ? bubble(`<img src="${esc(m.cover)}" alt="">`) : bubble('<i class="eq"><i></i><i></i><i></i></i>')}<span class="grow">${lines(esc(m.title), esc(m.artist || ''))}</span><button type="button" class="round" data-a="pause" aria-label="Пауза">${icon('pause', 17, 2.2)}</button>`;
   } else {
     const w = weather.now;
-    kind = `idle${hm}${w?.t}${battery?.level}${battery?.charging}`;
+    kind = `idle${hm.length}${w?.t}${battery?.level}${battery?.charging}`;
     kind += `${pref('isleWeather')}${pref('isleBattery')}${pref('isleClock')}`;
     html = `${w && !w.sample && pref('isleWeather') ? `<span>${w.t}°</span>` : ''}${battery && pref('isleBattery') ? `<span class="bat${battery.charging ? ' on' : ''}"><i style="--v:${Math.round(battery.level * 100)}%"></i>${Math.round(battery.level * 100)}</span>` : ''}${pref('isleClock') ? `<b class="clock">${hm}</b>` : ''}` || '<b>SkyNet</b>';
   }
@@ -184,6 +184,7 @@ function drawIsle() {
     box.style.width = `${Math.min(Math.max(150, line.offsetWidth + 2), innerWidth - 24)}px`;
     line.style.minWidth = '';
   } else if (timer.on && !n) $('[data-left]', box).textContent = timer.text();
+  else if (kind.startsWith('idle')) { const c = $('.clock', box); if (c && c.textContent !== hm) c.textContent = hm; } // only the digits change: a rebuild each second shook the island
   if (timer.on && !n) $('.ib', box)?.style.setProperty('--q', `${(timer.left / (timer.total || 1)) * 100}%`);
 }
 

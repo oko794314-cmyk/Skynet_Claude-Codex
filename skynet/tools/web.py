@@ -35,42 +35,55 @@ async def perplexity(key: str, query: str) -> str:
     return text
 
 
+SMART_WAIT, FREE_WAIT = 10, 8  # seconds; together with the last resort they fit in the tool's 45
+
+
 @tool("web_search", "Пошук в інтернеті: свіжі факти, новини, ціни, розклади. Повертає коротку відповідь з джерелами.",
-      {"query": {"type": "string"}}, ["query"], timeout=30)
+      {"query": {"type": "string"}}, ["query"], timeout=45)
 async def web_search(query: str, ctx: Context) -> str:
-    key = ctx.cfg.get("perplexity_key")
-    if key:
-        try:
-            return await perplexity(key, query)
-        except (ToolError, httpx.HTTPError):
-            pass  # fall back to Google through Gemini
     from .. import llm
 
-    if ctx.cfg.get("gemini_key"):
+    key = ctx.cfg.get("perplexity_key")
+    best = asyncio.create_task(perplexity(key, query)) if key else \
+        asyncio.create_task(llm.grounded_search(ctx.cfg, query)) if ctx.cfg.get("gemini_key") else None
+    # the free search starts together with the paid one: when that is slow or out of quota, its answer is already here
+    live = asyncio.create_task(live_search(query))
+    try:
+        if best:
+            try:
+                return await asyncio.wait_for(best, SMART_WAIT)
+            except (ToolError, httpx.HTTPError, asyncio.TimeoutError, KeyError, ValueError):
+                pass
         try:
-            return await llm.grounded_search(ctx.cfg, query)
-        except ToolError:
-            pass  # free Google-search quota runs out fast: fall back to DuckDuckGo
-    found = await live_search(query)
-    if found:
-        return found
-    snippets = ""
-    for engine in (duckduckgo, bing, wikipedia):
-        try:
-            snippets = await engine(query)
-            break
-        except (ToolError, httpx.HTTPError, ValueError):
-            continue
+            found = await asyncio.wait_for(live, FREE_WAIT)
+        except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
+            found = ""
+        if found:
+            return found
+        snippets = ""
+        for engine in (duckduckgo, bing, wikipedia):
+            try:
+                snippets = await asyncio.wait_for(engine(query), 4)
+                break
+            except (ToolError, httpx.HTTPError, ValueError, asyncio.TimeoutError):
+                continue
+    finally:
+        for t in (best, live):
+            if t:
+                t.cancel()
     if not snippets:
         raise ToolError("пошук зараз недоступний: пошуковики не відповіли або не дали відповідних результатів")
-    return snippets + await read_top(snippets, query)
+    try:
+        return snippets + await asyncio.wait_for(read_top(snippets, query), 5)
+    except asyncio.TimeoutError:
+        return snippets
 
 
 async def live_search(query: str) -> str:
     """Free and current: Google News headlines with their dates, plus Bing's RSS web results.
     The scraped pages below often answer with a bot check or unrelated links; these two feeds do not need a key."""
     jobs = [google_news(query, "uk", "UA"), google_news(query, "en-US", "US"), bing_rss(query)]
-    got = await asyncio.gather(*jobs, return_exceptions=True)
+    got = await asyncio.gather(*(asyncio.wait_for(j, 6) for j in jobs), return_exceptions=True)
     news = sorted([n for part in got[:2] if isinstance(part, list) for n in part], key=lambda n: n[0], reverse=True)
     pages = got[2] if isinstance(got[2], list) else []
     out = []
@@ -82,7 +95,10 @@ async def live_search(query: str) -> str:
         return ""
     text = "\n\n".join(out)
     if pages:
-        text += await read_top("".join(f"({u})" for u, _, _ in pages[:2]), query)
+        try:
+            text += await asyncio.wait_for(read_top("".join(f"({u})" for u, _, _ in pages[:2]), query), 4)
+        except asyncio.TimeoutError:
+            pass  # the headlines and snippets are an answer too
     return text
 
 

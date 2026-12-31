@@ -53,6 +53,49 @@ def may_play(asked: str, history: list[dict] = ()) -> bool:
     return bool(YES.search(asked) and re.search(r"музи|пісн|трек|плейл|мікс|увімкн", before, re.I))
 
 
+# «Скільки до Нового року» once opened an old countdown stream. A question is answered in words; a video, a film or a site
+# is opened only for a person who asked to watch, play or open something.
+NOUN = r"(?:відео|видео|ютуб|youtube|фільм|серіал|мульт|аніме|кіно\b|стрім|трансляц|кліп|трейлер|ролик|серію|серії|сезон|матч)"
+WATCH = re.compile(rf"(?:увімкн|ввімкн|вмика|вмикни|включ|вруб|запуст|заграй|\bplay\b)\w*(?!\w* (?:мені )?(?:таймер|відлік|режим|звук|світл|гучн|вайфай|wi-?fi|bluetooth|блютуз|тем[ау]\b|голос|мікрофон))"
+                   rf"|(?:хочу|хочеться|давай|будемо|можна|\bго) .{{0,20}}(?:подив|глян|дивит)|\bwatch\b|(?:відкр|откр|покаж|постав|знайд|найди|пошукай|подивимо|подивитис|глянут|скинь|порадь|\bopen|\bfind|\bshow)\w*\b.{{0,60}}{NOUN}"
+                   r"|^\W*(?:(?:на|в|у) )?(?:ютуб|youtube|фільм|серіал|мультик|трейлер|кліп)\b", re.I)
+NO_TUBE = re.compile(r"(?:\bне|\bбез|\bні)(?: \w+)?(?: (?:на|в|у|з))? (?:ютуб|youtube)", re.I)
+SHOW_SITE = re.compile(r"відкр|откр|зайд|зайти|перейд|запуст|увімкн|вмик|включ|покаж|сайт|сторінк|посилан|ссилк|браузер|вкладк|https?://|\b[\w-]+\.(?:com|ua|net|org|io|tv|me)\b|ютуб|youtube|"
+                       r"гугл|google|\bopen\b|\bshow\b", re.I)
+QUESTION = re.compile(r"^\W*(?:(?:скайнет|skynet|скай|ну|а|слухай|чувак|блін|типу|скажи|підкажи|дай знати|розкажи|поясни)\W+)*"
+                      r"(?:скільки|сколько|коли|когда|хто|кто|що таке|чому|почему|навіщо|котр|як(?:ий|а|е|і|ого|ою|ому|их)?\b|какой|какая|де\b|куди|звідки|чи\b|what|when|who|why|how|where)", re.I)
+VIDEO_SITES = re.compile(r"youtube\.|youtu\.be|twitch\.|tiktok\.|vimeo\.|netflix\.|megogo\.|uaserial", re.I)
+
+
+def is_question(text: str) -> bool:
+    """A question for words: «коли …», «скільки …». «Як увімкнути відео» is one too, «увімкни відео» is not."""
+    t = " ".join((text or "").split())
+    return bool(QUESTION.match(t)) or t.endswith("?") and not re.search(r"\b(?:можеш|зможеш|можна)\b", t, re.I)
+
+
+def may_show(name: str, args: dict[str, Any], asked: str, history: list[dict] = ()) -> str:
+    """Why this tool may not open a video or a site now, or "". Reading a page in the background is always fine."""
+    url = str(args.get("url", ""))
+    tube = name == "play_youtube" or bool(VIDEO_SITES.search(url))
+    if name not in ("play_youtube", "play_film", "open_url") and not (name == "browser_open" and tube):
+        return ""
+    asked = " ".join((asked or "").split())
+    past = list(history)
+    while past and not (past[-1].get("role") == "user" and not past[-1].get("auto")):
+        past.pop()  # this turn's own words are not the question the person said «так» to
+    before = next((str(m.get("text", "")) for m in reversed(past) if m.get("role") == "assistant" and m.get("text")), "")
+    agreed = bool(YES.search(asked) and re.search(rf"{NOUN}|увімкн|включ|відкри|показ", before, re.I))
+    if name == "play_youtube" and NO_TUBE.search(asked):
+        return "людина сказала НЕ YouTube"
+    if tube or name == "play_film":
+        if agreed or WATCH.search(asked) and not is_question(asked) or url and url in asked:
+            return ""
+        return "людина не просила вмикати відео. Відповідай словами; факт знайди через web_search, час і дати порахуй calculate"
+    if agreed or not is_question(asked) or SHOW_SITE.search(asked):
+        return ""
+    return "це питання, а не прохання відкрити сайт. Відповідай словами; факт знайди через web_search"
+
+
 EXPLAIN_STARTS = ("поясни", "объясни", "розкажи", "расскажи", "чому", "почему", "що таке", "что такое", "як ", "как ",
                   "порадь", "придумай", "переклади", "перефразуй")
 TALK_WORDS = EXPLAIN_STARTS[:8] + ("хто так", "як працює", "напиши ", "що думаєш", "привіт", "привет", "дякую",
@@ -292,6 +335,10 @@ def sends(name: str, args: dict[str, Any], always: bool) -> bool:
                 or (name == "browser_type" and args.get("submit")))
 
 
+# a step the rules held back because nobody asked for it: nothing failed for the person, only the model needs to know
+NOT_ASKED = re.compile(r"помилка: (?:людина не просила|людина сказала НЕ|це питання, а не прохання)")
+
+
 class RunState:
     """Goal, last action and its result, plus the counters that end a run."""
 
@@ -357,7 +404,7 @@ class RunState:
         """What must be said next to the answer, whatever the model claims."""
         if self.unknown:
             return "⚠ Результат не підтверджено: " + "; ".join(self.unknown.values())
-        if self.status in ("error", "refused"):
+        if self.status in ("error", "refused") and not NOT_ASKED.match(self.result):
             return f"⚠ Останній крок не вдався: {self.action}: {self.result}"
         return ""
 

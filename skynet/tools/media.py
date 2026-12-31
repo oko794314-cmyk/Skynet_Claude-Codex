@@ -195,34 +195,77 @@ async def play_soundcloud(query: str) -> str:
     return await music.play(query)
 
 
-@tool("play_youtube", "Знайти і ввімкнути ВІДЕО на YouTube на весь екран, коли людина назвала YouTube. Музика: music.",
-      {"query": {"type": "string"}}, ["query"], timeout=60)
-async def play_youtube(query: str) -> str:
-    p = await browser.goto(f"https://www.youtube.com/results?search_query={quote_plus(query)}")
-    await asyncio.sleep(1.5)
+LIVE = re.compile(r"стрім|трансляц|наживо|прям\w+ ефір|\blive\b|stream", re.I)
+
+
+def pick_video(query: str, entries: list[dict]) -> tuple[str, str] | None:
+    """The first result that is a video. A stream, also a finished one, counts only when it was asked for:
+    «Новий рік» once opened a countdown that had been running since the 27th."""
+    for e in entries:
+        if not e or not e.get("id") or not e.get("title") or len(str(e["id"])) != 11:  # a channel or a playlist
+            continue
+        streamed = e.get("live_status") in ("is_live", "is_upcoming", "was_live", "post_live")
+        if (streamed or not e.get("duration")) and not LIVE.search(query):
+            continue
+        if e.get("live_status") == "is_upcoming":
+            continue
+        return str(e["title"]), f"https://www.youtube.com/watch?v={e['id']}"
+    return None
+
+
+async def _find_video(query: str) -> tuple[str, str] | None:
+    from .video import _ydl
+
+    def ask() -> list[dict]:
+        with _ydl(None, extract_flat=True, playlist_items="1-6") as y:
+            return list((y.extract_info(f"ytsearch6:{query}", download=False) or {}).get("entries") or [])
+
+    try:
+        return pick_video(query, await asyncio.wait_for(asyncio.to_thread(ask), 7))
+    except Exception:  # noqa: BLE001 - no yt-dlp, no answer: the page itself is searched
+        return None
+
+
+async def _consent(p) -> None:
     for label in ("Accept all", "Прийняти все", "Принять все"):
         btn = p.get_by_role("button", name=label)
         try:
             if await btn.count():
                 await btn.first.click(timeout=3000)
-                await asyncio.sleep(1.5)
-                break
+                await asyncio.sleep(1)
+                return
         except Exception:
             pass
-    link = p.locator("ytd-video-renderer a#video-title").first
-    try:
-        await link.wait_for(timeout=10000)
-        title = (await link.get_attribute("title")) or query
-        await link.click()
-    except Exception:
-        raise ToolError("не знайшов відео на YouTube") from None
-    await asyncio.sleep(3.0)
+
+
+@tool("play_youtube", "Знайти і увімкнути ВІДЕО на YouTube на весь екран, лише на прохання. Музика: music.",
+      {"query": {"type": "string"}}, ["query"], timeout=60)
+async def play_youtube(query: str) -> str:
+    found = await _find_video(query)
+    if found:
+        title, url = found
+        p = await browser.goto(url)
+        await _consent(p)
+    else:  # the search did not answer: the site's own page
+        p = await browser.goto(f"https://www.youtube.com/results?search_query={quote_plus(query)}")
+        await _consent(p)
+        link = p.locator("ytd-video-renderer a#video-title").first
+        try:
+            await link.wait_for(timeout=8000)
+            title = (await link.get_attribute("title")) or query
+            await link.click()
+        except Exception:
+            raise ToolError("не знайшов відео на YouTube") from None
     await browser.window_state(p, "fullscreen")
     try:
         await p.locator("video").first.wait_for(timeout=8000)
         await p.keyboard.press("f")
     except Exception:
         pass
-    await asyncio.sleep(1.5)
-    playing = await browser.is_playing(p)
+    playing = False
+    for _ in range(8):  # looks until it plays instead of a fixed pause
+        playing = await browser.is_playing(p)
+        if playing:
+            break
+        await asyncio.sleep(0.7)
     return f"YouTube: «{title}» — " + ("грає на весь екран" if playing else "відкрив, але не бачу, що грає")

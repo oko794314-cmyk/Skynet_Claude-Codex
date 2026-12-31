@@ -380,7 +380,11 @@ def fmt_num(v: float) -> str:
     return f"{v:,.6g}".replace(",", " ") if abs(v) >= 1e6 else f"{round(v, 6):g}"
 
 
-@tool("calculate", "Точно порахувати вираз: 15% від 2400, (1200+350)*12, sqrt(2), 2^10. Краще, ніж рахувати самому.",
+@tool("calculate", "Точно порахувати вираз: 15% від 2400, sqrt(2), 2^10; час: «до 8 березня 2027». Краще, ніж рахувати самому.",
       {"expression": {"type": "string", "maxLength": 300}}, ["expression"], timeout=3, category="memory")
 def calculate(expression: str) -> str:
+    from .. import clock
+
+    if told := clock.until(expression):
+        return told
     return f"{expression.strip()} = {fmt_num(safe_eval(expression))}"
