@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -21,18 +22,26 @@ from typing import Any, Callable
 from ..control import CONTROL
 from . import media, notes, recognizers
 from .capture import Microphone, Source, Speakers
+from .clean import Heard
 from .library import Library
-from .local import LocalModel
+from .local import Local, LocalModel
+from .mine import Lesson, Mine
+from .phrases import bare
+from .wake import Wake
 
 log = logging.getLogger(__name__)
 
 JOBS = ("captions", "record", "dictate")
-DEFAULTS = {"engine": "pc", "translate": "", "place": "bottom", "size": "normal", "mic": True, "model": ""}
+DEFAULTS = {"engine": "pc", "translate": "", "place": "bottom", "size": "normal", "mic": True, "model": "",
+            "only_me": True, "wake": False, "wake_phrase": "Скайнет, прокидайся", "voice_yes": True}
 CHOICES = {"engine": tuple(recognizers.ENGINES), "translate": ("", *notes.LANGS), "place": ("bottom", "top"), "size": ("small", "normal", "big")}
 FORGOTTEN_S = {"dictate": 60, "captions": 20 * 60, "record": 20 * 60}  # silence after which it ends by itself
 HINT_S = 8  # nothing was heard since the start: say so
 RECORD_MAX_S = 4 * 3600
 NAMES = {"captions": "субтитри", "record": "запис", "dictate": "диктування"}
+
+
+STRANGE = "Чую інший голос, тому не записую. Якщо це ти, познайом мене з голосом ще раз у Налаштуваннях"
 
 
 def _bare(text: str) -> list[str]:
@@ -87,6 +96,12 @@ class Ears:
         self._file = folder / "ears.json"
         self.local = local or LocalModel(Path(os.environ.get("SKYNET_MODELS_DIR") or folder / "models"))
         self.local.on_part = self._tell
+        self.mine = Mine(folder, self.local.folder.parent if local is None else folder / "models")
+        self.deaf = sys.platform != "win32" and sources is None  # the speakers cannot be heard, so not cleaned out either
+        self.waking: Wake | None = None
+        self.wake_error = ""
+        self.window = 0  # how many times the window listens now
+        self._wake_task: asyncio.Task[None] | None = None
         self._make, self._type, self.clock = make, typer, clock
         self._source = sources or (lambda who: Microphone() if who == "me" else Speakers())
         self.on: set[str] = set()
@@ -123,6 +138,10 @@ class Ears:
         for k, v in new.items():
             if k not in DEFAULTS or v not in CHOICES.get(k, (v,)) or not isinstance(v, type(DEFAULTS[k])):
                 raise ValueError(f"немає такого вибору: {k}")
+        if "wake_phrase" in new:
+            new["wake_phrase"] = " ".join(new["wake_phrase"].split())[:40]
+            if "скайнет" not in bare(new["wake_phrase"]):
+                raise ValueError("у фразі має бути слово «Скайнет»: його я чую, поки все інше спить")
         again = "engine" in new and new["engine"] != self.set["engine"]
         self.set.update(new)
         self._file.parent.mkdir(parents=True, exist_ok=True)
@@ -132,6 +151,8 @@ class Ears:
                 for who in list(self.pipes):
                     await self._close(who)
                 await self._sync()
+        if "wake" in new:
+            self.watch_for_phrase()
         self._tell()
 
     def state(self) -> dict[str, Any]:
@@ -140,6 +161,8 @@ class Ears:
             rec = {"id": self.record["id"], "title": self.record["title"], "seconds": round(self.clock() - self.record_from)}
         return {"on": sorted(self.on), "record": rec, "error": self.error, "set": dict(self.set), "job": self.job,
                 "model": {"here": self.local.here(), "part": self.local.part},
+                "me": self.mine.known, "clean": self._cleans(),
+                "wake": {"ready": bool(self.waking and self.waking.ready), "error": self.wake_error},
                 "engines": [{"id": k, "name": v, "missing": recognizers.missing(k)} for k, v in recognizers.ENGINES.items()]}
 
     # ---- news ----
@@ -265,14 +288,120 @@ class Ears:
         for t in [*self._tasks, self._watch]:
             if t:
                 t.cancel()
+        if self._wake_task:
+            self._wake_task.cancel()
+            await asyncio.gather(self._wake_task, return_exceptions=True)
+        self.mine.close()
         await self.local.close()
 
-    def mic(self) -> recognizers.Recognizer:
+    # ---- only the person ----
+
+    def _cleans(self) -> bool:
+        return bool(self.set["only_me"]) and not self.deaf
+
+    def _lost(self, text: str) -> None:
+        self.deaf = True  # until the next start: the window goes back to the browser's own echo cancelling
+        self._tell()
+
+    def _cleaned(self, ear: Any) -> Any:
+        return Heard(ear, self._source("far"), self._lost) if self._cleans() else ear
+
+    async def _portrait(self) -> Any:
+        """The check of the voice, None when the person has not shown their voice or does not want it."""
+        if not (self.set["only_me"] and self.mine.known):
+            return None
+        try:
+            await self.mine.get()
+        except RuntimeError as e:  # better to hear everybody than nobody
+            log.warning("voice check: %s", e)
+            return None
+        return self.mine.passes
+
+    async def mic(self, strange: Callable[[], None] = lambda: None) -> recognizers.Recognizer:
         """For the microphone in the window: the sound comes from there, only the words are ours."""
         why = recognizers.missing(self.set["engine"])
         if why:
             raise RuntimeError(why)
-        return self._make(self.set["engine"], self.local, "uk", True)
+        mine = await self._portrait()
+        ear = self._make(self.set["engine"], self.local, "uk", True, **({"mine": mine} if mine else {}))
+        ear.strange = strange  # type: ignore[attr-defined]
+        return self._cleaned(ear)
+
+    async def yes(self) -> recognizers.Recognizer:
+        """Listens for a spoken permission. Only with a known voice: otherwise any video could give it."""
+        if not self.set["voice_yes"]:
+            raise RuntimeError("усний дозвіл вимкнено в Налаштуваннях")
+        if not self.mine.known:
+            raise RuntimeError("спершу познайом мене зі своїм голосом у Налаштуваннях → Голос і звук")
+        await self.mine.get()
+        return self._cleaned(Local(self.local, "uk", True, None, lambda x: self.mine.passes(x, strict=True)))
+
+    async def lesson(self) -> Any:
+        """Learns the person's voice."""
+        await self.local.get()  # the detector of voice comes with this model
+        await self.mine.get()
+        return self._cleaned(Lesson(self.mine, self.local.voices))
+
+    def forget_me(self) -> None:
+        self.mine.forget()
+        self._tell()
+
+    # ---- the phrase that wakes ----
+
+    def watch_for_phrase(self) -> None:
+        """Starts or stops waiting for the phrase, as it is set."""
+        if self._wake_task:
+            self._wake_task.cancel()
+            self._wake_task = None
+        self.waking, self.wake_error = None, ""
+        if self.set["wake"]:
+            self._wake_task = asyncio.create_task(self._wait_for_phrase())
+
+    async def _wait_for_phrase(self) -> None:
+        loop, wait = asyncio.get_running_loop(), 3.0
+        while True:
+            broke = asyncio.Event()
+            why = ""
+
+            def fail(text: str, broke: asyncio.Event = broke) -> None:
+                nonlocal why
+                why = text
+                loop.call_soon_threadsafe(broke.set)
+
+            wake = Wake(self.local.folder.parent, self.local, self.mine, lambda: self.set["wake_phrase"], self._woke,
+                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over)
+            ear, source = self._cleaned(wake), self._source("me")
+            jobs = [asyncio.create_task(ear.run(None)), asyncio.create_task(broke.wait())]
+            try:
+                if not self.local.here():  # it will be needed at the first word
+                    self._go(self.prepare())
+                while not wake.ready and not jobs[0].done():
+                    await asyncio.sleep(0.1)
+                if not jobs[0].done():
+                    source.start(lambda pcm, ear=ear: loop.call_soon_threadsafe(ear.feed, pcm), fail)
+                    self.waking, self.wake_error, wait = wake, "", 3.0
+                    self._tell()
+                    await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+                if jobs[0].done():
+                    jobs[0].result()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 - it must keep waiting whatever happens
+                log.warning("wake phrase: %s: %s", type(e).__name__, e)
+                why = str(e) if isinstance(e, RuntimeError) else "не вдалося слухати фразу"
+            finally:
+                self.waking = None
+                for j in jobs:
+                    j.cancel()
+                await asyncio.gather(*jobs, return_exceptions=True)
+                await asyncio.to_thread(source.stop)
+            self.wake_error = why[:1].upper() + why[1:]
+            self._tell()
+            await asyncio.sleep(wait)
+            wait = min(60.0, wait * 2)
+
+    def _woke(self, rest: str) -> None:
+        self._emit({"type": "wake", "text": rest})
 
     def talk(self) -> None:
         """The hotkey: the window starts or ends a spoken conversation, whatever program is in front."""
@@ -308,11 +437,15 @@ class Ears:
 
     async def _sync(self) -> None:
         for who in self._wanted(self.on) - set(self.pipes):
-            self._open(who)
+            self._open(who, await self._portrait() if who == "me" else None)
 
-    def _open(self, who: str) -> None:
+    def _open(self, who: str, mine: Any = None) -> None:
         only_typing = who == "me" and "record" not in self.on
-        ear = self._make(self.set["engine"], self.local, "uk" if only_typing else "", only_typing)
+        ear = self._make(self.set["engine"], self.local, "uk" if only_typing else "", only_typing, **({"mine": mine} if mine and only_typing else {}))
+        if who == "me":
+            if only_typing:
+                ear.strange = lambda: self._overlay(state="note", text=STRANGE)
+            ear = self._cleaned(ear)
         pipe = Pipe(who, self._source(who), ear)
         loop = asyncio.get_running_loop()
 

@@ -222,3 +222,29 @@ def _stoppable(parts: Iterator[bytes], over: threading.Event) -> Iterator[bytes]
         if over.is_set():
             raise Closing("SkyNet закривається")
         yield piece
+
+
+def small(folder: Path, url: str, name: str, sha: str, over: threading.Event | None = None) -> None:
+    """One file of some megabytes: whole and checked, or not there at all. RuntimeError has a text for the person."""
+    import httpx
+
+    if (folder / name).is_file():
+        return
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with _alone(folder / "download.lock", over or threading.Event()):
+            if (folder / name).is_file():
+                return
+            r = httpx.get(url, follow_redirects=True, timeout=60)
+            r.raise_for_status()
+            new = folder / f"{name}.new"
+            new.write_bytes(r.content)
+            if not _whole(new, sha):
+                new.unlink()
+                raise RuntimeError("модель завантажилась з помилкою, спробуй ще раз")
+            _patient(lambda: os.replace(new, folder / name))
+    except RuntimeError:
+        raise
+    except Exception as e:  # noqa: BLE001 - network and disk alike
+        log.warning("model %s: %s: %s", name, type(e).__name__, e)
+        raise RuntimeError("модель не завантажилась, перевір інтернет і спробуй ще раз") from None

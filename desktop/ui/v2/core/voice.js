@@ -111,6 +111,36 @@ const RATE = 16000, LOUD = 0.012;
 export const delay = JSON.parse(localStorage.getItem('sk-mic-delay') || '{}');
 const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(delay)); // of this computer, so not in the account
 
+/** The microphone as 16 kHz Int16 pieces: each(buffer, loudness). Resolves to the function that ends it.
+    When the core takes the sound of other programs out by itself, the browser must not touch the sound: what it does
+    for calls spoils both the core's work and the voice. */
+async function capture(each) {
+  const raw = !!ears.clean;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !raw, noiseSuppression: !raw, ...(raw ? { autoGainControl: false } : {}), channelCount: 1 } });
+  const ctx = new AudioContext({ sampleRate: RATE }), node = ctx.createScriptProcessor(1024, 1, 1);
+  ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
+  node.onaudioprocess = (e) => {
+    const data = e.inputBuffer.getChannelData(0), pcm = new Int16Array(data.length); let sum = 0;
+    for (let i = 0; i < data.length; i++) { const x = Math.max(-1, Math.min(1, data[i])); pcm[i] = x * 32767; sum += x * x; }
+    each(pcm.buffer, Math.sqrt(sum / data.length));
+  };
+  return () => { node.onaudioprocess = null; stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
+}
+
+/** The microphone for something other than words: a spoken permission ('yes') or getting to know the voice ('learn').
+    fn: {news(message), level(rms), over(error text or '')}. Returns the function that ends it. */
+export function attend(what, fn) {
+  let mic = null, over = false;
+  const ws = socket(`/ears/${what}`), waiting = [];
+  const end = (error = '') => { if (over) return; over = true; mic?.(); ws.onmessage = ws.onclose = null; ws.close(); fn.over?.(error); };
+  ws.addEventListener('open', () => waiting.splice(0).forEach((x) => ws.send(x)));
+  ws.onclose = () => end('Зв’язок із ядром обірвався');
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'error') end(m.message); else if (m.type === 'end') end(); else fn.news(m); };
+  capture((pcm, rms) => { if (over) return; if (ws.readyState === 1) ws.send(pcm); else waiting.push(pcm); fn.level?.(rms); })
+    .then((stop) => { if (over) stop(); else mic = stop; }, () => end('Немає доступу до мікрофона'));
+  return end;
+}
+
 /** Live words from the microphone.
     fn: {state('listening'|'thinking'), words(text) while the person speaks, level(rms), done(text), fail(message)}.
     o.turn: ends by itself when the person has said their piece (a conversation); otherwise it listens until stop(),
@@ -118,10 +148,10 @@ const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(dela
     person's, and nobody is hurried until it ends. Returns {stop, cancel}. */
 export function listen(fn, o = {}) {
   if (phone) return phone.listen(fn);
-  let stream = null, ctx = null, ws = null, over = false, stopped = 0, ready = false;
-  let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false;
+  let mic = null, ws = null, over = false, stopped = 0, ready = false;
+  let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false, odd = false;
   const waiting = [], all = () => `${said} ${guess}`.trim();
-  const release = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; ctx?.close(); ctx = null; };
+  const release = () => { mic?.(); mic = null; };
   const finish = (error) => {
     if (over) return;
     over = true; release(); clearTimeout(rest);
@@ -145,6 +175,7 @@ export function listen(fn, o = {}) {
       const m = JSON.parse(e.data);
       if (m.type === 'error') return finish(m.message);
       if (m.type === 'end') return finish();
+      if (m.type === 'stranger') { if (!odd) toast(m.message); odd = true; return; }
       if (m.text && !said && !guess && o.with?.mine(m.text)) return;
       if (m.final) { said = `${said} ${m.text}`.trim(); guess = ''; } else guess = m.text;
       if (m.text && !seen) { seen = true; if (voiceAt) { delay.first = Date.now() - voiceAt; keepDelay(); } }
@@ -153,22 +184,16 @@ export function listen(fn, o = {}) {
       // a conversation: after a finished phrase the person has a moment to go on
       if (o.turn) { clearTimeout(rest); if (m.final && m.text) rest = setTimeout(finish, 300); }
     };
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-    catch { return finish('Немає доступу до мікрофона'); }
-    if (over || stopped) return release();
-    ctx = new AudioContext({ sampleRate: RATE });
-    const node = ctx.createScriptProcessor(1024, 1, 1);
-    ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
-    node.onaudioprocess = (e) => {
+    try { mic = await capture((pcm, rms) => {
       if (over || stopped) return;
-      const data = e.inputBuffer.getChannelData(0), pcm = new Int16Array(data.length); let sum = 0;
-      for (let i = 0; i < data.length; i++) { const x = Math.max(-1, Math.min(1, data[i])); pcm[i] = x * 32767; sum += x * x; }
-      const rms = Math.sqrt(sum / data.length), now = Date.now();
-      send(pcm.buffer); fn.level?.(rms);
+      const now = Date.now();
+      send(pcm); fn.level?.(rms);
       if (o.with?.on || ears.model.part != null) quietAt = now; // the model is still on its way: that is not silence
       if (rms > LOUD) { voiceAt ||= now; quietAt = now; }
       if (now - quietAt > (o.turn && !seen ? 9000 : 30000)) stop();
-    };
+    }); }
+    catch { return finish('Немає доступу до мікрофона'); }
+    if (over || stopped) return release();
     fn.state('listening');
   })();
   return { stop, cancel: () => { if (over) return; said = guess = ''; finish(); } };

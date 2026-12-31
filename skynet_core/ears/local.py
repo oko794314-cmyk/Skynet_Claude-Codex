@@ -45,6 +45,9 @@ BIAS_AT = 8859
 FOREIGN, LATIN = 4.0, 3.0   # Latin less: names like YouTube are said in Ukrainian too
 ALPHABET = {"uk": set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")}
 
+SPEECH = 0.45        # how sure the detector must be that this is a voice
+SINGING = 0.25       # over music it is less sure, and with the usual measure the ends of sung lines were lost
+
 
 def to_float(pcm: bytes) -> np.ndarray:
     return np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
@@ -193,13 +196,13 @@ class LocalModel:
     def text(self, audio: np.ndarray, language: str = "") -> str:
         return " ".join(w for w, _ in self.read(audio, language))
 
-    def voices(self, silence: float = 0.1, longest: float = 60) -> Any:
+    def voices(self, silence: float = 0.1, longest: float = 60, sure: float = SPEECH) -> Any:
         """A detector of human voice: music, keys and a fan are not speech."""
         import sherpa_onnx as so
 
         c = so.VadModelConfig()
         c.silero_vad.model = str(self.folder / VAD[0])
-        c.silero_vad.threshold = 0.45
+        c.silero_vad.threshold = sure
         c.silero_vad.min_silence_duration = silence
         c.silero_vad.min_speech_duration = 0.1
         c.silero_vad.max_speech_duration = longest
@@ -215,6 +218,7 @@ LONG_S = 10.0        # a phrase this long ends at a shorter pause
 LONG_END_S = 0.3
 CUT_S = 6.0          # while a longer phrase goes on, its settled beginning is not read again: guesses stay quick
 OPEN_S = 2.5         # the newest words may still change, so a cut never comes closer to the end than this
+VOICE_S = 1.2        # with less than this it is too early to say whose voice it is
 MAX_S = 25.0         # and here it ends even without a pause
 
 Word = tuple[str, float]
@@ -256,9 +260,12 @@ class Local:
     """Live words from the local model. `better` may read the finished phrase more carefully (Groq)."""
 
     def __init__(self, model: Any, language: str = "", quick: bool = True,
-                 better: Callable[[np.ndarray], Awaitable[str]] | None = None) -> None:
+                 better: Callable[[np.ndarray], Awaitable[str]] | None = None,
+                 mine: Callable[[np.ndarray], bool] | None = None) -> None:
         self.model, self.better = model, better
-        self.every, self.cut_s = (0.12, CUT_S) if quick else (0.6, 14.0)
+        self.mine = mine  # whether this phrase is the person's own: a stranger's is not written down
+        self.strange: Callable[[], None] = lambda: None  # such a phrase was heard
+        self.every, self.cut_s, self.sure = (0.12, CUT_S, SPEECH) if quick else (0.6, 14.0, SINGING)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.ready = False  # the model is still being fetched or loaded
@@ -271,13 +278,14 @@ class Local:
 
     async def run(self, say: Callable[[str, bool], None]) -> None:
         await self.model.get(self.language)
-        ear = self.model.voices()
+        ear = self.model.voices(sure=self.sure)
         self.ready = True
         louder = Louder()
         before: deque[np.ndarray] = deque()
         empty = np.zeros(0, np.float32)
         whole = phrase = empty               # all of the phrase; the part of it that is still being read
         settled = ""                         # the words before that part
+        sure = self.mine is None             # it is the person who speaks
         quiet = 0.0
         voiced = known = covers = 0          # samples: up to the last voice; read in full; being read now
         words: list[Word] = []               # the last reading
@@ -293,6 +301,11 @@ class Local:
 
         def read(audio: np.ndarray) -> asyncio.Task[list[Word]]:
             return asyncio.create_task(asyncio.to_thread(self.model.read, audio, self.language))
+
+        async def check() -> None:
+            nonlocal sure
+            if not sure and self.mine:
+                sure = await asyncio.to_thread(self.mine, whole)
 
         async def finals() -> None:  # in order, while the next phrase is already being heard
             while (x := await ending.get()) is not None:
@@ -317,18 +330,28 @@ class Local:
                 words = words[:k]
                 settled, words = text(), rest
                 phrase, known, voiced = phrase[at:], known - at, max(0, voiced - at)
-            if words:
+            if words and sure:
                 say(text().rstrip("."), False)  # the full stop of a guess only means that the sound ended there
 
         async def end() -> None:
             """A phrase that was read whole and to the last word is ready at once. One read in parts is read once more
             as a whole: with all of its sense in view the model makes fewer mistakes."""
-            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled
-            if reading:
+            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure
+            await check()
+            if not sure:
+                if reading:
+                    await reading
+                words, settled, voiced = [], "", 0
+                known, reading = 0, None
+            elif reading:
                 words, known, reading = await reading, covers, None
             if known < voiced or settled:
                 words, settled = await read(whole), ""
-            ending.put_nowait((whole, text()))
+            if not sure:
+                self.strange()
+            else:
+                ending.put_nowait((whole, text()))
+            sure = self.mine is None
             whole = phrase = empty
             words = []
             voiced = known = 0
@@ -341,6 +364,8 @@ class Local:
                 more = more or asyncio.create_task(self.queue.get())
                 await asyncio.wait([t for t in (more, reading) if t], return_when=asyncio.FIRST_COMPLETED)
                 if reading and reading.done():
+                    if len(whole) >= VOICE_S * RATE:
+                        await check()
                     heard()
                 if not more.done():
                     continue

@@ -55,12 +55,18 @@ class Steady:
         self._raw = bytearray()
         self._lock = threading.Lock()
         self._last = clock()
+        self._filled = False
         self.block = rate // 10 * channels * 2  # bytes in 100 ms
 
     def push(self, data: bytes) -> None:
         with self._lock:
+            now = self.clock()
+            if self._filled:  # the end of a silence is known now to the moment: the time of the sound must not drift
+                self._filled = False
+                gap = int((now - self._last) * self.rate) - len(data) // (self.channels * 2)
+                self._raw.extend(bytes(max(0, gap) * self.channels * 2))
             self._raw.extend(data)
-            self._last = self.clock()
+            self._last = now
 
     def pull(self) -> list[bytes]:
         """Every whole 100 ms that is ready; silence for the time in which the driver said nothing."""
@@ -76,6 +82,7 @@ class Steady:
                 n = int(late / TICK_S)
                 out = [bytes(RATE // 10 * 2)] * n
                 self._last += n * TICK_S
+                self._filled = True
         return out
 
 

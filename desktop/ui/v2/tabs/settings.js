@@ -17,7 +17,7 @@ import { head, btn, ask, choose, glide as slide } from '../core/page.js';
 import { SCENES, scene, setScene } from '../core/scene.js';
 import { host, api } from '../core/host.js';
 import { levels, evening } from '../core/sound.js';
-import { say as speak, delay, VOICES } from '../core/voice.js';
+import { say as speak, delay, VOICES, attend } from '../core/voice.js';
 import { ears, ENGINES } from '../core/ears.js';
 import { openRecords } from './records.js';
 import { hasPin, setPin, removePin, lock } from '../core/lock.js';
@@ -112,7 +112,8 @@ const VIEW = {
     ${row('Звуки таймера й нагадувань', '', sw('beeps'), 'сигнал')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', [['soft', 'М’який'], ['wood', 'Дерево'], ['drop', 'Крапля'], ['off', 'Без']]), 'клік кнопки звуки')}
     ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
-    ${pcOnly(`<h3>Як Скайнет тебе чує</h3>${slot('stt')}
+    ${pcOnly(`<h3>Кого Скайнет слухає</h3>${slot('me')}
+    <h3>Як Скайнет тебе чує</h3>${slot('stt')}
     <h3>Режими на клавішах</h3>${slot('ears')}`)}`,
   alerts: () => `${row('Нагадування про справи', '', sw('reminders'), 'план задачі')}
     ${row('Попередити заздалегідь', 'Ще до часу справи', seg('remindBefore', [[0, 'Ні'], [5, '5 хв'], [10, '10 хв'], [30, '30 хв']]), 'нагадування раніше')}
@@ -185,6 +186,14 @@ const FILL = {
       + row('Перевірка розпізнавання', 'Скайнет сам скаже фразу і розбере її', btn('Перевірити', 'mic', 'data-a="stttest"'), 'мікрофон тест')
       + cloud.map((c) => row(`${esc(c.name)} для розпізнавання`, c.connected ? 'ключ є' : 'хмарний, потрібен ключ', btn(c.connected ? 'Прибрати ключ' : 'Додати ключ', 'key-round', `data-cloud="${c.id}" data-on="${c.connected}"`), 'ключ мікрофон')).join('');
   },
+  me: () => {
+    const sw = (key, off) => `<label class="sw"><input type="checkbox" data-ears="${key}" ${ears.set[key] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}><i></i></label>`, w = ears.wake;
+    return row('Чути тільки мене', 'Звук відео, музики та ігор з цього комп’ютера відкидається', sw('only_me'), 'фон чужий голос інші програми колонки')
+      + row('Мій голос', ears.me ? 'Знаю. Чужих людей поруч теж не слухаю' : 'Скажи чотири речення, і я впізнаватиму тебе серед інших', `${ears.me ? btn('Забути', 'x', 'data-a="forgetme"') : ''}${btn(ears.me ? 'Ще раз' : 'Познайомитись', 'mic', 'data-a="learnme"')}`, 'впізнати навчити')
+      + row('Прокидатись від фрази', w.error || (ears.set.wake ? (w.ready ? 'Чекаю на фразу. Мікрофон увімкнений, звук нікуди не йде і не зберігається' : 'Готуюсь слухати…') : 'Скажеш фразу, і почнеться голосова розмова'), sw('wake'), 'скайнет прокидайся активація голосом')
+      + (ears.set.wake ? row('Фраза', 'Зі словом «Скайнет»', `<input class="field" data-ears="wake_phrase" maxlength="40" value="${esc(ears.set.wake_phrase)}" aria-label="Фраза">`, 'слова') : '')
+      + row('Дозволяти голосом', ears.me ? 'Кажеш «дозволяю» замість кнопки. Оплату, надсилання й видалення підтверджуєш рукою' : 'Спершу познайом мене зі своїм голосом', sw('voice_yes', !ears.me), 'усне підтвердження дозвіл');
+  },
   ears: () => {
     const go = (id, label) => btn(ears.on.includes(id) ? 'Стоп' : label, ears.on.includes(id) ? 'square' : '', `data-ears-job="${id}"`), k = (x) => `<kbd>Ctrl Alt ${x}</kbd>`;
     const pick = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button type="button" data-ears="${key}" data-v="${v}" aria-pressed="${ears.set[key] === v}">${n}</button>`).join('')}</div>`;
@@ -256,6 +265,24 @@ function pickFolder(done) {
       else if (x.dataset.x) { close(); done(here.path); }
     };
     go('');
+  });
+}
+
+/** The person says a few sentences, and after that their voice is told from others. */
+const SENTENCES = ['Скайнет, це я, запам’ятай, будь ласка, мій голос.', 'Сьогодні гарний день, щоб зробити щось цікаве.', 'Увімкни музику тихіше і покажи мої справи на завтра.', 'Коли я говорю, слухай мене, а не те, що грає поруч.'];
+const MEET = { got: 'Добре. Тепер наступне', short: 'Закоротко, скажи речення ціле', other: 'Схоже, говорив хтось інший. Скажи ще раз' };
+function meet() {
+  sheet('Познайомимось', (b, close) => {
+    b.innerHTML = `<div class="meet"><p class="muted">Прочитай уголос. Краще, щоб поруч було тихо</p><b></b><div class="meet-bar">${SENTENCES.map(() => '<i></i>').join('')}</div><small>Готую мікрофон…</small></div>`;
+    const line = $('b', b), note = $('small', b), step = (n) => { line.textContent = SENTENCES[n] || ''; $$('.meet-bar i', b).forEach((x, i) => { x.className = i < n ? 'done' : i === n ? 'now' : ''; }); };
+    let heard = false;
+    step(0);
+    const stop = attend('learn', {
+      level: (v) => { if (!heard && ears.model.part == null) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
+      news: (m) => { step(m.have); if (m.what === 'done') { stop(); toast('Тепер я знаю твій голос'); close(); } else note.textContent = MEET[m.what] || ''; },
+      over: (error) => { if (error) note.textContent = error; },
+    });
+    b.closest('dialog').addEventListener('close', () => stop());
   });
 }
 
@@ -359,6 +386,8 @@ export const settings = { mount(main) {
       if (await removePin(code)) redraw(); else toast('Не той код');
     },
     records: openRecords,
+    learnme: () => meet(),
+    forgetme: () => api('/ears/me', 'DELETE').catch((e) => toast(e.message)),
     ownvoice: () => api('/voice/own', 'POST').then(() => setTimeout(() => fill('ownvoice'), 300)).catch((e) => toast(e.message)),
     earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),
     stttest: async (b) => {
@@ -463,6 +492,6 @@ export const settings = { mount(main) {
   };
   body();
   sized.observe(view());
-  const offHost = on('host', redraw), offEars = on('ears', () => { fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), offPage = on('settings-page', wanted), off = () => { offPage(); offHost(); offEars(); offVoice(); };
+  const offHost = on('host', redraw), offEars = on('ears', () => { if (!document.activeElement?.matches('[data-ears=wake_phrase]')) fill('me'); fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), offPage = on('settings-page', wanted), off = () => { offPage(); offHost(); offEars(); offVoice(); };
   return () => { alive = false; sized.disconnect(); off(); main.onpointerover = main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };

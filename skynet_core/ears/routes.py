@@ -15,10 +15,12 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .engine import JOBS, Ears
+from .engine import JOBS, STRANGE, Ears
 from .library import clock
 from .media import SOUND, VIDEO, is_link
+from .mine import NEED
 from .notes import plain
+from .phrases import verdict
 
 log = logging.getLogger(__name__)
 MAX_FILE = 3 * 2**30
@@ -105,10 +107,32 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
         ears._go(ears.prepare())
         return {"ok": True}
 
+    @r.delete("/me", status_code=204)
+    async def forget() -> None:
+        ears.forget_me()
+
     @r.websocket("/mic")
     async def mic(ws: WebSocket) -> None:
         """The window's microphone. In: {"token"}, then Int16 PCM 16 kHz mono, then {"type": "end"}.
         Out: {"type": "words", "text", "final"} while the person speaks, then {"type": "end"}; or {"type": "error"}."""
+        await _line(ws, lambda put: ears.mic(lambda: put({"type": "stranger", "message": STRANGE})), lambda text, final: {"type": "words", "text": text, "final": final})
+
+    @r.websocket("/yes")
+    async def yes(ws: WebSocket) -> None:
+        """The same, but out comes only {"type": "answer", "yes"}, when the person allowed or refused aloud."""
+        await _line(ws, lambda put: ears.yes(), lambda text, final: {"type": "answer", "yes": v == "yes"} if final and (v := verdict(text)) else None)
+
+    @r.websocket("/learn")
+    async def learn(ws: WebSocket) -> None:
+        """Out: {"type": "learn", "what": "got" | "short" | "other" | "done", "have", "need"}."""
+        def news(what: str, have: int) -> dict[str, Any]:
+            if what == "done":
+                ears._tell()
+            return {"type": "learn", "what": what, "have": have, "need": NEED}
+
+        await _line(ws, lambda put: ears.lesson(), news)
+
+    async def _line(ws: WebSocket, open_ear: Any, news: Any) -> None:
         await ws.accept()
         words: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         try:
@@ -116,9 +140,9 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
             if token and not secrets.compare_digest(str(first.get("token", "")), token):
                 await ws.close(code=1008)
                 return
-            ear = ears.mic()
+            ear = await open_ear(words.put_nowait)
         except RuntimeError as e:
-            await ws.send_json({"type": "error", "message": str(e)})
+            await ws.send_json({"type": "error", "message": str(e)[:1].upper() + str(e)[1:]})
             await ws.close()
             return
         except Exception:  # noqa: BLE001 - not our window
@@ -127,7 +151,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
 
         async def listen() -> None:
             try:
-                await ear.run(lambda text, final: words.put_nowait({"type": "words", "text": text, "final": final}))
+                await ear.run(lambda *x: words.put_nowait(ev) if (ev := news(*x)) else None)
                 words.put_nowait({"type": "end"})
             except RuntimeError as e:
                 words.put_nowait({"type": "error", "message": str(e)[:1].upper() + str(e)[1:]})
@@ -139,7 +163,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
             while True:
                 ev = await words.get()
                 await ws.send_text(json.dumps(ev, ensure_ascii=False))
-                if ev["type"] != "words":
+                if ev["type"] in ("end", "error"):
                     return
 
         async def take() -> None:
@@ -149,6 +173,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
                 else:
                     ear.finish()
 
+        ears.window += 1
         jobs = [asyncio.create_task(f()) for f in (tell, take, listen)]
         try:
             await asyncio.wait(jobs[:2], return_when=asyncio.FIRST_COMPLETED)
@@ -156,6 +181,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
             for j in jobs:
                 j.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
+            ears.window -= 1
         if jobs[0].done() and not jobs[0].cancelled():
             try:
                 await ws.close()

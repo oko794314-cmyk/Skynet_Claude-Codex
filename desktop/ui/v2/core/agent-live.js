@@ -4,6 +4,7 @@ import { api } from './host.js';
 import { log } from './log.js';
 import { plain } from './blocks.js';
 import { openTab, say, tabName, work } from './shell.js';
+import { canSay } from './yes.js';
 
 const ICON = { app: 'app-window', window: 'app-window', keyboard: 'keyboard', eye: 'eye', mouse: 'mouse', clock: 'clock', search: 'search', folder: 'folder', file: 'file', doc: 'file-text', globe: 'globe', browser: 'globe',
   play: 'play', music: 'music', volume: 'volume-2', bell: 'bell', desktop: 'monitor', terminal: 'terminal', shield: 'shield', plan: 'list-checks', memory: 'brain', brain: 'brain', tool: 'wrench', x: 'x', card: 'shield' };
@@ -20,7 +21,7 @@ function draw() {
   const [run, j] = entry;
   if (j.quiet && !j.ask) { if (last) { last = ''; work(null); } return; } // the person asked not to show this scenario's steps
   const asking = j.ask && !inChat() && !document.querySelector('dialog[open]'); // the chat and scenario windows ask on their own card
-  const text = j.ask ? `Дозволити? ${j.ask.label}${j.ask.detail ? `: ${j.ask.detail}` : ''}` : `${j.label}${j.detail ? `: ${j.detail}` : ''}`;
+  const text = j.ask ? `Дозволити? ${j.ask.label}${j.ask.detail ? `: ${j.ask.detail}` : ''}${canSay(j.ask) ? '. Можна сказати «дозволяю»' : ''}` : `${j.label}${j.detail ? `: ${j.detail}` : ''}`;
   const actions = asking ? [{ label: 'Так', main: true, run: () => answer(run, j.ask, true) }, { label: 'Ні', run: () => answer(run, j.ask, false) }]
     : [...(inChat() || run.startsWith('sc') ? [] : [{ label: 'Чат', main: true, run: () => openTab('chat') }]),
       { label: 'Стоп', bad: true, run: () => api(`/runs/${run}/cancel`, 'POST').catch((e) => toast(e.message)) }];

@@ -3,20 +3,20 @@ import { emit, on, toast } from './lib.js';
 import { host, api, stream } from './host.js';
 import { pin, say } from './shell.js';
 
-const SET = { engine: 'pc', translate: '', place: 'bottom', size: 'normal', mic: true, model: '' };
+const SET = { engine: 'pc', translate: '', place: 'bottom', size: 'normal', mic: true, model: '', only_me: true, wake: false, wake_phrase: 'Скайнет, прокидайся', voice_yes: true };
 export const ENGINES = {
   pc: { name: 'Цей комп’ютер', where: 'Звук нікуди не йде, інтернет і ключ не потрібні' },
   google: { name: 'Google', where: 'Звук іде в Google, на безкоштовному ключі він може на ньому вчитись. Потрібен ключ Gemini' },
   groq: { name: 'Groq', where: 'Готові фрази перечитує Groq, звук іде до них. Потрібен їхній ключ' },
 };
-export const ears = { on: [], record: null, job: null, error: '', set: { ...SET }, model: { here: true, part: null }, engines: Object.keys(ENGINES).map((id) => ({ id, missing: '' })) };
+export const ears = { on: [], record: null, job: null, error: '', set: { ...SET }, model: { here: true, part: null }, me: false, clean: false, wake: { ready: false, error: '' }, engines: Object.keys(ENGINES).map((id) => ({ id, missing: '' })) };
 
 export const clock = (s) => { s = Math.max(0, Math.floor(s)); const p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 
 let pinned = false;
 function take(st) {
   const news = st.error && st.error !== ears.error;
-  Object.assign(ears, { on: st.on, record: st.record, job: st.job, error: st.error, set: st.set, engines: st.engines, model: st.model });
+  Object.assign(ears, { on: st.on, record: st.record, job: st.job, error: st.error, set: st.set, engines: st.engines, model: st.model, me: st.me, clean: st.clean, wake: st.wake });
   if (news) toast(st.error);
   if (!!st.record !== pinned) {
     pinned = !!st.record;
@@ -27,7 +27,7 @@ function take(st) {
 const call = async (path, method, body) => { try { return await api(path, method, body); } catch (e) { toast(e.message); return null; } };
 
 /* In a browser there is no core: the switches move, nothing listens. */
-const local = (extra) => take({ on: ears.on, record: ears.record, job: ears.job, error: '', set: ears.set, engines: ears.engines, model: ears.model, ...extra });
+const local = (extra) => take({ on: ears.on, record: ears.record, job: ears.job, error: '', set: ears.set, engines: ears.engines, model: ears.model, me: ears.me, clean: ears.clean, wake: ears.wake, ...extra });
 
 ears.start = async (job) => {
   if (host.real) { const st = await call(`/ears/on/${job}`, 'POST'); if (st) take(st); return; }
@@ -50,6 +50,7 @@ on('host', async () => {
         if (kind === 'state') take(d);
         else if (kind === 'job') { ears.job = d.job; emit('ears-job'); }
         else if (kind === 'talk') emit('talk-key');
+        else if (kind === 'wake') emit('talk-wake', d.text);
         else if (kind === 'record') {
           emit('ears-record', d.record);
           if (d.record.state === 'ready') say({ icon: 'sparkles', text: `Підсумок готовий: ${d.record.title}`, ms: 20000, actions: [{ label: 'Відкрити', run: () => emit('open-record', d.record.id) }] });
