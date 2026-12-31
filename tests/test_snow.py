@@ -72,11 +72,11 @@ def test_page_shell_and_settings_agree():
     assert "startSnow()" in _read("ui", "v2", "main.js")
 
 
-def test_snow_never_takes_the_mouse_or_reads_other_windows():
-    shell = _read("src-tauri", "src", "snow.rs")
-    assert "set_ignore_cursor_events(true)" in shell and "set_ignore_cursor_events(false)" not in shell
+def test_snow_takes_the_mouse_only_where_it_is_played_with_and_never_reads_other_windows():
+    shell, main = _read("src-tauri", "src", "snow.rs"), _read("src-tauri", "src", "main.rs")
+    assert "set_ignore_cursor_events(true)" in shell and "set_ignore_cursor_events(false)" not in shell  # вмикає лише watch_island, над прямокутниками від сторінки
+    assert "(snow::LABEL, 0.0_f64)" in main and "snow::LABEL if pet::os::pressed()" in main
     assert "focusable(false)" in shell and "GetWindowText" not in shell
-    assert "snow" not in json.loads(_read("src-tauri", "capabilities", "popout.json"))["windows"]  # сторінці снігу команди не потрібні
 
 
 def test_maximized_window_does_not_count_as_a_game():

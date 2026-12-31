@@ -5,33 +5,49 @@
 <title>Skynet snow</title>
 <style>
 html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden;pointer-events:none;user-select:none}
+body.play{pointer-events:auto;cursor:grab}body.held{cursor:grabbing}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;opacity:0;transition:opacity 1.6s}body.on canvas{opacity:1}
 </style>
 </head>
 <body>
 <canvas id="lie"></canvas><canvas id="fly"></canvas>
 <script src="skynet-snow.js"></script>
+<script src="skynet-snow-play.js"></script>
 <script src="skynet-snow-draw.js"></script>
 <script>
-/* Вікно снігу: прозоре й наскрізне для миші. Рамки вікон і курсор розповідає оболонка (src-tauri/src/snow.rs). */
+/* Вікно снігу: прозоре й наскрізне для миші, крім куль і смужки снігу внизу, з яких ліплять. Рамки вікон і курсор розповідає оболонка (src-tauri/src/snow.rs). */
 (() => {
   "use strict";
   // лише адреса сторінки: ядро й токен снігу не потрібні, тож прибираємо їх одразу
   if (location.hash.includes("sktoken")) history.replaceState(null, "", location.pathname);
-  const show = SkynetSnowDraw(document.getElementById("lie"), document.getElementById("fly"));
-  const prefs = () => { let p = {}; try { p = JSON.parse(localStorage.getItem("sk2.prefs") || "{}"); } catch (_) {} show.set({ amount: p.snowAmount || "normal", over: p.snowOver !== false }); };
+  const IPC = window.__TAURI__ && window.__TAURI__.core, bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-snow") : null; // другий кінець — pet.html
+  const show = SkynetSnowDraw(document.getElementById("lie"), document.getElementById("fly"), { send: (m) => bc && bc.postMessage({ to: "pet", ...m }) }), play = show.play;
+  if (bc) bc.onmessage = ({ data: m }) => { if (m.to !== "snow") return; play.hear(m); if (m.type !== "at") show.wake(); };
+  const prefs = () => { let p = {}; try { p = JSON.parse(localStorage.getItem("sk2.prefs") || "{}"); } catch (_) {} show.set({ amount: p.snowAmount || "normal", over: p.snowOver !== false }); const on = p.snowPlay !== false; if (on !== play.on) play.set(on); document.body.classList.toggle("play", on); };
   prefs(); addEventListener("storage", (e) => { if (!e.key || e.key === "sk2.prefs") prefs(); });
   navigator.getBattery?.().then((b) => { const look = () => show.saving(!b.charging); b.addEventListener("chargingchange", look); look(); }).catch(() => {});
+  /* ---------- рука: миша приходить сюди лише там, де оболонка знає з hits() ---------- */
+  let hitKey = "", moved = 0, lost = 0;
+  const hits = () => { const k = devicePixelRatio || 1, r = play.hits().map((q) => q.map((v) => Math.round(v * k))), key = JSON.stringify(r); if (key !== hitKey) { hitKey = key; if (IPC) IPC.invoke("desk_window", { action: "snow_hit", rects: r }).catch(() => { hitKey = ""; }); } };
+  const release = () => { if (!play.hold) return; play.let(); document.body.classList.remove("held"); hits(); };
+  addEventListener("pointerdown", (e) => { if (e.button || !play.press(e.clientX, e.clientY)) return; e.preventDefault(); try { document.body.setPointerCapture(e.pointerId); } catch (_) {} moved = performance.now(); lost = 0; document.body.classList.add("held"); hits(); show.wake(); });
+  addEventListener("pointermove", (e) => { if (!play.hold) return; if (!e.buttons) return release(); const now = performance.now(); play.drag(e.clientX, e.clientY, (now - moved) / 1000); moved = now; lost = 0; });
+  addEventListener("pointerup", release); addEventListener("pointercancel", release);
+  if (bc) setInterval(() => { if (play.on && !resting) bc.postMessage({ to: "pet", type: "here" }); }, 2000); // пет грається, лише поки сніг справді йде
+  let kept = "", resting = false;
+  try { play.load(JSON.parse(localStorage.getItem("sk2.snowmen") || "[]")); } catch (_) {}
+  setInterval(() => { if (!document.hidden) hits(); }, 120);
+  setInterval(() => { const s = JSON.stringify(play.save()); if (s !== kept) { kept = s; try { localStorage.setItem("sk2.snowmen", s); } catch (_) {} } }, 4000);
   let born = false;
   /** w — вікна програм згори вниз [номер, x, y, ширина, висота], c — курсор; фізичні пікселі відносно вікна снігу. */
   window.__snow = ({ w, c }) => {
     const k = 1 / (devicePixelRatio || 1);
     if (w) show.windows(w.map(([id, ...r]) => [id, ...r.map((v) => v * k)]));
-    if (c) show.cursor(c[0] * k, c[1] * k);
+    if (c) { show.cursor(c[0] * k, c[1] * k); if (play.hold && ++lost > 12 && performance.now() - moved > 700) release(); } // курсор іде, а сторінка миші не чує: кулю відпустили деінде
     if (!born) { born = true; document.body.classList.add("on"); }
   };
   /** Гра чи відео на весь екран: оболонка ховає вікно, сторінка перестає рахувати. */
-  window.__snowRest = (on) => show.rest(on);
+  window.__snowRest = (on) => { resting = on; if (on) release(); show.rest(on); };
 })();
 </script>
 </body>

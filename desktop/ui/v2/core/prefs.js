@@ -22,7 +22,7 @@ export const DEFAULTS = {
   isleHome: { blocks: ['player', 'clips', 'volume', 'apps'], tiles: ['area', 'screen', 'read', 'pick', 'plain', 'rec', 'zone', 'dictate'] }, // what is on the island's own Home
   pet: true, petTalk: true, petStay: false, petSize: 'm', petMenu: true, petName: 'Скай', // the mascot on the desktop
   petRules: [['flow', 'celebrate'], ['music', 'dance'], ['think', 'work'], ['idle', 'sleep']], // what happens -> its move (core/pet.js)
-  snow: 'winter', snowAmount: 'normal', snowOver: true, // New Year snow over the whole screen (core/snow.js)
+  snow: 'winter', snowAmount: 'normal', snowOver: true, snowPlay: true, // New Year snow over the whole screen (core/snow.js)
   pcLive: true, // the phone shows the computer's screen as it moves (mobile/web/phone/pc.js)
   toys: true, // lights and toys on Home of the phone (mobile/web/phone/winter.js)
   lockAfter: 5, privacyBlur: false, tabAnim: 'rise',

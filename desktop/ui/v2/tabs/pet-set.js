@@ -2,7 +2,7 @@
 import { icon, esc, emit, calm, $, $$ } from '../core/lib.js';
 import { glide } from '../core/page.js';
 import { pref, setPref } from '../core/prefs.js';
-import { MOVES, WHEN, petMove } from '../core/pet.js';
+import { MOVES, movesNow, WHEN, petMove } from '../core/pet.js';
 import { openTab } from '../core/shell.js';
 
 const SIZE = { s: .78, m: .92, l: 1.06 };
@@ -26,7 +26,7 @@ export function petBoard(box) {
   const opts = (of, now, taken = []) => Object.entries(of).filter(([id]) => id === now || !taken.includes(id)).map(([id, n]) => `<option value="${id}" ${id === now ? 'selected' : ''}>${Array.isArray(n) ? n[0] : n}</option>`).join('');
   function when() {
     const taken = rules().map((r) => r[0]), left = Object.keys(WHEN).filter((k) => !taken.includes(k));
-    return `${rules().map(([on, move], i) => `<div class="pwhen"><select class="field" data-w="${i}" data-n="0" aria-label="Подія">${opts(WHEN, on, taken)}</select>${icon('arrow-right', 18)}<select class="field" data-w="${i}" data-n="1" aria-label="Рух">${opts(MOVES, move)}</select><button type="button" class="round" data-off="${i}" aria-label="Прибрати: ${WHEN[on]}">${icon('x', 18)}</button></div>`).join('')}
+    return `${rules().map(([on, move], i) => `<div class="pwhen"><select class="field" data-w="${i}" data-n="0" aria-label="Подія">${opts(WHEN, on, taken)}</select>${icon('arrow-right', 18)}<select class="field" data-w="${i}" data-n="1" aria-label="Рух">${opts(movesNow(move), move)}</select><button type="button" class="round" data-off="${i}" aria-label="Прибрати: ${WHEN[on]}">${icon('x', 18)}</button></div>`).join('')}
       ${left.length ? `<button type="button" class="btn" data-when="${left[0]}">${icon('plus', 18)}Додати реакцію</button>` : ''}`;
   }
   const parts = () => { $('.pside', box).innerHTML = side(); $('.pwhens', box).innerHTML = when(); glide($$('.seg', box), spots); fit(); };
@@ -57,7 +57,7 @@ export function petBoard(box) {
     fit(); show('wave');
   }
   box.innerHTML = `<div class="qtwo pet-two"><div><div class="pstage"><div class="psay" role="status"></div></div>
-      <div class="pmoves">${Object.entries(MOVES).map(([id, m]) => `<button type="button" class="chip" data-move="${id}">${m[0]}</button>`).join('')}</div></div>
+      <div class="pmoves">${Object.entries(movesNow()).map(([id, m]) => `<button type="button" class="chip" data-move="${id}">${m[0]}</button>`).join('')}</div></div>
     <div class="qcard pside"></div></div>
     <h3>Коли щось стається</h3><div class="pwhens"></div>
     <p class="muted">Хочеш рух на кнопку? <button type="button" class="linkish" data-own>Зроби свою дію</button></p>`;

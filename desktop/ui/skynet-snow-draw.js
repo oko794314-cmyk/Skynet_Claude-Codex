@@ -27,8 +27,8 @@
     });
   }
 
-  root.SkynetSnowDraw = (lie, fly, { random } = {}) => {
-    const snow = new Snow({ random }), L = lie.getContext("2d"), F = fly.getContext("2d"), art = sprites();
+  root.SkynetSnowDraw = (lie, fly, { random, send } = {}) => {
+    const snow = new Snow({ random }), game = root.SkynetSnowPlay, play = game && new game.Play(snow, { random, send }), L = lie.getContext("2d"), F = fly.getContext("2d"), art = sprites();
     let dpr = 1, W = 0, H = 0, last = 0, drawn = 0, resting = false, battery = false, weak = false, gap = 32, slowFor = 0, raf = 0, at = 0, wish = {};
     const fit = () => {
       dpr = root.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
@@ -68,6 +68,7 @@
       }
       for (const l of snow.loose) { F.globalAlpha = Math.min(1, (l.life - l.age) * 2.5); const r = l.r * 1.6; F.drawImage(art[0], l.x - r, l.y - r, r * 2, r * 2); }
       F.globalAlpha = 1;
+      if (play) game.paint(F, play);
     }
 
     /** Комп'ютер не встигає — удвічі менше сніжинок і 30 кадрів на секунду, поки сніг не ввімкнуть знову. */
@@ -79,14 +80,14 @@
     function frame(now) {
       raf = 0;
       if (resting) return;
-      const every = battery || weak ? 48 : 32; // 30 кадрів: снігу досить, а відеокарті вдвічі легше
+      const every = play?.lively ? 16 : battery || weak ? 48 : 32; // 30 кадрів: снігу досить, а відеокарті вдвічі легше
       const ms = now - last;
       if (ms >= every - 1) {
-        last = now; if (ms < 200 && !battery) watch(ms);
-        snow.step(ms / 1000);
+        last = now; if (ms < 200 && !battery && !play?.lively) watch(ms);
+        snow.step(ms / 1000); play?.step(ms / 1000);
         if (snow.dirty && (snow.t - snow.touched < .6 || now - drawn > 110)) { drawn = now; snow.dirty = false; drawLie(); }
         drawFly();
-        if (snow.idle) return; // усе накрите: чекаємо, доки вікна зміняться
+        if (snow.idle && !play?.busy) return; // усе накрите: чекаємо, доки вікна зміняться
       }
       raf = requestAnimationFrame(frame);
     }
@@ -95,7 +96,7 @@
 
     root.addEventListener("resize", fit); fit();
     return {
-      snow,
+      snow, play, wake,
       set(o) { wish = o; choose(); },
       windows(list) { snow.windows(list); if (list.length || snow.ground) snow.touched = snow.t; wake(); },
       cursor(x, y) { const now = performance.now(); snow.cursor(x, y, (now - at) / 1000); at = now; },

@@ -33,6 +33,7 @@
   <b></b>
   <button data-m="ask" role="menuitem">Спитати</button>
   <button data-m="today" role="menuitem">Що сьогодні</button>
+  <button data-m="snow" role="menuitem" hidden>Сніжки</button>
   <button data-m="stay" role="menuitem">Сиди тут</button>
   <button data-m="app" role="menuitem">Відкрити Skynet</button>
   <button data-m="size" role="menuitem">Розмір</button>
@@ -50,6 +51,15 @@ const IPC = window.__TAURI__ && window.__TAURI__.core;
 const desk = (action, o) => (IPC ? IPC.invoke("desk_window", { action, ...(o || {}) }).catch(() => {}) : Promise.resolve());
 const bc = "BroadcastChannel" in window ? new BroadcastChannel("skynet-pet") : null;
 const tell = (m) => bc && bc.postMessage(m); // головне вікно: ui/v2/core/pet.js
+const field = "BroadcastChannel" in window ? new BroadcastChannel("skynet-snow") : null; // другий кінець — snow.html; там координати від кута робочої області
+const tellSnow = (m) => field && field.postMessage({ to: "snow", ...m });
+let snowAt = -1e9, area = null;
+if (field) field.onmessage = ({ data: m }) => {
+  if (m.to !== "pet") return;
+  if (m.type === "here") snowAt = performance.now();
+  else if (pet && area) pet.snow({ ...m, ...(m.x != null ? { x: m.x + area.x } : {}), ...(m.from != null ? { from: m.from + area.x } : {}) });
+  else if (m.type === "help") tellSnow({ type: "busy" });
+};
 const host = document.getElementById("pet"), menu = document.getElementById("menu");
 const { SIZES, BOX, create, fit, body } = window.SkPetBrain;
 let size = "m", stay = false; // справжні значення надсилає головне вікно, там же вони й зберігаються
@@ -62,6 +72,8 @@ const shell = {
   move(x, y, ms, ease) { const [px, py] = corner(x, y); desk("pet_move", { x: px, y: py, ms: Math.round(ms), name: ease }); },
   attach(id, dx) { const [px, py] = corner(dx, 0); desk("pet_attach", { hwnd: id == null ? 0 : id, x: px, y: py }); },
   grab(on) { desk(on ? "pet_grab" : "pet_drop"); },
+  snow: () => performance.now() - snowAt < 5000, // чи йде зараз сніг, з яким можна гратись
+  toss(m) { if (area) tellSnow({ ...m, ...(m.x != null ? { x: m.x - area.x, y: m.y - area.y } : {}), ...(m.from != null ? { from: m.from - area.x } : {}) }); },
   hide(on) { desk(on ? "pet_away" : "pet_back"); },
 };
 const resize = (name) => { size = name; unit = SIZES[name]; return desk("pet_size", { w: Math.round(BOX.w * unit * k()), h: Math.round(BOX.h * unit * k()) }); };
@@ -101,13 +113,14 @@ host.addEventListener("drop", (e) => { e.preventDefault(); const files = [...e.d
 const closeMenu = () => menu.classList.remove("on");
 let menuT = 0;
 const keepMenu = () => { clearTimeout(menuT); menuT = setTimeout(closeMenu, 8000); };
-host.addEventListener("contextmenu", (e) => { e.preventDefault(); if (talk.classList.contains("on") && !talk.querySelector("button")) hush(); menu.querySelector('[data-m="stay"]').textContent = pet && pet.stay ? "Гуляй" : "Сиди тут"; menu.classList.toggle("on"); keepMenu(); });
+host.addEventListener("contextmenu", (e) => { e.preventDefault(); if (talk.classList.contains("on") && !talk.querySelector("button")) hush(); menu.querySelector('[data-m="stay"]').textContent = pet && pet.stay ? "Гуляй" : "Сиди тут"; menu.querySelector('[data-m="snow"]').hidden = !shell.snow(); menu.classList.toggle("on"); keepMenu(); });
 menu.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-m]"); if (!b) return; keepMenu();
   if (b.dataset.m === "size") { const names = Object.keys(SIZES), next = names[(names.indexOf(size) + 1) % names.length]; await setSize(next); tell({ type: "set", key: "petSize", value: next }); return; }
   closeMenu();
   if (b.dataset.m === "stay") { pet.stay = stay = !pet.stay; tell({ type: "set", key: "petStay", value: stay }); }
   if (b.dataset.m === "ask") desk("quick_show", { name: "ask" });
+  if (b.dataset.m === "snow") { shell.toss({ type: "ammo", x: pet.pos.x, y: pet.pos.y }); pet.snow({ type: "fight" }); }
   if (b.dataset.m === "today") tell({ type: "today" });
   if (b.dataset.m === "app") desk("focus_main");
   if (b.dataset.m === "hide") { tell({ type: "set", key: "pet", value: false }); desk("pet_hide"); }
@@ -117,7 +130,7 @@ menu.addEventListener("click", async (e) => {
 window.__world = (w) => {
   const d = (r) => ({ ...r, x: r.x / k(), y: r.y / k(), w: r.w / k(), h: r.h / k() });
   waiting = w; if (!pet) return;
-  pet.world({ area: d(w.area), wins: w.wins.map(d), cursor: { x: w.cursor.x / k(), y: w.cursor.y / k() }, full: w.full });
+  area = d(w.area); pet.world({ area, wins: w.wins.map(d), cursor: { x: w.cursor.x / k(), y: w.cursor.y / k() }, full: w.full });
 };
 
 /* ---------- що він каже ---------- */
@@ -163,6 +176,7 @@ try {
   fit(view); pet = create(view, shell, { size, stay });
   if (waiting) window.__world(waiting);
   setInterval(() => { hits(); view.fps = view.state === "sleep" ? 8 : view.state === "sit" && !view.model.emotion ? 15 : 24; }, 90); // сидить і спить — менше кадрів, менше роботи відеокарті
+  setInterval(() => { if (shell.snow()) { const p = pet.pos; shell.toss({ type: "at", x: p.x, y: p.y, u: unit, away: pet.held || view.model.away }); } }, 120);
   setInterval(tune, 6000); tune();
   tell({ type: "hello" });
   desk("pet_back");
