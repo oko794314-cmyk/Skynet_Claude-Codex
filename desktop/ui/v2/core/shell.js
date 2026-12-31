@@ -271,8 +271,9 @@ export function startShell(list) {
   on('update', () => { const b = $('#upd'); if (b) { b.hidden = !update.latest; b.title = `Оновити до ${short(update.latest)}`; } });
   on('news', () => $('#side .who')?.classList.toggle('fresh', news.unread));
   loadNews();
-  on('host', () => check()); // and again every few hours while the app stays open
-  setInterval(check, 4 * 3600e3);
+  on('host', () => check()); // and again while the app stays open, so a new version shows up the same evening
+  setInterval(check, 15 * 60e3);
+  addEventListener('focus', () => check()); // the core answers from memory unless ten minutes have passed
   check();
   addEventListener('pointermove', (e) => { trail = [...trail.slice(-3), { x: e.clientX, y: e.clientY, t: performance.now() }]; }, { passive: true });
   if (!host.phone) $('#more').onclick = () => document.body.classList.toggle('drawer');

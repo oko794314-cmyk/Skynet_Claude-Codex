@@ -81,7 +81,7 @@ class Updates:
         return self._client or httpx.AsyncClient(follow_redirects=True, timeout=30, headers={"user-agent": "Skynet-updates"})
 
     async def look(self, fresh: bool = False) -> dict[str, Any]:
-        if fresh or time.monotonic() - self.looked > 3600 or not self.looked:
+        if fresh or time.monotonic() - self.looked > 600 or not self.looked:
             client = self.client()
             try:
                 seen = []
