@@ -12,4 +12,8 @@
     <string name="ready">Done</string>
     <string name="open">Open</string>
     <string name="answer">Answer</string>
+    <string name="new_version">Skynet %1$s is out</string>
+    <string name="new_version_text">Open Skynet and press “Update”</string>
+    <string name="updated">Skynet updated to %1$s</string>
+    <string name="updated_text">Tap to see what is new</string>
 </resources>

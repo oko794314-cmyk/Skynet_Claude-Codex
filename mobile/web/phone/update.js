@@ -1,42 +1,106 @@
-// New versions of the app: GitHub Releases say what is the latest, Android downloads the file, checks it and opens its installer.
-import { $$, esc, icon, on, emit, toast } from '../core/lib.js';
-import { btn } from '../core/page.js';
-import { http, native } from './native.js';
+// New versions of the app, from our own site: update.json there says what is the latest. A new one downloads by itself, the app says
+// that it is here and what to press, Android's own window installs it, and the next start greets with what is new.
+import { $, $$, esc, icon, on, emit, toast, sheet } from '../core/lib.js';
+import { btn, mascot } from '../core/page.js';
+import { lines } from '../core/update.js';
+import { native } from './native.js';
+import { notice } from './notice.js';
 
-const LATEST = 'https://api.github.com/repos/oko794314-cmyk/skynet-releases/releases/latest', DAY = 6 * 36e5;
-export const update = { version: '', next: null, part: null, at: 0 };
+const OFTEN = 6 * 36e5, SOON = 6e5;
+export const update = { version: '', next: null, part: null, ready: false, allowed: true, at: 0 };
+
+/* what this phone remembers about its versions; on purpose not in the synchronised store: the computer has versions of its own */
+const kept = () => { try { return JSON.parse(localStorage.getItem('skynet-update')) || {}; } catch { return {}; } };
+const keep = (o) => localStorage.setItem('skynet-update', JSON.stringify({ ...kept(), ...o }));
 
 export const newer = (a, b) => { const [x, y] = [a, b].map((v) => v.replace(/^v/, '').split('.').map(Number)); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 export const nice = (v) => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0$/, '$1');
+
+/** What of update.json can be installed on a phone, or null. Whose files they are, Android checks once more. */
+export function read(text) {
+  try {
+    const { version, notes, apk } = JSON.parse(text), sum = String(apk.sha256).toLowerCase(), urls = apk.urls.map(String);
+    if (!/^v?\d+(\.\d+){0,2}$/.test(version) || !/^[0-9a-f]{64}$/.test(sum) || !urls.length) return null;
+    return { version: String(version).replace(/^v/, ''), notes: String(notes || '').trim().slice(0, 3000), urls, sum, size: Number(apk.size) || 0 };
+  } catch { return null; }
+}
+
+const myVersion = async () => (update.version ||= (await native('device')).version);
 export async function check() {
-  update.version ||= (await native('device')).version;
-  const r = await http(LATEST, { headers: { Accept: 'application/vnd.github+json' } });
-  if (r.status === 404) { update.at = Date.now(); return; } // nothing has been released yet
-  if (!r.ok) throw new Error('Не вдалося дізнатися про нову версію. Спробуй пізніше');
-  const d = r.json(), file = d.assets?.find((a) => a.name === 'Skynet.apk'), sum = file?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
+  await myVersion();
+  const text = await native('update.look'); // null: nothing has been released yet
   update.at = Date.now();
-  update.next = /^v\d+\.\d+\.\d+$/.test(d.tag_name) && sum && newer(d.tag_name, update.version) ? { version: d.tag_name, url: file.browser_download_url, sum, size: file.size } : null;
+  const d = text && read(text), next = d && newer(d.version, update.version) ? d : null;
+  if (next?.sum !== update.next?.sum) update.ready = false;
+  update.next = next;
   emit('update');
+  if (next && !update.ready) download().catch(() => { update.at = Date.now() - OFTEN + SOON; });
 }
-export async function install() {
-  if (!update.next || update.part !== null) return;
+
+let coming = null;
+/** Downloads the new version once, whoever asks, and says when it is here. */
+const download = () => (coming ||= (async () => {
+  const next = update.next;
   update.part = 0; emit('update');
-  try { await native('update', { url: update.next.url, sum: update.next.sum }, (p) => { update.part = p; emit('update'); }); }
-  catch (e) { toast(e.message); }
-  update.part = null; emit('update');
+  try {
+    update.allowed = await native('update.get', { version: next.version, urls: next.urls, sum: next.sum, size: next.size }, (p) => { update.part = p; emit('update'); }) !== false;
+    update.ready = update.next?.sum === next.sum;
+    keep({ version: next.version, notes: next.notes });
+    if (kept().told !== next.version && !pressed) {
+      keep({ told: next.version });
+      notice({ id: 'update', kind: 'new', title: `Вийшов Skynet ${nice(next.version)}`, text: 'Уже завантажено. Натисни «Оновити»', tab: '', action: ['Оновити', offer] });
+    }
+  } finally { coming = null; update.part = null; emit('update'); }
+})());
+
+let pressed = false;
+export async function install() {
+  if (!update.next || pressed) return;
+  pressed = true;
+  try { if (!update.ready) await download(); await native('update.install', { sum: update.next.sum }); } catch (e) { update.ready = false; toast(e.message); }
+  pressed = false; emit('update');
 }
+
+const list = (notes) => { const what = lines(notes); return what.length ? `<ul class="up-new">${what.map((l) => `<li>${icon('check', 18, 2.4)}<span>${esc(l)}</span></li>`).join('')}</ul>` : ''; };
+const percent = () => Math.round(update.part * 100);
+const main = () => (update.part === null ? btn('Оновити', 'download', 'data-up="install"', true) : `<button type="button" class="btn main up-bar" style="--p-done:${percent()}%" data-up="install"><span>Завантажую, ${percent()}%</span></button>`);
+
+/** What is new and what to press: here first, then in Android's window. */
+export function offer() {
+  if (!update.next || $('dialog[open] .up-sheet')) return;
+  sheet(`Skynet ${nice(update.next.version)}`, (b) => {
+    const steps = ['Натисни «Оновити» внизу', ...(update.allowed ? [] : ['Телефон спитає дозвіл. Увімкни його й повернись']), 'Підтвердь у вікні Android', 'Потім «Відкрити»'];
+    b.innerHTML = `<div class="up-sheet">${mascot(104)}${list(update.next.notes)}<ol class="up-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div data-upd="main">${main()}</div><p class="muted">Усе твоє лишиться на місці</p></div>`;
+  });
+}
+
+/** The first start of a new version. */
+async function greet() {
+  const now = await myVersion(), { seen, version, notes } = kept();
+  if (seen === now) return;
+  keep({ seen: now });
+  if (!seen || !newer(now, seen)) return; // just installed: there is another welcome for that
+  // after the sign-in, the finger lock and any other question
+  for (let quiet = 0; quiet < 3; await new Promise((r) => setTimeout(r, 300))) quiet = document.hidden || !$('#boot')?.hidden || $('dialog[open],.welcome') ? 0 : quiet + 1;
+  sheet('Skynet оновився', (b, close) => {
+    b.innerHTML = `<div class="up-sheet up-hi">${mascot(150)}<h3>Привіт! Тепер у тебе Skynet ${esc(nice(now))}</h3>${version === now && lines(notes).length ? `<p class="muted">Що нового</p>${list(notes)}` : '<p class="muted">Усе твоє на місці</p>'}${btn('Чудово', 'check', '', true)}</div>`;
+    $('.btn', b).onclick = close;
+  });
+}
+
 /** Looks for a new version when the app is opened, not more often than four times a day. */
 export function watchUpdates() {
-  const look = () => { if (!document.hidden && Date.now() - update.at > DAY) check().catch(() => { update.at = Date.now() - DAY + 6e5; }); };
+  const look = () => { if (!document.hidden && Date.now() - update.at > OFTEN) { update.at = Date.now(); check().catch(() => { update.at = Date.now() - OFTEN + SOON; }); } };
   look(); document.addEventListener('visibilitychange', look);
+  greet().catch((e) => console.warn(e.message));
   document.addEventListener('click', (e) => {
     const what = e.target.closest('[data-up]')?.dataset.up;
-    if (what === 'go') install();
+    if (what === 'go') offer();
+    else if (what === 'install') install();
     else if (what === 'look') check().then(() => { if (!update.next) toast('У тебе найновіша версія'); }, (x) => toast(x.message));
   });
-  on('update', () => $$('[data-upd]').forEach((b) => { b.outerHTML = b.dataset.upd === 'badge' ? badge() : line(); }));
+  on('update', () => $$('[data-upd]').forEach((b) => { const how = b.dataset.upd; if (how === 'main') b.innerHTML = main(); else b.outerHTML = how === 'badge' ? badge() : line(); }));
 }
-const percent = () => Math.round(update.part * 100);
 export const badge = () => (update.next ? `<button type="button" class="round up" data-upd="badge" data-up="go" aria-label="Оновити до ${esc(nice(update.next.version))}">${update.part === null ? icon('download', 20) : `<small>${percent()}%</small>`}</button>` : '<span data-upd="badge" hidden></span>');
-export const line = () => `<div class="set" data-upd="line" data-words="версія оновлення"><span><b>Версія ${esc(nice(update.version))}</b><small>${update.part !== null ? `Завантажую, ${percent()}%` : update.next ? `Є нова: ${esc(nice(update.next.version))}, ${Math.round(update.next.size / 1e6)} МБ` : 'Нові версії приходять самі'}</small></span>${update.next ? btn('Оновити', 'download', 'data-up="go"', true) : btn('Перевірити', 'rotate-ccw', 'data-up="look"')}</div>`;
-export async function about() { update.version ||= (await native('device')).version; return line(); }
+export const line = () => `<div class="set" data-upd="line" data-words="версія оновлення"><span><b>Версія ${esc(nice(update.version))}</b><small>${update.part !== null ? `Завантажую, ${percent()}%` : update.next ? `Є нова: ${esc(nice(update.next.version))}` : 'Нові версії приходять самі'}</small></span>${update.next ? btn('Оновити', 'download', 'data-up="go"', true) : btn('Перевірити', 'rotate-ccw', 'data-up="look"')}</div>`;
+export async function about() { await myVersion(); return line(); }

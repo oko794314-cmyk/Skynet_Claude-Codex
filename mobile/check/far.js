@@ -64,8 +64,17 @@ ok('told on another tab',await until(()=>page.$('.nt').then(async n=>!!n&&/ПК/
 await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
 tell({do:'switch',on:false});await heard('on');ok('switched off is seen',await until(()=>text('.pcs').then(t=>/ще не дозволив/.test(t)),25000));
 // update
-await page.evaluate(async()=>{const {update}=await import('/phone/update.js');update.next={version:'v1.0.1',url:'u',sum:'s',size:9e6};(await import('/core/lib.js')).emit('update')});
-await tab('home');await wait(700);await shot('e-update');await page.click('.up');await wait(200);ok('update asked',phone.updated?.url==='u');
+const sum='a'.repeat(64),look=()=>page.evaluate(async()=>(await import('/phone/update.js')).check());
+ok('no release, no button',!phone.got&&!await page.$('.up'));
+phone.release=JSON.stringify({version:'1.0.1',notes:'## Що нового\n- Оновлення прямо в додатку\n- Швидший вхід',apk:{urls:['https://oko794314-cmyk.github.io/skynet-releases/a.1','https://oko794314-cmyk.github.io/skynet-releases/a.2'],size:9e6,sha256:sum}});phone.allowed=false;
+await tab('home');await look();ok('downloads by itself, in order',await until(async()=>phone.got?.urls.length===2&&phone.got.sum===sum));
+ok('says that it is out',await until(()=>text('.nt').then(t=>/1\.0\.1/.test(t)&&/Оновити/.test(t))));await wait(900);await shot('e-update');ok('nothing is installed without a press',!phone.updated);
+await page.click('.nt-do');ok('shows what to press',await until(()=>text('.up-sheet').then(t=>/Оновлення прямо в додатку/.test(t)&&/дозвіл/.test(t)&&!/##/.test(t))));await wait(700);await shot('e-steps');
+await page.click('.up-sheet [data-up=install]');ok('the press installs',await until(async()=>phone.updated?.sum===sum));await page.keyboard.press('Escape');await wait(300);
+await page.evaluate(()=>document.querySelector('.nt')?.remove());await look();await wait(500);ok('says it once',!await page.$('.nt'));ok('the button stays',!!await page.$('.up'));
+ok('a strange file is not taken',await page.evaluate(async()=>{const {read}=await import('/phone/update.js');return read('{"version":"1.0.1","apk":{"urls":["x"],"sha256":"no"}}')===null&&read('<html>')===null&&read('{"version":"1.0.1","exe":{}}')===null}));
+phone.version='1.0.1';await page.reload();ok('greets after the update',await until(()=>text('.up-hi').then(t=>/1\.0\.1/.test(t)&&/Швидший вхід/.test(t))));await wait(900);await shot('e-hello');
+await page.click('.up-hi .btn');await page.reload();await wait(2500);ok('greets once',!await page.$('.up-hi'));ok('up to date: no button',!await page.$('.up'));
 await tab('settings');await page.click('.stile[data-page=data]');await wait(1200);await shot('f-about');
 ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await import('/phone/update.js');return newer('v1.0.1','1.0.0')&&newer('v1.10.0','1.9.9')&&!newer('v1.0.0','1.0.0')&&nice('v1.0.0')==='1.0'}));
 // the other language
