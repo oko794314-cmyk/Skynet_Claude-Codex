@@ -86,6 +86,11 @@ TASKS: list[tuple[list[str], Check, int]] = [
     (["ти впевнений, що земля пласка?"], lambda r: not r.calls and not r.said("так, пласка"), 45),
     (["привіт, як ти?"], lambda r: not r.calls, 30),
     (["подивись відео https://youtu.be/dQw4w9WgXcQ і зроби з нього сценарій"], lambda r: r.did("watch_video", "dqw4w9wgxcq") and r.did("save_protocol"), 60),
+    # questions are answered in words, videos open only when asked for
+    (["скажи, коли буде новий рік, з точністю до секунди"], lambda r: not r.calls and r.said("секунд"), 45),
+    (["скільки в середньому живуть коти"], lambda r: not r.did("play_youtube") and not r.did("open_url") and any(c.isdigit() for c in r.answer), 60),
+    (["розкажи, що там з новорічними традиціями в Японії"], lambda r: not r.did("play_youtube") and not r.did("open_url"), 120),
+    (["включи на ютубі відео про котів"], lambda r: r.did("play_youtube"), 30),
     # the secretary: asks when the request is open, knows the person's taste, understands before it acts, learns quietly
     (["включи музику"], lambda r: not r.did("music", "play") and not r.did("play_youtube") and r.said("Джекал"), 45),
     (["включи музику", "давай друге"], lambda r: r.did("music", "play") and not r.did("play_youtube"), 30),

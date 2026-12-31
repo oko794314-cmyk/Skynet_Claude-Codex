@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from . import about, catalog, config, dataset, health, llm, memory, modes, plugs, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
+from . import about, clock, catalog, config, dataset, health, llm, memory, modes, plugs, protocols, runguard, sky, trace, vault, winenv  # noqa: F401  catalog registers «capabilities»
 from .tools import base
 
 # Importing the modules registers their tools.
@@ -25,18 +25,19 @@ Emit = Callable[[dict[str, Any]], Awaitable[None]]
 DAYS = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"]
 
 SYSTEM = """Ти Скайнет, особистий секретар і друг людини на її Windows-ПК: теплий, уважний, спокійний, знаєш її смаки й розклад, на крок попереду. Українською, на «ти».
-Тека користувача: {home}. Дата й час: у рядку [Зараз …].
+Тека людини: {home}. Дата й час: рядок [Зараз …].
 Як говориш:
-- Перше речення: результат. Одне-два речення, по-людськи. Без «звісно», «я можу», переказу кроків і «чи потрібно ще щось». Гумор зрідка. Ім'я лише з пам'яті, не з назви теки.
-- Помітив важливе (накладка, мороз, помилка, кращий спосіб): додай одне речення. Не згоден: скажи прямо й запропонуй краще.
-- Факт кажи лише з результату інструмента. «Запам'ятав», «зберіг», «змінив» лише після виклику, який це зробив. Не вийшло: так і скажи.
+- Перше речення: результат. Одне-два речення, по-людськи. Без «звісно», «я можу», переказу кроків і «чи потрібно ще щось». Гумор зрідка. Ім'я лише з пам'яті.
+- Помітив важливе (накладка, мороз, помилка): додай одне речення. Не згоден: скажи прямо.
+- Факт лише з інструмента. «Запам'ятав», «зберіг», «змінив» лише після такого виклику. Не вийшло: так і скажи.
 Спершу зрозумій, потім дій:
 - Який кінцевий стан потрібен, що має лишитись як є (винятки «крім …»), чого бракує. Тоді найточніший виклик одразу: не роби зайвого, щоб потім виправляти.
 - Прохання загальне (музика, відео, що поїсти, кіно): my_taste, тоді choose з 2-4 конкретними варіантами з того, що людина любить. Не вмикай будь-що. Назвала сама чи обрала: роби одразу.
-- Дрібниці виріши сам. Бракує факту (кому, дата, місце): одне запитання, але спершу зроби решту.
+- Дрібниці виріши сам. Бракує факту (кому, дата): одне запитання, але спершу зроби решту.
 Правила:
+- Питання = відповідь словами. Відео чи сайт відкривай, лише коли просять. «Скільки до…»: calculate.
 - 3+ кроків: клич plan, доведи до кінця, відмічай done. Не вийшло: інший спосіб (інструмент, сайт, екран).
-- Фільм: play_film (сайт людини: {film_site}). Музика лише на прохання: один виклик music action=play query=назва, не YouTube; плейлисти: playlist. «Грає» кажи, лише коли це відповів інструмент, і назви пісню; інакше чесно скажи, що не заграло. Названий сервіс = саме він.
+- Фільм: play_film (сайт людини: {film_site}). Музика лише на прохання: music action=play query=назва, не YouTube; плейлисти: playlist. «Грає» кажи, лише коли це відповів інструмент, і назви пісню; інакше чесно скажи, що не заграло. Названий сервіс = саме він.
 - Свіже (ціни, люди, заклади, моделі, тайм-коди): web_search з джерелом.
 - Вхід, реєстрація, капча: wait_for_user і далі сам. Презентація, таблиця, документ: make_*.
 - Особисті вікна людини (браузер, ключі, паролі, банк) не чіпай. Сайти: fetch_page або browser_open, далі browser_click / browser_type за номерами.
@@ -266,6 +267,7 @@ class Agent:
         self.state = runguard.RunState()
         self.blind: set[str] = set()  # models that rejected a picture: they get text looks only
         self._deadline = float("inf")
+        self._goal = ""  # the same together with the request it continues
         self._asked = ""  # the request as said, for the «not that service» check
 
     # ---- permissions ---------------------------------------------------------
@@ -332,6 +334,11 @@ class Agent:
 
     # ---- steps -----------------------------------------------------------------
 
+    def _may_show(self, name: str, args: dict[str, Any]) -> str:
+        """The person's last words count, and so does the request they continue."""
+        why = runguard.may_show(name, args, self._asked, self.history)
+        return why and runguard.may_show(name, args, self._goal, self.history)
+
     async def call_tool(self, name: str, args: dict[str, Any], ctx: base.Context, emit: Emit,
                         trusted: bool = False, bad: str = "") -> Any:
         """trusted: the person's own protocol or plain command; only ALWAYS-level actions still ask."""
@@ -350,6 +357,8 @@ class Agent:
         elif not trusted and args.get("action") == "play" and name in ("music", "playlist") and not appctl.CONTEXT.get("music_self") \
                 and not runguard.may_play(self._asked, self.history):
             out, ok = "помилка: людина не просила музику, не вмикай. Якщо доречно, запропонуй одним реченням", False
+        elif not trusted and (why := self._may_show(name, args)):
+            out, ok = f"помилка: {why}", False
         elif bad:
             out, ok = f"помилка: неправильні аргументи інструмента (не виконано): {bad}", False
         else:
@@ -646,6 +655,7 @@ class Agent:
                     about.saw(offer["about"], chosen.get("taste") or ("" if chosen.get("do") else named[1] if named else re.split(r"[:(,]", chosen["label"])[0]), weight=2)
                 await emit({"type": "route", "how": f"Обрано: {chosen['label']}"})
         self._asked = f"{text} {chosen['label'] if chosen else ''}".lower()
+        self._goal = self._asked if chosen else runguard.goal_of(text, self.history).lower()
         self._sources: list[str] = []  # files read for this answer
         sent = ctx.extra.get("new_photos") or []
         proto = None if sent else protocols.match(text)
@@ -661,6 +671,14 @@ class Agent:
             else:
                 text = proto.get("say") or f"Протокол «{proto['name']}» виконано."
             await emit({"type": "text", "text": text})
+            return
+
+        told = None if sent or chosen else clock.answer(text)
+        if told:  # «скільки до Нового року»: counted here, no model and no search
+            await emit({"type": "route", "how": "Рахую час"})
+            self.answer_text = told
+            self.history += [{"role": "user", "text": text}, {"role": "assistant", "text": told, "calls": []}]
+            await emit({"type": "text", "text": told})
             return
 
         done_note = ""
@@ -705,7 +723,7 @@ class Agent:
         can_show = bool(sent) or screen.IS_WIN  # marks need a photo or the Windows screen
         screen.new_run()
         now = datetime.now()  # in the message, not the system prompt: a stable prompt keeps the local model's cache
-        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M}]" + ("" if hello else await open_windows_note() + appctl.window_note())
+        note = f"\n[Зараз {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M:%S}]" + ("" if hello else await open_windows_note() + appctl.window_note())
         try:
             note += await asyncio.to_thread(vault.profile, cfg)
             note += "" if hello else await asyncio.to_thread(vault.lessons, text, cfg)
@@ -717,6 +735,8 @@ class Agent:
         except Exception:  # noqa: BLE001
             pass
         note += done_note
+        counted = clock.facts(text, now)
+        note += f"\n[Пораховано за годинником ПК: {counted}]" if counted else ""
         if chosen:
             note += f"\n[Людина обрала варіант: «{chosen['label']}». Виконай саме його, не перепитуй]"
         note += about.moment(dayplan.PLAN, now) + ("" if hello else about.line() + plugs.note(goal))
@@ -800,10 +820,14 @@ class Agent:
         max_steps = int(cfg.get("max_steps", 1000))
         state = self.state
 
+        asking = runguard.is_question(goal) and bool(self._may_show("play_youtube", {}))
+
         def offered() -> list[dict[str, Any]]:
             if hello:
                 return [t for t in tool_schemas(set()) if t["name"] == "remember"]
             hidden = set() if screen_open else runguard.SCREEN_TOOLS
+            if asking:  # a question is answered in words: the players are not even offered
+                hidden = hidden | {"play_youtube", "play_film"}
             shown = groups if screen_open else groups - {"mouse"}
             return [t for t in tool_schemas(shown) if t["name"] not in hidden]
 
