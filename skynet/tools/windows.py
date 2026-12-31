@@ -253,6 +253,20 @@ def kept(names: str, here: list[tuple[str, str]]) -> set[int]:
     return stay
 
 
+EVERY = re.compile(r"(?:(?:все|всі|усе|усі|всьо|вікна|вікон|окна|програми|вкладки|відкриті|інші|all|everything|windows|\*)\s*)+")
+
+
+def _all_down(rest: str = "") -> str:
+    """What was minimized, checked: a window that stayed (a program run as administrator) is named, not hidden."""
+    for _ in range(10):
+        stuck = [h for h in _minimized if user32.IsWindow(h) and user32.IsWindowVisible(h) and not user32.IsIconic(h)]
+        if not stuck:
+            return f"згорнуто вікон: {len(_minimized)}{rest}"
+        time.sleep(0.05)
+    names = {h: t for h, t, _ in windows()}
+    return f"згорнуто вікон: {len(_minimized) - len(stuck)}{rest}. Не далися: " + ", ".join(f"«{names.get(h, '?')[:40]}»" for h in stuck[:4])
+
+
 @tool("window", "Вікна: minimize_all (робочий стіл), restore_all, або для одного вікна focus, minimize, maximize, restore, close.",
       {"action": {"type": "string", "enum": ["minimize_all", "restore_all", "focus", "minimize", "maximize", "restore", "close"]},
        "name": {"type": "string", "description": "вікно; для minimize_all: ВСІ, які лишити, через кому (skynet = себе)"}},
@@ -262,6 +276,8 @@ def window(action: str, name: str = "") -> str:
     if action in ("minimize_all", "restore_all"):
         # Win+D toggles the desktop; Win+M / Win+Shift+M is the explicit pair.
         keys = [VKEYS["win"], 0x4D]
+        if action == "minimize_all":  # a model asked for «all» wrote «всі вікна» as the name, and nothing was minimized
+            name = ", ".join(n for n in (x.strip() for x in name.split(",")) if n and not EVERY.fullmatch(n.casefold()))
         if action == "minimize_all" and name:  # Win+M would take the kept window too: one by one
             here = [(h, title, pname) for h, title, pname in windows() if not user32.IsIconic(h)]
             stay = kept(name, [(t, p) for _, t, p in here])  # known before the first window moves
@@ -270,18 +286,18 @@ def window(action: str, name: str = "") -> str:
                 if i not in stay:
                     _minimized.append(h)
                     user32.ShowWindow(h, SW["minimize"])
-            return f"згорнуто вікон: {len(_minimized)}, лишив: {name}"
+            return _all_down(f", лишив: {name}")
         if action == "minimize_all":
             _minimized.clear()
             for h, _, _ in windows():
                 if not user32.IsIconic(h):
                     _minimized.append(h)
             _send([_key(k) for k in keys] + [_key(k, True) for k in reversed(keys)])
-            time.sleep(0.3)
+            time.sleep(0.05)
             for h in _minimized:  # Win+M skips some windows: finish the rest by hand
                 if not user32.IsIconic(h):
                     user32.ShowWindow(h, SW["minimize"])
-            return f"згорнуто вікон: {len(_minimized)}"
+            return _all_down()
         restored = 0
         for h in reversed(_minimized):
             if user32.IsWindow(h) and user32.IsIconic(h):
