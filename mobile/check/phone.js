@@ -30,7 +30,7 @@ async function openPhone(browser, address, phone = {}) {
   const chip = generateKeyPairSync('ec', { namedCurve: 'P-256' }), pub = chip.publicKey.export({ type: 'spki', format: 'der' });
   const ops = {
     hardware: ({ text, at }) => ({ id: createHash('sha256').update(pub).digest('hex').slice(0, 32), kind: 'phone', at, pub: pub.toString('base64'), sig: createSign('SHA256').update(text + at).sign(chip.privateKey, 'base64') }),
-    device: () => ({ name: phone.name || 'Pixel 7', version: '1.0' }),
+    device: () => ({ name: phone.name || 'Pixel 7', version: phone.version || '1.0' }),
     'secret.get': () => phone.secret, 'secret.set': ({ value }) => { phone.secret = value; },
     async http({ url, method, headers, body }) { const mine = phone.net?.(url); if (mine) return { status: 200, date: '', body: mine }; const r = await fetch(url, { method, headers, body, redirect: 'manual' }); return { status: r.status, date: r.headers.get('date'), body: await r.text() }; },
     async 'http.stream'({ url, method, headers, body, n }, part) {
@@ -50,7 +50,7 @@ async function openPhone(browser, address, phone = {}) {
     apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
     speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
-    update: async (m, part) => { phone.updated = m; await part(.5); }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
+    'update.look': () => phone.release ?? null, 'update.get': async (m, part) => { phone.got = m; await part(.5); await phone.slow; return phone.allowed !== false; }, 'update.install': (m) => { phone.updated = m; }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
     // the agent's browser: a page apart, as Walker.kt keeps it
     async 'web.go'({ url }) { walk ||= await (phone.sites || ctx).newPage(); try { await walk.goto(url); } catch (e) { return { error: e.message.split('\n')[0] }; } return ops['web.settle'](); },
     async 'web.settle'() { await walk.waitForTimeout(120); await walk.waitForLoadState(); return { url: walk.url(), title: await walk.title() }; },

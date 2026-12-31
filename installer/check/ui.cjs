@@ -43,6 +43,9 @@ const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
       await press('text=Далі'); await wait('Відкрити'); await press('[data-do=close]');
       await said({ do: 'apply', autostart: true, shortcut: true, pet: true, sky: 'hory', lang: null, account: 'later', open: false });
     }),
+    walk('auto-update', '?update&go', async ({ p }) => { // the app started it: nobody presses anything
+      await p.waitForFunction(() => (window.asked || []).some(m => m.do === 'apply' && m.open), null, { timeout: 15000 });
+    }),
     walk('update', '?update', async ({ p, shot, press, wait, said }) => {
       await press('text=Змінити'); await shot('1-hello'); await said({ do: 'pick' });
       await press('text=Оновити'); await wait('Відкрити'); await shot('2-done');
