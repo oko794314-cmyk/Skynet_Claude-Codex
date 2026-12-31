@@ -18,6 +18,12 @@ val phoneWeb by tasks.registering(Sync::class) {
     from(repo.resolve("desktop/ui/v2")) { into("www"); exclude("solo/**", "README.md") }
 }
 
+/** The alarm and the notification sound the same as on the computer. Android plays a notification only from the resources. */
+val phoneSounds by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("phoneRes"))
+    from(repo.resolve("desktop/ui/v2/sounds")) { into("raw"); include("alarm.wav", "notify.wav") }
+}
+
 /** The key lies outside git. Without it the build is signed with this computer's debug key. */
 val signing = Properties().apply { rootDir.resolve("signing.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 
@@ -28,8 +34,8 @@ android {
         applicationId = "app.skynet.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.0.7"
+        versionCode = 28
+        versionName = "1.0.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -47,11 +53,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets["main"].res.srcDir(layout.buildDirectory.dir("phoneRes"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("phoneWeb"))
     lint { warningsAsErrors = false; disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable") }
 }
 
-tasks.named("preBuild") { dependsOn(phoneWeb) }
+tasks.named("preBuild") { dependsOn(phoneWeb, phoneSounds) }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 

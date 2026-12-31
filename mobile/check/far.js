@@ -8,13 +8,13 @@ const site=await P.serve({url:'http://127.0.0.1:5005',apiKey:'k',databaseURL:'ht
 const {page}=await P.openPhone(b,`http://127.0.0.1:${site.address().port}/`,phone);
 const tab=id=>page.evaluate(async t=>(await import('/core/shell.js')).openTab(t),id),shot=async n=>{await page.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));if(shots)await page.screenshot({path:path.join(shots,`f-${n}.png`)})},text=q=>page.textContent(q);
 await wait(600);await shot('0-welcome');
-await page.fill('.welcome [name=n]','Світ');await page.click('.welcome .btn.main');
+await page.fill('.welcome [name=n]','Світ');await page.click('.welcome .btn.main');ok('the first start asks to sign in or create an account',await until(()=>page.$('dialog[open] [data-make]')));await wait(500);await shot('0-join');await P.later(page);
 await tab('pc');await wait(800);await shot('1-out');
 await tab('defense');await wait(600);await shot('2-defense');
 await tab('account');await wait(1200);await page.click('.gate [data-m=link]');await page.fill('.gate [name=link]','');await page.type('.gate [name=link]','abcd2345');ok('the code is written by groups',await page.inputValue('.gate [name=link]')==='ABCD-2345');await shot('2-code');await page.click('.gate [data-m=in]');
 await tab('account');await wait(1500);await shot('3-account');
 console.log('   account text:',(await text('.gate')).replace(/\s+/g,' '));
-const mail=`x${Date.now()}@example.com`;await page.fill('.gate [name=email]',mail);await page.fill('.gate [name=password]','довга фраза для входу 7');await page.click('.gate .btn.main');
+const mail=`x${Date.now()}@example.com`;await page.click('.gate [data-make="1"]');await page.fill('.gate [name=email]',mail);await page.fill('.gate [name=password]','довга фраза для входу 7');await page.click('.gate .btn.main');
 const pressed=Date.now();
 ok('in at once',await until(()=>page.$('.devices'),20000),`${Date.now()-pressed} ms`);ok('codes to keep',await until(()=>text('dialog[open]').then(t=>/запасні коди/i.test(t)),30000));await page.click('dialog[open] [data-x=ok]');
 await wait(800);await shot('4-inside');

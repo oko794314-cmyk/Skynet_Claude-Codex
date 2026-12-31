@@ -86,4 +86,6 @@ async function pullTo(page, n) {
   const [x, y] = await mid('.pull-puck'), [a, b] = n === null ? [x, y - 30] : await mid(`.pull-to [data-n="${n}"]`);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + a) / 2, (y + b) / 2, { steps: 5 }); await page.mouse.move(a, b, { steps: 6 }); await page.mouse.up();
 }
-module.exports = { pullTo, serve, openPhone, chromium, ROOT, PY };
+/** Every start asks to sign in or create an account; a test that is not about it says «Пізніше». */
+async function later(page) { await page.waitForSelector('dialog[open] [data-make]', { timeout: 9000 }); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open] [data-make]', { state: 'detached' }); }
+module.exports = { later, pullTo, serve, openPhone, chromium, ROOT, PY };
