@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import re
 import difflib
+import contextvars
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -92,9 +94,20 @@ def _start_apps() -> dict[str, str]:
         return {}
 
 
+# nothing is typed or clicked after this step, so nobody has to wait for a slow program to draw its window
+LAST_STEP: contextvars.ContextVar[bool] = contextvars.ContextVar("last_step", default=False)
+_refreshing: threading.Thread | None = None
+
+
 def app_index(refresh: bool = False) -> dict[str, str]:
     global _index, _index_time
-    if _index and not refresh and time.time() - _index_time < 600:
+    if _index and not refresh:
+        if time.time() - _index_time >= 600:
+            _refresh_aside()  # reading the Start menu takes seconds: this answer uses the list there is
+        return _index
+    if not refresh and (kept := _kept_index()):
+        _index, _index_time = kept, 0.0
+        _refresh_aside()
         return _index
     idx: dict[str, str] = dict(_start_apps())
     for d in _shortcut_dirs():
@@ -105,7 +118,35 @@ def app_index(refresh: bool = False) -> dict[str, str]:
                     continue
                 idx.setdefault(n, str(p))
     _index, _index_time = idx, time.time()
+    if IS_WIN and idx:
+        try:
+            _kept_path().write_text(json.dumps(idx, ensure_ascii=False), "utf-8")
+        except OSError:
+            pass
     return idx
+
+
+def _kept_path() -> Path:
+    from .. import config
+
+    return config.home() / "apps.json"
+
+
+def _kept_index() -> dict[str, str]:
+    """The list from the last run: after a start of SkyNet the first «відкрий …» does not wait for PowerShell."""
+    try:
+        got = json.loads(_kept_path().read_text("utf-8")) if IS_WIN else {}
+        return {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _refresh_aside() -> None:
+    global _refreshing
+    if _refreshing and _refreshing.is_alive():
+        return
+    _refreshing = threading.Thread(target=app_index, args=(True,), daemon=True)
+    _refreshing.start()
 
 
 def find_app(name: str, index: dict[str, str] | None = None) -> tuple[str, str] | None:
@@ -145,6 +186,9 @@ def _launch(target: str) -> None:
       {"name": {"type": "string", "description": "назва програми"}}, ["name"], level=FREE, timeout=15)
 def open_app(name: str) -> str:
     hit = find_app(name)
+    if not hit and _refreshing and _refreshing.is_alive():  # maybe installed a minute ago: the fresh list is on its way
+        _refreshing.join(6)
+        hit = find_app(name)
     if hit and re.match(r"[a-zA-Z]:\\|/", hit[1]) and access().closed(hit[1]):
         hit = None  # the shortcut lies in a folder closed after the list of programs was made
     if hit:
@@ -188,7 +232,7 @@ def _ready(name: str, label: str) -> str:
         from . import windows
 
         for want in (name, label):
-            w = windows.wait_window(want, 8 if want == name else 1)
+            w = windows.wait_window(want, (2.5 if LAST_STEP.get() else 8) if want == name else (0.3 if LAST_STEP.get() else 1))
             if w:
                 if windows.is_sensitive(w[1]):
                     # e.g. Win11 Notepad restores yesterday's tabs and a .env with keys comes up: hide it, never read it
@@ -198,6 +242,8 @@ def _ready(name: str, label: str) -> str:
                 return _bring_front(windows, w)
     except Exception:  # noqa: BLE001
         return ""
+    if LAST_STEP.get():
+        return ", вікно ще вантажиться"
     return " (вікна ще не видно: перевір через wait або list_windows)"
 
 
@@ -270,6 +316,8 @@ def set_volume(percent: int) -> str:
 
 VK = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "mute": 0xAD,
       "volume_up": 0xAF, "volume_down": 0xAE}
+PRESSED = {"play_pause": "пауза або далі: натиснув", "next": "наступний трек", "previous": "попередній трек", "stop": "зупинив",
+           "mute": "звук: вимкнув або повернув", "volume_up": "зробив голосніше", "volume_down": "зробив тихіше"}
 
 
 @tool("media_key", "Медіа-клавіша: пауза/продовжити, наступний, попередній трек, вимкнути звук.",
@@ -279,7 +327,7 @@ def media_key(action: str) -> str:
 
     if action in ("play_pause", "next", "previous") and _is_own(now_playing()):  # SkyNet's own player takes no keys, it is told
         OWN.press({"play_pause": "toggle", "previous": "prev"}.get(action, action))
-        return f"натиснув {action}"
+        return PRESSED[action]
     if not IS_WIN:
         raise ToolError("медіа-клавіші працюють лише на Windows")
     import ctypes
@@ -287,7 +335,7 @@ def media_key(action: str) -> str:
     vk = VK[action]
     ctypes.windll.user32.keybd_event(vk, 0, 0, 0)  # type: ignore[attr-defined]
     ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # type: ignore[attr-defined]
-    return f"натиснув {action}"
+    return PRESSED[action]
 
 
 @tool("open_url", "Відкрити сайт людині в браузері Скайнета (не в її особистому браузері). Щоб прочитати сторінку самому, краще fetch_page.",

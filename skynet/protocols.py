@@ -148,6 +148,69 @@ def _sit_down(t: str) -> list[tuple[str, dict[str, Any]]] | None:
     return [("app_mode", {"action": "on", "name": mode["name"]}), *([("app_control", {"action": "timer", "value": str(n)})] if 0 < n <= 600 else [])]
 
 
+LOUDER = re.compile(r"(?:зроби |зробити |трохи |трішки |ще )*(?:(голосніше|гучніше|погромче|додай (?:звук\w*|гучн\w*))|(тихіше|потихіше|тише|збав (?:звук\w*|гучн\w*)|прибав))"
+                    r"(?: трохи| трішки| звук| музику)?")
+SONG = r"(?:музику|музон|пісню|трек|плеєр)"
+SPAN = r"(?:(\d{1,3}|пів|одну|дві|півтори) ?)?(секунд\w*|сек|хвилин\w*|хв|годин\w*|год|півгодини)"
+
+
+def _everyday(t: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """Everyday commands said in one way only: done at once, a model would add seconds and nothing else."""
+    m = LOUDER.fullmatch(t)
+    if m and (m[1] or m[2]) and m[2] != "прибав":
+        return [("media_key", {"action": "volume_up" if m[1] else "volume_down"})] * (2 if re.search(r"трохи|трішки", t) else 5)
+    if re.fullmatch(rf"(?:зупини|спини|вимкни|виключи|постав|стоп) (?:{SONG}(?: на паузу)?|на паузу)|на паузу", t):
+        return [("music", {"action": "pause"})]
+    if re.fullmatch(rf"(?:продовж|віднови) {SONG}", t):
+        return [("music", {"action": "play"})]
+    if re.fullmatch(rf"(?:(?:включи|увімкни|постав|перемкни|давай) )?(?:на )?(?:наступн\w+|інш\w+|далі) {SONG}|перемкни {SONG}", t):
+        return [("music", {"action": "next"})]
+    if re.fullmatch(r"(?:яка|що за)(?: це| зараз)* (?:пісня|трек|музика)(?: грає| зараз)*|що (?:зараз )?грає", t):
+        return [("music", {"action": "now"})]
+    m = re.fullmatch(r"(?:відкрий|покажи) (?:мені )?(?:теку |папку )?(завантаження|документи|робочий стіл|зображення|картинки|музика|відео)", t)
+    if m and t != "покажи робочий стіл" and (m[1] not in ("музика", "відео") or re.search("теку|папку", t)):
+        from .tools.files import SHORTCUTS
+
+        return [("open_path", {"path": m[1]})] if m[1] in SHORTCUTS else None
+    m = re.fullmatch(rf"(?:постав |запусти |увімкни |включи |засічи )?таймер (?:на )?{SPAN}", t)
+    if m:
+        return _remind("Таймер", m[1], m[2])
+    m = re.fullmatch(rf"(?:нагадай|нагадати)(?: мені)? через {SPAN},? (?:про |що (?:треба |потрібно )?)?(.{{3,120}})", t) \
+        or re.fullmatch(rf"(?:нагадай|нагадати)(?: мені)? (?P<what>.{{3,120}}?) через {SPAN}", t)
+    if m:
+        g = m.groupdict()
+        what, n, unit = (g["what"], m[2], m[3]) if g else (m[3], m[1], m[2])
+        return None if re.search(r"\bчерез\b|\bі\b.*\b(?:відкрий|увімкни|запусти)", what) else _remind(what, n, unit)
+    m = re.fullmatch(r"(?:скільки буде|порахуй|скільки це) ([\d\s.,+*/x×:()%^-]+(?:від [\d\s.,]+)?)", t)
+    if m and re.search(r"\d.*(?:[+*/x×:%^-]|від).*\d", m[1]):
+        return [("calculate", {"expression": re.sub(r"[x×]", "*", m[1]).replace(":", "/").strip()})]
+    m = re.fullmatch(r"(?:включи|увімкни|вруби|постав|заграй) (?:мені )?(.{3,30})", t)
+    if m:  # someone the person listens to, by name alone
+        from . import about
+        from .tools.dayplan import _alike
+
+        hit = next((a for a in about.taste("music", 20) if a.casefold() == m[1] or " " not in m[1] and " " not in a and _alike(m[1], a.casefold())), "")
+        if hit and hit.casefold() not in {x.casefold() for k in ("film", "game", "video") for x in about.taste(k, 20)}:
+            return [("music", {"action": "play", "query": hit})]
+    return None
+
+
+def _remind(what: str, n: str | None, unit: str) -> list[tuple[str, dict[str, Any]]] | None:
+    minutes = unit.startswith(("хв", "год", "пів"))
+    if not minutes:
+        return None  # seconds: the plan counts in minutes
+    if unit == "півгодини":
+        when = "через 30 хвилин"
+    elif n in ("пів", "півтори"):
+        if not unit.startswith("год"):
+            return None
+        when = "через 30 хвилин" if n == "пів" else "через 90 хвилин"
+    else:
+        count = {"одну": 1, "дві": 2, None: 1}.get(n) or int(n)  # type: ignore[arg-type]
+        when = f"через {count * 60 if unit.startswith('год') else count} хвилин"
+    return [("set_reminder", {"text": what[:1].upper() + what[1:], "when": when})]
+
+
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     """A plain command that needs no thinking: a list of (tool, args), or None."""
     from . import modes
@@ -192,6 +255,8 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
         return [("media_key", {"action": "mute"})]
     if t in ("вийди з повного екрана", "вийди з повноекранного", "згорни відео"):
         return [("exit_fullscreen", {})]
+    if plain_step := _everyday(t):
+        return plain_step
     m = re.fullmatch(r"(?:постав |зроби |встанови )?яскравість(?: екрана)?(?: на)? (\d{1,3})(?: ?%| відсотків)?", t)
     if m:
         return [("set_brightness", {"percent": int(m.group(1))})]
