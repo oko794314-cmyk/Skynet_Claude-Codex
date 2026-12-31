@@ -26,6 +26,9 @@ NAME, SHA = "voice.onnx", "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc136
 NEED, PHRASE_S = 4, 1.5      # so many phrases, each with this much voice, make a portrait
 SAME = 0.40                  # two phrases of one lesson must be this alike, or somebody else spoke
 USUAL, SHORT, STRICT = 0.38, 0.28, 0.45   # measured in docs/speech.md
+WHISPER = 0.20               # a whisper has no pitch and is less alike to the same voice, but strangers are still further
+WHISPER_SHORT = 0.13
+PITCH = 0.75                 # less periodic than this is a whisper: about 0.6 against 0.9 of a voice
 SHORT_S = 1.0                # less voice than this says little about who it was
 
 
@@ -37,6 +40,22 @@ def voiced(x: np.ndarray) -> np.ndarray:
     e = np.sqrt((x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1))
     loud = np.flatnonzero(e > max(1e-4, float(np.quantile(e, 0.97)) * 0.08))
     return x[loud[0] * n: (loud[-1] + 1) * n] if len(loud) else x[:0]
+
+
+def whispered(x: np.ndarray) -> bool:
+    """No pitch even in the louder half of the sound."""
+    n = RATE // 25
+    x = voiced(x)
+    if len(x) < 4 * n:
+        return False
+    f = np.stack([x[i: i + n] for i in range(0, len(x) - n + 1, n // 2)])
+    e = (f**2).mean(1)
+    f = f[e >= np.quantile(e, 0.6)]
+    s = np.fft.rfft(f - f.mean(1, keepdims=True), 2048)
+    s[:, 2048 * 1000 // RATE:] = 0
+    r = np.fft.irfft(np.abs(s) ** 2)[:, :n]
+    r = r / (r[:, :1] + 1e-12) * n / (n - np.arange(n))
+    return float(np.quantile(r[:, RATE // 400: RATE // 70].max(1), 0.7)) < PITCH
 
 
 class Mine:
@@ -99,7 +118,8 @@ class Mine:
         return float(self.print(a) @ self.print(b))
 
     def passes(self, x: np.ndarray, strict: bool = False) -> bool:
-        need = STRICT if strict else SHORT if len(voiced(x)) < SHORT_S * RATE else USUAL
+        short = len(voiced(x)) < SHORT_S * RATE
+        need = STRICT if strict else (WHISPER_SHORT if short else WHISPER) if whispered(x) else SHORT if short else USUAL
         got = self.score(x)
         log.debug("voice %.2f, needed %.2f", got, need)
         return got >= need
