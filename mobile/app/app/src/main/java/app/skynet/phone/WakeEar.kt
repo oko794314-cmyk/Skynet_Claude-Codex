@@ -95,7 +95,8 @@ class WakeEar : Service() {
                 val n = m.read(raw, 0, STEP)
                 if (n <= 0) { m.release(); mic = null; Thread.sleep(500); continue }
                 val (sound, whole) = pieces.add(FloatArray(n) { raw[it] / 32768f }) ?: continue
-                val rest = WakePhrase.after(read(model, sound), phrase(this)) ?: hit ?: continue
+                // heard at the short pause, and only silence since then: nothing new to read, answer at once
+                val rest = (if (whole && hit != null && !pieces.spoke) hit else WakePhrase.after(read(model, sound), phrase(this)) ?: hit) ?: continue
                 if (!whole) { hit = rest; pieces.goOn(); continue } // perhaps the person still speaks: «…, відкрий ютуб»
                 hit = null
                 if (busy()) continue
@@ -136,17 +137,15 @@ class WakeEar : Service() {
         try { ToneGenerator(AudioManager.STREAM_MUSIC, 55).run { startTone(ToneGenerator.TONE_PROP_ACK, 160); Thread.sleep(180); release() } } catch (_: RuntimeException) { }
         val go = Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("woke", true)
         val power = getSystemService(PowerManager::class.java)
-        if (MainActivity.front || Settings.canDrawOverlays(this)) {
-            @Suppress("DEPRECATION")
-            if (!power.isInteractive) power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "skynet:wake-light").acquire(10_000)
-            startActivity(go); return
-        }
+        @Suppress("DEPRECATION")
+        if (!power.isInteractive) power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "skynet:wake-light").acquire(10_000)
+        if (MainActivity.front || Settings.canDrawOverlays(this)) { startActivity(go); return }
         // without «поверх інших програм» Android opens nothing by itself: a notification to tap, and over the lock the whole screen
         val tap = PendingIntent.getActivity(this, 12, go, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val all = getSystemService(NotificationManager::class.java)
         all.createNotificationChannel(NotificationChannel(CALL, getString(R.string.channel_woke), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         all.notify(12, NotificationCompat.Builder(this, CALL).setSmallIcon(R.drawable.note).setColor(getColor(R.color.peach)).setContentTitle(getString(R.string.woke)).setContentText(getString(R.string.woke_text))
-            .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(tap, true).setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(15_000).build())
+            .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(tap, true).setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(30_000).build())
     }
 
     private fun note() = NotificationCompat.Builder(this, CHANNEL).also {
@@ -165,12 +164,14 @@ class WakeEar : Service() {
         private var now = mutableListOf<FloatArray>()
         private var quiet = 0f; private var silent = 0f; private var loudest = .05f; private var more = false; private var told = false
         private var pending: FloatArray? = null
+        /** There was a voice after [goOn]. */
+        var spoke = false; private set
         private var x1 = 0f; private var x2 = 0f; private var y1 = 0f; private var y2 = 0f
         private fun long() = now.sumOf { it.size } / RATE.toFloat()
 
         fun clear() { before.clear(); now.clear(); quiet = 0f; more = false; told = false; pending = null; vad.reset() }
         /** The phrase is there: wait for the end of what the person says. */
-        fun goOn() { more = true }
+        fun goOn() { more = true; spoke = false }
 
         /** Without the hum below 120 Hz: a fan, a car, a hand on the table. */
         private fun clean(x: FloatArray) = FloatArray(x.size) { i ->
@@ -190,7 +191,7 @@ class WakeEar : Service() {
             vad.acceptWaveform(FloatArray(x.size) { x[it] * g })
             while (!vad.empty()) vad.pop()
             val voice = vad.isSpeechDetected()
-            if (voice) told = false
+            if (voice) { told = false; spoke = true }
             quiet = if (voice) 0f else quiet + x.size / RATE.toFloat()
             if (now.isEmpty() && voice) now.addAll(before)
             if (now.isNotEmpty() || voice) now.add(x)
