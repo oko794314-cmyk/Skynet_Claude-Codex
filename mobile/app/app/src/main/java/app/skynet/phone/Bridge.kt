@@ -93,6 +93,10 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "qr" -> call.later { qr(m.getString("text")) }
             "bio" -> lock(m.getString("title"), call)
             "remind" -> remind(m.getJSONArray("list"), call)
+            "alarm.list" -> call.ok(Alarms.view(home))
+            "alarm.set" -> alarms(m.getJSONArray("list"), call)
+            "alarm.enough" -> { Alarms.later(home, null); call.ok(Alarms.view(home)) }
+            "alarm.full" -> { if (Build.VERSION.SDK_INT >= 34) home.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${home.packageName}"))); call.ok() }
             "open" -> if (home.browse(m.getString("url"))) call.ok() else throw Refused("Не вдалося відкрити цей сайт")
             "apps" -> call.later(what = ::apps)
             "app.icon" -> call.later { icon(m.getString("id")) }
@@ -153,6 +157,13 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
         Reminders.keep(home, list)
         val exact = Build.VERSION.SDK_INT < 31 || home.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
         if (list.length() > 0 && Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS) { call.ok(it && exact) } else call.ok(exact)
+    }
+
+    /** An alarm is answered from its notification: without them it would ring with nothing to press. */
+    private fun alarms(list: JSONArray, call: Call) {
+        val any = (0 until list.length()).any { list.getJSONObject(it).optBoolean("on") }
+        fun save(yes: Boolean) = try { if (any && !yes) throw Refused("Дозволь сповіщення Скайнета, без них будильник не покажеться на екрані"); Alarms.set(home, list); call.ok(Alarms.view(home)) } catch (e: Refused) { call.no(e) }
+        if (any && Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS, ::save) else save(true)
     }
 
     private fun launchers() = home.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).filter { it.activityInfo.packageName != home.packageName }

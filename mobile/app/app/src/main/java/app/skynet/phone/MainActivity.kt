@@ -190,7 +190,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (::bridge.isInitialized) opened(intent) }
-    override fun onStart() { super.onStart(); front = true; now = java.lang.ref.WeakReference(this) }
+    override fun onStart() { super.onStart(); front = true; now = java.lang.ref.WeakReference(this); if (AlarmRing.on) startActivity(Intent(this, AlarmActivity::class.java)) }
     /** A reminder came while the app is on the screen: the page shows it. */
     fun ring(what: org.json.JSONObject) = ::bridge.isInitialized && bridge.tell("ring", what)
     override fun onStop() { front = false; super.onStop() }

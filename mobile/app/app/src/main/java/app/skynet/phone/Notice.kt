@@ -21,6 +21,7 @@ object Notice {
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    @android.annotation.SuppressLint("MissingPermission") // asked in allowed()
     fun show(context: Context, id: String, kind: String, title: String, text: String, tab: String) {
         if (!allowed(context)) return
         val channel = if (kind == "remind") "reminders" else "say"

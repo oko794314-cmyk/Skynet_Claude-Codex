@@ -16,4 +16,9 @@
     <string name="new_version_text">Open Skynet and press “Update”</string>
     <string name="updated">Skynet updated to %1$s</string>
     <string name="updated_text">Tap to see what is new</string>
+    <string name="alarm">Alarm</string>
+    <string name="alarm_hello">Good morning</string>
+    <string name="alarm_later">%1$d more minutes</string>
+    <string name="alarm_stop">I am awake</string>
+    <string name="alarm_missed">The alarm rang, but nobody answered</string>
 </resources>

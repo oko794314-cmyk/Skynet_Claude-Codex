@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app">Skynet</string>
+    <string name="app" translatable="false">Skynet</string>
     <string name="scan">Наведи на QR-код</string>
     <string name="close">Закрити</string>
     <string name="torch">Ліхтарик</string>
@@ -33,4 +33,9 @@
     <string name="new_version_text">Відкрий Skynet і натисни «Оновити»</string>
     <string name="updated">Skynet оновлено до %1$s</string>
     <string name="updated_text">Торкнись, щоб побачити, що нового</string>
+    <string name="alarm">Будильник</string>
+    <string name="alarm_hello">Доброго ранку</string>
+    <string name="alarm_later">Ще %1$d хвилин</string>
+    <string name="alarm_stop">Я не сплю</string>
+    <string name="alarm_missed">Будильник дзвонив, але ніхто не відповів</string>
 </resources>

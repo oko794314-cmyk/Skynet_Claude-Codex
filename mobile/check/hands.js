@@ -98,10 +98,10 @@ const BOOK = [['Шлагбаум 1', '+380501110001'], ['Шлагбаум 2', '+
 
     console.log('a message nobody misses');
     await say('Розкажи щось', async_('Тиша теж буває відповіддю.')); await tab('home');
-    ok('it slides in when another section is open', await until(() => page.$('.nt-done'))); await wait(900); await shot('7-notice'); await page.click('.nt-body');
-    ok('and leads to the chat', await until(() => page.evaluate(() => document.querySelector('#main').classList.contains('t-chat'))) && !await page.$('.nt:not(.out)'));
-    await tab('home'); await phone.event('ring', { id: 'r1', title: 'Забрати посилку', text: 'Нова пошта, відділення 12' }); await until(() => page.$('.nt-remind')); await wait(900); await shot('8-remind');
-    await page.evaluate(async () => (await import('/phone/notice.js')).notice({ id: 'pc', kind: 'ask', title: 'ПК питає дозволу', text: 'Надіслати повідомлення в Telegram', tab: 'pc' })); await wait(900); await shot('9-ask'); ok('the new one replaces the old', (await page.$$('.nt:not(.out)')).length === 1);
+    ok('it slides in when another section is open', await until(() => page.$('.hey-done'))); await wait(900); await shot('7-notice'); await page.click('.hey-body');
+    ok('and leads to the chat', await until(() => page.evaluate(() => document.querySelector('#main').classList.contains('t-chat'))) && !await page.$('.hey:not(.out)'));
+    await tab('home'); await phone.event('ring', { id: 'r1', title: 'Забрати посилку', text: 'Нова пошта, відділення 12' }); await until(() => page.$('.hey-remind')); await wait(900); await shot('8-remind');
+    await page.evaluate(async () => (await import('/phone/notice.js')).notice({ id: 'pc', kind: 'ask', title: 'ПК питає дозволу', text: 'Надіслати повідомлення в Telegram', tab: 'pc' })); await wait(900); await shot('9-ask'); ok('the new one replaces the old', (await page.$$('.hey:not(.out)')).length === 1);
     await page.evaluate(async () => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); await (await import('/phone/notice.js')).notice({ id: 'chat', title: 'Готово', text: 'т', tab: 'chat' }); }); ok('in another app Android shows it', phone.notes?.some((n) => n.title === 'Готово'), phone.notes);
     ok('no errors in the page', !phone.errors.length, phone.errors);
   } catch (e) { bad++; console.error(e); await shot('error'); console.log(last()); } finally { await b.close(); site.close(); toy.close(); }

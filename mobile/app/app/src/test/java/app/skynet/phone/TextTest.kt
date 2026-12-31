@@ -27,6 +27,18 @@ class TextTest {
         assertEquals("1.1", Updates.nice("1.1.0")); assertEquals("1.1.2", Updates.nice("1.1.2"))
     }
 
+    @Test fun theAlarmFindsItsNextDay() {
+        val zone = java.time.ZoneId.of("Europe/Kyiv")
+        fun at(text: String) = java.time.LocalDateTime.parse(text).atZone(zone)
+        val thursday = at("2026-12-31T08:00:00")
+        assertEquals(at("2026-12-31T09:30:00"), Alarms.next("09:30", emptySet(), thursday))
+        assertEquals(at("2027-01-01T07:30:00"), Alarms.next("07:30", emptySet(), thursday))
+        assertEquals(at("2027-01-01T08:00:00"), Alarms.next("08:00", emptySet(), thursday)) // this very minute has rung already
+        assertEquals(at("2027-01-04T07:30:00"), Alarms.next("07:30", setOf(0, 1), thursday))
+        assertEquals(at("2027-01-07T07:30:00"), Alarms.next("07:30", setOf(3), thursday)) // only Thursdays: in a week
+        assertEquals(7, Alarms.next("07:30", emptySet(), at("2027-03-27T22:00:00")).hour) // the clocks go forward that night
+    }
+
     @Test fun longSpeechIsSaidInParts() {
         val parts = Voice.sentences("Раз. Два! " + "а".repeat(1300) + "\n Три?", 600)
         assertEquals(listOf("Раз. Два!", "а".repeat(600), "а".repeat(600)), parts.take(3))
