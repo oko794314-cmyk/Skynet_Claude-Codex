@@ -6,45 +6,70 @@ import httpx
 from skynet_core import updates
 
 SETUP = b"setup" * 1000
-URL = "https://github.com/oko794314-cmyk/skynet-releases/releases/download/v9.0.1/Skynet-Setup.exe"
+PARTS = [updates.SITE + "v9/Skynet-Setup.exe.1", updates.SITE + "v9/Skynet-Setup.exe.2"]
+GOOD = hashlib.sha256(SETUP).hexdigest()
 
 
-def release(digest: str, url: str = URL, tag: str = "v9.0.1") -> dict:
-    return {"tag_name": tag, "assets": [{"name": "Skynet-Setup.exe", "browser_download_url": url, "digest": digest, "size": len(SETUP)}]}
+def manifest(digest: str = GOOD, urls: list[str] = PARTS, version: str = "9.0.1") -> dict:
+    return {"version": version, "notes": "## Нове\n- одне", "exe": {"urls": urls, "size": len(SETUP), "sha256": digest}}
 
 
-def client(found: dict | None) -> httpx.AsyncClient:
+def client(found: dict | None, asked: list | None = None) -> httpx.AsyncClient:
     def answer(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "api.github.com":
+        url = str(request.url)
+        if url == updates.LATEST:
             return httpx.Response(200, json=found) if found else httpx.Response(404)
-        return httpx.Response(200, content=SETUP)
+        if asked is not None:
+            asked.append(url)
+        return httpx.Response(200, content=SETUP[:2000] if url.endswith(".1") else SETUP[2000:])
 
     return httpx.AsyncClient(transport=httpx.MockTransport(answer))
 
 
-def test_only_a_newer_release_of_our_own_with_a_checksum_counts():
-    good = "sha256:" + hashlib.sha256(SETUP).hexdigest()
-    assert updates.read(release(good))["version"] == "9.0.1"
-    assert updates.read({**release(good), "body": "## Нове\n- одне"})["notes"] == "## Нове\n- одне"
-    assert updates.read(release("")) is None  # nothing to check the file against
-    assert updates.read(release(good, "https://evil.example/Skynet-Setup.exe")) is None
-    assert updates.read(release(good, tag="nightly")) is None
-    state = asyncio.run(updates.Updates(client=client(release(good, tag="v0.9"))).look())
+def test_only_a_newer_version_from_our_own_site_with_a_checksum_counts():
+    assert updates.read(manifest())["version"] == "9.0.1"
+    assert updates.read(manifest())["notes"] == "## Нове\n- одне"
+    assert updates.read(manifest("")) is None  # nothing to check the file against
+    assert updates.read(manifest(urls=["https://evil.example/Skynet-Setup.exe"])) is None
+    assert updates.read(manifest(urls=[updates.SITE + "../other/x.exe"])) is None
+    assert updates.read(manifest(urls=[])) is None
+    assert updates.read(manifest(version="nightly")) is None
+    assert updates.read([1]) is None
+    state = asyncio.run(updates.Updates(client=client(manifest(version="0.9"))).look())
     assert state["latest"] == "" and state["version"] == updates.__version__
     assert asyncio.run(updates.Updates(client=client(None)).look())["error"] == ""
 
 
-def test_the_download_must_match_the_release(tmp_path):
-    async def run(digest: str) -> bytes:
-        u = updates.Updates(tmp_path, client(release(digest)))
+def test_the_parts_are_joined_and_must_match(tmp_path):
+    async def run(digest: str, asked: list) -> bytes:
+        u = updates.Updates(tmp_path, client(manifest(digest), asked))
         assert (await u.look())["latest"] == "9.0.1"
         return (await u.fetch()).read_bytes()
 
-    assert asyncio.run(run("sha256:" + hashlib.sha256(SETUP).hexdigest())) == SETUP
+    asked: list = []
+    assert asyncio.run(run(GOOD, asked)) == SETUP and asked == PARTS
+    assert asyncio.run(run(GOOD, asked)) == SETUP and asked == PARTS  # already here: not downloaded again
     (tmp_path / "Skynet-Setup.exe").unlink()
     try:
-        asyncio.run(run("sha256:" + "0" * 64))
+        asyncio.run(run("0" * 64, []))
     except ValueError:
         assert not list(tmp_path.iterdir())
     else:
         raise AssertionError("a damaged file must not be kept")
+
+
+def test_an_installed_app_downloads_by_itself_and_waits_for_the_press(tmp_path, monkeypatch):
+    started: list = []
+    monkeypatch.setattr(updates, "installed", lambda: tmp_path)
+    monkeypatch.setattr(updates.subprocess, "Popen", lambda args, **kw: started.append(args))
+
+    async def run() -> None:
+        u = updates.Updates(tmp_path / "update", client(manifest()))
+        await u.look()
+        await u._job
+        assert u.state()["stage"] == "ready" and not started
+        u.install()
+        await u._job
+        assert u.state()["stage"] == "installing" and started == [[str(tmp_path / "update" / "Skynet-Setup.exe"), "/S"]]
+
+    asyncio.run(run())

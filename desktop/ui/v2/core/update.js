@@ -11,7 +11,17 @@ export async function check(fresh = false) {
   if (!host.real || host.phone) return update; // the phone app updates itself
   try { Object.assign(update, await api(`/update${fresh ? '?fresh=true' : ''}`)); } catch (e) { update.error = e.message; }
   emit('update', update);
+  watch();
   return update;
+}
+
+// a new version downloads by itself: say once when it is here
+let again = 0, told = '', pressed = false;
+function watch() {
+  clearTimeout(again);
+  if (pressed) return;
+  if (update.stage === 'downloading') again = setTimeout(() => check(), 10000);
+  else if (update.stage === 'ready' && told !== update.latest) { told = update.latest; say({ icon: 'download', text: `Оновлення ${short(update.latest)} завантажене`, always: true }); }
 }
 
 /** «Що нового»: the text of the release, line by line, without the marks of Markdown. */
@@ -20,21 +30,23 @@ export const lines = (notes) => String(notes || '').split('\n').map((l) => l.rep
 /** Says what the new version brings, and only the person's press starts it. */
 export function offer() {
   if (!update.latest) return;
-  if (update.stage === 'downloading' || update.stage === 'installing') return;
+  if (update.stage === 'installing') return;
   sheet(`Оновлення ${short(update.latest)}`, (b, close) => {
     const what = lines(update.notes);
-    b.innerHTML = `${what.length ? `<p><b>Що нового</b></p><ul>${what.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}<p class="muted">${update.size ? `${Math.round(update.size / 1048576)} МБ. ` : ''}Skynet сам перезапуститься, усе твоє лишиться.</p><button type="button" class="btn main">${icon('download', 16)}<span>Оновити</span></button>`;
+    b.innerHTML = `${what.length ? `<p><b>Що нового</b></p><ul>${what.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}<p class="muted">${update.stage === 'ready' ? 'Уже завантажено. ' : update.size ? `${Math.round(update.size / 1048576)} МБ. ` : ''}Skynet сам перезапуститься, усе твоє лишиться.</p><button type="button" class="btn main">${icon('download', 16)}<span>Оновити</span></button>`;
     b.querySelector('button').onclick = () => { close(); install(); };
   });
 }
 
 export async function install() {
-  try { Object.assign(update, await api('/update/install', 'POST')); } catch (e) { return toast(e.message); }
+  pressed = true;
+  clearTimeout(again);
+  try { Object.assign(update, await api('/update/install', 'POST')); } catch (e) { pressed = false; return toast(e.message); }
   while (update.stage === 'downloading') {
     say({ icon: 'download', text: `Качаю оновлення: ${update.percent}%`, keep: true, always: true });
     await new Promise((r) => setTimeout(r, 1000));
     await check();
   }
   if (update.stage === 'installing') say({ icon: 'download', text: 'Встановлюю. Skynet перезапуститься', keep: true, always: true });
-  else say({ icon: 'download', text: update.error || 'Оновлення не вийшло', always: true });
+  else { pressed = false; say({ icon: 'download', text: update.error || 'Оновлення не вийшло', always: true }); }
 }

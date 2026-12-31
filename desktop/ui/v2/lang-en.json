@@ -2193,6 +2193,8 @@
 "Спробувати ще раз": "Try again",
 "Ви офлайн": "You are offline",
 "Розробники": "Developers",
+"Оновлення {n} завантажене": "Update {n} is downloaded",
+"Уже завантажено. Skynet сам перезапуститься, усе твоє лишиться.": "Already downloaded. Skynet restarts itself and everything of yours stays.",
 "Команда DevOops": "The DevOops team",
 "Спробуй за {0}": "Try in {0}",
 "Спілкування": "Communication",
