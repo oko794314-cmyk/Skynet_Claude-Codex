@@ -212,8 +212,46 @@ def _remind(what: str, n: str | None, unit: str) -> list[tuple[str, dict[str, An
 
 
 def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
-    """A plain command that needs no thinking: a list of (tool, args), or None."""
-    from . import modes
+    """A plain command that needs no thinking: a list of (tool, args), or None. First the exact phrases, then the same
+    wish in other words (said.py), alone or as a chain where every part must be understood."""
+    from . import modes, said
+
+    if (steps := _exact(text)) is not None:
+        return steps
+    if (steps := said.intent(text)) is not None:
+        return steps
+    tidy = said.plain(text)
+    if tidy != clean(text) and (steps := _exact(tidy)) is not None:
+        return steps
+    parts = [c for c in modes.SPLIT.split(tidy) if c.strip()]
+    if not 1 < len(parts) <= 6:
+        return None
+    out: list[tuple[str, dict[str, Any]]] = []
+    for c in parts:
+        if not said.words(c):
+            continue
+        got = said.intent(c) or _exact(said.plain(c))
+        if got is None or c.strip().startswith(("не ", "але ")):
+            return None
+        out += got
+    return out or None
+
+
+# done at once even while another task runs: they touch nothing that task has made, and never ask or choose
+INSTANT = {"window", "set_volume", "set_brightness", "media_key", "lock_pc", "open_app", "save_screenshot", "exit_fullscreen"}
+
+
+def instant(text: str) -> list[tuple[str, dict[str, Any]]] | None:
+    """The steps of a command that may run beside a long task, or None."""
+    if match(text):
+        return None
+    steps = quick(text)
+    ok = steps and all(n in INSTANT or n == "music" and a.get("action") != "play" for n, a in steps)
+    return steps if ok else None
+
+
+def _exact(text: str) -> list[tuple[str, dict[str, Any]]] | None:
+    from . import modes, said
     from .tools import appctl
 
     mode = appctl.mode_command(text)
@@ -233,7 +271,7 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
         return keep
     bare = " ".join(KEEP_ME.sub(" ", t).split()).strip(" ,")
     if bare != t:  # «згорни все, себе не згортай»: the same command, Skynet's own windows stay
-        steps = quick(bare)
+        steps = _exact(bare) or said.intent(bare)
         if not steps or not any(n == "window" and a.get("action") == "minimize_all" for n, a in steps):
             return None
         return [(n, {**a, "name": "skynet"} if n == "window" else a) for n, a in steps]

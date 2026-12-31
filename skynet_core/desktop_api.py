@@ -405,7 +405,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         if hit is not None and hit:
             return (await hit).out()  # a scenario's chat phrase: it runs without the model
         given: dict[str, Any] = {}
-        if body.model == AUTO_MODEL and (free := run_state.get("free")) and free.address:
+        plain = instant_steps(user) if run_state.get("new_core", True) else None  # needs no model: nothing about models may hold it
+        if not plain and body.model == AUTO_MODEL and (free := run_state.get("free")) and free.address:
             try:  # Skynet Free stands behind the person's own keys; without it the others still work
                 mine = await asyncio.wait_for(free.settings(), 6)
                 given = {k: v for k, v in mine.items() if k.startswith("skynet_")}
@@ -427,7 +428,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             run.engine = "full"
             overrides.update(given, persona=persona[:2000])
             dialog = [m for m in body.messages if m.role in ("user", "assistant")]
-            run.task = asyncio.create_task(execute_full(engine, run, dialog, user, overrides))
+            run.task = asyncio.create_task(execute_beside(engine, run, user, plain) if plain and lock.locked() and engine.may_beside(plain) else
+                                           execute_full(engine, run, dialog, user, overrides))
         else:
             run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
@@ -436,6 +438,25 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
     run_state["desk"] = {"start": lambda model, messages: start_run(RunIn(model=model, messages=[MessageIn(**m) for m in messages])),
                          "models": lambda: models(), "cancel": lambda rid: cancel(rid),
                          "answer": lambda rid, call, yes: approve(rid, call, ApprovalIn(approved=yes))}
+
+    def instant_steps(m: MessageIn) -> list[Any] | None:
+        if m.images:
+            return None
+        try:
+            from skynet import protocols
+
+            return protocols.instant(m.content)
+        except Exception:  # noqa: BLE001 - then it is an ordinary request
+            return None
+
+    async def execute_beside(engine: Any, run: Run, task: MessageIn, steps: list[Any]) -> None:
+        """«згорни всі вікна» while a long task still runs: done now, not after it."""
+        try:
+            await engine.beside(run, steps)
+        except asyncio.CancelledError:
+            if run.status == "running":
+                run.status = "cancelled"
+                run.emit("run.status", {"status": run.status})
 
     async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: MessageIn, overrides: dict[str, Any]) -> None:
         try:
