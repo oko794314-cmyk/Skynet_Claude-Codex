@@ -1,5 +1,5 @@
 // The chat's input: a small pill that springs open into a card with the model, the permission
-// mode, attachments and one round button that turns from microphone to send to stop.
+// mode, attachments and one round button: it starts a voice talk, and turns into send, stop or «Завершити».
 // After the «prompt input» component the person picked, rebuilt for this app without React.
 import { $, $$, icon, esc, store, toast, calm, on } from '../core/lib.js';
 import { host, api } from '../core/host.js';
@@ -10,11 +10,12 @@ import { pref } from '../core/prefs.js';
 import { openTab } from '../core/shell.js';
 
 const size = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
+const BARS = 90; // as many as the widest field shows; a narrow one hides the oldest
 const MODES = { ask: ['Питає', 'shield', 'Питає перед кожною дією'], smart: ['Сам', 'zap', 'Питає тільки про ризиковане'] };
 // what was typed survives a switch of tabs
 let draft = '', kept = [];
 
-/** root: where to put it. o: {send(text, files), stop(), running()} */
+/** root: where to put it. o: {send(text, files), stop(), running(), talk() starts or ends the voice talk, talking() its state or ''} */
 export function composer(root, o) {
   root.innerHTML = `<div class="pi">
     <div class="pi-tray"><div></div></div>
@@ -26,14 +27,15 @@ export function composer(root, o) {
         <div class="pi-model"><button type="button" class="pi-chip" data-pi="models" aria-haspopup="listbox" aria-expanded="false" title="Вибрати модель">${icon('brain', 15)}<span class="pi-morph"><b>Модель</b></span>${icon('chevron-down', 13)}</button><div class="pi-pop" role="listbox" aria-label="Модель"><i class="pi-hover"></i></div></div>
         <button type="button" class="pi-chip" data-pi="perm" hidden></button>
       </div>
-      <button type="button" class="pi-tool pi-attach" data-pi="file" aria-label="Додати файл" title="Додати файл">${icon('paperclip', 18, 2)}</button>
-      <button type="button" class="pi-tool pi-mic" data-pi="mic" aria-label="Сказати голосом" title="Сказати голосом" aria-pressed="false">${icon('mic', 18, 2)}</button>
-      <div class="pi-wave" aria-hidden="true">${'<i></i>'.repeat(5)}</div>
-      <button type="button" class="pi-go" data-pi="go"><span class="a-send">${icon('arrow-up', 19, 2.4)}</span><span class="a-stop"><i></i></span></button>
+      <button type="button" class="pi-tool pi-attach" data-pi="file" aria-label="Додати файл" title="Додати файл">${icon('plus', 20, 2)}</button>
+      <div class="pi-live" aria-hidden="true"><b></b><div class="pi-wave">${'<i></i>'.repeat(BARS)}</div></div>
+      <button type="button" class="pi-tool pi-no" data-pi="drop" aria-label="Скасувати" title="Скасувати">${icon('x', 18, 2.2)}</button>
+      <button type="button" class="pi-tool pi-mic" data-pi="mic" aria-label="Сказати голосом" title="Сказати голосом" aria-pressed="false">${icon('mic', 18, 2)}${icon('check', 19, 2.4)}</button>
+      <button type="button" class="pi-go" data-pi="go"><span class="a-send">${icon('arrow-up', 19, 2.4)}</span><span class="a-stop"><i></i></span><span class="a-talk">${icon('audio-lines', 19, 2.2)}</span><span class="a-end">${icon('x', 16, 2.6)}<b>Завершити</b></span></button>
       <input type="file" multiple hidden>
     </form></div>`;
   const box = $('.pi', root), card = $('.pi-card', box), ta = $('textarea', box), pick = $('[type=file]', box), tray = $('.pi-tray>div', box), go = $('.pi-go', box), mic = $('.pi-mic', box);
-  const model = $('.pi-model', box), pop = $('.pi-pop', box), perm = $('[data-pi=perm]', box), bars = $$('.pi-wave i', box);
+  const model = $('.pi-model', box), pop = $('.pi-pop', box), perm = $('[data-pi=perm]', box), bars = $$('.pi-wave i', box), word = $('.pi-live b', box), hint = ta.placeholder;
   let files = kept, open = false, rec = null, heard = false, urls = new Map();
   ta.value = draft;
 
@@ -41,12 +43,15 @@ export function composer(root, o) {
   const full = () => ta.value.trim() || files.length;
 
   function state() {
-    const running = o.running(), act = !full() && running ? 'stop' : 'send';
-    go.dataset.act = act;
-    go.setAttribute('aria-label', { send: 'Надіслати', stop: 'Стоп' }[act]);
+    const running = o.running(), talking = o.talking(), typed = full() && !heard;
+    const act = rec || typed ? 'send' : talking ? 'end' : running ? 'stop' : 'talk';
+    if (go.dataset.act !== act) { go.dataset.act = act; go.title = { send: 'Надіслати', stop: 'Стоп', talk: 'Розмова голосом', end: 'Завершити' }[act]; go.setAttribute('aria-label', go.title); }
     mic.setAttribute('aria-pressed', !!rec);
-    go.classList.toggle('idle', act === 'send' && !full());
-    box.classList.toggle('open', open || !!full() || !!rec || running);
+    mic.title = rec ? 'Готово' : 'Сказати голосом'; mic.setAttribute('aria-label', mic.title);
+    if (!rec) { word.textContent = talking; ta.placeholder = talking ? 'Говори, слова з’являться тут' : hint; }
+    box.dataset.talk = { 'Слухаю': 'listen', 'Кажу': 'speak' }[talking] || (talking ? 'think' : '');
+    box.classList.toggle('talk', !!talking && !rec);
+    box.classList.toggle('open', open || !!full() || !!rec || running || !!talking);
     box.classList.toggle('has-files', files.length > 0);
     box.classList.toggle('rec', !!rec);
     fades();
@@ -82,29 +87,42 @@ export function composer(root, o) {
   function submit() {
     if (rec) { rec.then = submit; rec.stop(); return; } // said and sent at once: first the last words
     if (!full()) return ta.focus();
+    if (heard) return; // these words are already on their way: the talk sends them itself
     const text = ta.value.trim(), f = files;
     files = []; ta.value = ''; keep(); grow(); drawFiles();
     o.send(text, f);
     state();
   }
+  /** The voice runs through the bars from right to left, the newest sound at the right. */
+  const loud = Array(BARS).fill(0);
+  const paint = () => bars.forEach((b, i) => { b.style.scale = `1 ${Math.max(.12, Math.min(1, loud[i] * 9))}`; });
+  function level(v) { loud.shift(); loud.push(v); paint(); }
+  function still() { loud.fill(0); bars.forEach((b) => { b.style.scale = ''; }); }
   function dictate() {
     if (rec) return rec.stop();
     if (!host.real) return toast('Голос працює в додатку на ноутбуці');
     hush();
-    const before = ta.value.trim(), hint = ta.placeholder;
+    const before = ta.value.trim();
     const put = (text) => { ta.value = `${before} ${text}`.trim(); keep(); state(); grow(); ta.scrollTop = ta.scrollHeight; };
-    const over = () => { quiet(); const then = rec?.then; rec = null; ta.placeholder = hint; box.classList.remove('thinking'); bars.forEach((b) => { b.style.scale = ''; }); state(); ta.focus(); then?.(); };
+    const over = () => { quiet(); const then = rec?.then; rec = null; ta.placeholder = hint; box.classList.remove('thinking'); still(); state(); ta.focus(); then?.(); };
     let at = '';
     const tell = () => { ta.placeholder = at === 'thinking' ? 'Дослуховую…' : ears.model.part == null ? 'Говори, слова з’являться тут' : `Завантажую модель мови, це один раз: ${Math.round(ears.model.part * 100)}%`; };
     const quiet = on('ears', tell);
     rec = listen({
       state: (st) => { at = st; tell(); box.classList.toggle('thinking', st !== 'listening'); },
-      level: (v) => bars.forEach((b, i) => { b.style.scale = `1 ${Math.max(.18, Math.min(1, v * 9 * (1 - Math.abs(i - 2) * .22) * (.7 + Math.random() * .6)))}`; }),
+      level,
       words: put,
       done: (text) => { if (text) put(text); over(); },
       fail: (m) => { if (rec) rec.then = null; over(); toast(m); },
     });
+    rec.before = before;
     state();
+  }
+  /** Dictation is thrown away: the field gets back what was in it. */
+  function forget() {
+    if (!rec) return;
+    const { before } = rec; rec.then = null; rec.cancel();
+    ta.value = before; keep(); state(); grow();
   }
   /** The picture flies out of its thumbnail and back into it. */
   function zoom(img, from) {
@@ -176,9 +194,11 @@ export function composer(root, o) {
       const next = perm.dataset.mode === 'ask' ? 'smart' : 'ask';
       try { await api('/agent/permissions', 'PUT', { mode: next }); permission(next); toast(MODES[next][2]); } catch (err) { toast(err.message); }
     } else if (act === 'mic') dictate();
+    else if (act === 'drop') forget();
     else if (act === 'go') {
       if (go.dataset.act === 'send') submit();
-      else o.stop();
+      else if (go.dataset.act === 'stop') o.stop();
+      else o.talk();
     }
   };
   box.onclick = (e) => {
@@ -204,7 +224,7 @@ export function composer(root, o) {
   const off = on('host', load);
   load(); drawFiles(); grow();
   return {
-    add, set, refresh: state,
+    add, set, level, refresh: () => { if (!o.talking() && !rec) still(); state(); },
     /** Words of a spoken conversation, shown as they are heard; a draft is not touched. */
     hear: (text) => { if (heard || !ta.value) { heard = !!text; ta.value = text; state(); grow(); ta.scrollTop = ta.scrollHeight; } },
     focus: () => { open = true; state(); ta.focus({ preventScroll: true }); },
