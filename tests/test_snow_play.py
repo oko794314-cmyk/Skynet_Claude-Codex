@@ -62,6 +62,27 @@ def test_person_builds_a_snowman_and_it_survives_a_restart():
     assert r["again"] == 3 and r["same"] == r["saved"]
 
 
+def test_a_snowman_stands_even_when_the_hand_is_quick_and_not_exact():
+    """Svat: «не можу сніговика зліпити, бо ламаються кульки»."""
+    r = _run("""const quick = (b, o, dx) => { p.press(b.x, b.y); drag([b.x, b.y], [o.x + dx, o.y - o.r - b.r], .12); p.let(); go(2); };
+      const a = make(200, 6), b = make(700, 1), c = make(1200, 0); quick(b, a, a.r * .8); quick(c, b, -b.r * .8); out({ tower: p.man(a).length, sizes: [a.r, b.r, c.r], left: p.balls.length })""")
+    assert r["tower"] == 3 and r["left"] == 3, r
+
+
+def test_a_packed_ball_survives_a_drop_and_a_quick_move_but_not_many_blows():
+    r = _run("""const b = make(600, 2), lift = (h) => { p.press(b.x, b.y); drag([b.x, b.y], [b.x, h], .5); go(.2); p.let(); go(2); };
+      lift(450); const half = b.crack; lift(40); const high = b.crack, alive = p.balls.includes(b); p.press(b.x, b.y); drag([b.x, b.y], [b.x + 300, 840], .5); go(.2); p.let(); go(1); const healed = b.crack;
+      let n = 0; while (p.balls.includes(b) && n < 9) { lift(40); n++; }
+      const s1 = make(300, 0); p.press(s1.x, s1.y); drag([s1.x, s1.y], [s1.x + 60, 800], .12); p.let(); go(1); out({ half, high, alive, healed, n, small: p.balls.includes(s1) })""")
+    assert r["half"] == 0 and 0 < r["high"] < 1 and r["alive"] and r["healed"] < r["high"]
+    assert 2 <= r["n"] <= 4 and r["small"]
+
+
+def test_three_snowballs_break_a_ball():
+    r = _run("""const a = make(900, 4), left = []; for (let i = 0; i < 3; i++) { p.press(400, 840); go(.1); drag([400, 790], [560, 780], .1); p.let(); go(2); left.push([p.balls.length, a.crack]); } out(left)""")
+    assert [n for n, _ in r] == [1, 1, 0], r
+
+
 def test_pet_rolls_the_missing_balls_and_dresses_the_snowman():
     r = _run("""p.hear({ type: 'at', x: 1300, y: 850, u: 15 }); const a = make(500, 5); const asks = [];
       for (let i = 0; i < 40 * 60; i++) { if (i % 6 === 0) p.hear({ type: 'at', x: 1300, y: 850, u: 15 }); s.step(1 / 60); p.step(1 / 60);

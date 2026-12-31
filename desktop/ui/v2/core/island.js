@@ -29,7 +29,7 @@ const SAMPLE = () => ({ t: -6, feels: -11, wind: 14, dir: 315, hum: 84, press: 7
   hours: ['Зараз', '16:00', '18:00', '20:00', '22:00', '00:00', '02:00'].map((h, i) => ({ h, i: ['cloud-snow', 'cloud-snow', 'cloud', 'cloud', 'cloud-snow', 'cloud-sun', 'sun'][i], t: [-6, -6, -7, -8, -8, -9, -10][i] })), days: weather.now.days });
 const sendTasks = () => send({ type: 'skynet-tasks', items: tasks.all().map((t) => ({ id: `r:${t.id}`, title: t.title, date: t.day, time: t.time, done: t.done })) });
 const sendApps = () => send({ type: 'skynet-apps', items: apps.all().map((a) => ({ id: a.id, n: a.n, i: a.i, core: a.core || '' })) });
-const LOOK = { clock: 'isleClock', weather: 'isleWeather', battery: 'isleBattery', seconds: 'isleSeconds', shapes: 'isleShapes', eyes: 'isleEyes', size: 'isleSize', face: 'isleFace', color: 'isleColor', liquid: 'isleLiquid', full: 'isleFull', mini: 'isleMini', lyrics: 'isleLyrics', tab: 'isleTab', home: 'isleHome', show: 'isle' };
+const LOOK = { clock: 'isleClock', weather: 'isleWeather', battery: 'isleBattery', seconds: 'isleSeconds', shapes: 'isleShapes', eyes: 'isleEyes', size: 'isleSize', face: 'isleFace', color: 'isleColor', liquid: 'isleLiquid', full: 'isleFull', games: 'isleGames', mini: 'isleMini', lyrics: 'isleLyrics', tab: 'isleTab', home: 'isleHome', show: 'isle' };
 function sendLook() {
   const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
   send({ type: 'skynet-look', ...Object.fromEntries(Object.entries(LOOK).map(([k, p]) => [k, pref(p)])), tint: { h: +v('--h') || 28, sat: +v('--sat') || 1, p: v('--p'), p1: v('--p1'), p2: v('--p2') },

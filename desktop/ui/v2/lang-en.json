@@ -3701,5 +3701,10 @@
 "Цієї пісні немає там, звідки мені можна грати": "This song is not anywhere I am allowed to play from",
 "Плейлист «{0}» уже є": "Playlist “{0}” already exists",
 "{0}. Увімкнути «{1}»?": "{0}. Play “{1}”?",
-"Увімкнути музику для режиму «{0}»?": "Play music for the “{0}” mode?"
+"Увімкнути музику для режиму «{0}»?": "Play music for the “{0}” mode?",
+"Лишати в іграх": "Keep in games",
+"Гра має йти «у вікні без рамок». В ексклюзивному повному екрані Windows нічого поверх не пускає": "The game must run in a borderless window. In exclusive full screen Windows lets nothing on top",
+"Острівець лишається в іграх": "Island stays in games",
+"гра ігри показувати поверх гри": "game games show over the game",
+"острівець гра ігри поверх гри повний екран": "island game games over the game full screen"
 }
