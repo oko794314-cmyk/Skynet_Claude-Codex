@@ -115,7 +115,8 @@ dialog.df-ask .body{display:grid;gap:16px;text-align:center}
 .hey.hey-new{--c:var(--p);--d:hsl(calc(var(--h) - 5) calc(44.8% * var(--sat)) 11.4%)}
 .up-sheet{display:grid;gap:14px;justify-items:center;text-align:center}.up-sheet .mascot{height:auto;animation:buddy 5s ease-in-out infinite}.up-sheet h3{font-size:21px;line-height:1.25;letter-spacing:-.4px}.up-sheet .muted{font-size:14px}
 .up-sheet>.btn,.up-sheet>div{width:100%}.up-sheet .btn{width:100%;min-height:52px;font-size:17px;justify-content:center}
-.up-bar{background:linear-gradient(90deg,var(--p1) var(--p-done),color-mix(in srgb,var(--p1) 55%,var(--raise)) var(--p-done))}
+@property --p-done{syntax:'<percentage>';inherits:true;initial-value:0%}
+.up-bar{transition:--p-done .4s linear;background:linear-gradient(90deg,var(--p1) var(--p-done),color-mix(in srgb,var(--p1) 55%,var(--raise)) var(--p-done))}
 .up-new,.up-steps{width:100%;margin:0;padding:0;list-style:none;display:grid;gap:10px;text-align:left;font-size:16px;line-height:1.35}.up-new li,.up-steps li{display:flex;gap:11px;align-items:flex-start;overflow-wrap:anywhere}.up-new .ic{flex:none;margin-top:2px;color:var(--p)}.up-new span{min-width:0}
 .up-steps{counter-reset:s;padding:14px;border-radius:20px;border:1px solid var(--line);background:var(--raise)}.up-steps li{counter-increment:s;align-items:center}.up-steps li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:14px;display:grid;place-items:center;font-size:14px;font-weight:700;color:var(--on);background:linear-gradient(180deg,var(--p1),var(--p2))}
 
