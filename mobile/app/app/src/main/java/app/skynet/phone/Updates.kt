@@ -13,6 +13,7 @@ import java.io.IOException
 
 /**
  * New versions of the app, from our own site. `update.json` there names the newest one and its files; 404 means that there is none.
+ * `early.json` is the same for those who asked to get a new version before everyone (skynet_core/updates.py does it on the computer).
  * The page looks and downloads while it is open; this looks twice a day when it is not, and says so with a notification.
  */
 class Updates : BroadcastReceiver() {
@@ -29,7 +30,7 @@ class Updates : BroadcastReceiver() {
     }
 
     private fun look(context: Context) {
-        val new = try { JSONObject(Net().text(SITE + "update.json") ?: return) } catch (_: JSONException) { return }
+        val new = try { JSONObject(newest(context, Net()) ?: return) } catch (_: JSONException) { return }
         val name = new.optString("version").removePrefix("v")
         if (new.optJSONObject("apk") == null || !newer(name, version(context)) || name == told(context)) return
         tell(context, name)
@@ -44,8 +45,24 @@ class Updates : BroadcastReceiver() {
         fun file(context: Context): File = context.cacheDir.resolve(FOLDER).apply { mkdirs() }.resolve("Skynet.apk")
         fun version(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
-        /** Files are taken only from the site itself. */
-        fun ours(url: String) = url.startsWith(SITE) && ".." !in url && '%' !in url && '\\' !in url
+        /** Files are taken only from the site itself or from the releases of its repository, which have no limit on downloads. */
+        private val PLACES = listOf(SITE, "https://github.com/oko794314-cmyk/skynet-releases/releases/download/")
+        fun ours(url: String) = PLACES.any(url::startsWith) && ".." !in url && '%' !in url && '\\' !in url
+
+        fun early(context: Context) = kept(context).getBoolean("early", false)
+        fun early(context: Context, on: Boolean) = kept(context).edit { putBoolean("early", on) }
+
+        /** What the site offers this phone: update.json, or early.json when the person asked for it and it is newer. */
+        fun newest(context: Context, net: Net): String? {
+            val all = net.text(SITE + "update.json")
+            if (!early(context)) return all
+            return pick(all, net.text(SITE + "early.json"))
+        }
+        /** A list that cannot be read, or has nothing for a phone, never hides the other one. */
+        fun pick(all: String?, early: String?): String? {
+            val (a, e) = listOf(all, early).map { t -> try { t?.let(::JSONObject)?.takeIf { it.optJSONObject("apk") != null }?.optString("version") } catch (_: JSONException) { null } }
+            return if (e != null && (a == null || newer(e, a))) early else all
+        }
 
         fun newer(a: String, b: String): Boolean {
             val (x, y) = listOf(a, b).map { v -> v.removePrefix("v").split(".").map { it.toIntOrNull() ?: return false } }
