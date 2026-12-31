@@ -25,10 +25,13 @@ const DEMO_LIB = () => {
 const PARTS = { morning: 'Ранок', day: 'День', evening: 'Вечір', night: 'Ніч' };
 const FROM = { file: 'твій файл', audius: 'Audius', sc: 'SoundCloud' };
 const songsN = (n) => plural(n, 'пісня', 'пісні', 'пісень');
-let lastHeard = '';
+let lastHeard = '', since = 0;
+/** Another program's song counts after 45 seconds, and only when it is as long as a song: not an advert, not a stream. */
 async function remember(n) {
-  if (!host.real || !n?.title || !n.playing || n.own || n.app === 'skynet' || n.title === lastHeard) return;
-  lastHeard = n.title;
+  if (!host.real || !n?.title || !n.playing || n.own || n.app === 'skynet') return;
+  if (n.title !== lastHeard) { lastHeard = n.title; since = performance.now(); return; }
+  if (!since || performance.now() - since < 45000 || n.duration < 80 || n.duration > 900) return;
+  since = 0;
   api('/player/seen', 'POST', { title: n.title, artist: n.artist || '', app: n.app || '' }).catch(() => {});
 }
 setInterval(() => remember(music.now), 4000); // the agent notices what you play, wherever you are in the app
@@ -113,7 +116,7 @@ export const musicTab = { mount(main) {
       <div class="acts">${btn('Грати', 'play', 'data-t="play"', true)}${p.id === 'liked' ? '' : `${btn(p.when.game || p.when.mode || p.when.part ? esc(whenName(p.when)) : 'Коли вмикати', 'clock', 'data-t="tie"')}<button type="button" class="round" data-t="rename" aria-label="Перейменувати">${icon('pencil', 17)}</button><button type="button" class="round" data-t="delete" aria-label="Видалити плейлист">${icon('trash-2', 17)}</button>`}</div>
       ${p.tracks.map((t, i) => line(t, i, 'list', p.id === 'liked' ? tool('add', 'plus', 'Додати в плейлист', i) : tool('out', 'x', 'Прибрати з плейлиста', i))).join('') || '<p class="muted">Тут поки порожньо. Знайди пісню вгорі й натисни плюс.</p>'}`;
     else {
-      const next = player.now ? player.queue.map((t, i) => [t, i]).slice(player.at + 1, player.at + 7) : [];
+      const next = player.now ? player.queue.map((t, i) => [t, i]).slice(player.at + 1).filter(([t]) => !t.alt).slice(0, 6) : [];
       shelf.innerHTML = `<h2>Плейлисти</h2><div class="mtiles">${lib.mixes.map((m, i) => tile(`data-t="mix" data-i="${i}"`, m.name, 'мікс від SkyNet', m.covers, 'sparkles')).join('')}${lib.liked.length ? tile('data-t="open" data-i="liked"', 'Улюблені', `${lib.liked.length} ${songsN(lib.liked.length)}`, lib.liked.map((t) => t.cover).filter(Boolean), 'heart') : ''}${lib.lists.map((l) => tile(`data-t="open" data-i="${l.id}"`, l.name, whenName(l.when) ? `<span data-own>${esc(whenName(l.when))}</span>` : `${l.tracks.length} ${songsN(l.tracks.length)}`, coversOf(l), 'music')).join('')}<button type="button" class="mtile new" data-t="new"><i>${icon('plus', 26)}</i><b>Новий</b><small>плейлист</small></button></div>
         ${next.length ? `<h2>Далі${player.name ? ` · <span data-own>${esc(player.name)}</span>` : ''}</h2>${next.map(([t, i]) => line(t, i, 'next', tool('unqueue', 'x', 'Прибрати з черги', i))).join('')}` : lib.often.length ? `<h2>Часто слухаєш</h2>${lib.often.slice(0, 6).map((t, i) => line(t, i, 'often', tool('add', 'plus', 'Додати в плейлист', i))).join('')}` : '<p class="muted">Знайди пісню вгорі або попроси мене в чаті. Я запам’ятаю, що ти слухаєш у якій грі, і збиратиму мікси.</p>'}`;
     }

@@ -149,6 +149,9 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                         logging.getLogger(__name__).exception("scenario tick failed")
 
             clock = asyncio.create_task(scenario_clock())
+            from .updates import installed
+
+            news = asyncio.create_task(app.state.updates.keep_looking()) if llm is None and installed() else None
             from skynet.tools import ears as ears_tools
 
             ears_tools.EARS = ears
@@ -194,6 +197,8 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
                 for t in core_bg:
                     t.cancel()
                 clock.cancel()
+                if news:
+                    news.cancel()
                 await agent.plugins.stop()
                 await accounts.far.stop()
                 accounts.stop()  # closes the public address of the account server

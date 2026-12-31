@@ -61,8 +61,6 @@ def saw_window(before: dict[str, Any], after: dict[str, Any]) -> None:
         note(f"mode:{after['mode']}")
     if after.get("music") and not before.get("music") and before:
         note("music:")
-    if after.get("music") and after["music"] != before.get("music"):
-        about.heard(after["music"])
 
 
 def ask_routine(title: str, days: str, at: str, now: datetime | None = None) -> None:

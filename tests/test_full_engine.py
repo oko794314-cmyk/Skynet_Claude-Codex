@@ -363,3 +363,16 @@ def test_places_are_remembered_and_lessons_use_show_steps(monkeypatch, tmp_path)
     # a mini-lesson is a protocol made of show_on_screen steps: it can be replayed by phrase
     out = protocols.save_protocol("Урок формат", [{"tool": "show_on_screen", "args": {"box": [1, 2, 3, 4], "note": "тут"}}], ["покажи формат"])
     assert "збережено" in out
+
+
+async def test_a_plain_command_does_not_wait_for_a_long_task(engine, monkeypatch):
+    from skynet.tools import base
+
+    async def fake(t, args, ctx):
+        return f"зроблено {t.name}"
+
+    monkeypatch.setattr(base, "run", fake)
+    async with engine.agent.busy:  # the long task
+        run = Run(id="r9", model="local/qwen4-35b", title="t")
+        await asyncio.wait_for(engine.beside(run, [("window", {"action": "minimize_all"})]), 2)
+    assert run.status == "completed" and any(k == "message.completed" and d["text"] == "Зроблено window" for k, d in events(run))

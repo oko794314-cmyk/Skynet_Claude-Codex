@@ -27,7 +27,7 @@ def tidy(text: str) -> str:
     return " ".join(POLITE.sub(" ", t).split()).strip(" .,!?—-")
 
 
-def _percent(t: str) -> int | None:
+def _percent(t: str, guess: bool = False) -> int | None:
     m = re.search(r"(\d{1,3})\s*(?:%|відсот\w*|процент\w*)?$", t)
     if m:
         return max(0, min(100, int(m.group(1))))
@@ -35,7 +35,7 @@ def _percent(t: str) -> int | None:
         return 100
     if re.search(r"половин|середн", t):
         return 50
-    if re.search(r"мінім|тихо|тихіше", t):
+    if re.search(r"мінім|тихо|тихіше" if guess else r"мінім", t):
         return 15
     return None
 
@@ -79,10 +79,10 @@ def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
     if not t:
         return None
     if re.match(r"(?:постав |вистав |зроби |встанови |поставити )?(?:гучність|гучности|звук|громкость)\b", t):
-        p = _percent(t)
+        p = _percent(t, guess)
         return ("set_volume", {"percent": DEFAULT_VOLUME if p is None else p}) if p is not None or guess else None
     if re.match(r"(?:постав |вистав |зроби |встанови )?(?:яскравість|яркость)\b", t):
-        p = _percent(t)
+        p = _percent(t, guess)
         return ("set_brightness", {"percent": DEFAULT_BRIGHTNESS if p is None else p}) if p is not None or guess else None
     if re.fullmatch(r"(?:вимкни|без) звук\w*|mute", t):
         return "media_key", {"action": "mute"}

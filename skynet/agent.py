@@ -355,7 +355,7 @@ class Agent:
         elif not trusted and not runguard.may_close(name, self._asked):
             out, ok = "помилка: людина не просила закривати програми. Запропонуй це словами, якщо справді треба", False
         elif not trusted and args.get("action") == "play" and name in ("music", "playlist") and not appctl.CONTEXT.get("music_self") \
-                and not runguard.may_play(self._asked, self.history):
+                and not runguard.may_play(self._asked, self.history, str(args.get("query") or args.get("name") or ""), bool(appctl.CONTEXT.get("music"))):
             out, ok = "помилка: людина не просила музику, не вмикай. Якщо доречно, запропонуй одним реченням", False
         elif not trusted and (why := self._may_show(name, args)):
             out, ok = f"помилка: {why}", False

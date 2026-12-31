@@ -183,6 +183,8 @@ class Engine:
     def __init__(self) -> None:
         from skynet.agent import Agent
 
+        self._helper = Agent
+
         self.agent = Agent()
         self.chat_key = ""  # first user message of the chat this history belongs to
         self.turns = 0
@@ -280,6 +282,46 @@ class Engine:
                 self.agent.photos = self.agent.photos or seen
         self.agent.history = hist
         self.chat_key, self.turns = key, len(users)
+
+    @staticmethod
+    def may_beside(steps: list[tuple[str, dict[str, Any]]]) -> bool:
+        """A tool the person wants to be asked about waits its turn: there is one place for the question."""
+        return PERSON is None or not any(PERSON.rules.get(n) in ("ask_user", "deny") for n, _ in steps)
+
+    async def beside(self, run: Any, steps: list[tuple[str, dict[str, Any]]]) -> None:
+        """Plain commands next to a running task, with a helper of their own: the task's chat, marks and Stop stay as they are."""
+        import time
+
+        from skynet import config
+        from skynet.tools import base
+
+        helper = self._helper()
+        if PERSON is not None:
+            helper.rules = PERSON.rules
+        helper._deadline = time.monotonic() + 30
+        helper.did = []
+        names: dict[str, str] = {}
+
+        async def emit(ev: dict[str, Any]) -> None:
+            name = str(ev.get("tool", ""))
+            lab, icon = label(name)
+            if ev.get("type") == "step":
+                names[str(ev.get("id"))] = name
+                run.emit("tool.started", {"label": lab, "icon": icon, "args": short_args(base.redact_any(ev.get("args") or {}))})
+            elif ev.get("type") == "step_done":
+                run.emit("tool.finished", {"label": lab, "icon": icon, "ok": bool(ev.get("ok")), "summary": str(ev.get("result", ""))[:1500],
+                                           "args": {}, "ms": ev.get("ms"), "status": ev.get("status")})
+
+        ctx = base.Context(cfg=config.load(), emit=emit)
+        outs = []
+        for name, args in steps:
+            outs.append(str(await helper.call_tool(name, args, ctx, emit, trusted=True))[:200])
+        text = "; ".join(dict.fromkeys(outs))
+        text = text[:1].upper() + text[1:]
+        run.emit("message.delta", {"text": text})
+        run.emit("message.completed", {"text": text, "finish_reason": "stop"})
+        run.status = "completed"
+        run.emit("run.status", {"status": run.status})
 
     async def execute(self, run: Any, text: str, overrides: dict[str, Any], images: list[str] | None = None) -> None:
         """Runs one request; `run` is desktop_api.Run (emit, approvals, status). images: names of the attached photos."""
