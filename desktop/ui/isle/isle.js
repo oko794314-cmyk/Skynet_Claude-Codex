@@ -23,7 +23,7 @@ function tellPlace() { const t = performance.now(); if (t - told > 40) { told = 
 window.__isle = {
   get open() { return S.open; },
   /** The visible body, CSS px of this page; null while it is hidden. */
-  rect() { const w = ink.w.v, h = ink.h.v, y = ink.y.v, c = innerWidth / 2; return y + h < 2 ? null : { left: c - w / 2, right: c + w / 2, top: Math.max(0, y), bottom: y + h + 6 }; },
+  rect() { const w = ink.w.v, h = ink.h.v, y = ink.y.v, c = innerWidth / 2; return y + h < 2 || ghost() ? null : { left: c - w / 2, right: c + w / 2, top: Math.max(0, y), bottom: y + h + 6 }; },
 };
 
 /* ---------- colours ---------- */
@@ -36,8 +36,8 @@ function dress() {
   r.setProperty('--bg', bg); r.setProperty('--ink', fg); r.setProperty('--p', t.p); r.setProperty('--p1', t.p1); r.setProperty('--p2', t.p2);
   document.documentElement.classList.toggle('light', S.look.color === 'light' || (!!own && bright(own[0]) > 150));
   document.documentElement.classList.toggle('calm', !!S.look.calm);
-  ink.color.rim = fg; ink.on = S.look.liquid !== false && !S.look.calm && !matchMedia('(prefers-reduced-motion: reduce)').matches; ink.g.fillStyle = bg; base = ink.g.fillStyle;
-  for (const f of [face, big]) { f.calm = !!S.look.calm; if (f.head) { f.head.calm = f.calm; f.head.wake(); } }
+  ink.color.rim = fg; ink.on = S.look.liquid !== false && !S.look.calm && !S.game && !matchMedia('(prefers-reduced-motion: reduce)').matches; ink.g.fillStyle = bg; base = ink.g.fillStyle;
+  for (const f of [face, big]) { f.calm = !!S.look.calm || !!S.game; if (f.head) { f.head.calm = f.calm; f.head.wake(); } }
   mood(); layout();
 }
 let base = '#120f0d';
@@ -62,6 +62,9 @@ function mood() {
   else ink.set('calm');
 }
 let busyLook = false, shy = false, near = 0, seen = { x: -1, y: -1, at: 0 }; // seen: when the cursor last moved, so somebody is at the computer
+// over a game it only shows: clicks go to the game until the cursor touches the top edge or there is something to answer
+const ghost = () => !!S.game && !S.open && !shown && !S.ask && Date.now() - near > 1500;
+let ghostly = false;
 setInterval(async () => { // it looks at the cursor and steps aside when a film or a game takes the whole screen
   if (busyLook || document.hidden || !isReal()) return;
   busyLook = true;
@@ -71,7 +74,9 @@ setInterval(async () => { // it looks at the cursor and steps aside when a film 
     if (S.look.eyes) gaze(clamp(dx * 2.6, -1, 1), clamp(dy * 1.9 - 0.25, -1, 1));
     const top = c.y < 0.004 && Math.abs(dx) < 0.16;
     if (top) near = Date.now();
-    const want = !!c.full && S.look.full && !S.open && !shown && !S.ask && Date.now() - near > 1500;
+    if (!!c.game !== !!S.game) { S.game = !!c.game; dress(); } // the game needs the graphics card more: no waves, a still face
+    if (ghost() !== ghostly) { ghostly = ghost(); tellPlace(); }
+    const want = !!c.full && S.look.full && !(c.game && S.look.games) && !S.open && !shown && !S.ask && Date.now() - near > 1500;
     if (want !== shy) { shy = want; ink.hide(hidden()); if (!shy) ink.push(0.5, 200); }
   } catch { /* the next look */ }
   busyLook = false;

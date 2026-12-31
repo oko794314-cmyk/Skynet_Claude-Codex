@@ -3622,5 +3622,10 @@
 "Дозволь показувати будильник на заблокованому екрані": "Let the alarm show on the locked screen",
 "Дивлюся будильники": "Looking at the alarms",
 "Ставлю будильник": "Setting an alarm",
-"Дозволь сповіщення Скайнета, без них будильник не покажеться на екрані": "Allow Skynet's notifications: without them the alarm cannot show on the screen"
+"Дозволь сповіщення Скайнета, без них будильник не покажеться на екрані": "Allow Skynet's notifications: without them the alarm cannot show on the screen",
+"Лишати в іграх": "Keep in games",
+"Гра має йти «у вікні без рамок». В ексклюзивному повному екрані Windows нічого поверх не пускає": "The game must run in a borderless window. In exclusive full screen Windows lets nothing on top",
+"Острівець лишається в іграх": "Island stays in games",
+"гра ігри показувати поверх гри": "game games show over the game",
+"острівець гра ігри поверх гри повний екран": "island game games over the game full screen"
 }

@@ -145,10 +145,40 @@ class _Reader:
 _reader = _Reader()
 
 
+# Full screen in one of these is a film or a slide show; in anything else, also when its name can't be read, it is a game.
+FILMS = {"chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "browser.exe", "arc.exe", "vlc.exe", "mpv.exe", "mpc-hc.exe",
+         "mpc-hc64.exe", "mpc-be.exe", "mpc-be64.exe", "potplayer.exe", "potplayermini.exe", "potplayermini64.exe", "kmplayer.exe", "kmplayer64.exe", "wmplayer.exe",
+         "microsoft.media.player.exe", "video.ui.exe", "netflix.exe", "stremio.exe", "plex.exe", "kodi.exe", "powerpnt.exe", "acrobat.exe", "applicationframehost.exe"}
+_seen: tuple[int, bool] = (0, False)  # the last full-screen window and whether it is a game
+
+
+def is_game(path: str) -> bool:
+    return path.replace("\\", "/").rsplit("/", 1)[-1].lower() not in FILMS
+
+
+def _program(window: int) -> str:
+    """Path of the program that owns the window, "" when Windows does not tell."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    kernel, pid = ctypes.WinDLL("kernel32"), w.DWORD()
+    kernel.OpenProcess.restype = w.HANDLE
+    ctypes.windll.user32.GetWindowThreadProcessId(w.HWND(window), ctypes.byref(pid))
+    handle = kernel.OpenProcess(0x1000, False, pid)  # only its name may be asked: PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        path, size = ctypes.create_unicode_buffer(520), w.DWORD(520)
+        return path.value if kernel.QueryFullProcessImageNameW(w.HANDLE(handle), 0, path, ctypes.byref(size)) else ""
+    finally:
+        kernel.CloseHandle(w.HANDLE(handle))
+
+
 def _pointer() -> dict[str, Any]:
     """Pointer position as a share of the primary screen, and whether something runs full screen (a game, a film)."""
     if sys.platform != "win32":
-        return {"x": 0.5, "y": 0.5, "full": False}
+        return {"x": 0.5, "y": 0.5, "full": False, "game": False}
+    global _seen
     import ctypes
     from ctypes import wintypes
 
@@ -162,7 +192,11 @@ def _pointer() -> dict[str, Any]:
     full = False
     if window and name.value not in ("Progman", "WorkerW", "Shell_TrayWnd") and user.GetWindowRect(window, ctypes.byref(rect)):
         full = rect.left <= 0 and rect.top <= 0 and rect.right >= width and rect.bottom >= height
-    return {"x": round(point.x / width, 4), "y": round(point.y / height, 4), "full": full}
+        # a maximized window with a frame also covers everything when the taskbar hides itself: that is ordinary work
+        full = full and not (user.IsZoomed(window) and user.GetWindowLongW(window, -16) & 0x00C40000)
+    if full and _seen[0] != window:
+        _seen = (window, is_game(_program(window)))
+    return {"x": round(point.x / width, 4), "y": round(point.y / height, 4), "full": full, "game": full and _seen[1]}
 
 
 def _parse_lrc(text: str) -> list[list[Any]]:

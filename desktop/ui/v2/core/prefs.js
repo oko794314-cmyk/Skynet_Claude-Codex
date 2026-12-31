@@ -18,7 +18,7 @@ export const DEFAULTS = {
   learnMe: true, // Skynet quietly writes down lasting facts the person says about themselves
   proactive: true, // Skynet speaks first: the day's brief, a habit, what is left in the evening
   isleShapes: true, isleEyes: true, isleSize: 'normal',
-  isleFace: 'sky', isleColor: 'app', isleLiquid: true, isleFull: true, isleMini: true, isleLyrics: true, isleTab: 'home',
+  isleFace: 'sky', isleColor: 'app', isleLiquid: true, isleFull: true, isleGames: false, isleMini: true, isleLyrics: true, isleTab: 'home',
   isleHome: { blocks: ['player', 'clips', 'volume', 'apps'], tiles: ['area', 'screen', 'read', 'pick', 'plain', 'rec', 'zone', 'dictate'] }, // what is on the island's own Home
   pet: true, petTalk: true, petStay: false, petSize: 'm', petMenu: true, petName: 'Скай', // the mascot on the desktop
   petRules: [['flow', 'celebrate'], ['music', 'dance'], ['think', 'work'], ['idle', 'sleep']], // what happens -> its move (core/pet.js)

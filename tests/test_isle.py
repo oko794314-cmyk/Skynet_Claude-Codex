@@ -277,3 +277,17 @@ def test_the_island_always_folds():
     assert "input:not([type=range])" in page and "S.tab === 'chat')" not in page
     assert page.count("!byShell() && inside(") == 2  # над столом про курсор знає лише оболонка
     assert "linger(n)" in page and "alone" in page
+
+
+def test_the_island_can_stay_in_games_but_not_over_films():
+    from skynet_core.desktop_media import _pointer, is_game
+
+    assert is_game(r"C:\Games\Dota 2\dota2.exe") and is_game("")  # an unknown program that fills the screen is a game
+    assert not is_game(r"C:\Program Files\Google\Chrome\Application\chrome.exe") and not is_game("VLC.exe")
+    assert {"full", "game"} <= set(_pointer())
+    ui = Path(__file__).resolve().parent.parent / "desktop" / "ui"
+    read = lambda *q: ui.joinpath(*q).read_text(encoding="utf-8")
+    assert "isleGames: false" in read("v2", "core", "prefs.js") and "sw('isleGames')" in read("v2", "tabs", "isle-set.js")
+    assert "games: 'isleGames'" in read("v2", "core", "island.js") and "isleGames:" in read("v2", "core", "knobs.js")
+    page = read("isle", "isle.js")
+    assert "!(c.game && S.look.games)" in page and "|| ghost() ? null" in page  # clicks go to the game
