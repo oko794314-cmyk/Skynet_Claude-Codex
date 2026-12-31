@@ -46,6 +46,7 @@ async function openPhone(browser, address, phone = {}) {
     scan: () => phone.scan?.() || null,
     qr: ({ text }) => execFileSync(PY, ['-c', 'import sys;from skynet_core.accounts.server import qr_svg;print(qr_svg(sys.argv[1]))', text], { cwd: ROOT }).toString(),
     bio: () => { phone.bio = (phone.bio || 0) + 1; if (phone.noBio) throw Object.assign(new Error('Скасовано'), { code: 'cancel' }); },
+    'alarm.list': () => clocks(), 'alarm.set': ({ list }) => { phone.clocks = list; return clocks(); }, 'alarm.enough': () => clocks(), 'alarm.full'() { phone.full = true; },
     remind: ({ list }) => { phone.alarms = list; }, open: ({ url }) => { phone.opened.push(url); },
     apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
@@ -59,6 +60,8 @@ async function openPhone(browser, address, phone = {}) {
     notify: (m) => { (phone.notes ||= []).push(m); }, busy: ({ text }) => { (phone.busy ||= []).push(text); },
     leave() { phone.left += 1; },
   };
+  /* what Alarms.kt answers */
+  const clocks = () => ({ quiet: !!phone.quiet, full: phone.full !== false, later: 0, list: (phone.clocks || []).map((a) => { const [h, m] = a.time.split(':'), d = new Date(); d.setHours(h, m, 0, 0); while (d <= Date.now() || (a.days.length && !a.days.includes((d.getDay() + 6) % 7))) d.setDate(d.getDate() + 1); return { ...a, next: a.on ? +d : 0 }; }) });
   const tell = (m) => page.evaluate((t) => globalThis.skynetNative.onmessage({ data: t }), JSON.stringify(m)).catch(() => {});
   phone.event = (event, value) => tell({ event, value });
   await page.exposeBinding('toPhone', async (_, text) => {

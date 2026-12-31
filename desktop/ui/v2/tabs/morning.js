@@ -57,7 +57,7 @@ export const morning = { mount(main) {
     main.innerHTML = `<div class="page dawn ${drawn ? '' : 'enter'}">${head(esc(title), esc(text), btn('Додати справу', 'plus', 'data-d="add"') + btn('Розкажи вголос', 'volume-2', 'data-d="tell"', true))}
       <div class="chips-row days" role="group" aria-label="День">${week}</div>
       ${host.phone ? `<button type="button" class="fab" data-d="new" aria-label="Нова справа">${icon('plus', 26, 2.2)}</button>` : ''}<form class="quick-task" ${host.phone ? 'hidden' : ''}><input type="time" name="time" aria-label="Година"><input name="title" maxlength="120" autocomplete="off" placeholder="Нова справа ${forDay}" aria-label="Нова справа"><button class="btn main">${icon('plus', 18)}<span>Додати</span></button></form>
-      ${host.phone ? timeline(list, today, forDay) : `<div class="ridge ${today ? '' : 'later'}"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
+      ${host.phone ? '<div class="al-slot"></div>' : ''}${host.phone ? timeline(list, today, forDay) : `<div class="ridge ${today ? '' : 'later'}"><div class="inner"><i class="glow" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%"></i>
       <svg viewBox="0 0 1440 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:hsl(var(--h) calc(31% * var(--sat)) 32%)"/><stop offset=".6" style="stop-color:hsl(var(--h) calc(27% * var(--sat)) 18%)" stop-opacity=".9"/><stop offset="1" style="stop-color:var(--bg)" stop-opacity="0"/></linearGradient></defs><path d="${line}L1440,520L0,520Z" fill="url(#rg)"/><path class="edge" d="${line}" pathLength="1" fill="none" stroke="var(--p)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
       <i class="sun" style="left:${X(now) / 14.4}%;top:${yAt(X(now)) / 5.2}%" title="Зараз"></i>${marks}</div></div>`}
       ${!host.phone && free.length ? `<div class="chips-row free">${free.map((t) => `<button type="button" class="chip" data-id="${esc(t.id)}" aria-pressed="${t.done}">${esc(t.title)}</button>`).join('')}</div>` : ''}
@@ -67,6 +67,7 @@ export const morning = { mount(main) {
         ${host.real ? '' : `<button type="button" class="note l" data-d="mail">${icon('mail', 22)}<span>Пошту розберу, коли під’єднаєш її в Плагінах</span></button>`}
       </div></div>`;
     drawn = true;
+    if (host.phone) import('../phone/alarm.js').then(({ row }) => { const x = $('.al-slot', main); if (x) x.innerHTML = row(); });
     if (typed) { // a redraw (weather, the agent's plan) must not lose what is being typed
       const f = $('.quick-task', main); f.time.value = typed.time; f.title.value = typed.title; if (typed.on) f.title.focus();
     }

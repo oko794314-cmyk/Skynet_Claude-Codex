@@ -60,7 +60,7 @@ ok('done',await until(()=>text('.pcs .feed').then(t=>/можна сідати/.t
 tell({do:'say'});ok('the yes reached the agent',JSON.stringify((await heard('answers')).answers)==='[["a1",true]]');
 await page.click('.pc-pic >> nth=-1');await wait(400);await shot('d-zoom');await phone.event('back');await wait(200);ok('back closes the picture',!await page.$('dialog.pc-big'));
 await page.fill('.pcs input','Відкрий усе ще раз');await page.click('.pcs .go');await until(()=>page.$('.pcs .steps li.run'));await tab('home');
-ok('told on another tab',await until(()=>page.$('.nt').then(async n=>!!n&&/ПК/.test(await n.textContent())),20000));await shot('e-notice');
+ok('told on another tab',await until(()=>page.$('.hey').then(async n=>!!n&&/ПК/.test(await n.textContent())),20000));await shot('e-notice');
 await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
 tell({do:'switch',on:false});await heard('on');ok('switched off is seen',await until(()=>text('.pcs').then(t=>/ще не дозволив/.test(t)),25000));
 // update
@@ -68,10 +68,10 @@ const sum='a'.repeat(64),look=()=>page.evaluate(async()=>(await import('/phone/u
 ok('no release, no button',!phone.got&&!await page.$('.up'));
 phone.release=JSON.stringify({version:'1.0.1',notes:'## Що нового\n- Оновлення прямо в додатку\n- Швидший вхід',apk:{urls:['https://oko794314-cmyk.github.io/skynet-releases/a.1','https://oko794314-cmyk.github.io/skynet-releases/a.2'],size:9e6,sha256:sum}});phone.allowed=false;
 await tab('home');await look();ok('downloads by itself, in order',await until(async()=>phone.got?.urls.length===2&&phone.got.sum===sum));
-ok('says that it is out',await until(()=>text('.nt').then(t=>/1\.0\.1/.test(t)&&/Оновити/.test(t))));await wait(900);await shot('e-update');ok('nothing is installed without a press',!phone.updated);
-await page.click('.nt-do');ok('shows what to press',await until(()=>text('.up-sheet').then(t=>/Оновлення прямо в додатку/.test(t)&&/дозвіл/.test(t)&&!/##/.test(t))));await wait(700);await shot('e-steps');
+ok('says that it is out',await until(()=>text('.hey').then(t=>/1\.0\.1/.test(t)&&/Оновити/.test(t))));await wait(900);await shot('e-update');ok('nothing is installed without a press',!phone.updated);
+await page.click('.hey-do');ok('shows what to press',await until(()=>text('.up-sheet').then(t=>/Оновлення прямо в додатку/.test(t)&&/дозвіл/.test(t)&&!/##/.test(t))));await wait(700);await shot('e-steps');
 await page.click('.up-sheet [data-up=install]');ok('the press installs',await until(async()=>phone.updated?.sum===sum));await page.keyboard.press('Escape');await wait(300);
-await page.evaluate(()=>document.querySelector('.nt')?.remove());await look();await wait(500);ok('says it once',!await page.$('.nt'));ok('the button stays',!!await page.$('.up'));
+await page.evaluate(()=>document.querySelector('.hey')?.remove());await look();await wait(500);ok('says it once',!await page.$('.hey'));ok('the button stays',!!await page.$('.up'));
 ok('a strange file is not taken',await page.evaluate(async()=>{const {read}=await import('/phone/update.js');return read('{"version":"1.0.1","apk":{"urls":["x"],"sha256":"no"}}')===null&&read('<html>')===null&&read('{"version":"1.0.1","exe":{}}')===null}));
 phone.version='1.0.1';await page.reload();ok('greets after the update',await until(()=>text('.up-hi').then(t=>/1\.0\.1/.test(t)&&/Швидший вхід/.test(t))));await wait(900);await shot('e-hello');
 await page.click('.up-hi .btn');await page.reload();await wait(2500);ok('greets once',!await page.$('.up-hi'));ok('up to date: no button',!await page.$('.up'));
@@ -81,7 +81,7 @@ ok('versions compare',await page.evaluate(async()=>{const {newer,nice}=await imp
 await page.reload();await wait(1500);await tab('settings');await wait(400);await page.click('.stile[data-page=look]');await wait(500);await page.click('[data-lang=en]');await wait(2500);
 const left={},seen=async n=>{await wait(900);await shot(`en-${n}`);left[n]=await page.evaluate(()=>{const o=[],w=document.createTreeWalker(document.body,4);for(let n;n=w.nextNode();){const e=n.parentElement;if(/[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue)&&!e.closest('script,style,[data-own],.me-msg,.said')&&e.checkVisibility())o.push(n.nodeValue.trim())}for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&/[А-Яа-яІіЇїЄєҐґ]/.test(v)&&e.checkVisibility())o.push(v)}return [...new Set(o)]})};
 ok('English',await until(()=>page.textContent('#bar').then(t=>/Home/.test(t))),await text('#bar'));
-for(const t of ['home','chat','morning','notes','defense','account','settings']){await tab(t);await seen(t)}
+await page.evaluate(async()=>(await import('/phone/alarm.js')).put({time:'07:30',days:[0,2]}));for(const t of ['home','chat','morning','notes','defense','account','settings']){await tab(t);await seen(t)}
 tell({do:'switch',on:true});await heard('on');await tab('pc');await until(()=>page.$('.pc-tools:not([hidden])'),25000);await seen('pc');for(const k of ['mouse','keys','sound']){await page.click(`.pc-tools [data-k=${k}]`);await seen(k)}
 {const own=/^(С|Домашній|Світ|.*Світ|Remove Домашній|(Відкриваю|Opening) .*)$/,rest=Object.entries(left).flatMap(([n,l])=>l.filter(x=>!own.test(x)).map(x=>`${n}: ${x}`));ok('nothing Ukrainian is left',!rest.length,rest)}
 ok('no errors',!phone.errors.length,phone.errors);console.log(bad?`${bad} bad`:'all good');pc.kill();process.exit(bad?1:0)

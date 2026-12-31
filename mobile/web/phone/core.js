@@ -110,7 +110,7 @@ globalThis.skynetPhone = {
     const [{ WIDGETS }, { on, emit }, { timer }, { openTab }, { defense, guardApp }, { home }, { pcTab }, { watchUpdates }, { startWinter }] = await Promise.all([import('../tabs/home-widgets.js'), import('../core/lib.js'), import('../core/timer.js'), import('../core/shell.js'), import('./defense.js'), import('./home.js'), import('./pc.js'), import('./update.js'), import('./winter.js')]);
     ['pc', 'run', 'music'].forEach((id) => delete WIDGETS[id]);
     tabs.defense = defense; tabs.home = home; tabs.pc = pcTab;
-    guardApp(); watchUpdates(); startWinter();
+    guardApp(); watchUpdates(); startWinter(); (await import('./alarm.js')).startAlarms();
     document.documentElement.classList.add('phone');
     const clock = () => ring(timer.on && !timer.paused ? Date.now() + timer.left * 1000 : 0);
     on('timer', clock); clock();

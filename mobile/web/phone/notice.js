@@ -18,13 +18,13 @@ export async function notice({ id = 'skynet', kind = 'done', title, text = '', t
   const [{ $, esc, icon }, { mascot }, { openTab }] = await ui();
   hide();
   const [ic, word] = LOOK[kind] || LOOK.done, el = box = document.createElement('div');
-  el.className = `nt nt-${kind}`; el.setAttribute('role', kind === 'ask' ? 'alert' : 'status');
+  el.className = `hey hey-${kind}`; el.setAttribute('role', kind === 'ask' ? 'alert' : 'status');
   const main = title === word ? text : title, more = title === word ? '' : text;
-  el.innerHTML = `<span class="nt-pet">${mascot(118)}</span><div class="nt-card"><button type="button" class="nt-body"><i>${icon(ic, 24, 2.4)}</i><span><b>${word}</b><em>${esc(main)}</em>${more ? `<small>${esc(more)}</small>` : ''}</span></button>${action || kind === 'ask' ? `<div><button type="button" class="nt-do">${esc(action?.[0] || 'Відповісти')}</button><button type="button" class="nt-no">Потім</button></div>` : ''}</div>`;
+  el.innerHTML = `<span class="hey-pet">${mascot(118)}</span><div class="hey-card"><button type="button" class="hey-body"><i>${icon(ic, 24, 2.4)}</i><span><b>${word}</b><em>${esc(main)}</em>${more ? `<small>${esc(more)}</small>` : ''}</span></button>${action || kind === 'ask' ? `<div><button type="button" class="hey-do">${esc(action?.[0] || 'Відповісти')}</button><button type="button" class="hey-no">Потім</button></div>` : ''}</div>`;
   document.body.append(el);
   native('buzz', { short: kind !== 'ask' && kind !== 'remind' }).catch(() => {});
-  $('.nt-body', el).onclick = () => { if (moved) return; hide(); if (tab) openTab(tab); };
-  const act = $('.nt-do', el); if (act) { act.onclick = () => { hide(); if (action) action[1](); else if (tab) openTab(tab); }; $('.nt-no', el).onclick = hide; }
+  $('.hey-body', el).onclick = () => { if (moved) return; hide(); if (tab) openTab(tab); };
+  const act = $('.hey-do', el); if (act) { act.onclick = () => { hide(); if (action) action[1](); else if (tab) openTab(tab); }; $('.hey-no', el).onclick = hide; }
   let from = null, moved = false;
   el.onpointerdown = (e) => { from = e.clientY; moved = false; };
   el.onpointermove = (e) => { if (from === null) return; const d = Math.min(0, e.clientY - from); if (d < -6) moved = true; el.style.translate = `0 ${d}px`; if (d < -46) { from = null; hide(); } };
