@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -38,7 +39,7 @@ import java.time.format.DateTimeFormatter
 
 private val HOUR = DateTimeFormatter.ofPattern("HH:mm")
 
-/** The alarm rings: the phone's own alarm melody, louder and louder, until the person answers. Not answered in five minutes, it comes back, three times at most. */
+/** The alarm rings: our own melody, the same as on the computer, louder and louder, until the person answers. Not answered in five minutes, it comes back, three times at most. */
 class AlarmRing : Service() {
     private var player: MediaPlayer? = null
     private var awake: PowerManager.WakeLock? = null
@@ -81,7 +82,7 @@ class AlarmRing : Service() {
         .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "skynet:alarm-light").acquire(60_000)
 
     private fun play() {
-        val ways = listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION).flatMap { listOf(RingtoneManager.getActualDefaultRingtoneUri(this, it), RingtoneManager.getDefaultUri(it)) }.filterNotNull()
+        val ways = listOf(Uri.parse("android.resource://$packageName/${R.raw.alarm}")) + listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION).flatMap { listOf(RingtoneManager.getActualDefaultRingtoneUri(this, it), RingtoneManager.getDefaultUri(it)) }.filterNotNull()
         for (melody in ways) {
             val p = MediaPlayer()
             try {
