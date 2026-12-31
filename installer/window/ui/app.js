@@ -32,7 +32,10 @@ function step(t) {
   last = t;
   shownP = Math.min(goal, shownP + Math.max(.04, (goal - shownP) * 2.2) * dt);
   walk(f, shownP, SKY[now.sky], calm ? 0 : Math.floor(t / 110));
-  if (finished && shownP >= .999) return void setTimeout(() => show(now.update ? 'done' : 'account'), 450);
+  if (finished && shownP >= .999) return void setTimeout(() => {
+    show(now.update ? 'done' : 'account');
+    if (now.go) setTimeout(() => apply(true), 1600); // an update the app started: Skynet opens by itself
+  }, 450);
   raf = requestAnimationFrame(step);
 }
 
@@ -99,7 +102,7 @@ function stand(m) {
   if (m.do === 'pick') on({ dir: 'D:\\Програми\\Дуже довга назва теки для програм і всього іншого\\Ще одна тека всередині\\Skynet' });
   (window.asked ||= []).push(m);
 }
-if (!window.ipc) { const q = new URLSearchParams(location.search); if (q.has('bye')) { now.bye = true; show('bye'); } if (q.has('update')) { now.update = true; show('hello'); } if (q.has('phone')) phone = true; }
+if (!window.ipc) { const q = new URLSearchParams(location.search); if (q.has('bye')) { now.bye = true; show('bye'); } if (q.has('update')) { now.update = true; now.go = q.has('go'); show('hello'); } if (q.has('phone')) phone = true; }
 
 /** The window stays hidden until the font is here. The very first request of a fresh WebView2 may fail, so it is asked again. */
 async function font(file, unicodeRange, tries = 6) {
@@ -109,4 +112,4 @@ async function font(file, unicodeRange, tries = 6) {
 Promise.all([
   font('cyrillic', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'), font('latin-ext', 'U+0100-02BA,U+1E00-1E9F,U+20A0-20C0'),
   font('latin', 'U+0000-00FF,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212'),
-]).finally(() => ask({ do: 'ready' }));
+]).finally(() => { ask({ do: 'ready' }); if (now.go) install(); });

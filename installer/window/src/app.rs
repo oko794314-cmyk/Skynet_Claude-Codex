@@ -304,7 +304,7 @@ fn window(job: Arc<Job>) -> Result<i32, String> {
     let near = env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("web")));
     let mut context = WebContext::new(near);
     let start = json!({
-        "bye": job.index.is_none(), "update": job.update, "version": job.index.as_ref().map(|i| i.version.clone()),
+        "bye": job.index.is_none(), "update": job.update, "go": job.update && env::args().any(|a| a.eq_ignore_ascii_case("/u")), "version": job.index.as_ref().map(|i| i.version.clone()),
         "dir": shown(&job.dir.lock().unwrap()), "lang": job.lang.lock().unwrap().clone(), "autostart": !job.update || win::autostart(), "shortcut": !job.update || win::has_desktop_link(),
     });
     let ask = proxy.clone();

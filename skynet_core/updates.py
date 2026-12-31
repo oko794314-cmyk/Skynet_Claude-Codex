@@ -3,7 +3,7 @@
 `update.json` on the site names the newest version: {"version": "1.0.1", "notes": "what is new",
 "exe": {"urls": ["…part1", "…part2"], "size": 123, "sha256": "…"}, "apk": {…}}. A big installer lies there in parts.
 A newer one is downloaded by itself in the background and is kept only when the whole file matches the sha256;
-the person's press installs it over the running app (silently) and starts it again.
+the person's press opens the installer, which shows its progress, updates the running app and starts it again.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 
 from . import __version__
+from .reminders import windows_toast
 
 SITE = "https://oko794314-cmyk.github.io/skynet-releases/"
 ASSET = "Skynet-Setup.exe"
@@ -142,6 +143,7 @@ class Updates:
             self.percent = 100
             if not self._wanted:
                 self.stage = "ready"
+                await windows_toast(f"Вийшла нова версія {self.found['version']}. Відкрий Скайнет і натисни «Оновити».")
                 return
             self._run(setup)
         except (httpx.HTTPError, OSError, ValueError) as e:
@@ -150,8 +152,8 @@ class Updates:
 
     def _run(self, setup: Path) -> None:
         self.stage = "installing"
-        # it closes this app and starts the new one, so it must not be tied to us
-        subprocess.Popen([str(setup), "/S"], creationflags=0x00000008 | 0x00000200, close_fds=True)  # DETACHED | NEW_GROUP
+        # /U: its window shows the progress by itself. It closes this app and starts the new one, so it must not be tied to us
+        subprocess.Popen([str(setup), "/U"], creationflags=0x00000008 | 0x00000200, close_fds=True)  # DETACHED | NEW_GROUP
 
     def install(self) -> dict[str, Any]:
         if self.stage == "installing":

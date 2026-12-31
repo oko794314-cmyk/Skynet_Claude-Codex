@@ -62,14 +62,20 @@ def test_an_installed_app_downloads_by_itself_and_waits_for_the_press(tmp_path, 
     started: list = []
     monkeypatch.setattr(updates, "installed", lambda: tmp_path)
     monkeypatch.setattr(updates.subprocess, "Popen", lambda args, **kw: started.append(args))
+    told: list = []
+
+    async def toast(text: str) -> None:
+        told.append(text)
+
+    monkeypatch.setattr(updates, "windows_toast", toast)
 
     async def run() -> None:
         u = updates.Updates(tmp_path / "update", client(manifest()))
         await u.look()
         await u._job
-        assert u.state()["stage"] == "ready" and not started
+        assert u.state()["stage"] == "ready" and not started and "9.0.1" in told[0]
         u.install()
         await u._job
-        assert u.state()["stage"] == "installing" and started == [[str(tmp_path / "update" / "Skynet-Setup.exe"), "/S"]]
+        assert u.state()["stage"] == "installing" and started == [[str(tmp_path / "update" / "Skynet-Setup.exe"), "/U"]]
 
     asyncio.run(run())
