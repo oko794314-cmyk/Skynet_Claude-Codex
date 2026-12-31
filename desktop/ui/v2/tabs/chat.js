@@ -198,9 +198,11 @@ if (line) line.onmessage = async ({ data: d }) => {
 
 /* ---------- talking: listens, answers aloud, listens again, with no buttons in between ---------- */
 const talk = { on: false, state: '', rec: null, loud: null };
+let tab = ''; // on a phone the pill would cover the chat's own name, and the field below says the same
+on('tab', (id) => { tab = id; if (host.phone && talk.on) talkTo(talk.state); });
 const talkTo = (state) => {
   talk.state = state; emit('talk', state);
-  if (!ears.record) pin(talk.on ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
+  if (!ears.record) pin(talk.on && !(host.phone && tab === 'chat') ? { icon: 'headphones', text: state || 'Розмова', actions: [{ label: 'Стоп', run: () => { stop(); endTalk(); } }] } : null); // seen from every tab
 };
 const toggle = () => { if (talk.on) { stop(); endTalk(); } else converse(); };
 on('talk-key', toggle);

@@ -26,6 +26,21 @@ const ok = (what, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '  
       await page.evaluate(() => { sessionStorage.setItem('sk-settings', 'models'); }); await page.evaluate(async () => (await import('/core/shell.js')).openTab('settings'));
       await page.waitForTimeout(2500); await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await page.screenshot({ path: path.join(shots, 'free.png') });
     }
+    { // the round button of an empty chat starts a talk aloud; two silences end it
+      const talk = await open('good'), p = talk.page; let hold; const heard = ['привіт']; let asked = 0;
+      await p.fill('.welcome [name=n]', 'Світ'); await p.click('.welcome .btn.main'); await p.evaluate(async () => (await import('/core/shell.js')).openTab('chat'));
+      Object.defineProperty(talk.phone, 'words', { get: () => { asked++; return heard.shift() || new Promise((yes) => { hold = yes; }); } });
+      await p.click('.pi-go[data-act=talk]');
+      const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await p.waitForTimeout(100); return !!f(); };
+      ok('a talk: the answer is said aloud', await until(() => talk.phone.said.some((t) => /Чую: привіт/.test(t))), talk.phone.said);
+      ok('a talk: it listens again', await until(() => asked === 2) && !!await p.waitForSelector('.pi-go[data-act=end]', { timeout: 5000 }).catch(() => null), asked);
+      if (shots) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(shots, 'talk.png') }); }
+      const pill = () => p.evaluate(() => /Слухаю/.test(document.querySelector('.isle, #isle, [class*=island]')?.innerText || '')), go = (id) => p.evaluate(async (x) => (await import('/core/shell.js')).openTab(x), id);
+      ok('a talk: no pill over the chat itself', !await pill()); await go('notes'); await p.waitForTimeout(900); ok('a talk: the pill is seen from another tab', await pill()); await go('chat'); await p.waitForTimeout(900); ok('a talk: and leaves again', !await pill());
+      hold(''); ok('a talk: silence ends it', await until(() => asked === 3)); hold(''); ok('a talk: the button is back', !!await p.waitForSelector('.pi-go[data-act=talk]', { timeout: 5000 }).catch(() => null));
+      const sound = await p.evaluate(async () => { const m = await import('/core/click.js'); m.click('tap', 'glass'); const r = await fetch('/sounds/glass-tap.mp3'); return (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await r.arrayBuffer())).duration > 0; });
+      ok('the new click sounds play', sound); ok('no errors in the talk', !talk.phone.errors.length, talk.phone.errors); await talk.ctx.close();
+    }
     const other = await open('bad'), no = await other.page.evaluate(() => globalThis.skynetPhone.api('/providers'));
     ok('without the account it says what is missing', !no[0].connected && /акаунт/.test(no[0].note), no[0]);
     // a QR of an old account that lives inside a computer: the address is dead, the cloud is not to blame
