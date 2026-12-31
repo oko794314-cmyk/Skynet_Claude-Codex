@@ -3777,5 +3777,10 @@
 "Не підтверджено": "Not confirmed",
 "SoundCloud дає лише уривки цих пісень": "SoundCloud gives only previews of these songs",
 "на цій сторінці немає пісень": "there are no songs on this page",
-"ці пісні щойно були": "these songs have just played"
+"ці пісні щойно були": "these songs have just played",
+"Створення": "Create",
+"Пошта й пароль від твого акаунта.": "The email and password of your account.",
+"Акаунт із цією поштою вже є. Перемкни на «Вхід»": "This email already has an account. Switch to “Sign in”",
+"Пошта або пароль не ті. Якщо акаунта ще немає, перемкни на «Створення»": "Wrong email or password. No account yet? Switch to “Create”",
+"Акаунта з поштою {0} ще немає. Щоб створити його, придумай пароль.": "There is no account for {0} yet. To create it, choose a password."
 }
