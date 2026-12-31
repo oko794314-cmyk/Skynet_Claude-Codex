@@ -19,6 +19,7 @@ for f in (*(DIST / "isle").glob("*.js"), *(DIST / "isle").glob("*.css")):
     f.write_text(f.read_text(encoding="utf-8").replace("../v2/core/", "../app/core/"), encoding="utf-8")
 for name in ("index.html", "style.css", "main.js"):
     shutil.copy(SITE / name, DIST / name)
+shutil.copy(SITE / "google122aebfd77cd3c12.html", DIST / "google122aebfd77cd3c12.html")  # Google Search Console
 used = set(re.findall(r"img/([\w-]+\.webp)", (SITE / "index.html").read_text(encoding="utf-8"))) | {f.name for f in (SITE / "img").glob("home-*.webp")} | {f.name for f in (SITE / "img").glob("phone-*.webp")}
 for name in used:
     shutil.copy(SITE / "img" / name, DIST / "img" / name)
