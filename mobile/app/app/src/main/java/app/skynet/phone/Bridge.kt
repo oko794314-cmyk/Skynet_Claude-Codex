@@ -65,7 +65,7 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
     /** false: the page is not there yet, so the caller has to manage without it. */
     fun tell(event: String, value: Any? = null): Boolean {
         val m = JSONObject().put("event", event).put("value", value)
-        val to = page ?: run { if (event == "open") early = m; return false }
+        val to = page ?: run { if (event == "open" || event == "woke") early = m; return false }
         to.postMessage(m.toString())
         return true
     }
@@ -114,6 +114,8 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "save" -> call.later { save(m.getString("name"), m.optString("type"), Base64.decode(m.getString("data"), Base64.DEFAULT)); null }
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
             "notify.allow" -> if (Notice.allowed(home) || !m.optBoolean("ask") || Build.VERSION.SDK_INT < 33) call.ok(Notice.allowed(home)) else home.allow(Manifest.permission.POST_NOTIFICATIONS) { call.ok(it) }
+            "wake" -> wake(m, call)
+            "wake.over" -> { home.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${home.packageName}"))); call.ok() }
             "update.look" -> call.later { Updates.watch(home); Updates.newest(home, net) }
             "update.early" -> { if (m.has("on")) Updates.early(home, m.getBoolean("on")); call.ok(Updates.early(home)) }
             "update.get" -> call.later { fetch(m.getJSONArray("urls").let { a -> List(a.length()) { a.getString(it) } }, m.optLong("size"), m.getString("sum"), call::part); Updates.tell(home, m.getString("version")); home.packageManager.canRequestPackageInstalls() }
@@ -159,6 +161,24 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
         Reminders.keep(home, list)
         val exact = Build.VERSION.SDK_INT < 31 || home.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
         if (list.length() > 0 && Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS) { call.ok(it && exact) } else call.ok(exact)
+    }
+
+    /** «Прокидатись від фрази»: looks, changes, and fetches the recognizer the first time. */
+    private fun wake(m: JSONObject, call: Call) {
+        if (m.has("phrase")) { val p = m.getString("phrase").trim(); if (!WakePhrase.fits(p)) throw Refused("Фраза має бути з двох до п’яти слів і не коротша за десять літер"); WakeEar.set(home, phrase = p) }
+        if (m.has("plug")) WakeEar.set(home, plug = m.getBoolean("plug"))
+        if (!m.has("on")) { if (m.has("phrase") && WakeEar.on(home)) WakeEar.start(home); return call.ok(WakeEar.view(home)) }
+        if (!m.getBoolean("on")) { WakeEar.set(home, on = false); WakeEar.stop(home); return call.ok(WakeEar.view(home)) }
+        if (!WakeEar.able) throw Refused("Цей телефон застарий для такого розпізнавання")
+        home.allow(Manifest.permission.RECORD_AUDIO) { yes ->
+            if (!yes) call.no(Refused("Дозволь мікрофон: Налаштування телефона, Програми, Skynet, Дозволи"))
+            else call.later {
+                WakeEar.fetch(home, net, call::part)
+                WakeEar.set(home, on = true)
+                home.runOnUiThread { if (Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS) { WakeEar.start(home) } else WakeEar.start(home) }
+                WakeEar.view(home)
+            }
+        }
     }
 
     /** An alarm is answered from its notification: without them it would ring with nothing to press. */

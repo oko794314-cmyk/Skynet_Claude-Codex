@@ -51,6 +51,9 @@ async function openPhone(browser, address, phone = {}) {
     apps: () => [{ id: 'org.telegram.messenger', name: 'Telegram' }, { id: 'com.google.android.youtube', name: 'YouTube' }, { id: 'com.spotify.music', name: 'Spotify' }], 'app.icon': () => '', launch: ({ id }) => { phone.opened.push(id); },
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
     speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
+    // what WakeEar.kt answers
+    async wake(m, part) { const w = phone.wake ||= { able: true, on: false, plug: false, phrase: 'Скайнет, прокидайся', here: false, state: '', over: false, size: 102261698 }; if (m.on && !w.here) { await part(.3); await new Promise((r) => setTimeout(r, phone.slow || 0)); await part(1); w.here = true; } for (const k of ['on', 'plug', 'phrase']) if (k in m) w[k] = m[k]; w.state = w.on ? 'waits' : ''; return { ...w }; },
+    'wake.over'() { phone.wake.over = true; },
     'update.look': () => (phone.early && phone.beta) || (phone.release ?? null), 'notify.allow': ({ ask }) => { if (ask) phone.may = true; return phone.may ?? true; }, 'update.early': ({ on }) => (phone.early = on ?? !!phone.early), 'update.get': async (m, part) => { phone.got = m; await part(.5); await phone.slow?.(part); return phone.allowed !== false; }, 'update.install': (m) => { phone.updated = m; }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
     // the agent's browser: a page apart, as Walker.kt keeps it
     async 'web.go'({ url }) { walk ||= await (phone.sites || ctx).newPage(); try { await walk.goto(url); } catch (e) { return { error: e.message.split('\n')[0] }; } return ops['web.settle'](); },

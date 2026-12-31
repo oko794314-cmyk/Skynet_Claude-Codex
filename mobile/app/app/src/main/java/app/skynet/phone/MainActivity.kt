@@ -187,10 +187,27 @@ class MainActivity : FragmentActivity() {
     private fun opened(from: Intent?) {
         from?.getStringExtra("tab")?.takeIf { it in TABS }?.let { bridge.tell("open", it) }
         from?.removeExtra("tab")
+        if (from?.getBooleanExtra("woke", false) == true) { from.removeExtra("woke"); woke() }
+    }
+
+    /** The phrase was heard. On a locked phone nothing of the person is shown and nothing is done before it is unlocked. */
+    private fun woke() {
+        val rest = WakeEar.said ?: return // another app only pretends
+        WakeEar.said = null
+        getSystemService(android.app.NotificationManager::class.java).cancel(12)
+        if (!WakeEar.locked(this)) { bridge.tell("woke", rest); return }
+        web.visibility = android.view.View.INVISIBLE
+        setShowWhenLocked(true); setTurnScreenOn(true)
+        fun done(yes: Boolean) { setShowWhenLocked(false); setTurnScreenOn(false); web.visibility = android.view.View.VISIBLE; if (yes) bridge.tell("woke", rest) else moveTaskToBack(true) }
+        getSystemService(android.app.KeyguardManager::class.java).requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() = done(true)
+            override fun onDismissCancelled() = done(false)
+            override fun onDismissError() = done(!WakeEar.locked(this@MainActivity))
+        })
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (::bridge.isInitialized) opened(intent) }
-    override fun onStart() { super.onStart(); front = true; now = java.lang.ref.WeakReference(this); if (AlarmRing.on) startActivity(Intent(this, AlarmActivity::class.java)) }
+    override fun onStart() { super.onStart(); front = true; now = java.lang.ref.WeakReference(this); WakeEar.start(this); if (AlarmRing.on) startActivity(Intent(this, AlarmActivity::class.java)) }
     /** A reminder came while the app is on the screen: the page shows it. */
     fun ring(what: org.json.JSONObject) = ::bridge.isInitialized && bridge.tell("ring", what)
     override fun onStop() { front = false; super.onStop() }

@@ -24,6 +24,7 @@ class Voice(private val context: Context) {
 
     fun speak(text: String, done: () -> Unit, fail: (String) -> Unit) {
         hush()
+        WakeEar.hold(60_000) // it does not listen to itself
         val mine = turn
         ended = done
         val say = {
@@ -51,25 +52,27 @@ class Voice(private val context: Context) {
         }
     }
 
-    private fun finish(which: Int) { if (which == turn) { val f = ended; ended = null; f?.invoke() } }
+    private fun finish(which: Int) { if (which == turn) { WakeEar.hold(4000); val f = ended; ended = null; f?.invoke() } }
 
     /** Silence at once; whoever waited for the end of the speech is told that it is over. */
     fun hush() {
         val f = ended
         turn += 1
         ended = null
+        if (ear == null) WakeEar.hold(1000)
         mouth?.stop()
         f?.invoke()
     }
 
     fun listen(level: (Double) -> Unit, thinking: () -> Unit, done: (String) -> Unit, fail: (String) -> Unit) {
         cancel()
+        WakeEar.hold(120_000) // one microphone, and it is needed here
         if (!SpeechRecognizer.isRecognitionAvailable(context)) return fail("На телефоні немає розпізнавання мови. Встанови «Speech Services by Google»")
         val mine = SpeechRecognizer.createSpeechRecognizer(context)
         ear = mine
         heard = done
         var last = 0L
-        fun over(then: () -> Unit) { if (ear === mine) { ear = null; heard = null; mine.destroy(); then() } }
+        fun over(then: () -> Unit) { if (ear === mine) { WakeEar.hold(4000); ear = null; heard = null; mine.destroy(); then() } }
         mine.setRecognitionListener(object : RecognitionListener {
             override fun onRmsChanged(db: Float) { val now = System.currentTimeMillis(); if (now - last > 60) { last = now; level(((db + 2) / 12).coerceIn(0f, 1f).toDouble()) } }
             override fun onEndOfSpeech() = thinking()
@@ -96,7 +99,7 @@ class Voice(private val context: Context) {
     }
 
     fun stop() { ear?.stopListening() }
-    fun cancel() { val f = heard; heard = null; ear?.apply { cancel(); destroy() }; ear = null; f?.invoke("") }
+    fun cancel() { WakeEar.hold(1000); val f = heard; heard = null; ear?.apply { cancel(); destroy() }; ear = null; f?.invoke("") }
     fun close() { cancel(); hush(); mouth?.shutdown(); mouth = null; ready = null }
 
     companion object {

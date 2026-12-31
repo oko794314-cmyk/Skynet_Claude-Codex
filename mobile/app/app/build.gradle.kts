@@ -34,8 +34,9 @@ android {
         applicationId = "app.skynet.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28
-        versionName = "1.0.8"
+        versionCode = 29
+        versionName = "1.0.9"
+        ndk { abiFilters += listOf(findProperty("abi") as String? ?: "arm64-v8a", "armeabi-v7a") } // -Pabi=x86_64 for a virtual phone
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -55,6 +56,9 @@ android {
     }
     sourceSets["main"].res.srcDir(layout.buildDirectory.dir("phoneRes"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("phoneWeb"))
+    packaging { jniLibs { useLegacyPackaging = true; excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so",
+        // 32-bit phones do not listen for the phrase; the empty src/main/jniLibs/armeabi-v7a/libplain.so only lets the app install there
+        "lib/armeabi-v7a/libsherpa-onnx-jni.so", "lib/armeabi-v7a/libonnxruntime.so") } } // packed: 9 MB in the file instead of 25
     lint { warningsAsErrors = false; disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable") }
 }
 
@@ -68,6 +72,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.webkit:webkit:1.14.0")
+    implementation("k2fsa:sherpa-onnx:1.12.34@aar") // Apache-2.0
+    implementation("org.itadaki:bzip2:0.9.1") // MIT
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // the real one: in unit tests Android gives only empty stubs

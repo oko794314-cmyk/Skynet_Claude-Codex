@@ -115,6 +115,7 @@ const VIEW = {
     ${row('Будильник', 'Дзвонить гучно, і в тихі години теж', btn('Відкрити', 'alarm-clock', 'data-alarms'), 'прокинутись ранок дзвінок розбудити')}
     ${row('Звук натискання', 'Торкнись, щоб послухати', seg('clicks', CLICKS).replace('class="seg"', 'class="seg many" data-quiet-click'), 'клік кнопки звуки')}
     ${row('Гучність натискань', '', seg('clickVol', [[60, 'Тихо'], [100, 'Гучно'], [160, 'Дуже гучно']]), 'гучність кліків звуку')}
+    ${host.phone ? slot('wake') : ''}
     ${pcOnly(`<h3>Кого Скайнет слухає</h3>${slot('me')}
     <h3>Як Скайнет тебе чує</h3>${slot('stt')}
     <h3>Режими на клавішах</h3>${slot('ears')}`)}`,
@@ -189,6 +190,7 @@ const FILL = {
       + row('Перевірка розпізнавання', 'Скайнет сам скаже фразу і розбере її', btn('Перевірити', 'mic', 'data-a="stttest"'), 'мікрофон тест')
       + cloud.map((c) => row(`${esc(c.name)} для розпізнавання`, c.connected ? 'ключ є' : 'хмарний, потрібен ключ', btn(c.connected ? 'Прибрати ключ' : 'Додати ключ', 'key-round', `data-cloud="${c.id}" data-on="${c.connected}"`), 'ключ мікрофон')).join('');
   },
+  wake: async () => (await import('../phone/wake.js')).rows(), // only on the phone
   me: () => {
     const sw = (key, off) => `<label class="sw"><input type="checkbox" data-ears="${key}" ${ears.set[key] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}><i></i></label>`, w = ears.wake;
     return row('Чути тільки мене', 'Звук відео, музики та ігор з цього комп’ютера відкидається', sw('only_me'), 'фон чужий голос інші програми колонки')
