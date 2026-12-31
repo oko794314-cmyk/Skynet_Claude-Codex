@@ -61,7 +61,7 @@ $('#reply').textContent = rules[2][2][1];
 $('#rules').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; press([...b.parentNode.children], b); $('#reply').textContent = rules[b.dataset.r][2][b.dataset.i]; };
 
 /* the advert: put a file into site/video and name it here; phones get the upright one */
-const VIDEO = { wide: EN ? 'video/overview.mp4' : 'video/ohliad.mp4', tall: '' };
+const VIDEO = { wide: EN ? 'video/overview.mp4' : 'video/ohliad.mp4', tall: EN ? 'video/overview-tall.mp4' : 'video/ohliad-tall.mp4' };
 const small = matchMedia('(max-width:640px)');
 function screen() {
   const tall = small.matches, file = VIDEO[tall ? 'tall' : 'wide'] || VIDEO.wide || VIDEO.tall;

@@ -117,8 +117,8 @@ footer{background:50% 100%/cover;min-height:380px;display:flex;flex-direction:co
 @media(max-width:640px){.team{flex-direction:column;text-align:center}.how .row,.how .row .btn{width:100%}.wide-only{display:none!important}.small-only{display:revert!important}a.btn.small-only{display:inline-flex!important}
 .screen{aspect-ratio:9/16;max-width:320px}
 .window{margin-top:190px}.handset{display:block!important;width:min(280px,74%);height:auto;margin:auto;border-radius:34px;border:6px solid #0c0f14;box-shadow:0 30px 80px #000b}.window>img.handset{border-radius:34px;border:6px solid #0c0f14}.pet{right:-8px;width:190px;z-index:1}
-.poster>img,.poster.right>img{width:165%;max-width:none;justify-self:center}.poster .txt a[data-open]{display:none}
-.trio,.trio.two{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:6px;scrollbar-width:none}.trio .tile,.trio.two .tile{flex:0 0 84%;scroll-snap-align:center}.trio .tile img{width:150%;max-width:none;margin-left:-20%}
+.poster>img,.poster.right>img{width:132%;max-width:none;justify-self:start}.poster .txt a[data-open]{display:none}
+.trio,.trio.two{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:6px;scrollbar-width:none}.trio .tile,.trio.two .tile{flex:0 0 84%;scroll-snap-align:center}.trio .tile img{width:128%;max-width:none;margin-left:0}
 .swipe{padding-top:56px}.swipe h2{text-align:center;margin-bottom:22px}.strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;padding:0 17% 8px;scrollbar-width:none}.strip figure{margin:0;flex:0 0 100%;scroll-snap-align:center;text-align:center}.strip img{width:100%;border-radius:30px;border:5px solid #0c0f14}.strip figcaption{margin-top:12px;font-weight:600}
 }
 @media(max-width:640px){.free{max-width:340px}.face{min-height:360px}.how .seg{width:100%}.top nav{display:none}.top{justify-content:space-between}.rule{flex-direction:column;align-items:stretch;gap:8px}.seg button{flex:1;padding:0 6px}.wrap,.say{width:calc(100% - 32px)}.window{width:calc(100% - 16px)}.btn.big{padding:0 22px}.stage{height:82vh}}
@@ -143,3 +143,4 @@ footer{background:50% 100%/cover;min-height:380px;display:flex;flex-direction:co
 .news small b { color: var(--p1); }
 .news h3, .news p { margin: 0; }
 @media (max-width: 640px) { .screen.wide { aspect-ratio: 16/9; max-width: none; } }
+@media (max-width: 640px) { .lang { min-height: 40px; display: grid; place-items: center; } .screen { max-width: min(420px, 100%); } }
