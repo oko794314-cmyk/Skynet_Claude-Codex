@@ -46,6 +46,7 @@ FOREIGN, LATIN = 4.0, 3.0   # Latin less: names like YouTube are said in Ukraini
 ALPHABET = {"uk": set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")}
 
 SPEECH = 0.45        # how sure the detector must be that this is a voice
+WHISPER = 0.3        # for the microphone: with the usual measure parts of a whisper were lost
 SINGING = 0.25       # over music it is less sure, and with the usual measure the ends of sung lines were lost
 
 
@@ -183,6 +184,9 @@ class LocalModel:
         if ear is None or len(audio) < RATE // 5:
             return []
         self._used[language] = time.monotonic()
+        top = float(np.abs(audio).max())
+        if 1e-4 < top < 0.5:
+            audio = audio * (0.5 / top)  # a quiet microphone or a whisper: read louder, fewer mistakes
         with self._read:
             s = ear.create_stream()
             s.accept_waveform(RATE, audio)
@@ -218,6 +222,7 @@ class LocalModel:
 # ---------- live ----------
 
 BEFORE_S = 0.8       # kept from before the voice was noticed: the first sound of a word is quiet
+FALLEN = 0.07        # 23 dB below the loudest of the last seconds
 END_S = 0.7          # a pause that ends a phrase
 READY_S = 0.3        # and one that ends a plain command: there is nothing to wait for
 OPEN_READY_S = 0.5   # «відкрий ютуб» may still go on: «…і знайди котів», «згорни все, крім хрому»
@@ -234,14 +239,27 @@ Word = tuple[str, float]
 
 
 class Louder:
-    """The voice detector misses a quiet microphone, so it gets the sound at an even level. The model does not need it."""
+    """An amplifier: the voice detectors miss a quiet microphone and a whisper, so they get the sound at an even level."""
 
     def __init__(self) -> None:
         self.peak = 0.0
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         self.peak = max(self.peak * 0.5 ** (len(x) / RATE / 1.5), float(np.abs(x).max(initial=0)))
-        return x * min(60.0, 0.4 / self.peak) if 0.001 < self.peak < 0.4 else x
+        return x * min(150.0, 0.4 / self.peak) if 0.001 < self.peak < 0.4 else x
+
+
+class Fallen:
+    """After a whisper the detector takes the noise of the room for a voice for seconds. Much quieter than what was
+    just said is silence, whatever it says."""
+
+    def __init__(self, part: float = FALLEN) -> None:
+        self.top, self.part = 0.0, part
+
+    def __call__(self, x: np.ndarray) -> bool:
+        now = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+        self.top = max(now, self.top * 0.5 ** (len(x) / RATE / 3))
+        return now < self.part * self.top
 
 
 def _bare(word: str) -> str:
@@ -277,7 +295,7 @@ class Local:
         self.playing: Callable[[], bool] = lambda: False  # the speakers are not silent: it may be they who speak
         self.echo: Callable[[np.ndarray, int], bool] = lambda x, end: False  # it was they; `end` counts samples since the start
         self.plain: Callable[[str], str] = lambda text: ""  # the command, when the phrase is a plain one
-        self.every, self.cut_s, self.sure = (0.12, CUT_S, SPEECH) if quick else (0.6, 14.0, SINGING)
+        self.every, self.cut_s, self.sure = (0.12, CUT_S, WHISPER) if quick else (0.6, 14.0, SINGING)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.ready = False  # the model is still being fetched or loaded
@@ -292,7 +310,7 @@ class Local:
         await self.model.get(self.language)
         ear = self.model.voices(sure=self.sure)
         self.ready = True
-        louder = Louder()
+        louder, fallen = Louder(), Fallen()
         before: deque[np.ndarray] = deque()
         empty = np.zeros(0, np.float32)
         whole = phrase = empty               # all of the phrase; the part of it that is still being read
@@ -406,7 +424,7 @@ class Local:
                 ear.accept_waveform(louder(x))
                 while not ear.empty():
                     ear.pop()
-                voice = ear.is_speech_detected()
+                voice = not fallen(x) and ear.is_speech_detected()
                 if not len(whole) and not voice:
                     before.append(x)
                     while sum(map(len, before)) - len(before[0]) >= BEFORE_S * RATE:

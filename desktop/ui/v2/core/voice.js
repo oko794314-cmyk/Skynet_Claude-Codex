@@ -124,6 +124,16 @@ export function say(text, done) {
 }
 
 const RATE = 16000, LOUD = 0.012;
+/** The loudness of the microphone as a person feels it: a whisper or a quiet microphone moves the wave too, and is not
+    taken for silence. Returns {level for the wave, voice: whether somebody speaks}. */
+export function hearing() {
+  let floor = 0.001, top = 0.02;
+  return (rms) => {
+    floor = Math.max(1e-5, Math.min(rms, floor * 1.003)); // the noise of the room
+    top = Math.max(0.004, rms, top * 0.99);
+    return { level: Math.max(0, rms - floor * 1.5) * Math.max(1, 0.06 / top), voice: rms > Math.min(LOUD, Math.max(0.0012, floor * 3)) };
+  };
+}
 /** The last measured delays on this computer, ms: from the voice to the first word, and from the last sound to the finished text. */
 export const delay = JSON.parse(localStorage.getItem('sk-mic-delay') || '{}');
 const keepDelay = () => localStorage.setItem('sk-mic-delay', JSON.stringify(delay)); // of this computer, so not in the account
@@ -148,12 +158,13 @@ async function capture(each) {
     fn: {news(message), level(rms), over(error text or '')}. Returns the function that ends it. */
 export function attend(what, fn) {
   let mic = null, over = false;
+  const hearIt = hearing();
   const ws = socket(`/ears/${what}`), waiting = [];
   const end = (error = '') => { if (over) return; over = true; mic?.(); ws.onmessage = ws.onclose = null; ws.close(); fn.over?.(error); };
   ws.addEventListener('open', () => waiting.splice(0).forEach((x) => ws.send(x)));
   ws.onclose = () => end('Зв’язок із ядром обірвався');
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'error') end(m.message); else if (m.type === 'end') end(); else fn.news(m); };
-  capture((pcm, rms) => { if (over) return; if (ws.readyState === 1) ws.send(pcm); else waiting.push(pcm); fn.level?.(rms); })
+  capture((pcm, rms) => { if (over) return; if (ws.readyState === 1) ws.send(pcm); else waiting.push(pcm); fn.level?.(hearIt(rms).level); })
     .then((stop) => { if (over) stop(); else mic = stop; }, () => end('Немає доступу до мікрофона'));
   return end;
 }
@@ -166,6 +177,7 @@ export function attend(what, fn) {
 export function listen(fn, o = {}) {
   if (phone) return phone.listen(fn);
   let mic = null, ws = null, over = false, stopped = 0, ready = false;
+  const hearIt = hearing();
   let said = '', guess = '', voiceAt = 0, rest = 0, quietAt = Date.now(), seen = false, odd = false;
   const waiting = [], all = () => `${said} ${guess}`.trim();
   const release = () => { mic?.(); mic = null; };
@@ -203,10 +215,10 @@ export function listen(fn, o = {}) {
     };
     try { mic = await capture((pcm, rms) => {
       if (over || stopped) return;
-      const now = Date.now();
-      send(pcm); fn.level?.(rms);
+      const now = Date.now(), { level, voice } = hearIt(rms);
+      send(pcm); fn.level?.(level);
       if (o.with?.on || ears.model.part != null) quietAt = now; // the model is still on its way: that is not silence
-      if (rms > LOUD) { voiceAt ||= now; quietAt = now; }
+      if (voice) { voiceAt ||= now; quietAt = now; }
       if (now - quietAt > (o.turn && !seen ? 9000 : 30000)) stop();
     }); }
     catch { return finish('Немає доступу до мікрофона'); }

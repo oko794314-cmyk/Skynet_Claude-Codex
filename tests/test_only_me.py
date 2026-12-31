@@ -408,3 +408,31 @@ async def test_the_name_and_a_command_need_no_talk(known, tmp_path, monkeypatch)
     w.finish()
     await asyncio.wait_for(job, 5)
     assert woke == [("згорни всі вікна", True)]
+
+
+# ---- a quiet voice and a whisper ----
+
+def test_a_whisper_is_told_from_a_voice():
+    t = np.arange(RATE * 2) / RATE
+    voice = sum(np.sin(2 * np.pi * 120 * k * t) / k for k in range(1, 9)) * 0.05
+    assert mine.whispered(rng.normal(size=RATE * 2).astype(np.float32) * 0.01) and not mine.whispered(voice.astype(np.float32))
+
+
+def test_a_whisper_never_gives_a_permission(known):
+    known.score = lambda x: 0.3
+    hiss = rng.normal(size=RATE * 2).astype(np.float32) * 0.01
+    assert known.passes(hiss) and not known.passes(hiss, strict=True)
+
+
+def test_a_sudden_fall_is_silence_but_a_quieter_word_is_not():
+    from skynet_core.ears.local import Fallen
+
+    fallen = Fallen()
+    assert [fallen(np.full(1600, v, np.float32)) for v in (0.1, 0.02, 0.002, 0.1)] == [False, False, True, False]
+
+
+def test_a_quiet_microphone_is_made_louder():
+    from skynet_core.ears.local import Louder
+
+    assert np.abs(Louder()(np.full(1600, 0.004, np.float32))).max() == pytest.approx(0.4, rel=0.01)
+    assert np.abs(Louder()(np.full(1600, 0.8, np.float32))).max() == pytest.approx(0.8)
