@@ -544,6 +544,43 @@ def test_admin_switches_own_tariff_and_blocks_others() -> None:
     run(go())
 
 
+@emulator
+def test_another_device_says_yes_instead_of_the_password() -> None:
+    async def go() -> None:
+        pc, email, _ = await newcomer()
+        assert (await pc.go("POST", "confirm", {"what": "unlock"}, ok=False))["code"] == "alone"
+        second = Pc("Другий")
+        await let_in(pc, second, email)
+        target = (await pc.go("GET", "me"))["devices"][1]["id"]
+        # the device that is being removed cannot be the one that answers
+        assert (await pc.go("POST", "confirm", {"what": "remove", "device": target}, ok=False))["code"] == "alone"
+
+        async def answer(number_off: int) -> str:
+            ask = await pc.go("POST", "confirm", {"what": "recovery"})
+            found = None
+            for _ in range(30):
+                found = next((r for r in (await second.go("GET", "defense"))["requests"] if r["why"] == "confirm"), None)
+                if found:
+                    break
+                await asyncio.sleep(.2)
+            assert found and ask["number"] in found["choices"] and not (await pc.go("GET", "defense"))["requests"]
+            await second.go("POST", f"defense/{found['id']}", {"ok": True, "number": ask["number"] + number_off})
+            return ask["id"]
+
+        wrong = await answer(1)
+        assert (await pc.go("GET", f"confirm/{wrong}"))["status"] == "denied"
+        assert (await pc.go("POST", "recovery", {"approval": wrong}, ok=False))["code"] == "confirm"
+        yes = await answer(0)
+        assert (await pc.go("GET", f"confirm/{yes}"))["status"] == "approved"
+        assert (await pc.go("POST", "unlock", {"approval": yes}, ok=False))["code"] == "confirm"  # a yes to something else
+        assert len((await pc.go("POST", "recovery", {"approval": yes}))["recovery"]) == 8
+        assert (await pc.go("POST", "recovery", {"approval": yes}, ok=False))["code"] == "confirm"  # once
+        assert (await pc.go("POST", "password/new", {"password": "не той пароль"}, ok=False))["code"] == "wrong"
+        assert (await pc.go("POST", "password/new", {"password": PASSWORD}))["ok"]
+        assert (await pc.go("POST", "forgot", {}))["ok"] and await letters(email, "PASSWORD_RESET")
+    run(go())
+
+
 def test_code_is_the_same_as_on_the_phone_page() -> None:
     """The value is made by `rolling` in web/fire.js; a change on one side only would lock people out."""
     assert rolling("a" * 40, 59934393) == "7QCJ4"

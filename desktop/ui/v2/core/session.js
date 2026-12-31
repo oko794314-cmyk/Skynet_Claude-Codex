@@ -99,13 +99,14 @@ function ask(r) {
   if (asking.with) { open.set(r.id, asking.with(r)); return; }
   let shut;
   open.set(r.id, () => shut());
-  shut = sheet('Це ти входиш?', (b, close) => {
-    b.innerHTML = `<p><b>${esc(r.device)}</b> хоче увійти у твій акаунт.</p><div data-its></div><p class="err" role="alert"></p>`;
+  const confirm = r.why === 'confirm';
+  shut = sheet(confirm ? 'Це ти просиш?' : 'Це ти входиш?', (b, close) => {
+    b.innerHTML = `<p><b>${esc(r.device)}</b> ${confirm ? `хоче ${esc(r.text)}` : 'хоче увійти у твій акаунт'}.</p><div data-its></div><p class="err" role="alert"></p>`;
     const send = async (ok, number) => {
       try {
         const a = await decide(r.id, ok, number);
         close();
-        toast(a.status === 'approved' ? 'Пристрій впущено' : a.wrong_number ? 'Число не те, вхід відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
+        toast(a.status === 'approved' ? (confirm ? 'Підтверджено' : 'Пристрій впущено') : a.wrong_number ? (confirm ? 'Число не те, відхилено' : 'Число не те, вхід відхилено') : confirm ? 'Відхилено' : 'Не впустили. Якщо це чужий вхід, зміни пароль');
       } catch (e) { $('.err', b).textContent = e.message; back(); }
     };
     const back = itsYou($('[data-its]', b), r.choices, { no: () => send(false), done: (number) => send(true, number) });

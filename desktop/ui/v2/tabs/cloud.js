@@ -55,10 +55,52 @@ export async function addDevice() {
     };
   });
 }
-export function again(title, text, label, run) {
+/** Asks for the password before something serious. With `what`, another device of the account (or the finger) may answer instead. */
+export function again(title, text, label, run, what = '', device = '') {
   sheet(title, (b, close) => {
-    b.innerHTML = `<p>${esc(text)}</p><form>${pass()}<p class="err" role="alert"></p><button class="btn main">${esc(label)}</button></form>`;
+    const other = what && session.info.firebase, many = (session.me?.devices?.length || 0) > 1;
+    b.innerHTML = `<p>${esc(text)}</p><form>${pass()}<p class="err" role="alert"></p><button class="btn main">${esc(label)}</button></form>
+      <div class="chips-row">${other && host.phone ? btn('Пальцем', 'lock', 'data-no-pass="bio"') : ''}${other && many ? btn('На іншому пристрої', 'shield', 'data-no-pass="other"') : ''}${session.info.firebase ? btn('Забув пароль', 'mail', 'data-no-pass="forgot"') : ''}</div>`;
     onSubmit(b, async (v) => { await run(v); close(); });
+    const err = $('.err', b);
+    $$('[data-no-pass]', b).forEach((x) => { x.onclick = async () => {
+      const how = x.dataset.noPass;
+      if (how === 'forgot') { close(); forgot(); return; }
+      x.disabled = true; err.textContent = '';
+      try {
+        if (how === 'bio') { await run({ bio: true }); close(); return; }
+        const ask = await v1('confirm', { what, device });
+        b.innerHTML = `<p>Відкрий Скайнет на іншому своєму пристрої й потягни щит на це число.</p><b class="bignum">${+ask.number}</b><p class="err" role="alert"></p>`;
+        for (let i = 0; i < 80 && b.isConnected; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const { status } = await v1(`confirm/${ask.id}`);
+          if (status === 'pending') continue;
+          if (status !== 'approved') throw new Error(status === 'denied' ? 'На іншому пристрої не підтвердили' : 'Час вийшов. Спробуй ще раз');
+          if (!b.isConnected) return; // closed meanwhile: then nothing is done
+          await run({ approval: ask.id }); close(); return;
+        }
+      } catch (e) { const at = $('.err', b); if (at) at.textContent = e.message; x.disabled = false; }
+    }; });
+  });
+}
+/** Came in with a code from another device, without the password. */
+export function noPassword() {
+  sheet('Ти зайшов без пароля', (b, close) => {
+    b.innerHTML = `<p>Якщо пам’ятаєш пароль, нічого робити не треба. Якщо забув, постав новий листом.</p><div class="chips-row">${btn('Пам’ятаю', 'check', 'data-x', true)}${btn('Забув пароль', 'mail', 'data-forgot')}</div>`;
+    $('[data-x]', b).onclick = close;
+    $('[data-forgot]', b).onclick = () => { close(); forgot(); };
+  });
+}
+/** The password is gone: a letter sets a new one, and this device, which holds the key, takes it over. Nothing is lost. */
+export function forgot() {
+  sheet('Новий пароль листом', (b, close) => {
+    b.innerHTML = `<p>Надішлю лист на твою пошту. Постав у ньому новий пароль і впиши його тут. Дані не пропадуть: ключ до них є на цьому пристрої.</p>${btn('Надіслати лист', 'mail', 'data-send', true)}
+      <form>${pass('password', 'Новий пароль із листа')}<p class="err" role="alert"></p><button class="btn main">Готово</button></form>`;
+    $('[data-send]', b).onclick = async (e) => {
+      const x = e.currentTarget; x.disabled = true;
+      try { await v1('forgot', {}); toast('Лист надіслано. Глянь також у «Спам»'); } catch (err) { $('.err', b).textContent = err.message; x.disabled = false; }
+    };
+    onSubmit(b, async (v) => { await v1('password/new', v); close(); toast('Новий пароль запам’ятав'); });
   });
 }
 function codes(list) {
@@ -76,7 +118,7 @@ function codes(list) {
 export function mountCloud(box, localName) {
   let stopPlans = () => {}, far = false, mode = 'new', spare = false, hold = null, turn = 0, alive = true, shown = '', bare = 0;
   let peek = null, clock = 0, shutAt = 0, who = null; // who: the remembered account that was picked, '' = another one
-  const signed = async (d) => { who = null; mode = 'new'; guard.right(); await peek?.happy(); hold = null; turn++; entered(d); Promise.resolve(d.recovery).then((list) => list && codes(list), () => refresh()); }; // on a phone the codes come a little later
+  const signed = async (d) => { if (hold?.invite && session.info.firebase) setTimeout(noPassword, 1500); who = null; mode = 'new'; guard.right(); await peek?.happy(); hold = null; turn++; entered(d); Promise.resolve(d.recovery).then((list) => list && codes(list), () => refresh()); }; // on a phone the codes come a little later
 
   async function letter(d) { // the account appears after the link in the letter is opened
     const mine = ++turn; hold = d; gate();
@@ -319,9 +361,9 @@ export function mountCloud(box, localName) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.m) { mode = d.m; who = ''; gate(); }
-    else if (d.rm) { const x = session.me.devices.find((v) => v.id === d.rm); again(`Прибрати «${x.name}»?`, 'Він одразу вийде з акаунта.', 'Прибрати', async (v) => { await v1(`devices/${d.rm}/remove`, v); await refresh(); }); }
+    else if (d.rm) { const x = session.me.devices.find((v) => v.id === d.rm); again(`Прибрати «${x.name}»?`, 'Він одразу вийде з акаунта.', 'Прибрати', async (v) => { await v1(`devices/${d.rm}/remove`, v); await refresh(); }, 'remove', d.rm); }
     else if (d.copy) navigator.clipboard?.writeText(d.copy).then(() => toast('Скопійовано'), () => toast('Не вдалося скопіювати'));
-    else if (d.acc === 'bare') again('Відкрити особисті дані', 'Впиши пароль від акаунта. За п’ять хвилин усе закриється само.', 'Відкрити', async (v) => { await v1('unlock', v); bare = Date.now() + 300e3; secrets(); clearTimeout(shutAt); shutAt = setTimeout(secrets, 300.5e3); });
+    else if (d.acc === 'bare') again('Відкрити особисті дані', 'Впиши пароль від акаунта. За п’ять хвилин усе закриється само.', 'Відкрити', async (v) => { await v1('unlock', v); bare = Date.now() + 300e3; secrets(); clearTimeout(shutAt); shutAt = setTimeout(secrets, 300.5e3); }, 'unlock');
     else if (d.acc === 'hide') { bare = 0; secrets(); }
     else if (d.acc === 'lost') { mode = 'lost'; spare = false; gate(); }
     else if (d.acc === 'how') { spare = !spare; gate(); }
@@ -339,9 +381,10 @@ export function mountCloud(box, localName) {
     else if (d.acc === 'add') addDevice();
     else if (d.acc === 'events') events();
     else if (d.acc === 'code') { sheet('Код для входу', (s) => { s.innerHTML = '<p>Якщо новий пристрій просить код, а запитання тут не спливло, введи там ці цифри.</p><div class="defense"><div class="df"><b class="bignum code">······</b><i><u></u></i></div></div>'; }); ring(); }
-    else if (d.acc === 'codes') again('Нові запасні коди', 'Старі коди перестануть діяти.', 'Створити', async (v) => { codes((await v1('recovery', v)).recovery); await refresh(); });
+    else if (d.acc === 'codes') again('Нові запасні коди', 'Старі коди перестануть діяти.', 'Створити', async (v) => { codes((await v1('recovery', v)).recovery); await refresh(); }, 'recovery');
     else if (d.acc === 'password') sheet('Новий пароль', (s, close) => {
-      s.innerHTML = `<p>Інші пристрої вийдуть з акаунта.</p><form>${pass('old', 'Теперішній пароль')}${pass('new', 'Новий пароль, від 8 символів', true)}<p class="err"></p><button class="btn main">Змінити</button></form>`;
+      s.innerHTML = `<p>Інші пристрої вийдуть з акаунта.</p><form>${pass('old', 'Теперішній пароль')}${pass('new', 'Новий пароль, від 8 символів', true)}<p class="err"></p><button class="btn main">Змінити</button></form>${session.info.firebase ? btn('Забув теперішній', 'mail', 'data-forgot') : ''}`;
+      const lost = $('[data-forgot]', s); if (lost) lost.onclick = () => { close(); forgot(); };
       onSubmit(s, async (v) => { await v1('password', v); close(); toast('Пароль змінено'); await refresh(); });
     });
     else if (d.acc === 'out') sheet('Вийти з акаунта?', (s, close) => {
