@@ -27,6 +27,9 @@ HOLD = RATE * 2 // 5    # the speakers may be told about this much later than th
 SILENT = 3e-4           # below this the computer plays nothing
 LEFT = 0.2              # less than this part of the echo remained: it is the echo itself, nobody spoke
 LOOK = 4 * RATE         # the delay is looked for in this much sound
+TAIL = 28 * RATE        # what was played is remembered for the longest phrase
+SPEAKERS = 0.25         # a cleaned phrase this alike to what was played is a remainder of it (docs/speech.md)
+RAW, FAINT = 0.45, 0.4  # so is one of which the cleaning left less than this part, if before it the voice was theirs
 EARLIEST, LATEST = -RATE // 2, RATE  # where it may be
 
 
@@ -82,6 +85,9 @@ class Cleaner:
         self._at = 0                     # the number of the first sample of _mic
         self._far_at = 0
         self._past = np.zeros(0, np.float32)  # the microphone as it was, to look for the delay
+        self._played = np.zeros(0, np.float32)  # the speakers as they were in the last samples given out
+        self._was = np.zeros(0, np.float32)     # and the microphone before the cleaning
+        self._given = 0                  # how many samples were given out
         self._next = 0
         self._loud_until = 0
         self._mic_begun = self._far_begun = False
@@ -90,6 +96,13 @@ class Cleaner:
     @property
     def playing(self) -> bool:
         return self._at < self._loud_until
+
+    def played(self, end: int, n: int) -> tuple[np.ndarray, np.ndarray]:
+        """What the speakers played, and the microphone before the cleaning, in the `n` samples given out before number `end`."""
+        with self._lock:
+            to = len(self._played) - (self._given - end)
+            part = slice(max(0, to - n), max(0, to))
+            return self._played[part].copy(), self._was[part].copy()
 
     def far(self, pcm: bytes) -> None:
         x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
@@ -140,12 +153,15 @@ class Cleaner:
             self._far, self._far_at, self._loud_until = np.zeros(0, np.float32), end, self._at
             self.shift = None
         done: list[np.ndarray] = []
+        sound: list[np.ndarray] = []
+        was: list[np.ndarray] = []
         while len(self._mic) >= BLOCK:
             known = self._far_at + len(self._far)
             shift = (self.shift or 0) - AHEAD
             if self.playing and self._at + BLOCK - shift > known and len(self._mic) < HOLD + BLOCK:
                 break
             x, self._mic = self._mic[:BLOCK], self._mic[BLOCK:]
+            was.append(x)
             self._past = np.concatenate([self._past, x])[-LOOK:]
             if self.playing:
                 if self._at >= self._next:
@@ -158,9 +174,15 @@ class Cleaner:
                     x = left.astype(np.float32)
                     if self.near < LEFT**2 * self.echo:
                         x = x * 0.05
+            sound.append(self._take(self._at - (self.shift or 0), BLOCK) if self.playing else np.zeros(BLOCK, np.float32))
             self._at += BLOCK
             done.append(x)
-        return np.concatenate(done) if done else np.zeros(0, np.float32)
+        if not done:
+            return np.zeros(0, np.float32)
+        self._played = np.concatenate([self._played, *sound])[-TAIL:]
+        self._was = np.concatenate([self._was, *was])[-TAIL:]
+        self._given += len(done) * BLOCK
+        return np.concatenate(done)
 
     def _find(self) -> None:
         self._next = self._at + (RATE // 2 if self.shift is None else 2 * RATE)
@@ -178,15 +200,29 @@ class Cleaner:
 class Heard:
     """A recognizer whose microphone is cleaned first. When the speakers cannot be heard, the sound goes on as it is."""
 
-    def __init__(self, ear: Any, speakers: Any, lost: Callable[[str], None] = lambda text: None) -> None:
+    def __init__(self, ear: Any, speakers: Any, lost: Callable[[str], None] = lambda text: None,
+                 alike: Callable[[np.ndarray, np.ndarray], float] | None = None) -> None:
         self.ear, self.speakers = ear, speakers
         self.cleaner = Cleaner(ear.feed)
+        self.alike = alike  # how much two voices are the same one
+        if alike and hasattr(ear, "echo"):
+            ear.playing, ear.echo = lambda: self.cleaner.playing, self.echo
         self.lost = lost
         self._over = False
 
     def _fail(self, text: str) -> None:
         self.lost(text)
         log.info("the microphone is not cleaned: %s", text)
+
+    def echo(self, x: np.ndarray, end: int) -> bool:
+        """What is left of the speakers after the cleaning still sounds with their voice, the person has another one."""
+        far, was = self.cleaner.played(end, len(x))
+        if not self.alike or not len(far) or np.sqrt(np.mean(far * far)) < 10 * SILENT:
+            return False
+        if self.alike(x, far) >= SPEAKERS:
+            return True
+        faint = float(np.mean(x * x)) < FAINT**2 * float(np.mean(was * was))
+        return faint and self.alike(was, far) >= RAW
 
     @property
     def ready(self) -> bool:

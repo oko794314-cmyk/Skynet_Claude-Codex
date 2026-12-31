@@ -91,6 +91,13 @@ class Mine:
         parts = [x] + ([x[i: i + win] for i in range(0, len(x) - win + 1, win)][:6] if len(x) > 2 * win else [])
         return max(float(self.print(p) @ self.portrait) for p in parts)
 
+    def alike(self, a: np.ndarray, b: np.ndarray) -> float:
+        """Of two sounds: near 0 for different voices. 0 also while the model is not here yet."""
+        a, b = voiced(a), voiced(b)
+        if self._net is None or min(len(a), len(b)) < RATE // 4:
+            return 0.0
+        return float(self.print(a) @ self.print(b))
+
     def passes(self, x: np.ndarray, strict: bool = False) -> bool:
         need = STRICT if strict else SHORT if len(voiced(x)) < SHORT_S * RATE else USUAL
         got = self.score(x)

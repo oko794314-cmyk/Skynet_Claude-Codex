@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, WebSocket
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -132,6 +132,20 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
 
         await _line(ws, lambda put: ears.lesson(), news)
 
+    @r.websocket("/phrase")
+    async def phrase(ws: WebSocket) -> None:
+        """Out: {"type": "phrase", "what": "short" | "long" | "other" | "done", "text"}."""
+        def news(what: str, text: str) -> dict[str, Any]:
+            if what == "done":
+                ears._go(ears.phrase_taken())
+            return {"type": "phrase", "what": what, "text": text}
+
+        await _line(ws, lambda put: ears.take_phrase(), news)
+
+    @r.delete("/phrase", status_code=204)
+    async def forget_phrase() -> None:
+        ears.forget_phrase()
+
     async def _line(ws: WebSocket, open_ear: Any, news: Any) -> None:
         await ws.accept()
         words: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -185,7 +199,7 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
         if jobs[0].done() and not jobs[0].cancelled():
             try:
                 await ws.close()
-            except RuntimeError:  # the window has already gone
+            except (RuntimeError, WebSocketDisconnect):  # the window has already gone
                 pass
 
     # ---- files and links ----

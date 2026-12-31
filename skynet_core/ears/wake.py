@@ -3,22 +3,28 @@
 Two steps, so that waiting costs almost nothing. A 6 MB keyword model (sherpa-onnx, Apache-2.0) listens all the time for
 the sounds of the word «Скайнет»: about 2 % of one processor core. It is easily mistaken, so what it noticed is then
 checked: is it the voice of the person, and does the big recognizer read there the phrase that was chosen. The sound stays
-in memory for some seconds and is not saved or sent anywhere."""
+in memory for some seconds and is not saved or sent anywhere.
+
+A phrase the person has recorded may be any («Доброго ранку, друже»), and the keyword model does not know its sounds. Then
+the first step is the voice itself: only what sounds like the one who recorded it is read. What is compared is not how the
+phrase is spelled but what the same recognizer heard in the recording, so its mistakes are the same both times."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, AsyncIterator, Callable
 
 import numpy as np
 
 from .fetch import download
-from .phrases import wakes
+from .mine import SHORT, voiced
+from .phrases import bare, wakes
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +49,94 @@ AFTER_S, PAUSE_S, LONGEST_S = 0.7, 0.6, 7.0
 QUIET = 0.0015
 
 
+LETTERS, VOICE_S, LONG_S = 8, 0.6, 4.0   # a recorded phrase: at least so many letters and so much voice, and not longer
+OWN_PAUSE_S = 0.35
+ALIKE = 0.72   # letters; less than for a written phrase, because the voice is checked too
+
+
+class Phrase:
+    """The phrase in the person's own voice: <data>/my-phrase.json has the words, their length and the numbers of the
+    voice, not the recording."""
+
+    def __init__(self, data: Path) -> None:
+        self.file = data / "my-phrase.json"
+        self.text, self.seconds, self.voice = "", 0.0, np.zeros(0, np.float32)
+        try:
+            d = json.loads(self.file.read_text(encoding="utf-8"))
+            text, seconds, voice = str(d["text"]), float(d["seconds"]), np.array(d["voice"], np.float32)
+            if text and voice.ndim == 1 and len(voice) > 50:
+                self.text, self.seconds, self.voice = text, seconds, voice
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def keep(self, text: str, seconds: float, voice: np.ndarray) -> None:
+        self.text, self.seconds, self.voice = text, seconds, voice
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_text(json.dumps({"text": text, "seconds": round(seconds, 2), "voice": [round(float(a), 5) for a in voice]}, ensure_ascii=False), encoding="utf-8")
+
+    def forget(self) -> None:
+        self.text = ""
+        self.file.unlink(missing_ok=True)
+
+
+class Take:
+    """A recognizer that remembers one phrase. Tells say(kind, text): 'short', 'long', 'other' (not the person), 'done'."""
+
+    def __init__(self, phrase: Phrase, model: Any, mine: Any) -> None:
+        self.phrase, self.model, self.mine = phrase, model, mine
+        self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+    def feed(self, pcm: bytes) -> None:
+        self.queue.put_nowait(pcm)
+
+    def finish(self) -> None:
+        self.queue.put_nowait(None)
+
+    async def run(self, say: Callable[[str, str], None]) -> None:
+        await self.model.get("uk")
+        async for sound, whole in pieces(self.queue, self.model.voices(), LONG_S + 1, 0.7):
+            x = voiced(sound)
+            if not whole:
+                say("long", "")
+                continue
+            text = await asyncio.to_thread(self.model.text, sound, "uk") if len(x) >= VOICE_S * RATE else ""
+            if len("".join(bare(text))) < LETTERS:
+                say("short", text)
+                continue
+            if self.mine.known and not await asyncio.to_thread(self.mine.passes, sound):
+                say("other", text)
+                continue
+            await asyncio.to_thread(lambda x=x, text=text: self.phrase.keep(text.rstrip("."), len(x) / RATE, self.mine.print(x)))
+            say("done", self.phrase.text)
+            return
+
+
+async def pieces(queue: asyncio.Queue[bytes | None], ear: Any, longest: float, pause: float) -> AsyncIterator[tuple[np.ndarray, bool]]:
+    """What was said between two pauses, with a little of the silence before it. Of a long speech only the beginning
+    comes, at once, with False; the rest of it is skipped."""
+    from .local import Louder
+
+    louder, now, skip, quiet = Louder(), [], False, 0.0
+    before: deque[np.ndarray] = deque(maxlen=6)
+    while (pcm := await queue.get()) is not None:
+        x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
+        ear.accept_waveform(louder(x))
+        while not ear.empty():
+            ear.pop()
+        voice = ear.is_speech_detected()
+        quiet = 0.0 if voice else quiet + len(x) / RATE
+        if skip:
+            skip = quiet < pause
+        elif now or voice:
+            now = now or list(before)
+            now.append(x)
+            size = sum(map(len, now)) / RATE
+            if quiet >= pause or size >= longest:
+                yield np.concatenate(now), quiet >= pause
+                skip, now = quiet < pause, []
+        before.append(x)
+
+
 def fetch(folder: Path, over: threading.Event) -> None:
     if not all((folder / n).is_file() for n in FILES):
         download(folder, ARCHIVE, ARCHIVE_BYTES, FILES, UNPACKED, lambda n: None, None, over)
@@ -62,7 +156,8 @@ class Wake:
     """Eats the sound of the microphone like a recognizer; woke(rest) is called when the phrase was said."""
 
     def __init__(self, folder: Path, model: Any, mine: Any, phrase: Callable[[], str], woke: Callable[[str], None],
-                 busy: Callable[[], bool] = lambda: False, over: threading.Event | None = None) -> None:
+                 busy: Callable[[], bool] = lambda: False, over: threading.Event | None = None, own: Phrase | None = None) -> None:
+        self.own = own if own and own.text else None  # the phrase recorded by the person
         self.folder, self.model, self.mine, self.phrase, self.woke = folder / "wake-word", model, mine, phrase, woke
         self.over = over or threading.Event()
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -77,6 +172,8 @@ class Wake:
         self.queue.put_nowait(None)
 
     async def run(self, say: Any = None) -> None:
+        if self.own:
+            return await self._run_own()
         await asyncio.to_thread(fetch, self.folder, self.over)
         if self.mine.known:
             await self.mine.get()
@@ -117,6 +214,36 @@ class Wake:
             await self._check(sound)
             while self.queue.qsize() > 20:  # what was said during the check is old by now
                 self.queue.get_nowait()
+
+    async def _run_own(self) -> None:
+        await self.mine.get()
+        await self.model.get("uk")
+        self.ready = True
+        phrase = self.own
+        # of a longer speech the beginning is enough to know whether the phrase is there
+        async for sound, whole in pieces(self.queue, self.model.voices(), phrase.seconds * 1.4 + 1.0, OWN_PAUSE_S):
+            x = voiced(sound)
+            if self.busy() or len(x) < phrase.seconds * RATE * 0.5:
+                continue
+            if not await asyncio.to_thread(self._by_the_same, x):
+                continue
+            await self.model.get("uk")
+            text = await asyncio.to_thread(self.model.text, sound, "uk")
+            rest = wakes(text, phrase.text, ALIKE)
+            if rest is None:
+                continue
+            if not whole:  # «…, відкрий ютуб»: to the end of the request
+                if (more := await self._rest([sound])) is None:
+                    return
+                rest = wakes(await asyncio.to_thread(self.model.text, more, "uk"), phrase.text, ALIKE) or rest
+            log.info("wake: the recorded phrase")
+            if not self.busy():
+                self.woke(rest)
+
+    def _by_the_same(self, x: np.ndarray) -> bool:
+        n = int(self.own.seconds * 1.2 * RATE)
+        parts = [x[i: i + n] for i in range(0, max(1, len(x) - n // 2), n // 2)]
+        return any(float(self.mine.print(p) @ self.own.voice) >= SHORT and (not self.mine.known or self.mine.passes(p)) for p in parts)
 
     async def _rest(self, parts: list[np.ndarray]) -> np.ndarray | None:
         """Up to the end of the phrase: perhaps the person goes on, «…прокидайся, відкрий ютуб»."""

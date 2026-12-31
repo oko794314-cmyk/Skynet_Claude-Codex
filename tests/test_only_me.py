@@ -275,3 +275,72 @@ async def test_when_the_speakers_cannot_be_heard_the_window_is_told(tmp_path):
 def test_what_is_kept_is_not_a_recording(known, tmp_path):
     kept = json.loads((tmp_path / "my-voice.json").read_text(encoding="utf-8"))
     assert list(kept) == ["voice"] and len(kept["voice"]) == 192 and mine.STRICT > mine.USUAL > mine.SHORT
+
+
+# ---- Skynet's own voice, and the phrase recorded by the person ----
+
+async def test_what_the_speakers_say_is_not_the_person(monkeypatch):
+    monkeypatch.setattr("skynet_core.ears.local.Louder", lambda: lambda x: x)
+    ear, said, odd = Local(Model(), "uk", True), [], []
+    ear.playing, ear.echo = lambda: True, lambda x, end: np.abs(x).max() > 0.2
+    ear.strange = lambda: odd.append(1)
+    for p in piece(OTHER, 3) + piece(0, 1) + piece(ME, 2) + piece(0, 1):
+        ear.feed(p)
+    ear.finish()
+    await asyncio.wait_for(ear.run(lambda text, final: said.append((text, final))), 5)
+    assert [t for t, f in said if f] == ["Слова"] and not odd  # nobody is told about a stranger either
+
+
+async def test_the_person_is_heard_over_the_speakers_in_the_same_breath(monkeypatch):
+    monkeypatch.setattr("skynet_core.ears.local.Louder", lambda: lambda x: x)
+    seen = []
+    ear = Local(Model(), "uk", True, None, lambda x: seen.append(len(x) / RATE) or True)
+    ear.playing, ear.echo = lambda: True, lambda x, end: np.abs(x).max() > 0.2
+    for p in piece(OTHER, 3) + piece(ME, 3) + piece(0, 1):
+        ear.feed(p)
+    ear.finish()
+    said = []
+    await asyncio.wait_for(ear.run(lambda text, final: said.append(final)), 5)
+    assert said.count(True) == 1 and max(seen) < 3  # what the speakers said before is forgotten
+
+
+@pytest.mark.parametrize("alike, left, own", [(0.6, 0.05, True), (0.1, 0.05, False)])
+def test_the_remainder_of_the_speakers_is_known_by_the_voice(alike, left, own):
+    ear = Local(Model(), "uk", True)
+    h = clean.Heard(ear, None, alike=lambda a, b: alike)
+    x = speech(4, 1)
+    for i in range(0, len(x) - 1599, 1600):
+        h.cleaner.far(pcm(x[i:i + 1600]))
+        h.cleaner.mic(pcm(speech(4, 2)[i:i + 1600]))
+    assert ear.playing() and ear.echo(np.full(RATE, left, np.float32), h.cleaner._given) is own
+    assert not ear.echo(np.full(RATE, left, np.float32), 0)  # nothing was played then
+
+
+async def test_a_phrase_is_said_once_and_remembered(tmp_path, monkeypatch):
+    monkeypatch.setattr("skynet_core.ears.local.Louder", lambda: lambda x: x)
+    m, phrase, said, woke = Mine(tmp_path, tmp_path), wake.Phrase(tmp_path), [], []
+    m._net, model = Net(), Model()
+    model.text = lambda audio, language="": "Доброго ранку, друже."
+    take = wake.Take(phrase, model, m)
+    for p in piece(ME, 0.3) + piece(0, 1) + piece(ME, 8) + piece(0, 1) + piece(ME, 1.5) + piece(0, 1):
+        take.feed(p)
+    await asyncio.wait_for(take.run(lambda *x: said.append(x)), 5)
+    assert [k for k, _ in said] == ["short", "long", "done"] and said[-1][1] == "Доброго ранку, друже"
+    kept = json.loads((tmp_path / "my-phrase.json").read_text(encoding="utf-8"))
+    assert sorted(kept) == ["seconds", "text", "voice"]
+
+    again = wake.Phrase(tmp_path)
+    assert again.text == phrase.text
+    w = wake.Wake(tmp_path, model, m, lambda: "", woke.append, own=again)
+    for text, level in (("Доброго ранку, друже, відкрий пошту", ME), ("Доброго ранку, друже", OTHER), ("Котра зараз година", ME)):
+        model.text = lambda audio, language="", text=text: text
+        job = asyncio.create_task(w.run())
+        while not w.ready:
+            await asyncio.sleep(0.01)
+        for p in piece(level, 1.5) + piece(0, 1):
+            w.feed(p)
+        w.finish()
+        await asyncio.wait_for(job, 5)
+    assert woke == ["відкрий пошту"]
+    again.forget()
+    assert not wake.Phrase(tmp_path).text

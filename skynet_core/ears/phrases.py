@@ -18,7 +18,7 @@ def bare(text: str) -> list[str]:
     return [w.translate(LATIN) for w in re.findall(r"[^\W_]+", t)]
 
 
-def wakes(said: str, phrase: str) -> str | None:
+def wakes(said: str, phrase: str, need: float = 0.0) -> str | None:
     """None when the phrase is not there; otherwise what was said after it, '' for nothing.
     «Скай не прокидайся» is what the recognizer hears in a quick «Скайнет, прокидайся», so letters are compared, not words."""
     want, words = "".join(bare(phrase)), bare(said)
@@ -28,7 +28,7 @@ def wakes(said: str, phrase: str) -> str | None:
             r = SequenceMatcher(None, "".join(words[i:j]), want, autojunk=False).ratio()
             if r > best:
                 best, at = r, j
-    if best < (0.8 if len(want) > 9 else 0.86):
+    if best < (need or (0.8 if len(want) > 9 else 0.86)):
         return None
     left = re.findall(r"[^\W_]+[’ʼ'\w]*[.,!?…]*", said)
     return " ".join(left[-(len(words) - at):]) if len(words) > at else ""

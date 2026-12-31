@@ -187,6 +187,9 @@ class LocalModel:
             ear.decode_stream(s)
             words: list[tuple[str, float]] = []
             for piece, at in zip(s.result.tokens, s.result.timestamps, strict=False):
+                piece = piece.replace("<unk>", "")  # a sound it has no letter for
+                if not piece:
+                    continue
                 if piece[:1] in " \u2581" or not words:
                     words.append((piece.lstrip(" \u2581"), float(at)))
                 else:
@@ -219,6 +222,7 @@ LONG_END_S = 0.3
 CUT_S = 6.0          # while a longer phrase goes on, its settled beginning is not read again: guesses stay quick
 OPEN_S = 2.5         # the newest words may still change, so a cut never comes closer to the end than this
 VOICE_S = 1.2        # with less than this it is too early to say whose voice it is
+AGAIN_S = 0.4        # and after this much more it is asked again
 MAX_S = 25.0         # and here it ends even without a pause
 
 Word = tuple[str, float]
@@ -265,6 +269,8 @@ class Local:
         self.model, self.better = model, better
         self.mine = mine  # whether this phrase is the person's own: a stranger's is not written down
         self.strange: Callable[[], None] = lambda: None  # such a phrase was heard
+        self.playing: Callable[[], bool] = lambda: False  # the speakers are not silent: it may be they who speak
+        self.echo: Callable[[np.ndarray, int], bool] = lambda x, end: False  # it was they; `end` counts samples since the start
         self.every, self.cut_s, self.sure = (0.12, CUT_S, SPEECH) if quick else (0.6, 14.0, SINGING)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -285,7 +291,8 @@ class Local:
         empty = np.zeros(0, np.float32)
         whole = phrase = empty               # all of the phrase; the part of it that is still being read
         settled = ""                         # the words before that part
-        sure = self.mine is None             # it is the person who speaks
+        sure = False                         # it is the person who speaks
+        asked = total = 0                    # samples: of the phrase when that was last asked; of all the sound
         quiet = 0.0
         voiced = known = covers = 0          # samples: up to the last voice; read in full; being read now
         words: list[Word] = []               # the last reading
@@ -303,9 +310,18 @@ class Local:
             return asyncio.create_task(asyncio.to_thread(self.model.read, audio, self.language))
 
         async def check() -> None:
-            nonlocal sure
-            if not sure and self.mine:
-                sure = await asyncio.to_thread(self.mine, whole)
+            """Whose phrase it is. The sound of the speakers is forgotten at once: the person may begin to speak over it."""
+            nonlocal sure, asked, whole, phrase, words, settled, known, voiced, reading
+            if sure:
+                return
+            asked = len(whole)
+            if await asyncio.to_thread(self.echo, whole, total):
+                if reading:
+                    await reading
+                whole = phrase = whole[-int(AGAIN_S * RATE):]
+                words, settled, reading, asked, known, voiced = [], "", None, 0, 0, 0
+            else:
+                sure = self.mine is None or await asyncio.to_thread(self.mine, whole)
 
         async def finals() -> None:  # in order, while the next phrase is already being heard
             while (x := await ending.get()) is not None:
@@ -336,8 +352,10 @@ class Local:
         async def end() -> None:
             """A phrase that was read whole and to the last word is ready at once. One read in parts is read once more
             as a whole: with all of its sense in view the model makes fewer mistakes."""
-            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure
+            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure, asked
+            was = len(whole)
             await check()
+            ours = len(whole) < was  # it was the computer itself, there is nothing to tell about
             if not sure:
                 if reading:
                     await reading
@@ -347,14 +365,16 @@ class Local:
                 words, known, reading = await reading, covers, None
             if known < voiced or settled:
                 words, settled = await read(whole), ""
-            if not sure:
+            if ours:
+                pass
+            elif not sure:
                 self.strange()
             else:
                 ending.put_nowait((whole, text()))
-            sure = self.mine is None
+            sure = False
             whole = phrase = empty
             words = []
-            voiced = known = 0
+            voiced = known = asked = 0
             quiet = next_at = 0.0
 
         worker = asyncio.create_task(finals())
@@ -373,6 +393,7 @@ class Local:
                 if pcm is None:
                     break
                 x = to_float(pcm)
+                total += len(x)
                 ear.accept_waveform(louder(x))
                 while not ear.empty():
                     ear.pop()
@@ -388,9 +409,14 @@ class Local:
                 quiet = 0.0 if voice else quiet + len(pcm) / 2 / RATE
                 if voice:
                     voiced = len(phrase)
+                aloud = self.playing()
+                if not sure and self.mine is None and not aloud:
+                    sure = True
+                elif not sure and aloud and len(whole) >= VOICE_S * RATE and len(whole) - asked >= AGAIN_S * RATE:
+                    await check()
                 if quiet >= (LONG_END_S if len(whole) > LONG_S * RATE else END_S) or len(whole) >= MAX_S * RATE:
                     await end()
-                elif reading is None and known < voiced and self.queue.qsize() < 3 and (quiet or time.monotonic() >= next_at):
+                elif reading is None and (sure or not aloud) and known < voiced and self.queue.qsize() < 3 and (quiet or time.monotonic() >= next_at):
                     # in a pause it does not rest: these may be the last words
                     covers, began, reading = len(phrase), time.monotonic(), read(phrase)
             if len(whole):

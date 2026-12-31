@@ -27,7 +27,7 @@ from .library import Library
 from .local import Local, LocalModel
 from .mine import Lesson, Mine
 from .phrases import bare
-from .wake import Wake
+from .wake import Phrase, Take, Wake
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ class Ears:
         self.local.on_part = self._tell
         self.mine = Mine(folder, self.local.folder.parent if local is None else folder / "models")
         self.deaf = sys.platform != "win32" and sources is None  # the speakers cannot be heard, so not cleaned out either
+        self.phrase = Phrase(folder)     # recorded by the person; without it the written one counts
         self.waking: Wake | None = None
         self.wake_error = ""
         self.window = 0  # how many times the window listens now
@@ -162,7 +163,7 @@ class Ears:
         return {"on": sorted(self.on), "record": rec, "error": self.error, "set": dict(self.set), "job": self.job,
                 "model": {"here": self.local.here(), "part": self.local.part},
                 "me": self.mine.known, "clean": self._cleans(),
-                "wake": {"ready": bool(self.waking and self.waking.ready), "error": self.wake_error},
+                "wake": {"ready": bool(self.waking and self.waking.ready), "error": self.wake_error, "own": self.phrase.text},
                 "engines": [{"id": k, "name": v, "missing": recognizers.missing(k)} for k, v in recognizers.ENGINES.items()]}
 
     # ---- news ----
@@ -304,7 +305,17 @@ class Ears:
         self._tell()
 
     def _cleaned(self, ear: Any) -> Any:
-        return Heard(ear, self._source("far"), self._lost) if self._cleans() else ear
+        if not self._cleans():
+            return ear
+        self._go(self._voices())
+        return Heard(ear, self._source("far"), self._lost, self.mine.alike)
+
+    async def _voices(self) -> None:
+        """The model that tells voices apart, for everybody: by it Skynet knows its own words in the microphone."""
+        try:
+            await self.mine.get()
+        except RuntimeError as e:
+            log.warning("voice check: %s", e)
 
     async def _portrait(self) -> Any:
         """The check of the voice, None when the person has not shown their voice or does not want it."""
@@ -348,6 +359,20 @@ class Ears:
 
     # ---- the phrase that wakes ----
 
+    async def take_phrase(self) -> Any:
+        """The person says the phrase once, and it is remembered."""
+        await self.local.get("uk")
+        await self.mine.get()
+        return self._cleaned(Take(self.phrase, self.local, self.mine))
+
+    async def phrase_taken(self) -> None:
+        await self.choose(wake=True)
+
+    def forget_phrase(self) -> None:
+        self.phrase.forget()
+        self.watch_for_phrase()
+        self._tell()
+
     def watch_for_phrase(self) -> None:
         """Starts or stops waiting for the phrase, as it is set."""
         if self._wake_task:
@@ -369,7 +394,7 @@ class Ears:
                 loop.call_soon_threadsafe(broke.set)
 
             wake = Wake(self.local.folder.parent, self.local, self.mine, lambda: self.set["wake_phrase"], self._woke,
-                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over)
+                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over, self.phrase)
             ear, source = self._cleaned(wake), self._source("me")
             jobs = [asyncio.create_task(ear.run(None)), asyncio.create_task(broke.wait())]
             try:

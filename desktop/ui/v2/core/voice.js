@@ -10,6 +10,23 @@ const plain = (t) => String(t).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([
 const bare = (t) => t.toLowerCase().replace(/[’ʼ`]/g, "'").match(/[\p{L}\d']+/gu) || [];
 const HALT = /^(стоп|досить|зачекай|чекай|тихо|помовч)$/;
 
+const COUNT = /^(нул|один|одн|два|дві|три|чотир|п'ят|шіст|шіс|сім|сем|вісім|вісе|восе|дев'ят|десят|сорок|сот|сто$|двіст|тисяч|гривен|гривн|відсот|градус|годин)/;
+/** One word heard badly is still the same word: «Скай», «Скане» for «Скайнет». */
+export function near(a, b) {
+  if (a === b) return true;
+  const n = Math.min(a.length, b.length), m = Math.max(a.length, b.length);
+  if (n < 3) return false;
+  if (b.startsWith(a.slice(0, Math.max(3, a.length - 1))) && a.length <= b.length) return true; // the end is not said yet
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { let old = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const x = row[j]; row[j] = Math.min(x + 1, row[j - 1] + 1, old + (a[i - 1] !== b[j - 1])); old = x; } }
+  return row[b.length] <= m * 0.4;
+}
+/** How much of what was heard is what is being said aloud, 0..1. Numbers are written there in digits, so they do not count. */
+export function echoed(heard, said) {
+  const words = /\d/.test(said.join('')) ? heard.filter((w) => !COUNT.test(w) && !/^\d/.test(w)) : heard;
+  return words.length ? words.filter((w) => said.some((s) => near(w, s))).length / words.length : 1;
+}
+
 /** The voices of the app: our own, made on this computer, and Microsoft's for those who like them more. */
 export const VOICES = [['male', 'Чоловічий 1'], ['male2', 'Чоловічий 2'], ['male3', 'Чоловічий 3'], ['male4', 'Чоловічий 4'], ['male5', 'Чоловічий 5'],
   ['female', 'Жіночий 1'], ['female2', 'Жіночий 2'], ['female3', 'Жіночий 3'], ['female4', 'Жіночий 4'], ['female5', 'Жіночий 5'],
@@ -71,12 +88,12 @@ export function reader(fn = {}) {
     },
     drop() { if (over) return; abort.abort(); finish(); playing?.pause(); wake?.(); },
     /** The microphone heard Skynet itself, not the person. One stray word does not interrupt either, unless it asks to stop. */
-    mine(text) {
+    mine(text, final = true) {
       const words = bare(text);
       if (over && Date.now() - quietAt > 1500) return false;
       if (words.some((w) => HALT.test(w))) return false;
-      const said = new Set(pieces.slice(0, me.n + 1).flatMap((p) => bare(p.text)));
-      return (!over && words.length < 2) || words.filter((w) => said.has(w)).length / words.length >= 0.7;
+      const said = [...new Set(pieces.slice(Math.max(0, me.n - 3), me.n + 1).flatMap((p) => bare(p.text)))];
+      return (!over && words.length < (final ? 2 : 3)) || echoed(words, said) >= 0.5;
     },
   };
   now = me;
@@ -176,7 +193,7 @@ export function listen(fn, o = {}) {
       if (m.type === 'error') return finish(m.message);
       if (m.type === 'end') return finish();
       if (m.type === 'stranger') { if (!odd) toast(m.message); odd = true; return; }
-      if (m.text && !said && !guess && o.with?.mine(m.text)) return;
+      if (m.text && !said && !guess && o.with?.mine(m.text, m.final)) return;
       if (m.final) { said = `${said} ${m.text}`.trim(); guess = ''; } else guess = m.text;
       if (m.text && !seen) { seen = true; if (voiceAt) { delay.first = Date.now() - voiceAt; keepDelay(); } }
       if (m.text) quietAt = Date.now();

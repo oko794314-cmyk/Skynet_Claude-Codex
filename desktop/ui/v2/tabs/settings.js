@@ -191,7 +191,7 @@ const FILL = {
     return row('Чути тільки мене', 'Звук відео, музики та ігор з цього комп’ютера відкидається', sw('only_me'), 'фон чужий голос інші програми колонки')
       + row('Мій голос', ears.me ? 'Знаю. Чужих людей поруч теж не слухаю' : 'Скажи чотири речення, і я впізнаватиму тебе серед інших', `${ears.me ? btn('Забути', 'x', 'data-a="forgetme"') : ''}${btn(ears.me ? 'Ще раз' : 'Познайомитись', 'mic', 'data-a="learnme"')}`, 'впізнати навчити')
       + row('Прокидатись від фрази', w.error || (ears.set.wake ? (w.ready ? 'Чекаю на фразу. Мікрофон увімкнений, звук нікуди не йде і не зберігається' : 'Готуюсь слухати…') : 'Скажеш фразу, і почнеться голосова розмова'), sw('wake'), 'скайнет прокидайся активація голосом')
-      + (ears.set.wake ? row('Фраза', 'Зі словом «Скайнет»', `<input class="field" data-ears="wake_phrase" maxlength="40" value="${esc(ears.set.wake_phrase)}" aria-label="Фраза">`, 'слова') : '')
+      + row('Фраза', `«${esc(w.own || ears.set.wake_phrase)}»${w.own ? '. Записана твоїм голосом' : ''}`, `${w.own ? btn('Забути', 'x', 'data-a="forgetphrase"') : ''}${btn(w.own ? 'Інша' : 'Записати свою', 'mic', 'data-a="takephrase"')}`, 'слова записати голосом своя') 
       + row('Дозволяти голосом', ears.me ? 'Кажеш «дозволяю» замість кнопки. Оплату, надсилання й видалення підтверджуєш рукою' : 'Спершу познайом мене зі своїм голосом', sw('voice_yes', !ears.me), 'усне підтвердження дозвіл');
   },
   ears: () => {
@@ -281,6 +281,22 @@ function meet() {
     const stop = attend('learn', {
       level: (v) => { if (!heard && ears.model.part == null) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
       news: (m) => { step(m.have); if (m.what === 'done') { stop(); toast('Тепер я знаю твій голос'); close(); } else note.textContent = MEET[m.what] || ''; },
+      over: (error) => { if (error) note.textContent = error; },
+    });
+    b.closest('dialog').addEventListener('close', () => stop());
+  });
+}
+
+/** One press, one phrase, and it is remembered. */
+const TAKE = { short: 'Закоротко. Скажи два слова або більше', long: 'Задовго. Досить кількох слів', other: 'Схоже, говорив хтось інший. Скажи ще раз' };
+function takePhrase() {
+  sheet('Твоя фраза', (b, close) => {
+    b.innerHTML = '<div class="meet"><p class="muted">Скажи фразу, від якої я прокидатимусь. Наприклад, «Доброго ранку, друже»</p><b></b><div class="meet-bar"><i class="now"></i></div><small>Готую мікрофон…</small></div>';
+    const line = $('b', b), note = $('small', b);
+    let heard = false;
+    const stop = attend('phrase', {
+      level: (v) => { if (!heard && ears.model.part == null) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
+      news: (m) => { if (m.what !== 'done') { note.textContent = TAKE[m.what] || ''; return; } $('.meet-bar i', b).className = 'done'; line.textContent = `«${m.text}»`; note.textContent = 'Запам’ятав. Закрий і скажи її ще раз'; stop(); },
       over: (error) => { if (error) note.textContent = error; },
     });
     b.closest('dialog').addEventListener('close', () => stop());
@@ -389,6 +405,8 @@ export const settings = { mount(main) {
     },
     records: openRecords,
     learnme: () => meet(),
+    takephrase: () => takePhrase(),
+    forgetphrase: () => api('/ears/phrase', 'DELETE').catch((e) => toast(e.message)),
     forgetme: () => api('/ears/me', 'DELETE').catch((e) => toast(e.message)),
     ownvoice: () => api('/voice/own', 'POST').then(() => setTimeout(() => fill('ownvoice'), 300)).catch((e) => toast(e.message)),
     earsmodel: () => api('/ears/model', 'POST').catch((e) => toast(e.message)),
@@ -494,6 +512,6 @@ export const settings = { mount(main) {
   };
   body();
   sized.observe(view());
-  const offHost = on('host', redraw), offEars = on('ears', () => { if (!document.activeElement?.matches('[data-ears=wake_phrase]')) fill('me'); fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), offPage = on('settings-page', wanted), off = () => { offPage(); offHost(); offEars(); offVoice(); };
+  const offHost = on('host', redraw), offEars = on('ears', () => { fill('me'); fill('stt'); fill('ears'); }), offVoice = on('own-voice', () => fill('ownvoice')), offPage = on('settings-page', wanted), off = () => { offPage(); offHost(); offEars(); offVoice(); };
   return () => { alive = false; sized.disconnect(); off(); main.onpointerover = main.onclick = main.oninput = main.onchange = main.onkeydown = null; };
 } };
