@@ -123,6 +123,7 @@ export const BLOCKS = [
   // mouse and keyboard
   B('keys', 'hands', ['tool:press_keys', 'act:keys'], 'Натиснути клавіші', 'keyboard', 'Наприклад Ctrl+S або Alt+Tab', [text('keys', 'Які клавіші', 'ctrl+s', '', 'keys')], { art: 'keys', alias: { 'act:keys': { keys: 'value' } }, words: 'комбінація хоткей гарячі' }),
   B('type', 'hands', 'tool:type_text', 'Надрукувати текст', 'text', 'Друкує у вікні програми', [area('text', 'Текст', ''), app('window', 'У якій програмі', 'Блокнот'), flag('enter', 'Натиснути Enter у кінці')], { art: 'type', words: 'написати ввести' }),
+  B('typed', 'hands', 'act:type', 'Надрукувати, де курсор', 'text', 'Друкує там, де стоїть курсор', [area('value', 'Текст', ''), text('app', 'У якій програмі', '', 'Порожньо: де я зараз', 'app')], { art: 'type', words: 'написати ввести набрати' }),
   B('press', 'hands', 'tool:click_element', 'Натиснути кнопку', 'mouse-pointer-click', 'Знаходить кнопку на екрані за написом', [text('name', 'Що на ній написано', '', 'Напр. OK')], { art: 'click', words: 'клацнути клік' }),
   B('scroll', 'hands', 'tool:scroll', 'Прокрутити', 'mouse', 'Мінус: униз, плюс: угору', [text('amount', 'На скільки', '-5', '', 'number')], { art: 'click', words: 'скрол' }),
   B('click', 'hands', 'act:click', 'Клацнути мишкою', 'mouse-pointer-click', 'Записано через «Покажи раз»', [], { art: 'click', recorded: true }),

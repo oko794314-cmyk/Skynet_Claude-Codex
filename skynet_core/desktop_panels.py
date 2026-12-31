@@ -32,7 +32,7 @@ MAX_UPLOAD = 50 * 1024 * 1024
 
 
 from .accounts.server import qr_svg
-from .recorder import Recorder, icon_png, press, replay
+from .recorder import Recorder, icon_png, press, replay, write
 from . import tidy, warmth
 from .access import ACCESS
 from .dayplan import DayPlan
@@ -543,6 +543,14 @@ def panels_router(get_agent: Callable[[], Any], save_env: Callable[[str, str | N
     def press_keys(body: dict[str, str]) -> Response:
         try:
             press(body.get("keys", ""))
+        except (ValueError, RuntimeError) as e:
+            raise HTTPException(400, {"message": str(e)}) from None
+        return Response(status_code=204)
+
+    @router.post("/system/type", status_code=204)
+    def type_text(body: dict[str, str]) -> Response:
+        try:
+            write(body.get("text", ""), body.get("app", ""))
         except (ValueError, RuntimeError) as e:
             raise HTTPException(400, {"message": str(e)}) from None
         return Response(status_code=204)

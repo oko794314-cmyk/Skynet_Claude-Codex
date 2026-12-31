@@ -451,15 +451,17 @@ class ScenarioEngine:
     async def _act(self, kind: str, p: dict[str, Any], ctx: Ctx) -> NodeResult:
         """What the window does (volume, a program from «Головна») is sent to it; the mouse and keys are pressed here."""
         value = p.get("value")
-        if kind in ("click", "drag", "keys", "ask") and ctx.scenario.get("author") != "user":
+        if kind in ("click", "drag", "keys", "type", "ask") and ctx.scenario.get("author") != "user":
             # the agent must not write itself clicks that skip its questions, nor tasks in the person's name
             raise NodeError("Мишку, клавіші й завдання агенту виконує лише сценарій, який записав або зберіг ти сам")
-        if kind in ("click", "drag", "keys"):
+        if kind in ("click", "drag", "keys", "type"):
             from .. import recorder
 
             try:
                 if kind == "keys":
-                    await asyncio.to_thread(recorder.press, to_text(value))
+                    await asyncio.to_thread(recorder.press, to_text(value), to_text(p.get("app")), float(p.get("hold") or 0), int(p.get("times") or 1))
+                elif kind == "type":
+                    await asyncio.to_thread(recorder.write, to_text(value), to_text(p.get("app")))
                 else:
                     await asyncio.to_thread(recorder.replay, json.loads(to_text(value)))
             except (ValueError, KeyError, TypeError, RuntimeError) as e:
