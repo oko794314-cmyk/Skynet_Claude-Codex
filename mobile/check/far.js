@@ -101,7 +101,7 @@ await tab('settings');await page.click('.stile[data-page=data]');await wait(1200
 { // while an update downloads only the number changes
   let next, go; phone.slow = async (part) => { next = part; await new Promise((y) => { go = y; }); };
   const was = phone.release;
-  phone.release = JSON.stringify({ version: '1.0.10', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
+  phone.release = JSON.stringify({ version: '1.0.11', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
   await tab('home'); await look();
   const up = () => text('header .up');
   ok('the circle shows how much is here', await until(() => up().then((t) => /50%/.test(t))));

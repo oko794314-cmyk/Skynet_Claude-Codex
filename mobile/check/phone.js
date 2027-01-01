@@ -28,6 +28,7 @@ async function openPhone(browser, address, phone = {}) {
   page.on('pageerror', (e) => phone.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/open-meteo|ERR_TUNNEL|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()); });
   const chip = generateKeyPairSync('ec', { namedCurve: 'P-256' }), pub = chip.publicKey.export({ type: 'spki', format: 'der' });
+  const wakes = () => (phone.wake ||= { able: true, on: false, plug: false, phrase: 'Скайнет, прокидайся', own: false, recorded: false, here: false, state: '', over: false, size: 102261698 });
   const ops = {
     hardware: ({ text, at }) => ({ id: createHash('sha256').update(pub).digest('hex').slice(0, 32), kind: 'phone', at, pub: pub.toString('base64'), sig: createSign('SHA256').update(text + at).sign(chip.privateKey, 'base64') }),
     device: () => ({ name: phone.name || 'Pixel 7', version: phone.version || '1.0' }),
@@ -52,7 +53,8 @@ async function openPhone(browser, address, phone = {}) {
     volume: ({ level }) => { if (level !== undefined) phone.volume = level; return phone.volume ?? .5; },
     speak: ({ text }) => { phone.said.push(text); }, hush() {}, listen: () => phone.words || '', 'listen.stop'() {}, 'listen.cancel'() {},
     // what WakeEar.kt answers
-    async wake(m, part) { const w = phone.wake ||= { able: true, on: false, plug: false, phrase: 'Скайнет, прокидайся', here: false, state: '', over: false, size: 102261698 }; if (m.on && !w.here) { await part(.3); await new Promise((r) => setTimeout(r, phone.slow || 0)); await part(1); w.here = true; } for (const k of ['on', 'plug', 'phrase']) if (k in m) w[k] = m[k]; w.state = w.on ? 'waits' : ''; return { ...w }; },
+    async wake(m, part) { const w = wakes(); if (m.own) w.own = true; if (m.phrase) w.own = false; if ((m.on || (w.on && m.phrase)) && !w.own && !w.here) { await part(.3); await new Promise((r) => setTimeout(r, phone.slow || 0)); await part(1); w.here = true; } for (const k of ['on', 'plug', 'phrase']) if (k in m) w[k] = m[k]; w.state = w.on ? 'waits' : ''; return { ...w }; },
+    async 'wake.take'(m, part) { await part(.05); const what = await phone.take(); if (what === 'got' || what === 'done') { const w = wakes(); w.own = w.recorded = true; } return what; }, 'wake.enough'() { phone.enough = true; },
     'wake.over'() { phone.wake.over = true; },
     'update.look': () => (phone.early && phone.beta) || (phone.release ?? null), 'notify.allow': ({ ask }) => { if (ask) phone.may = true; return phone.may ?? true; }, 'update.early': ({ on }) => (phone.early = on ?? !!phone.early), 'update.get': async (m, part) => { phone.got = m; await part(.5); await phone.slow?.(part); return phone.allowed !== false; }, 'update.install': (m) => { phone.updated = m; }, copy: ({ text }) => { phone.copied = text; }, save: ({ name }) => { phone.saved = name; }, buzz() {},
     // the agent's browser: a page apart, as Walker.kt keeps it

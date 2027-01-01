@@ -196,3 +196,4 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .pc-big.side .lens{width:auto;height:auto;max-height:100%}.pc-big.side.railed img{max-width:calc(100dvh - 150px - var(--safe-low) - var(--safe-top));max-height:100vw}.pc-big.side:not(.railed) .lens img{max-width:100dvh;max-height:100vw}
 
 .ph-home .wx.al-sign+.wx{margin-left:6px}
+.meet-bar .now{display:block;padding:0;animation:none}

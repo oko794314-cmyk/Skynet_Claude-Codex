@@ -23,6 +23,33 @@ class WakeTest {
         assertTrue(other.take(8).joinToString("\n"), other.isEmpty())
     }
 
+    private fun raw(name: String) = javaClass.getResourceAsStream("/$name")!!.readBytes().let { b -> FloatArray(b.size / 2) { ((b[it * 2].toInt() and 255) or (b[it * 2 + 1].toInt() shl 8)) / 32768f } }
+    private fun hits(m: Sounds.Matcher, x: FloatArray) = (0..x.size - 1600 step 1600).count { m.heard(x.copyOfRange(it, it + 1600)) }
+
+    /** The numbers are what skynet_core/ears/sounds.py says about the same three recordings of a synthetic voice. */
+    @Test fun theSoundOfAPhraseAsOnTheComputer() {
+        val want = javaClass.getResource("/sounds.txt")!!.readText().trim().split(' ').map(String::toDouble)
+        val (a, b, c) = listOf("say1.raw", "say2.raw", "other.raw").map(::raw)
+        val take = Sounds.outline(Sounds.voiced(a)); val even = Sounds.even(take.asList())
+        assertEquals(want[5].toInt(), take.size)
+        assertEquals(want[0], Sounds.apart(even, Sounds.even(Sounds.outline(Sounds.voiced(b)).take(44))), .003)
+        assertEquals(want[1], Sounds.apart(even, Sounds.even(Sounds.outline(Sounds.voiced(c)).take(44))), .003)
+        assertEquals(want[4], Sounds.Matcher(listOf(take)).near, .001)
+        val kept = Sounds.unpack(Sounds.pack(listOf(take, Sounds.outline(Sounds.echo(Sounds.voiced(a))))))
+        assertEquals(2, kept.size)
+        assertEquals(1, hits(Sounds.Matcher(kept), b))
+        assertEquals(0, hits(Sounds.Matcher(kept), c))
+    }
+
+    @Test fun oneSayingOutOfTheMicrophone() {
+        val room = { n: Int -> FloatArray(n) { .0004f * (it % 3 - 1) } }
+        val x = raw("say1.raw") + room(16_000); val t = Sounds.Taker()
+        val got = (0..x.size - 1600 step 1600).mapNotNull { t.add(x.copyOfRange(it, it + 1600)) }
+        assertEquals(1, got.size)
+        assertTrue("${got[0].size}", got[0].size in 4800..20_000)
+        val quiet = Sounds.Taker(); assertTrue((0 until 50).all { quiet.add(room(1600)) == null })
+    }
+
     @Test fun twoFilesOutOfTheArchive() {
         val to = java.nio.file.Files.createTempDirectory("wake").toFile()
         val out = java.io.ByteArrayOutputStream()
