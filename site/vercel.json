@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "bash cf.sh",
+  "outputDirectory": "out"
+}
