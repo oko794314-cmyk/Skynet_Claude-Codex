@@ -170,6 +170,8 @@ async def test_the_lesson_takes_whole_phrases_of_one_voice(tmp_path, monkeypatch
 
 
 class Model:
+    loaded = True
+
     async def get(self, language=""):
         return self
 
@@ -322,15 +324,17 @@ async def test_a_phrase_is_said_once_and_remembered(tmp_path, monkeypatch):
     m._net, model = Net(), Model()
     model.text = lambda audio, language="": "Доброго ранку, друже."
     take = wake.Take(phrase, model, m)
-    for p in piece(ME, 0.3) + piece(0, 1) + piece(ME, 8) + piece(0, 1) + piece(ME, 1.5) + piece(0, 1):
+    for p in piece(ME, 0.1) + piece(0, 1) + piece(ME, 8) + piece(0, 1) + piece(ME, 1.5) + piece(0, 1):
         take.feed(p)
+    take.finish()
     await asyncio.wait_for(take.run(lambda *x: said.append(x)), 5)
-    assert [k for k, _ in said] == ["short", "long", "done"] and said[-1][1] == "Доброго ранку, друже"
+    assert [k for k, _ in said] == ["short", "long", "got"] and said[-1][1] == "Доброго ранку, друже"
     kept = json.loads((tmp_path / "my-phrase.json").read_text(encoding="utf-8"))
-    assert sorted(kept) == ["seconds", "text", "voice"]
+    assert sorted(kept) == ["seconds", "takes", "text", "voice"]
 
+    (tmp_path / "my-phrase.json").write_text(json.dumps({k: v for k, v in kept.items() if k != "takes"}), encoding="utf-8")  # an old one
     again = wake.Phrase(tmp_path)
-    assert again.text == phrase.text
+    assert again.text == phrase.text and again.recorded and not again.takes
     w = wake.Wake(tmp_path, model, m, lambda: "", woke.append, own=again)
     for text, level in (("Доброго ранку, друже, відкрий пошту", ME), ("Доброго ранку, друже", OTHER), ("Котра зараз година", ME)):
         model.text = lambda audio, language="", text=text: text
@@ -344,6 +348,72 @@ async def test_a_phrase_is_said_once_and_remembered(tmp_path, monkeypatch):
     assert woke == ["відкрий пошту"]
     again.forget()
     assert not wake.Phrase(tmp_path).text
+
+
+def word(*tones, n=0.16, level=0.1):
+    """Something like a word: a few sounds one after another, each with its own tones."""
+    t = np.arange(int(n * RATE)) / RATE
+    return level * np.concatenate([sum(np.sin(2 * np.pi * f * t) for f in (a, a * 2.3, b)) for a, b in tones]).astype(np.float32)
+
+
+ONE = ((300, 2600), (700, 1200), (250, 3000))
+TWO = ((900, 5200), (200, 800), (1500, 1900))
+
+
+def said_aloud(*parts):
+    rng = np.random.default_rng(3)
+    x = np.concatenate([np.zeros(RATE, np.float32), *parts, np.zeros(RATE, np.float32)])
+    x = x + rng.normal(0, 0.0008, len(x)).astype(np.float32)
+    return [pcm(x[i:i + 1600]) for i in range(0, len(x), 1600)]
+
+
+class Absent:
+    """Models that are not on the disk. Whoever asks for them fails."""
+    loaded = ready = known = False
+    portrait = None
+
+    async def get(self, *a):
+        raise AssertionError("no model may be needed")
+
+
+async def test_one_word_is_recorded_and_wakes_without_any_model(tmp_path):
+    phrase, said, woke = wake.Phrase(tmp_path), [], []
+    take = wake.Take(phrase, Absent(), Absent())
+    for p in said_aloud(np.zeros(6 * RATE), word(*ONE), np.zeros(RATE), word(*TWO), np.zeros(RATE), word(*ONE, level=0.05), np.zeros(RATE), word(*ONE, n=0.18)):
+        take.feed(p)
+    await asyncio.wait_for(take.run(lambda *x: said.append(x)), 10)
+    assert [k for k, _ in said] == ["got", "unlike", "got", "done"]
+
+    again = wake.Phrase(tmp_path)
+    assert again.recorded and not again.text and len(again.takes) == 3
+    w = wake.Wake(tmp_path, Absent(), Absent(), lambda: "", lambda *x: woke.append(x), own=again, strong=False)
+    for sounds, times in (((word(*TWO),), 0), ((word(*ONE, n=0.15, level=0.03),), 1), ((word(*TWO), np.zeros(4000), word(*ONE)), 2)):
+        job = asyncio.create_task(w.run())
+        await asyncio.sleep(0.05)
+        for p in said_aloud(*sounds):
+            w.feed(p)
+        w.finish()
+        await asyncio.wait_for(job, 10)
+        w._at = 0.0
+        assert len(woke) == times
+
+
+async def test_what_is_said_right_after_the_phrase_is_not_lost(tmp_path):
+    phrase, woke = wake.Phrase(tmp_path), []
+    phrase.keep("", 0.48, np.zeros(0, np.float32), [wake.sounds.outline(word(*ONE))])
+    w = wake.Wake(tmp_path, Absent(), Absent(), lambda: "", lambda *x: woke.append(x), own=phrase, strong=False)
+    job = asyncio.create_task(w.run())
+    await asyncio.sleep(0.05)
+    for p in said_aloud(word(*ONE)):
+        w.feed(p)
+    while not woke:
+        await asyncio.sleep(0.01)
+    for p in piece(0, 0.2) + piece(ME, 1):
+        w.feed(p)
+    heard = np.frombuffer(w.after(), "<i2")
+    assert len(heard) >= RATE and np.abs(heard).max() > 0.05 * 32767 and not w.after()
+    w.finish()
+    await asyncio.wait_for(job, 5)
 
 
 # ---- plain commands ----

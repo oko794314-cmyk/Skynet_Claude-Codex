@@ -196,7 +196,7 @@ const FILL = {
     return row('Чути тільки мене', 'Звук відео, музики та ігор з цього комп’ютера відкидається', sw('only_me'), 'фон чужий голос інші програми колонки')
       + row('Мій голос', ears.me ? 'Знаю. Чужих людей поруч теж не слухаю' : 'Скажи чотири речення, і я впізнаватиму тебе серед інших', `${ears.me ? btn('Забути', 'x', 'data-a="forgetme"') : ''}${btn(ears.me ? 'Ще раз' : 'Познайомитись', 'mic', 'data-a="learnme"')}`, 'впізнати навчити')
       + row('Прокидатись від фрази', w.error || (ears.set.wake ? (w.ready ? 'Чекаю на фразу. Мікрофон увімкнений, звук нікуди не йде і не зберігається' : 'Готуюсь слухати…') : 'Скажеш фразу, і почнеться голосова розмова'), sw('wake'), 'скайнет прокидайся активація голосом')
-      + row('Фраза', `«${esc(w.own || ears.set.wake_phrase)}»${w.own ? '. Записана твоїм голосом' : ''}`, `${w.own ? btn('Забути', 'x', 'data-a="forgetphrase"') : ''}${btn(w.own ? 'Інша' : 'Записати свою', 'mic', 'data-a="takephrase"')}`, 'слова записати голосом своя') 
+      + row('Фраза', w.recorded && !w.own ? 'Записана твоїм голосом' : `«${esc(w.own || ears.set.wake_phrase)}»${w.own ? '. Записана твоїм голосом' : ''}`, `${w.recorded ? btn('Забути', 'x', 'data-a="forgetphrase"') : ''}${btn(w.recorded ? 'Інша' : 'Записати свою', 'mic', 'data-a="takephrase"')}`, 'слова записати голосом своя') 
       + row('Дозволяти голосом', ears.me ? 'Кажеш «дозволяю» замість кнопки. Оплату, надсилання й видалення підтверджуєш рукою' : 'Спершу познайом мене зі своїм голосом', sw('voice_yes', !ears.me), 'усне підтвердження дозвіл');
   },
   ears: () => {
@@ -284,7 +284,7 @@ function meet() {
     let heard = false;
     step(0);
     const stop = attend('learn', {
-      level: (v) => { if (!heard && ears.model.part == null) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
+      level: (v) => { if (!heard) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
       news: (m) => { step(m.have); if (m.what === 'done') { stop(); toast('Тепер я знаю твій голос'); close(); } else note.textContent = MEET[m.what] || ''; },
       over: (error) => { if (error) note.textContent = error; },
     });
@@ -293,15 +293,23 @@ function meet() {
 }
 
 /** One press, one phrase, and it is remembered. */
-const TAKE = { short: 'Закоротко. Скажи два слова або більше', long: 'Задовго. Досить кількох слів', other: 'Схоже, говорив хтось інший. Скажи ще раз' };
+const TAKE = { short: 'Не розчув. Скажи ще раз', long: 'Задовго. Досить одного слова або кількох', unlike: 'Це не схоже на першу. Скажи ту саму фразу', other: 'Схоже, говорив хтось інший. Скажи ще раз' };
 function takePhrase() {
   sheet('Твоя фраза', (b, close) => {
-    b.innerHTML = '<div class="meet"><p class="muted">Скажи фразу, від якої я прокидатимусь. Наприклад, «Доброго ранку, друже»</p><b></b><div class="meet-bar"><i class="now"></i></div><small>Готую мікрофон…</small></div>';
+    b.innerHTML = '<div class="meet"><p class="muted">Скажи фразу, від якої я прокидатимусь. Можна й одне слово</p><b></b><div class="meet-bar"><i></i><i></i><i></i></div><small>Готую мікрофон…</small></div>';
     const line = $('b', b), note = $('small', b);
-    let heard = false;
+    let heard = false, n = 0;
+    const bars = $$('.meet-bar i', b), mark = () => bars.forEach((x, i) => { x.className = i < n ? 'done' : i === n ? 'now' : ''; });
+    mark();
     const stop = attend('phrase', {
-      level: (v) => { if (!heard && ears.model.part == null) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
-      news: (m) => { if (m.what !== 'done') { note.textContent = TAKE[m.what] || ''; return; } $('.meet-bar i', b).className = 'done'; line.textContent = `«${m.text}»`; note.textContent = 'Запам’ятав. Закрий і скажи її ще раз'; stop(); },
+      level: (v) => { if (!heard) { heard = true; note.textContent = 'Слухаю'; } $('.now', b)?.style.setProperty('--v', Math.min(1, v * 12)); },
+      news: (m) => {
+        if (TAKE[m.what]) { note.textContent = TAKE[m.what]; return; }
+        n += 1; mark();
+        if (m.text) line.textContent = `«${m.text}»`;
+        note.textContent = m.what === 'done' ? 'Готово. Закрий і скажи її' : 'Запам’ятав. Скажи ще раз, і впізнаватиму краще';
+        if (m.what === 'done') stop();
+      },
       over: (error) => { if (error) note.textContent = error; },
     });
     b.closest('dialog').addEventListener('close', () => stop());

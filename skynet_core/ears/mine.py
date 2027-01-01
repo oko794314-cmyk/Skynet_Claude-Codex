@@ -75,6 +75,11 @@ class Mine:
     def known(self) -> bool:
         return self.portrait is not None
 
+    @property
+    def ready(self) -> bool:
+        """The model is loaded."""
+        return self._net is not None
+
     def close(self) -> None:
         self._over.set()
 
@@ -82,6 +87,13 @@ class Mine:
         """RuntimeError has a text for the person."""
         if self._net is None:
             await asyncio.to_thread(self._load)
+
+    async def soon(self) -> None:
+        """The same for those who can do without: no internet is not their trouble."""
+        try:
+            await self.get()
+        except Exception as e:  # noqa: BLE001
+            log.info("no model of voices yet: %s", e)
 
     def _load(self) -> None:
         with self._lock:

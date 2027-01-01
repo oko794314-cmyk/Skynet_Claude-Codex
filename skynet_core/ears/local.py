@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable, Iterator
 
 import numpy as np
 
-from .fetch import download
+from .fetch import download, small
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +106,10 @@ class LocalModel:
                 self.load_s = time.monotonic() - t
             if self._rest is None or self._rest.done():
                 self._rest = asyncio.create_task(self._let_go())
+
+    async def detector(self) -> None:
+        """Only the detector of voice, half a megabyte, for those who do not need the words."""
+        await asyncio.to_thread(small, self.folder, BASE + VAD[0], *VAD, self._over)
 
     async def close(self) -> None:
         self._over.set()

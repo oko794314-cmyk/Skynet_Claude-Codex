@@ -136,9 +136,9 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
 
     @r.websocket("/phrase")
     async def phrase(ws: WebSocket) -> None:
-        """Out: {"type": "phrase", "what": "short" | "long" | "other" | "done", "text"}."""
+        """Out: {"type": "phrase", "what": "short" | "long" | "other" | "unlike" | "got" | "done", "text"}."""
         def news(what: str, text: str) -> dict[str, Any]:
-            if what == "done":
+            if what in ("got", "done"):
                 ears._go(ears.phrase_taken())
             return {"type": "phrase", "what": what, "text": text}
 
@@ -156,17 +156,21 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
             if token and not secrets.compare_digest(str(first.get("token", "")), token):
                 await ws.close(code=1008)
                 return
-            ear = await open_ear(words.put_nowait)
-        except RuntimeError as e:
-            await ws.send_json({"type": "error", "message": str(e)[:1].upper() + str(e)[1:]})
-            await ws.close()
-            return
         except Exception:  # noqa: BLE001 - not our window
             await ws.close(code=1008)
             return
 
+        ear: Any = None
+        early: list[bytes | None] = []  # said while the models were getting ready; None is the end
+
         async def listen() -> None:
+            nonlocal ear
             try:
+                got = await open_ear(words.put_nowait)
+                for pcm in early:
+                    got.feed(pcm) if pcm is not None else got.finish()
+                early.clear()
+                ear = got
                 await ear.run(lambda *x: words.put_nowait(ev) if (ev := news(*x)) else None)
                 words.put_nowait({"type": "end"})
             except RuntimeError as e:
@@ -184,7 +188,12 @@ def ears_router(ears: Ears, token: str = "") -> APIRouter:
 
         async def take() -> None:
             while (m := await ws.receive())["type"] != "websocket.disconnect":
-                if m.get("bytes"):
+                # read all the time: a line nobody reads is taken for a dead one and cut in 40 s
+                if ear is None:
+                    early.append(m.get("bytes") or None)
+                    if len(early) > 2000:  # two minutes: what was said first is of no use any more
+                        del early[:500]
+                elif m.get("bytes"):
                     ear.feed(m["bytes"])
                 else:
                     ear.finish()

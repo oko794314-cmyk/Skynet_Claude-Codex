@@ -87,6 +87,16 @@ class Pipe:
         self.began = 0.0
 
 
+def _strong() -> bool:
+    """Whether the big model of speech may stay in memory while Skynet only waits for its phrase."""
+    try:
+        import psutil
+
+        return psutil.virtual_memory().available > 5 * 2**30 and (os.cpu_count() or 1) >= 6
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class Ears:
     def __init__(self, data_dir: Path | None = None, local: Any = None, sources: Callable[[str], Source] | None = None,
                  make: Callable[..., recognizers.Recognizer] = recognizers.make, typer: Callable[[str], str] = type_text,
@@ -101,6 +111,7 @@ class Ears:
         self.phrase = Phrase(folder)     # recorded by the person; without it the written one counts
         self.waking: Wake | None = None
         self.wake_error = ""
+        self.strong = _strong()
         self.window = 0  # how many times the window listens now
         self._wake_task: asyncio.Task[None] | None = None
         self._make, self._type, self.clock = make, typer, clock
@@ -163,7 +174,8 @@ class Ears:
         return {"on": sorted(self.on), "record": rec, "error": self.error, "set": dict(self.set), "job": self.job,
                 "model": {"here": self.local.here(), "part": self.local.part},
                 "me": self.mine.known, "clean": self._cleans(),
-                "wake": {"ready": bool(self.waking and self.waking.ready), "error": self.wake_error, "own": self.phrase.text},
+                "wake": {"ready": bool(self.waking and self.waking.ready), "error": self.wake_error, "own": self.phrase.text,
+                         "recorded": self.phrase.recorded},
                 "engines": [{"id": k, "name": v, "missing": recognizers.missing(k)} for k, v in recognizers.ENGINES.items()]}
 
     # ---- news ----
@@ -337,7 +349,23 @@ class Ears:
         ear = self._make(self.set["engine"], self.local, "uk", True, **({"mine": mine} if mine else {}))
         ear.strange = strange  # type: ignore[attr-defined]
         ear.plain = plain  # type: ignore[attr-defined]
+        if self.waking:
+            self._go_on(ear, self.waking)
         return self._cleaned(ear)
+
+    def _go_on(self, ear: Any, wake: Wake) -> None:
+        """What was said right after the phrase, while the window was opening its microphone, comes first."""
+        feed, begun = ear.feed, False
+
+        def whole(pcm: bytes) -> None:
+            nonlocal begun
+            if not begun:
+                begun = True
+                if before := wake.after():
+                    feed(before)
+            feed(pcm)
+
+        ear.feed = whole
 
     async def yes(self) -> recognizers.Recognizer:
         """Listens for a spoken permission. Only with a known voice: otherwise any video could give it."""
@@ -350,7 +378,7 @@ class Ears:
 
     async def lesson(self) -> Any:
         """Learns the person's voice."""
-        await self.local.get()  # the detector of voice comes with this model
+        await self.local.detector()
         await self.mine.get()
         return self._cleaned(Lesson(self.mine, self.local.voices))
 
@@ -362,9 +390,8 @@ class Ears:
     # ---- the phrase that wakes ----
 
     async def take_phrase(self) -> Any:
-        """The person says the phrase once, and it is remembered."""
-        await self.local.get("uk")
-        await self.mine.get()
+        """The person says the phrase, and it is remembered. At once, on any computer: no model is waited for."""
+        self._go(self.mine.soon())  # if it comes in time, the phrase will wake only this voice
         return self._cleaned(Take(self.phrase, self.local, self.mine))
 
     async def phrase_taken(self) -> None:
@@ -381,7 +408,7 @@ class Ears:
             self._wake_task.cancel()
             self._wake_task = None
         self.waking, self.wake_error = None, ""
-        self.local.held = bool(self.set["wake"])
+        self.local.held = bool(self.set["wake"]) and (self.strong or not self.phrase.takes)
         if self.set["wake"]:
             self._wake_task = asyncio.create_task(self._wait_for_phrase())
 
@@ -397,10 +424,11 @@ class Ears:
                 loop.call_soon_threadsafe(broke.set)
 
             own = self.phrase
-            if not own.text and self.mine.portrait is not None:
+            if not own.recorded and self.mine.portrait is not None:
                 own = Phrase.written(self.set["wake_phrase"], self.mine.portrait)
             wake = Wake(self.local.folder.parent, self.local, self.mine, lambda: self.set["wake_phrase"], self._woke,
-                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over, own)
+                        lambda: self.window > 0 or "dictate" in self.on, self.mine._over, own, self.strong)
+            self._go(self.mine.soon())
             ear, source = self._cleaned(wake), self._source("me")
             jobs = [asyncio.create_task(ear.run(None)), asyncio.create_task(broke.wait())]
             try:
