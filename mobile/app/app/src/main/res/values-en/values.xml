@@ -24,10 +24,12 @@
     <string name="channel_wake">Waiting for the phrase</string>
     <string name="channel_woke">Skynet heard the phrase</string>
     <string name="waits">Waiting for “%1$s”</string>
+    <string name="waits_own">Waiting for your phrase</string>
     <string name="waits_text">The sound is not saved and goes nowhere</string>
     <string name="waits_off">Stop listening</string>
     <string name="woke">Listening</string>
     <string name="woke_text">Tap to speak</string>
     <string name="asleep">I cannot hear “%1$s” yet</string>
+    <string name="asleep_own">I cannot hear your phrase yet</string>
     <string name="asleep_text">Tap, and I will listen again</string>
 </resources>

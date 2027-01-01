@@ -115,6 +115,8 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
             "buzz" -> { home.getSystemService(Vibrator::class.java).vibrate(if (m.optBoolean("short")) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createWaveform(longArrayOf(0, 90, 80, 90), -1)); call.ok() }
             "notify.allow" -> if (Notice.allowed(home) || !m.optBoolean("ask") || Build.VERSION.SDK_INT < 33) call.ok(Notice.allowed(home)) else home.allow(Manifest.permission.POST_NOTIFICATIONS) { call.ok(it) }
             "wake" -> wake(m, call)
+            "wake.take" -> microphone(call) { call.later { WakeEar.take(home, m.optBoolean("first"), call::part) } }
+            "wake.enough" -> { WakeEar.enoughTaking(); call.ok() }
             "wake.over" -> { home.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${home.packageName}"))); call.ok() }
             "update.look" -> call.later { Updates.watch(home); Updates.newest(home, net) }
             "update.early" -> { if (m.has("on")) Updates.early(home, m.getBoolean("on")); call.ok(Updates.early(home)) }
@@ -165,21 +167,25 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
 
     /** «Прокидатись від фрази»: looks, changes, and fetches the recognizer the first time. */
     private fun wake(m: JSONObject, call: Call) {
-        if (m.has("phrase")) { val p = m.getString("phrase").trim(); if (!WakePhrase.fits(p)) throw Refused("Фраза має бути з двох до п’яти слів і не коротша за десять літер"); WakeEar.set(home, phrase = p) }
+        val phrase = m.optString("phrase").trim().ifEmpty { null }
+        if (phrase != null && !WakePhrase.fits(phrase)) throw Refused("Таку фразу краще запиши голосом: словами чую лише від двох до п’яти слів")
         if (m.has("plug")) WakeEar.set(home, plug = m.getBoolean("plug"))
-        if (!m.has("on")) { if (m.has("phrase") && WakeEar.on(home)) WakeEar.start(home); return call.ok(WakeEar.view(home)) }
-        if (!m.getBoolean("on")) { WakeEar.set(home, on = false); WakeEar.stop(home); return call.ok(WakeEar.view(home)) }
-        if (!WakeEar.able) throw Refused("Цей телефон застарий для такого розпізнавання")
-        home.allow(Manifest.permission.RECORD_AUDIO) { yes ->
-            if (!yes) call.no(Refused("Дозволь мікрофон: Налаштування телефона, Програми, Skynet, Дозволи"))
-            else call.later {
-                WakeEar.fetch(home, net, call::part)
-                WakeEar.set(home, on = true)
-                home.runOnUiThread { if (Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS) { WakeEar.start(home) } else WakeEar.start(home) }
+        if (m.optBoolean("own") && WakeEar.recorded(home)) WakeEar.choose(home, true)
+        if (m.has("on") && !m.getBoolean("on")) { WakeEar.set(home, on = false); WakeEar.stop(home); return call.ok(WakeEar.view(home)) }
+        if (!m.has("on") && (phrase == null || !WakeEar.on(home))) { phrase?.let { WakeEar.set(home, phrase = it) }; return call.ok(WakeEar.view(home)) }
+        val written = phrase != null || !WakeEar.own(home)
+        if (written && !WakeEar.able) throw Refused("Цей телефон чує лише фразу, записану голосом")
+        microphone(call) {
+            call.later {
+                if (written) WakeEar.fetch(home, net, call::part)
+                WakeEar.set(home, on = true, phrase = phrase)
+                listening()
                 WakeEar.view(home)
             }
         }
     }
+    private fun listening() = home.runOnUiThread { if (Build.VERSION.SDK_INT >= 33) home.allow(Manifest.permission.POST_NOTIFICATIONS) { WakeEar.start(home) } else WakeEar.start(home) }
+    private fun microphone(call: Call, then: () -> Unit) = home.allow(Manifest.permission.RECORD_AUDIO) { yes -> if (yes) then() else call.no(Refused("Дозволь мікрофон: Налаштування телефона, Програми, Skynet, Дозволи")) }
 
     /** An alarm is answered from its notification: without them it would ring with nothing to press. */
     private fun alarms(list: JSONArray, call: Call) {

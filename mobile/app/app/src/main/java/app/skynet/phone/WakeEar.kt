@@ -46,7 +46,8 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * «Скайнет, прокидайся»: the phone waits for one phrase, also while the app is closed. Silence costs almost nothing; when somebody speaks,
+ * «Скайнет, прокидайся»: the phone waits for one phrase, also while the app is closed. A phrase recorded by the person is known by its sound
+ * ([Sounds]). A written one is read: silence costs almost nothing, and when somebody speaks,
  * NVIDIA's FastConformer (CC BY 4.0, run by sherpa-onnx) reads it on the phone and [WakePhrase] looks for the phrase. The sound stays in memory for
  * some seconds, it is not saved and goes nowhere.
  *
@@ -69,23 +70,56 @@ class WakeEar : Service() {
 
     override fun onDestroy() { over = true; work?.interrupt(); if (state == WAITS || state == READIES) state = ""; super.onDestroy() }
 
-    @SuppressLint("MissingPermission") // checked in start()
+    /** What can tell that the phrase was said: null for no, otherwise what was said after it. */
+    private interface Judge { fun hear(x: FloatArray): String?; fun clear(); fun close() }
+
+    /** The phrase in the person's own voice, by its sound. */
+    private class BySound(context: Context) : Judge {
+        private val takes = takes(context)
+        private var matcher = Sounds.Matcher(takes)
+        override fun hear(x: FloatArray) = if (matcher.heard(x)) "" else null
+        override fun clear() { matcher = Sounds.Matcher(takes) }
+        override fun close() { }
+    }
+
+    /** The phrase in letters: the recognizer reads what was said. */
+    private inner class ByWords : Judge {
+        private val vad = Vad(assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(model = "silero_vad.onnx", threshold = .35f, minSilenceDuration = .1f, minSpeechDuration = .1f, windowSize = 512, maxSpeechDuration = 20f), sampleRate = RATE, numThreads = 1))
+        private val model = folder(this@WakeEar).let { OfflineRecognizer(null, OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80), modelConfig = OfflineModelConfig(
+            nemo = OfflineNemoEncDecCtcModelConfig(File(it, "model.int8.onnx").path), tokens = File(it, "tokens.txt").path, numThreads = 2))) }
+        private val pieces = Pieces(vad)
+        private var hit: String? = null
+        override fun hear(x: FloatArray): String? {
+            val (sound, whole) = pieces.add(x) ?: return null
+            // heard at the short pause, and only silence since then: nothing new to read, answer at once
+            val rest = (if (whole && hit != null && !pieces.spoke) hit else WakePhrase.after(read(model, sound), phrase(this@WakeEar)) ?: hit) ?: return null
+            if (!whole) { hit = rest; pieces.goOn(); return null } // perhaps the person still speaks: «…, відкрий ютуб»
+            hit = null
+            return rest
+        }
+        override fun clear() { pieces.clear(); hit = null }
+        override fun close() { model.release(); vad.release() }
+    }
+
     private fun listen() {
-        state = READIES
-        val vad = Vad(assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(model = "silero_vad.onnx", threshold = .35f, minSilenceDuration = .1f, minSpeechDuration = .1f, windowSize = 512, maxSpeechDuration = 20f), sampleRate = RATE, numThreads = 1))
-        val folder = folder(this)
-        val model = OfflineRecognizer(null, OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80), modelConfig = OfflineModelConfig(
-            nemo = OfflineNemoEncDecCtcModelConfig(File(folder, "model.int8.onnx").path), tokens = File(folder, "tokens.txt").path, numThreads = 2)))
+        while (!over) {
+            val mine = changed
+            state = READIES
+            val judge = if (own(this)) BySound(this) else ByWords()
+            try { wait(judge) { over || changed != mine } } finally { judge.close() }
+        }
+    }
+
+    @SuppressLint("MissingPermission") // checked in start()
+    private fun wait(judge: Judge, enough: () -> Boolean) {
         val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "skynet:wake")
         var mic: AudioRecord? = null
         try {
-            val pieces = Pieces(vad)
             val raw = ShortArray(STEP)
-            var hit: String? = null
             state = WAITS
-            while (!over) {
+            while (!enough()) {
                 if (busy()) {
-                    mic?.run { stop(); release() }; mic = null; pieces.clear(); hit = null
+                    mic?.run { stop(); release() }; mic = null; judge.clear()
                     if (awake.isHeld) awake.release()
                     Thread.sleep(250); continue
                 }
@@ -94,30 +128,14 @@ class WakeEar : Service() {
                 if (!awake.isHeld) awake.acquire(12 * 3600_000L)
                 val n = m.read(raw, 0, STEP)
                 if (n <= 0) { m.release(); mic = null; Thread.sleep(500); continue }
-                val (sound, whole) = pieces.add(FloatArray(n) { raw[it] / 32768f }) ?: continue
-                // heard at the short pause, and only silence since then: nothing new to read, answer at once
-                val rest = (if (whole && hit != null && !pieces.spoke) hit else WakePhrase.after(read(model, sound), phrase(this)) ?: hit) ?: continue
-                if (!whole) { hit = rest; pieces.goOn(); continue } // perhaps the person still speaks: «…, відкрий ютуб»
-                hit = null
-                if (busy()) continue
-                pieces.clear()
+                val rest = judge.hear(FloatArray(n) { raw[it] / 32768f }) ?: continue
+                if (busy() || enough()) continue
+                judge.clear()
                 mic?.run { stop(); release() }; mic = null
                 hold(4000)
                 call(rest)
             }
-        } finally {
-            mic?.release(); if (awake.isHeld) awake.release()
-            model.release(); vad.release()
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun open(): AudioRecord? {
-        val size = max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE * 2 * 2) // two seconds wait here while a piece is read
-        val m = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
-        if (m.state != AudioRecord.STATE_INITIALIZED) { m.release(); return null }
-        m.startRecording()
-        return m
+        } finally { mic?.release(); if (awake.isHeld) awake.release() }
     }
 
     /** The microphone belongs to somebody else now: a call, the alarm, or Skynet itself, which already listens. */
@@ -150,7 +168,7 @@ class WakeEar : Service() {
 
     private fun note() = NotificationCompat.Builder(this, CHANNEL).also {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_wake), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-    }.setSmallIcon(R.drawable.note).setColor(getColor(R.color.peach)).setContentTitle(getString(R.string.waits, phrase(this))).setContentText(getString(R.string.waits_text))
+    }.setSmallIcon(R.drawable.note).setColor(getColor(R.color.peach)).setContentTitle(if (own(this)) getString(R.string.waits_own) else getString(R.string.waits, phrase(this))).setContentText(getString(R.string.waits_text))
         .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setContentIntent(PendingIntent.getActivity(this, 11, Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE))
         .addAction(0, getString(R.string.waits_off), PendingIntent.getService(this, 11, Intent(this, WakeEar::class.java).setAction(OFF), PendingIntent.FLAG_IMMUTABLE)).build()
@@ -237,6 +255,63 @@ class WakeEar : Service() {
         /** The microphone is needed for something else for so many milliseconds; a new call may also shorten it. */
         fun hold(ms: Long) { until = SystemClock.elapsedRealtime() + ms }
 
+        /** Changes with the phrase: the service then begins anew. */
+        @Volatile private var changed = 0
+        private fun file(context: Context) = context.noBackupFilesDir.resolve("phrase.json")
+        /** The phrase was recorded by the person, not written. */
+        fun own(context: Context) = kept(context).getBoolean("own", false) && file(context).exists()
+        fun recorded(context: Context) = file(context).exists()
+        private fun takes(context: Context) = Sounds.unpack(file(context).readText())
+        fun ready(context: Context) = own(context) || able && here(context)
+        fun choose(context: Context, own: Boolean) { kept(context).edit { putBoolean("own", own) }; changed++ }
+
+        @Volatile private var taking = 0
+        fun enoughTaking() { taking++; hold(1000); synchronized(words) { words.clear() } }
+        private val words = mutableListOf<FloatArray>()
+        /**
+         * The person says the phrase once; [level] hears how loud it is. "got", "done" after the last time, "short", "long", "unlike"
+         * (another phrase than the first time), "silent", "stopped". It works after the first time already, the others make it surer.
+         */
+        fun take(context: Context, first: Boolean, level: (Any) -> Unit): String {
+            val mine = ++taking
+            hold(20_000)
+            val mic = open() ?: run { Thread.sleep(600); open() } ?: throw Refused("Мікрофон зайнятий іншою програмою")
+            try {
+                val taker = Sounds.Taker(); val raw = ShortArray(STEP); val end = SystemClock.elapsedRealtime() + 12_000
+                while (taking == mine) {
+                    if (SystemClock.elapsedRealtime() > end) return "silent"
+                    val n = mic.read(raw, 0, STEP)
+                    if (n <= 0) throw Refused("Мікрофон не дає звуку. Спробуй ще раз")
+                    val x = FloatArray(n) { raw[it] / 32768f }
+                    level(sqrt(x.fold(0f) { a, v -> a + v * v } / n).toDouble())
+                    val word = taker.add(x) ?: continue
+                    if (word.size > Sounds.LONGEST * RATE) return "long"
+                    if (word.size < Sounds.SHORTEST * RATE) return "short"
+                    if (taking != mine) break
+                    return synchronized(words) {
+                        if (first) words.clear()
+                        if (words.isNotEmpty() && Sounds.apart(Sounds.even(Sounds.outline(words[0]).asList()), Sounds.even(Sounds.outline(word).asList())) > Sounds.UNLIKE) return "unlike"
+                        words += word
+                        val part = File(context.noBackupFilesDir, "phrase.part")
+                        part.writeText(Sounds.pack(words.flatMap { listOf(Sounds.outline(it), Sounds.outline(Sounds.echo(it))) }))
+                        if (!part.renameTo(file(context))) throw IOException("На телефоні закінчилось місце")
+                        choose(context, true)
+                        if (words.size < Sounds.TAKES) "got" else { words.clear(); "done" }
+                    }
+                }
+                return "stopped"
+            } finally { mic.stop(); mic.release(); if (taking == mine) hold(1500) }
+        }
+
+        @SuppressLint("MissingPermission") // asked before
+        private fun open(): AudioRecord? {
+        val size = max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE * 2 * 2) // two seconds wait here while a piece is read
+        val m = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
+        if (m.state != AudioRecord.STATE_INITIALIZED) { m.release(); return null }
+        m.startRecording()
+        return m
+    }
+
         /** The recognizer is built for 64-bit phones only; there are almost no others with Android 10. */
         val able get() = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
 
@@ -244,12 +319,12 @@ class WakeEar : Service() {
         fun on(context: Context) = kept(context).getBoolean("on", false)
         fun plug(context: Context) = kept(context).getBoolean("plug", false)
         fun phrase(context: Context) = kept(context).getString("phrase", null) ?: WakePhrase.FIRST
-        fun set(context: Context, on: Boolean? = null, plug: Boolean? = null, phrase: String? = null) = kept(context).edit { on?.let { putBoolean("on", it) }; plug?.let { putBoolean("plug", it) }; phrase?.let { putString("phrase", it) } }
+        fun set(context: Context, on: Boolean? = null, plug: Boolean? = null, phrase: String? = null) = kept(context).edit { on?.let { putBoolean("on", it) }; plug?.let { putBoolean("plug", it) }; phrase?.let { putString("phrase", it); putBoolean("own", false); changed++ } }
 
         private fun folder(context: Context) = context.noBackupFilesDir.resolve("wake")
         fun here(context: Context) = FILES.all { (n, size) -> File(folder(context), n).length() == size }
 
-        fun view(context: Context): JSONObject = JSONObject().put("able", able).put("on", on(context)).put("plug", plug(context)).put("phrase", phrase(context)).put("here", here(context))
+        fun view(context: Context): JSONObject = JSONObject().put("able", able).put("on", on(context)).put("plug", plug(context)).put("phrase", phrase(context)).put("here", here(context)).put("own", own(context)).put("recorded", recorded(context))
             .put("state", state).put("over", Settings.canDrawOverlays(context)).put("size", BYTES)
 
         /** The recognizer comes once, 98 MB, and is checked before it is used. */
@@ -282,13 +357,13 @@ class WakeEar : Service() {
 
         /** Only from the open app: Android gives the microphone to nobody else. */
         fun start(context: Context) {
-            if (!able || !on(context) || !here(context) || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+            if (!on(context) || !ready(context) || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             try { context.startForegroundService(Intent(context, WakeEar::class.java)) } catch (_: IllegalStateException) { } catch (_: SecurityException) { }
         }
         fun stop(context: Context) { context.stopService(Intent(context, WakeEar::class.java)); state = "" }
 
         /** After a restart of the phone or an update of the app. */
-        fun sleeping(context: Context) { if (on(context)) Notice.show(context, "wake", "ask", context.getString(R.string.asleep, phrase(context)), context.getString(R.string.asleep_text), "home") }
+        fun sleeping(context: Context) { if (on(context)) Notice.show(context, "wake", "ask", if (own(context)) context.getString(R.string.asleep_own) else context.getString(R.string.asleep, phrase(context)), context.getString(R.string.asleep_text), "home") }
 
         fun locked(context: Context) = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
     }

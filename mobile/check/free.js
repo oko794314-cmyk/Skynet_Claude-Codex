@@ -46,10 +46,15 @@ const ok = (what, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '  
       w.phone.slow = 900; Object.defineProperty(w.phone, 'words', { get: () => new Promise((yes) => { hold = yes; }) });
       await p.fill('.welcome [name=n]', 'Світ'); await p.click('.welcome .btn.main');
       await p.evaluate(() => { sessionStorage.setItem('sk-settings', 'voice'); }); await p.evaluate(async () => (await import('/core/shell.js')).openTab('settings'));
-      ok('waking: off at first, and says how much it downloads', await until(async () => /98 МБ/.test(await text())), await text().catch(() => ''));
-      await p.click('[data-wakes] .sw'); ok('waking: the download is seen', await until(async () => /Завантажую розпізнавач, 30%/.test(await text())), await text());
-      ok('waking: it waits for the phrase', await until(async () => /Чекаю на фразу/.test(await text())) && w.phone.wake.on, await text());
-      await p.selectOption('[data-wake=phrase]', 'Привіт, Скайнет'); ok('waking: another phrase', await until(() => w.phone.wake.phrase === 'Привіт, Скайнет'));
+      ok('waking: off at first', await until(async () => /Скажеш фразу/.test(await text())), await text().catch(() => ''));
+      const answers = []; w.phone.take = () => new Promise((yes) => answers.push(yes)); const said = async (what) => { await until(() => answers.length); answers.shift()(what); }, note = () => p.textContent('.meet small');
+      await p.click('[data-wakes] .sw'); ok('waking: at once it asks to say the phrase', await until(async () => /Слухаю/.test(await note())), await note().catch(() => ''));
+      await said('short'); ok('waking: an unclear one is asked again', await until(async () => /Не розчув/.test(await note())));
+      await said('got'); ok('waking: one time is enough', await until(async () => /Запам’ятав/.test(await note())));
+      if (shots) { await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, 'wake-take.png') }); }
+      await p.keyboard.press('Escape'); ok('waking: it waits for the phrase', await until(async () => /Чекаю на фразу/.test(await text())) && w.phone.wake.on && w.phone.wake.own && !w.phone.wake.here && w.phone.enough, await text());
+      ok('waking: says whose phrase it is', /Записана твоїм голосом/.test(await text()));
+      await p.selectOption('[data-wake=phrase]', 'Привіт, Скайнет'); ok('waking: another phrase', await until(async () => /Завантажую розпізнавач, 30%/.test(await text())) && await until(() => w.phone.wake.phrase === 'Привіт, Скайнет' && !w.phone.wake.own));
       if (shots) { await p.evaluate(() => { document.querySelectorAll('.toast').forEach((t) => t.remove()); document.querySelector('[data-wakes]').scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(500); await p.screenshot({ path: path.join(shots, 'wake.png') }); }
       await p.click('[data-wake-over]'); await w.phone.event('woke', 'яка завтра погода');
       ok('waking: what was said after the phrase is the first request', await until(() => w.phone.said.some((t) => /Чую: яка завтра погода/.test(t))), w.phone.said);

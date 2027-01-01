@@ -41,10 +41,12 @@
     <string name="channel_wake">Чекає на фразу</string>
     <string name="channel_woke">Скайнет почув фразу</string>
     <string name="waits">Чекаю на «%1$s»</string>
+    <string name="waits_own">Чекаю на твою фразу</string>
     <string name="waits_text">Звук не зберігається і нікуди не йде</string>
     <string name="waits_off">Не слухати</string>
     <string name="woke">Слухаю</string>
     <string name="woke_text">Торкнись, щоб говорити</string>
     <string name="asleep">Я поки не чую «%1$s»</string>
+    <string name="asleep_own">Я поки не чую твою фразу</string>
     <string name="asleep_text">Торкнись, і я знову слухатиму</string>
 </resources>
