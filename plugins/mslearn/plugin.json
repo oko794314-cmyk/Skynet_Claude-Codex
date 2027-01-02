@@ -1,0 +1,25 @@
+{
+ "id": "mslearn",
+ "name": "Microsoft Learn",
+ "letter": "M",
+ "category": "Для розробки",
+ "icon": "library",
+ "color": "#9cc3ee",
+ "description": "Офіційна довідка Windows, Office, .NET",
+ "apps": [
+  "microsoft learn",
+  "windows",
+  "powershell",
+  ".net"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://learn.microsoft.com/api/mcp"
+ },
+ "ideas": [
+  "Як вимкнути автозапуск програм у Windows?"
+ ],
+ "version": "1"
+}

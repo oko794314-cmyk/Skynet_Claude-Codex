@@ -1,0 +1,24 @@
+{
+ "id": "spotify",
+ "name": "Spotify",
+ "description": "Пауза, треки й гучність у програмі Spotify",
+ "version": "2",
+ "letter": "S",
+ "apps": [
+  "spotify",
+  "спотіфай",
+  "спотифай"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "media"
+ ],
+ "category": "Ігри й розваги",
+ "icon": "music",
+ "color": "#8fd09a",
+ "ideas": [
+  "Наступний трек",
+  "Увімкни в Spotify Джекала"
+ ]
+}

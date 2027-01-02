@@ -1,0 +1,27 @@
+# See README.md. There are no secrets to set.
+name = "skynet-free"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter"]
+
+[vars]
+BASE = "https://skynet-25ad0-default-rtdb.firebaseio.com"
+MODEL = "@cf/google/gemma-4-26b-a4b-it"
+# neurons per million tokens of this model: developers.cloudflare.com/workers-ai/platform/pricing
+IN_RATE = "9091"
+OUT_RATE = "27273"
+# neurons a day. TOTAL for everybody: 10000 are free, above that only the paid plan works and 1000 cost $0.011. This is the ceiling of the bill.
+TOTAL = "10000"
+# one account (and one computer or phone, whatever account it signs in to)
+PERSON = "1000"

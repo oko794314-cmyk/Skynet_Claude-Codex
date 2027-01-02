@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Скайнет: острівець</title>
+<link rel="stylesheet" href="isle.css">
+</head>
+<body>
+<canvas id="ink" aria-hidden="true"></canvas>
+<div class="island" id="isle">
+  <div class="layer" id="pill" role="button" tabindex="0" aria-label="Відкрити острівець"></div>
+  <div class="layer" id="card" role="status"></div>
+  <div class="layer" id="panel">
+    <nav id="tabs" role="tablist"></nav>
+    <div id="asks"></div>
+    <div id="work"></div>
+    <div id="view"></div>
+  </div>
+</div>
+<script type="module" src="isle.js"></script>
+</body>
+</html>

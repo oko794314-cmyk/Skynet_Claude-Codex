@@ -1,0 +1,31 @@
+{
+ "id": "youtube",
+ "name": "YouTube",
+ "letter": "Y",
+ "category": "Ігри й розваги",
+ "icon": "play",
+ "color": "#ff5a4d",
+ "description": "Шукає відео, переказує їх і керує плеєром",
+ "apps": [
+  "youtube",
+  "ютуб",
+  "ютубі",
+  "ютьюб",
+  "ютуба"
+ ],
+ "permissions": [
+  "web",
+  "media"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "mcp-youtube-transcript"
+  ]
+ },
+ "ideas": [
+  "Перекажи це відео коротко",
+  "Увімкни відео про космос"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,17 @@
+# docker compose --env-file .env up -d --build    (from this folder)
+services:
+  accounts:
+    build: { context: ../.., dockerfile: deploy/accounts/Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SKYNET_ACCOUNTS_URL: https://${DOMAIN:?впиши DOMAIN у .env}
+    volumes: [data:/data, backup:/backup]
+  caddy: # HTTPS with a certificate it gets and renews by itself; the only door to the server
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN} --to accounts:8790
+    volumes: [caddy:/data]
+    depends_on: [accounts]
+volumes: { data: {}, backup: {}, caddy: {} }

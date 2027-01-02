@@ -1,0 +1,31 @@
+{
+ "id": "wikipedia",
+ "name": "Wikipedia",
+ "letter": "W",
+ "category": "Пошук і знання",
+ "icon": "globe",
+ "color": "#d9d9d9",
+ "description": "Статті, факти й короткий зміст українською",
+ "apps": [
+  "wikipedia",
+  "вікіпедія",
+  "вікіпедії",
+  "вікі"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "wikipedia-mcp",
+   "--language",
+   "uk"
+  ]
+ },
+ "ideas": [
+  "Що пише Вікіпедія про Карпати?",
+  "Стисло: хто така Леся Українка"
+ ],
+ "version": "1"
+}

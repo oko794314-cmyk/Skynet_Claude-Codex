@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet zone</title>
+<link rel="stylesheet" href="zone.css">
+</head>
+<body>
+<!-- Прозоре вікно на весь основний монітор (Tauri, мітка zone): людина виділяє місце й питає про нього.
+     Вікно виключене зі знімків екрана (SetWindowDisplayAffinity), тож рамка й панель не потрапляють у кадр. -->
+<div id="hint"></div>
+<div id="sel" hidden><div id="over"></div><i data-g="nw"></i><i data-g="ne"></i><i data-g="sw"></i><i data-g="se"></i></div>
+<section id="panel" hidden>
+  <div id="out" hidden></div>
+  <form id="ask"><textarea id="q" rows="1" maxlength="4000" aria-label="Питання про виділене місце"></textarea><button id="send" aria-label="Спитати"></button></form>
+  <div id="chips"></div>
+  <footer><span id="model"></span><button type="button" id="close">Закрити</button></footer>
+</section>
+<script type="module" src="zone.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+ "name": "Відкрити Word",
+ "description": "Плагін Word",
+ "nodes": [
+  {
+   "id": "n1",
+   "type": "start",
+   "x": 80,
+   "y": 120,
+   "params": {}
+  },
+  {
+   "id": "n2",
+   "type": "tool:open_app",
+   "x": 320,
+   "y": 120,
+   "params": {
+    "query": "Word"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e2",
+   "from": "n1",
+   "port": "out",
+   "to": "n2"
+  }
+ ],
+ "triggers": {
+  "phrases": [
+   "відкрий ворд",
+   "відкрий word"
+  ],
+  "schedule": []
+ }
+}

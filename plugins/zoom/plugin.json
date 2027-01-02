@@ -1,0 +1,23 @@
+{
+ "id": "zoom",
+ "name": "Zoom",
+ "letter": "Z",
+ "category": "Спілкування",
+ "icon": "camera",
+ "color": "#7fb0ff",
+ "description": "Заходить на дзвінки, вимикає мікрофон і камеру",
+ "apps": [
+  "zoom",
+  "зум",
+  "зумі"
+ ],
+ "permissions": [
+  "windows",
+  "input"
+ ],
+ "ideas": [
+  "Вимкни мікрофон у Zoom",
+  "Зайди на цей дзвінок"
+ ],
+ "version": "1"
+}

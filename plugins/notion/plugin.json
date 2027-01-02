@@ -1,0 +1,29 @@
+{
+ "id": "notion",
+ "name": "Notion",
+ "description": "Сторінки, бази й списки Notion",
+ "version": "2",
+ "letter": "N",
+ "apps": [
+  "notion",
+  "ноушн",
+  "ноушен"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "category": "Робота й навчання",
+ "icon": "book-open",
+ "color": "#e8ded0",
+ "mcp": {
+  "url": "https://mcp.notion.com/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Notion: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Знайди в Notion конспект з фізики",
+  "Додай сторінку зі списком покупок"
+ ]
+}

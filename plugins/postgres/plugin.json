@@ -1,0 +1,38 @@
+{
+ "id": "postgres",
+ "name": "PostgreSQL",
+ "letter": "P",
+ "category": "Для розробки",
+ "icon": "database",
+ "color": "#93aef2",
+ "description": "Питає твою базу звичайними словами",
+ "apps": [
+  "postgres",
+  "postgresql",
+  "постгрес"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "DATABASE_URI",
+   "label": "Адреса бази: postgresql://ім’я:пароль@адреса:5432/база"
+  }
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "postgres-mcp",
+   "--access-mode=restricted"
+  ],
+  "env": {
+   "DATABASE_URI": "${DATABASE_URI}"
+  }
+ },
+ "ideas": [
+  "Які таблиці найбільші?",
+  "Чому цей запит повільний?"
+ ],
+ "version": "1"
+}

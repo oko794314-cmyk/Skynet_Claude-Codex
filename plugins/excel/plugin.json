@@ -1,0 +1,25 @@
+{
+ "id": "excel",
+ "name": "Excel",
+ "description": "Таблиці Excel: створює, заповнює, рахує",
+ "version": "2",
+ "letter": "X",
+ "apps": [
+  "excel",
+  "ексель",
+  "екселі",
+  "таблиця",
+  "таблицю"
+ ],
+ "permissions": [
+  "windows",
+  "input",
+  "files"
+ ],
+ "category": "Робота й навчання",
+ "icon": "table",
+ "color": "#92cfa4",
+ "ideas": [
+  "Зроби таблицю витрат на місяць"
+ ]
+}

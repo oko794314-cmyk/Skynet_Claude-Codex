@@ -1,0 +1,37 @@
+{
+ "id": "brave",
+ "name": "Brave Search",
+ "letter": "B",
+ "category": "Пошук і знання",
+ "icon": "search",
+ "color": "#ff8a66",
+ "description": "Пошук без стеження: сайти, новини, картинки",
+ "apps": [
+  "brave",
+  "брейв"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "BRAVE_API_KEY",
+   "label": "Ключ Brave Search API",
+   "url": "https://api-dashboard.search.brave.com"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "@brave/brave-search-mcp-server"
+  ],
+  "env": {
+   "BRAVE_API_KEY": "${BRAVE_API_KEY}"
+  }
+ },
+ "ideas": [
+  "Знайди через Brave новини про космос"
+ ],
+ "version": "1"
+}

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyNet</title>
+<style>
+html,body{height:100%;margin:0;background:hsl(228 18% 9%);color:#eef0f6;font:16px/1.5 "Segoe UI",system-ui,sans-serif;user-select:none;overflow:hidden}
+body{display:grid;place-items:center;text-align:center}
+img{width:112px;height:112px;opacity:.9}
+h1{margin:14px 0 2px;font-size:30px;font-weight:600}
+p{margin:0;opacity:.65}
+i{display:block;width:44px;height:4px;margin:22px auto 0;border-radius:4px;background:#8fa2ff;animation:b 1.2s ease-in-out infinite alternate}
+@keyframes b{from{transform:translateX(-24px);opacity:.4}to{transform:translateX(24px);opacity:1}}
+#drag{position:fixed;inset:0 0 auto 0;height:36px}
+nav{position:fixed;top:0;right:0;display:flex}
+button{width:46px;height:36px;border:0;background:none;color:inherit;font:15px "Segoe UI",sans-serif;cursor:pointer}
+button:hover{background:#ffffff14}button[data-a="close"]:hover{background:#c42b1c}
+</style>
+</head>
+<body>
+<div id="drag"></div>
+<nav><button type="button" data-a="minimize" aria-label="Згорнути">&#8211;</button><button type="button" data-a="close" aria-label="Закрити">&#10005;</button></nav>
+<main role="status">
+  <img src="mascot.webp" alt="">
+  <h1>Ви офлайн</h1>
+  <p>Skynet запускає себе знову. Нічого натискати не треба.</p>
+  <p lang="en">You are offline. Skynet is starting again.</p>
+  <i></i>
+</main>
+<script>
+const win = (action) => window.__TAURI__?.core.invoke('desk_window', { action }).catch(() => {});
+document.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => win(b.dataset.a)));
+document.getElementById('drag').addEventListener('pointerdown', (e) => e.button === 0 && win('drag'));
+</script>
+</body>
+</html>

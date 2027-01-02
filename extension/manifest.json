@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "SkyNet: Chrome",
+  "version": "1.1",
+  "minimum_chrome_version": "116",
+  "description": "SkyNet відкриває, знаходить і впорядковує твої вкладки та вмикає музику у вкладці SoundCloud. Говорить лише з SkyNet на цьому комп'ютері, сторінки читає лише з твого дозволу.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz2J1hswnxFyDXtuOfI2gfVU9Z/Q/38KL7q/upUSBSzK2bD/QoJYCAeV4a4K0+b8vPRmAt+1S2Ec+Toe/I7rluHL9P7REj93Qz/1DHD4Ib8AZsGznz31+iwwCN5Dmy4ZuLCRZjGLi8J1x/MzooLMK01mCVXKQAr2ZpwLE/fzvFjQAlf+eaIIl9XTt90U/05wfxpSM4K13jRowWI9gXPeciYS8xm5LiRRr5P4likGvVc5tQZlfo1I2jXIo8dBfWsCMFLR+c2yz2alImCrEtiptCvvPh7Z/LdPV7spVbNzhnhNbWVv+THHVYCeIuOFHrrOFVJwkrzBWI6M0LwI+VztEcwIDAQAB",
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "SkyNet"
+  },
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "permissions": [
+    "scripting",
+    "alarms",
+    "tabs",
+    "tabGroups",
+    "sessions"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "host_permissions": [
+    "https://soundcloud.com/*",
+    "http://127.0.0.1/*"
+  ]
+}

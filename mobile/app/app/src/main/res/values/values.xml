@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app" translatable="false">Skynet</string>
+    <string name="scan">Наведи на QR-код</string>
+    <string name="close">Закрити</string>
+    <string name="torch">Ліхтарик</string>
+    <string name="old_webview">Онови «Android System WebView» у Google Play: ця версія застара для Скайнета</string>
+    <string name="broken_webview">«Android System WebView» на цьому телефоні аварійно закривається. Онови його в Google Play і відкрий Скайнета ще раз</string>
+    <string name="channel">Нагадування</string>
+    <string name="channel_say">Скайнет</string>
+    <string name="channel_busy">Довгі справи</string>
+    <string name="working">Скайнет працює</string>
+    <string name="ready">Готово</string>
+    <string name="open">Відкрити</string>
+    <string name="answer">Відповісти</string>
+    <color name="night">#16110E</color>
+    <color name="peach">#F0B486</color>
+    <color name="ink">#F7EDE2</color>
+    <style name="Skynet" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">@color/peach</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+    <style name="Round">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/round</item>
+        <item name="android:scaleType">center</item>
+    </style>
+    <string name="new_version">Вийшов Skynet %1$s</string>
+    <string name="new_version_text">Відкрий Skynet і натисни «Оновити»</string>
+    <string name="updated">Skynet оновлено до %1$s</string>
+    <string name="updated_text">Торкнись, щоб побачити, що нового</string>
+    <string name="alarm">Будильник</string>
+    <string name="alarm_hello">Доброго ранку</string>
+    <string name="alarm_later">Ще %1$d хвилин</string>
+    <string name="alarm_stop">Я не сплю</string>
+    <string name="alarm_missed">Будильник дзвонив, але ніхто не відповів</string>
+    <string name="channel_wake">Чекає на фразу</string>
+    <string name="channel_woke">Скайнет почув фразу</string>
+    <string name="waits">Чекаю на «%1$s»</string>
+    <string name="waits_own">Чекаю на твою фразу</string>
+    <string name="waits_text">Звук не зберігається і нікуди не йде</string>
+    <string name="waits_off">Не слухати</string>
+    <string name="woke">Слухаю</string>
+    <string name="woke_text">Торкнись, щоб говорити</string>
+    <string name="asleep">Я поки не чую «%1$s»</string>
+    <string name="asleep_own">Я поки не чую твою фразу</string>
+    <string name="asleep_text">Торкнись, і я знову слухатиму</string>
+</resources>

@@ -1,0 +1,27 @@
+{
+ "id": "webflow",
+ "name": "Webflow",
+ "letter": "W",
+ "category": "Для розробки",
+ "icon": "layout",
+ "color": "#86aef7",
+ "description": "Сторінки й вміст сайту на Webflow",
+ "apps": [
+  "webflow",
+  "вебфлоу"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.webflow.com/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення відкриється сторінка Webflow: увійди й дозволь доступ"
+ ],
+ "ideas": [
+  "Додай статтю в блог на Webflow"
+ ],
+ "version": "1"
+}

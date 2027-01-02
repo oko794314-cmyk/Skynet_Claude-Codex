@@ -1,0 +1,52 @@
+{
+ "name": "Мікрофон у Discord",
+ "description": "Плагін Discord",
+ "nodes": [
+  {
+   "id": "n1",
+   "type": "start",
+   "x": 80,
+   "y": 120,
+   "params": {}
+  },
+  {
+   "id": "n2",
+   "type": "tool:open_app",
+   "x": 320,
+   "y": 120,
+   "params": {
+    "query": "Discord"
+   }
+  },
+  {
+   "id": "n3",
+   "type": "tool:press_keys",
+   "x": 560,
+   "y": 120,
+   "params": {
+    "keys": "ctrl+shift+m"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e2",
+   "from": "n1",
+   "port": "out",
+   "to": "n2"
+  },
+  {
+   "id": "e3",
+   "from": "n2",
+   "port": "out",
+   "to": "n3"
+  }
+ ],
+ "triggers": {
+  "phrases": [
+   "вимкни мікрофон в діскорді",
+   "увімкни мікрофон в діскорді"
+  ],
+  "schedule": []
+ }
+}

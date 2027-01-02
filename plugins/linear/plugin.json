@@ -1,0 +1,27 @@
+{
+ "id": "linear",
+ "name": "Linear",
+ "letter": "L",
+ "category": "Для розробки",
+ "icon": "list-checks",
+ "color": "#a9b4f2",
+ "description": "Задачі команди в Linear",
+ "apps": [
+  "linear",
+  "лінеар"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "mcp": {
+  "url": "https://mcp.linear.app/mcp",
+  "auth": "oauth"
+ },
+ "steps": [
+  "Після встановлення увійди в Linear у браузері"
+ ],
+ "ideas": [
+  "Які задачі на мені в Linear?"
+ ],
+ "version": "1"
+}

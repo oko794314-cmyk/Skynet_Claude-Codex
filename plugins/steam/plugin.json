@@ -1,0 +1,32 @@
+{
+ "id": "steam",
+ "native": "steam",
+ "name": "Steam",
+ "letter": "S",
+ "category": "Ігри й розваги",
+ "icon": "gamepad-2",
+ "color": "#8fb0cf",
+ "description": "Запускає твої ігри, шукає ціни й новини",
+ "apps": [
+  "steam",
+  "стім",
+  "гра",
+  "гру",
+  "ігри",
+  "ігор",
+  "пограти"
+ ],
+ "permissions": [
+  "windows",
+  "web"
+ ],
+ "trust": {
+  "write": "auto"
+ },
+ "ideas": [
+  "У що пограти сьогодні?",
+  "Скільки коштує Hollow Knight?",
+  "Запусти кс"
+ ],
+ "version": "1"
+}

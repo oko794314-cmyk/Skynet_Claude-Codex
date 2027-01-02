@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Skynet Lab</title>
+<style>
+  :root { --bg:#16130f; --panel:#201b16; --line:#332a21; --text:#eee6dc; --dim:#a39686; --acc:#f08a24; --ok:#5fbf6a; --bad:#e5554f; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header b { color:var(--acc); margin-right:6px; }
+  select, button, textarea { font:inherit; color:var(--text); background:#2a231c; border:1px solid var(--line); border-radius:6px; }
+  select { padding:4px 6px; max-width:330px; }
+  button { padding:5px 12px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.on { background:var(--acc); color:#1a120a; border-color:var(--acc); }
+  button.stop { border-color:var(--bad); color:var(--bad); }
+  .grow { flex:1; }
+  #log { flex:1; overflow-y:auto; padding:12px 14px 20px; }
+  .you { margin:14px 0 6px auto; max-width:80%; width:fit-content; background:#3a2a19; padding:7px 11px; border-radius:10px; white-space:pre-wrap; }
+  .run { border-left:2px solid var(--line); margin:4px 0 12px; padding:2px 0 2px 10px; }
+  .step { display:flex; gap:8px; color:var(--dim); font-size:13.5px; padding:1px 0; }
+  .step .t { width:52px; text-align:right; font-variant-numeric:tabular-nums; flex:none; }
+  .step .i { width:16px; flex:none; text-align:center; }
+  .step.ok .i { color:var(--ok); } .step.bad .i, .step.bad { color:var(--bad); }
+  details { font-size:12.5px; color:var(--dim); margin:0 0 3px 76px; }
+  details pre { white-space:pre-wrap; margin:4px 0; max-height:240px; overflow:auto; background:#120f0c; padding:6px; border-radius:5px; }
+  .answer { white-space:pre-wrap; margin-top:6px; }
+  .foot { font-size:12.5px; color:var(--dim); margin-top:5px; }
+  .ask { margin:6px 0; padding:8px; border:1px solid var(--acc); border-radius:7px; }
+  .ask div { margin-bottom:6px; }
+  .err { color:var(--bad); white-space:pre-wrap; margin-top:4px; }
+  footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:var(--panel); }
+  textarea { flex:1; resize:none; height:46px; padding:8px 10px; }
+  .hint { color:var(--dim); font-size:13px; padding:40px 10px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <b>Skynet Lab</b>
+  <select id="model" title="Модель"></select>
+  <span class="grow"></span>
+  <button id="allow" title="Не питати дозволів до закриття вікна">Дозволи: питати</button>
+  <button id="clear" title="Очистити екран">Очистити</button>
+</header>
+<div id="log"><div class="hint">Дай задачу і дивись, як агент її виконує: кожен крок, час і помилки.<br>Логи кожної задачі зберігаються в ~/.skynet/lab-logs.</div></div>
+<footer>
+  <textarea id="msg" placeholder="Задача… (Enter — надіслати, Shift+Enter — новий рядок)"></textarea>
+  <button id="send">Надіслати</button>
+</footer>
+<script>
+const $ = (s) => document.querySelector(s);
+const log = $("#log"), msg = $("#msg"), sendBtn = $("#send"), modelSel = $("#model"), allowBtn = $("#allow");
+let allowAll = false, current = null;
+
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+  return j;
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const down = () => { log.scrollTop = log.scrollHeight; };
+const secs = (ms) => (ms / 1000).toFixed(1) + "с";
+
+async function loadModels() {
+  let main = "";
+  try { main = (await api("/health")).model; } catch (_) {}
+  let list = [];
+  try { list = await api("/models"); } catch (_) {}
+  const ids = [...new Set([main, ...list.map((m) => m.id)].filter(Boolean))];
+  modelSel.innerHTML = "";
+  for (const id of ids) { const o = el("option", null, id + (id === main ? "  (основна)" : "")); o.value = id; modelSel.append(o); }
+  const saved = localStorage.getItem("lab.model");
+  if (saved && ids.includes(saved)) modelSel.value = saved;
+}
+modelSel.onchange = () => localStorage.setItem("lab.model", modelSel.value);
+
+allowBtn.onclick = () => {
+  allowAll = !allowAll;
+  allowBtn.classList.toggle("on", allowAll);
+  allowBtn.textContent = allowAll ? "Дозволи: усе на сесію" : "Дозволи: питати";
+};
+$("#clear").onclick = () => { if (!current) log.innerHTML = ""; };
+
+function setBusy(on) {
+  sendBtn.textContent = on ? "Стоп" : "Надіслати";
+  sendBtn.classList.toggle("stop", on);
+}
+
+async function send() {
+  if (current) { try { await api(`/runs/${current.id}/cancel`, { method: "POST" }); } catch (_) {} return; }
+  const text = msg.value.trim();
+  if (!text) return;
+  msg.value = "";
+  const hint = log.querySelector(".hint"); if (hint) hint.remove();
+  log.append(el("div", "you", text));
+  const box = el("div", "run"); log.append(box); down();
+  const rec = { task: text, model: modelSel.value, started: new Date().toISOString(), steps: [], answer: "", error: "", status: "" };
+  const t0 = performance.now();
+  const status = el("div", "step"); status.innerHTML = '<span class="t">0.0с</span><span class="i">…</span><span class="l">Запускаю</span>';
+  box.append(status);
+  const tick = setInterval(() => { status.querySelector(".t").textContent = secs(performance.now() - t0); }, 200);
+  const stepLine = (icon, label, cls) => {
+    const s = el("div", "step " + (cls || ""));
+    s.append(el("span", "t", secs(performance.now() - t0)), el("span", "i", icon), el("span", "l", label));
+    box.insertBefore(s, status); down(); return s;
+  };
+  let run;
+  try {
+    run = await api("/runs", { method: "POST", body: JSON.stringify({ model: modelSel.value, messages: [{ role: "user", content: text }] }) });
+  } catch (e) {
+    clearInterval(tick); status.remove(); box.append(el("div", "err", "Не вдалося запустити: " + e.message)); return;
+  }
+  current = run; setBusy(true);
+  const finish = (st) => {
+    clearInterval(tick); status.remove();
+    const total = performance.now() - t0;
+    rec.status = st; rec.seconds = +(total / 1000).toFixed(1);
+    const bad = rec.steps.filter((s) => !s.ok).length;
+    box.append(el("div", "foot", `${st === "completed" ? "Готово" : st === "cancelled" ? "Зупинено" : "Збій"} · ${secs(total)} · кроків: ${rec.steps.length}${bad ? " · з помилкою: " + bad : ""}`));
+    current = null; setBusy(false); down();
+    api("/lab/log", { method: "POST", body: JSON.stringify(rec) }).catch(() => {});
+  };
+  if (run.status && run.status !== "running") {  // a protocol phrase finishes at once, without the model
+    rec.answer = "Запущено сценарій/протокол без моделі"; box.append(el("div", "answer", rec.answer)); finish(run.status); return;
+  }
+  const es = new EventSource(`/runs/${run.id}/events`);
+  const started = {};
+  es.addEventListener("agent.status", (e) => { const d = JSON.parse(e.data); status.querySelector(".l").textContent = d.label; });
+  es.addEventListener("tool.started", (e) => {
+    const d = JSON.parse(e.data); started[d.label] = performance.now();
+    status.querySelector(".l").textContent = "Виконую: " + d.label;
+  });
+  es.addEventListener("tool.finished", (e) => {
+    const d = JSON.parse(e.data);
+    const took = started[d.label] ? performance.now() - started[d.label] : 0;
+    rec.steps.push({ tool: d.label, ok: d.ok, seconds: +(took / 1000).toFixed(1), result: d.summary });
+    stepLine(d.ok ? "✓" : "✗", `${d.label}  (${secs(took)})`, d.ok ? "ok" : "bad");
+    if (d.summary) { const det = el("details"); det.append(el("summary", null, "результат"), el("pre", null, d.summary)); box.insertBefore(det, status); }
+  });
+  es.addEventListener("approval.requested", async (e) => {
+    const d = JSON.parse(e.data);
+    const answer = (ok) => api(`/runs/${run.id}/approvals/${d.id}`, { method: "POST", body: JSON.stringify({ approved: ok }) }).catch(() => {});
+    if (allowAll) { stepLine("✓", "Дозволено автоматично: " + d.label, "ok"); rec.steps.push({ tool: "дозвіл", ok: true, result: d.label, auto: true }); answer(true); return; }
+    const card = el("div", "ask"); card.append(el("div", null, "Дозволити? " + d.label));
+    const yes = el("button", null, "Так"), all = el("button", null, "Так, на всю сесію"), no = el("button", null, "Ні");
+    const done = (ok, txt) => { card.replaceWith(Object.assign(stepLine(ok ? "✓" : "✗", txt + d.label, ok ? "ok" : "bad"))); rec.steps.push({ tool: "дозвіл", ok, result: d.label }); answer(ok); };
+    yes.onclick = () => done(true, "Дозволено: ");
+    all.onclick = () => { if (!allowAll) allowBtn.click(); done(true, "Дозволено (на сесію): "); };
+    no.onclick = () => done(false, "Заборонено: ");
+    card.append(yes, document.createTextNode(" "), all, document.createTextNode(" "), no);
+    box.insertBefore(card, status); down();
+  });
+  es.addEventListener("message.completed", (e) => { const d = JSON.parse(e.data); rec.answer = d.text; box.insertBefore(el("div", "answer", d.text), status); });
+  es.addEventListener("error", (e) => {
+    if (!e.data) return;  // a dropped connection, not the agent's error
+    const d = JSON.parse(e.data); rec.error = d.message; box.insertBefore(el("div", "err", d.message), status);
+  });
+  es.addEventListener("run.status", (e) => { const d = JSON.parse(e.data); es.close(); finish(d.status); });
+}
+
+sendBtn.onclick = send;
+msg.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+setInterval(() => fetch("/lab/ping", { method: "POST" }).catch(() => {}), 10000);
+fetch("/lab/ping", { method: "POST" }).catch(() => {});
+loadModels();
+msg.focus();
+</script>
+</body>
+</html>

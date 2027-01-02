@@ -1,0 +1,68 @@
+{
+ "id": "homeassistant",
+ "name": "Home Assistant",
+ "letter": "H",
+ "category": "Дім і подорожі",
+ "icon": "home",
+ "color": "#6fd0f2",
+ "description": "Світло, клімат і датчики твого дому",
+ "apps": [
+  "home assistant",
+  "хоум асистент",
+  "розумний дім",
+  "світло вдома",
+  "лампа",
+  "лампу"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "HOMEASSISTANT_URL",
+   "label": "Адреса Home Assistant",
+   "secret": false,
+   "default": "http://homeassistant.local:8123"
+  },
+  {
+   "name": "HOMEASSISTANT_TOKEN",
+   "label": "Довготривалий токен доступу"
+  }
+ ],
+ "mcp": {
+  "command": "uvx",
+  "args": [
+   "ha-mcp@latest"
+  ],
+  "env": {
+   "HOMEASSISTANT_URL": "${HOMEASSISTANT_URL}",
+   "HOMEASSISTANT_TOKEN": "${HOMEASSISTANT_TOKEN}"
+  },
+  "prefer": [
+   "ha_search",
+   "ha_get_state",
+   "ha_get_overview",
+   "ha_call_service",
+   "ha_get_history"
+  ],
+  "ask": [
+   "ha_restart",
+   "ha_reload_core",
+   "ha_manage_app",
+   "ha_manage_backup",
+   "ha_manage_updates",
+   "ha_config_set_yaml",
+   "ha_write_file",
+   "ha_manage_security_policy",
+   "ha_manage_custom_tool"
+  ]
+ },
+ "steps": [
+  "У Home Assistant: твій профіль → Безпека → Довготривалі токени → створи й скопіюй сюди"
+ ],
+ "ideas": [
+  "Вимкни світло у вітальні",
+  "Яка температура вдома?"
+ ],
+ "version": "1"
+}

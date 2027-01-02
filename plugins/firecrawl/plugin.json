@@ -1,0 +1,37 @@
+{
+ "id": "firecrawl",
+ "name": "Firecrawl",
+ "letter": "F",
+ "category": "Пошук і знання",
+ "icon": "flame",
+ "color": "#ff9a5c",
+ "description": "Збирає дані з цілих сайтів",
+ "apps": [
+  "firecrawl",
+  "фаєркрол"
+ ],
+ "permissions": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "name": "FIRECRAWL_API_KEY",
+   "label": "Ключ Firecrawl",
+   "url": "https://www.firecrawl.dev/app/api-keys"
+  }
+ ],
+ "mcp": {
+  "command": "npx",
+  "args": [
+   "-y",
+   "firecrawl-mcp"
+  ],
+  "env": {
+   "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
+  }
+ },
+ "ideas": [
+  "Збери всі ціни з цього сайту в таблицю"
+ ],
+ "version": "1"
+}
