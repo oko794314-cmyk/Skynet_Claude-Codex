@@ -65,7 +65,7 @@ LABELS = {
     "browser_key": ("Клавіша в браузері", "browser"), "open_url": ("Відкриваю сайт", "browser"),
     "play_film": ("Вмикаю фільм", "play"), "play_youtube": ("Вмикаю YouTube", "play"),
     "video_fullscreen": ("На весь екран", "play"), "exit_fullscreen": ("Виходжу з повного екрана", "play"),
-    "media_key": ("Медіа-клавіша", "music"), "set_volume": ("Гучність", "volume"), "audio_devices": ("Пристрої звуку", "volume"),
+    "media_key": ("Медіа-клавіша", "music"), "set_volume": ("Гучність", "volume"), "volume_by": ("Гучність", "volume"), "brightness_by": ("Яскравість", "eye"), "audio_devices": ("Пристрої звуку", "volume"),
     "make_presentation": ("Роблю презентацію", "doc"), "make_spreadsheet": ("Роблю таблицю", "doc"),
     "make_document": ("Роблю документ", "doc"), "edit_spreadsheet": ("Змінюю таблицю", "doc"),
     "alarm": ("Будильник", "bell"), "set_reminder": ("Ставлю нагадування", "bell"), "list_reminders": ("Нагадування", "bell"),
@@ -220,7 +220,7 @@ class Engine:
             from skynet import config as settings, llm as models
 
             tasks.append(asyncio.create_task(models.warm(settings.load())))  # the first answer does not pay for imports and handshakes
-            loop.run_in_executor(None, pc.app_index)  # the first «відкрий …» is instant
+            loop.run_in_executor(None, pc.warm)  # the first «відкрий …», «тихіше» or «скріншот» is instant too
 
             async def fire(r: dict[str, Any]) -> None:
                 title = "⏰ Нагадування" + (" (пропущене, поки Скайнет був закритий)" if r.get("missed") else "")
@@ -286,16 +286,31 @@ class Engine:
     @staticmethod
     def may_beside(steps: list[tuple[str, dict[str, Any]]]) -> bool:
         """A tool the person wants to be asked about waits its turn: there is one place for the question."""
-        return PERSON is None or not any(PERSON.rules.get(n) in ("ask_user", "deny") for n, _ in steps)
+        from skynet.tools.base import SAME_RULE
 
-    async def beside(self, run: Any, steps: list[tuple[str, dict[str, Any]]]) -> None:
-        """Plain commands next to a running task, with a helper of their own: the task's chat, marks and Stop stay as they are."""
+        return PERSON is None or not any(PERSON.rules.get(SAME_RULE.get(n, n)) in ("ask_user", "deny") for n, _ in steps)
+
+    def choosing(self, text: str) -> bool:
+        """The person may be answering the options shown last time: that is for the chat's agent."""
+        from skynet.tools import choice
+
+        offer = self.agent.choice
+        return bool(offer) and choice.picked(text, offer["options"]) is not None
+
+    async def beside(self, run: Any, steps: list[tuple[str, dict[str, Any]]], text: str = "", dialog: list[Any] | None = None, model: bool = False) -> bool:
+        """Plain commands at once, with a helper of their own: a running task's chat, marks and Stop stay as they are.
+        dialog: the chat, when no task runs; then it remembers the command. model: one can be asked when the command fails.
+        False: nothing was done and the chat's agent should find another way."""
         import time
 
-        from skynet import config
-        from skynet.tools import base
+        from skynet import config, protocols, titles, trace, vault
+        from skynet.tools import base, pc
 
+        cfg = config.load()
+        tr = trace.Trace(text or run.title)
         helper = self._helper()
+        if dialog is not None:
+            base.STOP.clear()  # an earlier Stop was about an earlier task
         if PERSON is not None:
             helper.rules = PERSON.rules
         helper._deadline = time.monotonic() + 30
@@ -311,17 +326,42 @@ class Engine:
             elif ev.get("type") == "step_done":
                 run.emit("tool.finished", {"label": lab, "icon": icon, "ok": bool(ev.get("ok")), "summary": str(ev.get("result", ""))[:1500],
                                            "args": {}, "ms": ev.get("ms"), "status": ev.get("status")})
+            elif ev.get("type") == "card":
+                run.emit("card", ev["card"])
 
-        ctx = base.Context(cfg=config.load(), emit=emit)
+        seen = tr.wrap(emit)
+        await seen({"type": "route", "how": "миттєва команда"})
+        ctx = base.Context(cfg=cfg, emit=seen)
         outs = []
         for name, args in steps:
-            outs.append(str(await helper.call_tool(name, args, ctx, emit, trusted=True))[:200])
-        text = "; ".join(dict.fromkeys(outs))
-        text = text[:1].upper() + text[1:]
-        run.emit("message.delta", {"text": text})
-        run.emit("message.completed", {"text": text, "finish_reason": "stop"})
+            mark = pc.LAST_STEP.set(True)
+            try:
+                out = str(await helper.call_tool(name, args, ctx, seen, trusted=True))
+            finally:
+                pc.LAST_STEP.reset(mark)
+            if model and dialog is not None and not outs and name in ANOTHER_WAY and out.startswith("помилка"):
+                return False
+            outs.append(protocols.told(name, out))
+        answer = "; ".join(dict.fromkeys(outs))
+        answer = answer[:1].upper() + answer[1:]
+        run.emit("message.delta", {"text": answer})
+        run.emit("message.completed", {"text": answer, "finish_reason": "stop"})
+        if dialog is not None and sum(m.role == "user" for m in dialog) <= 1:
+            run.emit("chat.title", {"title": titles.fallback(text)})
         run.status = "completed"
         run.emit("run.status", {"status": run.status})
+        tr.finish(answer)
+
+        def write_down() -> None:  # the disk may be slow (OneDrive), and nobody waits for it
+            tr.save(cfg)
+            if text:
+                vault.log_task(text, answer, [n for n, _ in steps], cfg)
+
+        asyncio.get_running_loop().run_in_executor(None, _quietly, write_down)
+        if dialog is not None:  # «а тепер поверни»: the chat's agent knows what was done
+            self.follow_chat(dialog)
+            self.agent.history += [{"role": "user", "text": text}, {"role": "assistant", "text": answer, "calls": [], "provider": "quick"}]
+        return True
 
     async def execute(self, run: Any, text: str, overrides: dict[str, Any], images: list[str] | None = None) -> None:
         """Runs one request; `run` is desktop_api.Run (emit, approvals, status). images: names of the attached photos."""
@@ -448,6 +488,17 @@ class Engine:
                     fut.set_result(False)
                     self.agent.answer(aid, "no")
             run.emit("run.status", {"status": run.status})
+
+
+# when one of these fails, a model may still find the way: another name of the program, another window
+ANOTHER_WAY = {"open_app", "close_app", "window", "open_path"}
+
+
+def _quietly(fn: Callable[[], None]) -> None:
+    try:
+        fn()
+    except Exception:  # noqa: BLE001 - the journal never breaks a command
+        log.warning("plain command: not written down", exc_info=True)
 
 
 _engine: Engine | None = None

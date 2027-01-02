@@ -18,7 +18,7 @@ STEP_WORDS = r"запусти|відкрий|увімкни|включи|зак�
 
 
 # «вимкни комп через годину» is not a program to close
-NOT_A_PROGRAM = re.compile(r"(?:комп|пк\b|ноут|світло|таймер|будильник|інтернет|вай|wi-?fi|блютуз|bluetooth|режим|музик|пісн|плеєр|екран|це\b|цю\b|цей\b|поточн)", re.I)
+NOT_A_PROGRAM = re.compile(r"(?:комп|пк\b|ноут|світло|таймер|будильник|інтернет|вай|wi-?fi|блютуз|bluetooth|режим|музик|пісн|плеєр|екран|вікн|окн|це\b|цю\b|цей\b|поточн)", re.I)
 
 
 def tidy(text: str) -> str:
@@ -78,6 +78,14 @@ def step(clause: str, verb: str = "", guess: bool = False) -> Step | None:
     t = re.sub(r"^(?:і|й|та|а|ще|потім|там) ", "", t)
     if not t:
         return None
+    if re.search(r"\b(?:по)?(?:голосніш|гучніш|громче|тихіш|тише|яскравіш|темніш|більш|менш|вищ|нижч|плюс|мінус|додай|збав|збільш|зменш|підніми|опусти)|[+−-]\d", t):
+        from . import said  # «тихіше на 10» is a change, not the level 10
+
+        got = said.intent(t)
+        if got and len(got) == 1 and got[0][0] in ("set_volume", "set_brightness", "volume_by", "brightness_by"):
+            return got[0]
+        if got is None and not guess and re.search(r"звук|гучн|громк|яскрав|яркост", t):
+            return None
     if re.match(r"(?:постав |вистав |зроби |встанови |поставити )?(?:гучність|гучности|звук|громкость)\b", t):
         p = _percent(t, guess)
         return ("set_volume", {"percent": DEFAULT_VOLUME if p is None else p}) if p is not None or guess else None
@@ -152,4 +160,5 @@ def say(s: Step) -> str:
             "open_app": lambda: a["name"], "close_app": lambda: f"закрити {a['name']}", "open_url": lambda: a["url"].split("://")[-1],
             "play_youtube": lambda: "музика", "play_soundcloud": lambda: "музика на SoundCloud", "music": lambda: "музика фоном", "window": lambda: "згорнути вікна" if a.get("action") == "minimize_all" else f"вікно {a.get('name', '')}".strip(),
             "wait": lambda: f"пауза {a['seconds']} с" if "seconds" in a else "зачекати",
+            "volume_by": lambda: f"гучність {a['by']:+}%", "brightness_by": lambda: f"яскравість {a['by']:+}%",
             "media_key": lambda: "без звуку"}.get(n, lambda: n)()

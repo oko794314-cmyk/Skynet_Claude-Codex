@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable
 from . import config
 
 # what was asked of these says why they failed, and is no more than the request itself
-SHOWN = {"window", "music", "playlist", "open_app", "set_volume", "media_key"}
+SHOWN = {"window", "music", "playlist", "open_app", "set_volume", "volume_by", "media_key"}
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
 

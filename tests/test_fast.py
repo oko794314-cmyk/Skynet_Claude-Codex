@@ -70,7 +70,7 @@ def test_everyday_commands_need_no_model(home):  # noqa: F811
     from skynet import about
 
     q = protocols.quick
-    assert q("зроби тихіше") == [("media_key", {"action": "volume_down"})] * 5 and len(q("трохи голосніше")) == 2
+    assert q("зроби тихіше") == [("volume_by", {"by": -10})] and q("трохи голосніше") == [("volume_by", {"by": 4})]
     assert q("постав на паузу") == q("зупини музику") == [("music", {"action": "pause"})]
     assert q("постав таймер на 5 хвилин") == [("set_reminder", {"text": "Таймер", "when": "через 5 хвилин"})]
     assert q("нагадай через годину випити води") == [("set_reminder", {"text": "Випити води", "when": "через 60 хвилин"})]

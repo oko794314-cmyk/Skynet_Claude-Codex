@@ -50,6 +50,8 @@ class Context:
 
 
 REGISTRY: dict[str, Tool] = {}
+# the person's rule for the one in Settings covers the other too
+SAME_RULE = {"volume_by": "set_volume", "brightness_by": "set_brightness"}
 
 
 # Each module sets its catalog section once; a tool may still name its own.

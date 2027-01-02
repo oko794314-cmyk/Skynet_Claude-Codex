@@ -26,9 +26,10 @@ log = logging.getLogger(__name__)
 RATE = 16_000
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 ARCHIVE = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
-ARCHIVE_BYTES = 488_251_891
+ARCHIVE_BYTES = 488_140_948  # the publisher packed it anew on 25.12.2026: the encoder is two files now
 FILES = {
-    "encoder.int8.onnx": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+    "encoder.int8.weights": "20ae5418d9d0a91e0ebe711d1c308dc01b63995aa7e46da42ab2b4e53106e98f",  # before the file that needs it
+    "encoder.int8.onnx": "d3b34b1c10a55f1346d8d7d9ab20e162ecda65dc128c3eb46cc80580d5e126ec",
     "decoder.int8.onnx": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
     "joiner.int8.onnx": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
     "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
@@ -71,7 +72,12 @@ class LocalModel:
         self._rest: asyncio.Task[None] | None = None
 
     def here(self) -> bool:
-        return all((self.folder / n).is_file() for n in (*FILES, VAD[0]))
+        """The whole model. One fetched before the new packing has no weights apart: they are inside a large encoder."""
+        try:
+            old = (self.folder / "encoder.int8.onnx").stat().st_size > 400 * 2**20
+        except OSError:
+            return False
+        return all((self.folder / n).is_file() for n in (*FILES, VAD[0]) if not (old and n.endswith(".weights")))
 
     held = False  # somebody waits for a phrase: loading the model then would take longer than the answer
 
@@ -229,6 +235,7 @@ BEFORE_S = 0.8       # kept from before the voice was noticed: the first sound o
 FALLEN = 0.07        # 23 dB below the loudest of the last seconds
 END_S = 0.7          # a pause that ends a phrase
 READY_S = 0.3        # and one that ends a plain command: there is nothing to wait for
+SURE_READY_S = 0.15  # «скріншот», «пауза»: nothing could follow that would change what is done
 OPEN_READY_S = 0.5   # «відкрий ютуб» may still go on: «…і знайди котів», «згорни все, крім хрому»
 GOES_ON = re.compile(r"\b(відкри|запусти|увімкн|включи|постав|нагадай|порахуй|скільки)|\bвсе\W*$", re.IGNORECASE)
 LONG_S = 10.0        # a phrase this long ends at a shorter pause
@@ -299,6 +306,7 @@ class Local:
         self.playing: Callable[[], bool] = lambda: False  # the speakers are not silent: it may be they who speak
         self.echo: Callable[[np.ndarray, int], bool] = lambda x, end: False  # it was they; `end` counts samples since the start
         self.plain: Callable[[str], str] = lambda text: ""  # the command, when the phrase is a plain one
+        self.whole: Callable[[str], bool] = lambda text: False  # and nothing more can follow it
         self.every, self.cut_s, self.sure = (0.12, CUT_S, WHISPER) if quick else (0.6, 14.0, SINGING)
         self.language = language if language in ALPHABET else ""
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -319,7 +327,7 @@ class Local:
         empty = np.zeros(0, np.float32)
         whole = phrase = empty               # all of the phrase; the part of it that is still being read
         settled = ""                         # the words before that part
-        tried = ""                           # the words last asked whether they are a command
+        tried = early = ""                   # the words last asked whether they are a command, and one that ends at once
         sure = False                         # it is the person who speaks
         asked = total = 0                    # samples: of the phrase when that was last asked; of all the sound
         quiet = 0.0
@@ -381,7 +389,7 @@ class Local:
         async def end() -> None:
             """A phrase that was read whole and to the last word is ready at once. One read in parts is read once more
             as a whole: with all of its sense in view the model makes fewer mistakes."""
-            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure, asked, tried
+            nonlocal reading, words, known, voiced, whole, phrase, quiet, next_at, settled, sure, asked, tried, early
             was = len(whole)
             await check()
             ours = len(whole) < was  # it was the computer itself, there is nothing to tell about
@@ -406,7 +414,7 @@ class Local:
             words = []
             voiced = known = asked = 0
             quiet = next_at = 0.0
-            tried = ""
+            tried = early = ""
 
         worker = asyncio.create_task(finals())
         more: asyncio.Task[bytes | None] | None = None
@@ -448,11 +456,14 @@ class Local:
                 elif not sure and aloud and quiet >= READY_S and asked < voiced:
                     await check()
                 command = False
-                if quiet >= READY_S and reading is None and words and known >= voiced and text() != tried:
+                if quiet >= SURE_READY_S and reading is None and words and known >= voiced and text() != tried:
                     now = text()
-                    if quiet >= OPEN_READY_S or not GOES_ON.search(now):
+                    if quiet >= (OPEN_READY_S if GOES_ON.search(now) else READY_S):
                         tried = now
                         command = bool(self.plain(now))
+                    elif now != early:
+                        early = now
+                        command = self.whole(now)
                 if command or quiet >= (LONG_END_S if len(whole) > LONG_S * RATE else END_S) or len(whole) >= MAX_S * RATE:
                     await end()
                 elif reading is None and (sure or not aloud) and known < voiced and self.queue.qsize() < 3 and (quiet or time.monotonic() >= next_at):

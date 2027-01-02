@@ -148,17 +148,12 @@ def _sit_down(t: str) -> list[tuple[str, dict[str, Any]]] | None:
     return [("app_mode", {"action": "on", "name": mode["name"]}), *([("app_control", {"action": "timer", "value": str(n)})] if 0 < n <= 600 else [])]
 
 
-LOUDER = re.compile(r"(?:зроби |зробити |трохи |трішки |ще )*(?:(голосніше|гучніше|погромче|додай (?:звук\w*|гучн\w*))|(тихіше|потихіше|тише|збав (?:звук\w*|гучн\w*)|прибав))"
-                    r"(?: трохи| трішки| звук| музику)?")
 SONG = r"(?:музику|музон|пісню|трек|плеєр)"
 SPAN = r"(?:(\d{1,3}|пів|одну|дві|півтори) ?)?(секунд\w*|сек|хвилин\w*|хв|годин\w*|год|півгодини)"
 
 
 def _everyday(t: str) -> list[tuple[str, dict[str, Any]]] | None:
     """Everyday commands said in one way only: done at once, a model would add seconds and nothing else."""
-    m = LOUDER.fullmatch(t)
-    if m and (m[1] or m[2]) and m[2] != "прибав":
-        return [("media_key", {"action": "volume_up" if m[1] else "volume_down"})] * (2 if re.search(r"трохи|трішки", t) else 5)
     if re.fullmatch(rf"(?:зупини|спини|вимкни|виключи|постав|стоп) (?:{SONG}(?: на паузу)?|на паузу)|на паузу", t):
         return [("music", {"action": "pause"})]
     if re.fullmatch(rf"(?:продовж|віднови) {SONG}", t):
@@ -248,16 +243,38 @@ def quick(text: str) -> list[tuple[str, dict[str, Any]]] | None:
 
 
 # done at once even while another task runs: they touch nothing that task has made, and never ask or choose
-INSTANT = {"window", "set_volume", "set_brightness", "media_key", "lock_pc", "open_app", "save_screenshot", "exit_fullscreen"}
+INSTANT = {"window", "set_volume", "volume_by", "set_brightness", "brightness_by", "media_key", "lock_pc", "open_app", "save_screenshot", "exit_fullscreen"}
 
 
-def instant(text: str) -> list[tuple[str, dict[str, Any]]] | None:
-    """The steps of a command that may run beside a long task, or None."""
+# and these only when nothing else runs: a task may need the program or the page that they change
+ALONE = INSTANT | {"close_app", "open_path", "open_settings", "calculate"}
+
+
+def instant(text: str, alone: bool = False) -> list[tuple[str, dict[str, Any]]] | None:
+    """The steps of a command that is done at once, without a model and without the chat's agent, or None.
+    alone: no task runs now."""
     if match(text):
         return None
     steps = quick(text)
-    ok = steps and all(n in INSTANT or n == "music" and a.get("action") != "play" for n, a in steps)
+    ok = steps and all(n in (ALONE if alone else INSTANT) or n == "music" and a.get("action") != "play" for n, a in steps)
     return steps if ok else None
+
+
+FAILED = ("помилка", "НЕ виконано", "немає інструмента", "людина заборонила", "людина не дозволила")
+
+
+def told(name: str, out: str) -> str:
+    """A tool's result as the person reads and hears it: done, with what proves it, or not done and why."""
+    if out.startswith(FAILED):
+        why = re.sub(r"^(?:помилка|НЕ виконано):\s*", "", out).split(base.CLOSED_NOTE)[0]
+        return f"не вийшло: {why}"
+    if name == "save_screenshot":
+        return "скріншот готовий: Картинки, тека Skynet"
+    if name == "open_app":
+        if "НЕ спереду" in out:
+            return re.sub(r"\s*\(вікно.*", "", out, flags=re.S) + ", але вікно лишилось позаду інших"
+        return re.sub(r"\s*\(вікно[^)]*\)", "", out)
+    return out[:200]
 
 
 def _exact(text: str) -> list[tuple[str, dict[str, Any]]] | None:
@@ -293,8 +310,10 @@ def _exact(text: str) -> list[tuple[str, dict[str, Any]]] | None:
     m = re.fullmatch(r"(?:постав |зроби |встанови )?(?:гучність|звук)(?: на)? (\d{1,3})(?: ?%| відсотків)?", t)
     if m:
         return [("set_volume", {"percent": int(m.group(1))})]
-    if t in ("пауза", "стоп музика", "продовж", "грай", "play", "pause"):
-        return [("media_key", {"action": "play_pause"})]
+    if t in ("пауза", "стоп музика", "pause"):  # the key itself flips: «пауза» in silence would start the music
+        return [("music", {"action": "pause"})]
+    if t in ("продовж", "грай", "play"):
+        return [("media_key", {"action": "play"})]
     if t in ("наступний трек", "наступна пісня", "далі трек", "next"):
         return [("media_key", {"action": "next"})]
     if t in ("попередній трек", "попередня пісня"):
@@ -324,10 +343,10 @@ def _exact(text: str) -> list[tuple[str, dict[str, Any]]] | None:
         return [("window", {"action": "restore_all"})]
     m = re.fullmatch(r"(?:відкрий|запусти|відкрити|запустити) (?:програми |програму )?(.{2,120})", t)
     if m:
-        from .tools.pc import find_app
+        from .tools.pc import known
 
         names = [n for n in SPLIT.split(m.group(1)) if n]
-        if names and len(names) <= 6 and all(find_app(n) for n in names):
+        if names and len(names) <= 6 and all(known(n) for n in names):
             return [("open_app", {"name": n}) for n in names]
     return _chain(t)
 

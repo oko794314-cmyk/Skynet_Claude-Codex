@@ -26,7 +26,7 @@ from .clean import Heard
 from .library import Library
 from .local import Local, LocalModel
 from .mine import Lesson, Mine
-from .phrases import bare, plain
+from .phrases import bare, plain, whole
 from .wake import Phrase, Take, Wake
 
 log = logging.getLogger(__name__)
@@ -348,7 +348,7 @@ class Ears:
         mine = await self._portrait()
         ear = self._make(self.set["engine"], self.local, "uk", True, **({"mine": mine} if mine else {}))
         ear.strange = strange  # type: ignore[attr-defined]
-        ear.plain = plain  # type: ignore[attr-defined]
+        ear.plain, ear.whole = plain, whole  # type: ignore[attr-defined]
         if self.waking:
             self._go_on(ear, self.waking)
         return self._cleaned(ear)
