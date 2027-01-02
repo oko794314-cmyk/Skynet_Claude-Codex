@@ -57,11 +57,30 @@ async def main() -> None:
     far.desk.shot = lambda: pictures[agent.run is not None and len(agent.run.events) > 3]  # type: ignore[union-attr]
     acts: list[dict[str, object]] = []
 
-    def hand(got: list[dict[str, object]]) -> str:
+    let: list[int] = []
+
+    def reel():  # type: ignore[no-untyped-def]  # a square that runs over the screen
+        import av
+        import numpy as np
+        n = 0
+
+        def frame():  # type: ignore[no-untyped-def]
+            nonlocal n
+            n += 1
+            a = np.full((720, 1280, 3), 60, np.uint8)
+            x = n * 20 % 1100
+            a[300:420, x:x + 120] = (240, 180, 40)
+            return av.VideoFrame.from_ndarray(a, format="rgb24").reformat(format="yuv420p")
+        return frame
+
+    def hand(got: list[dict[str, object]]) -> object:
         acts.extend(got)
+        if got == [{"k": "copied"}]:
+            return {"clip": "Адреса з ПК"}
         return "ПК заблоковано. Відкрити його можна лише за ним самим" if got[-1]["k"] == "lock" else ""
 
     far.desk.hand = hand  # type: ignore[union-attr]
+    far.desk.let_go = lambda: let.append(1)  # type: ignore[union-attr]
     far.desk.glance = far.desk.shot  # type: ignore[union-attr]
     while line := await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline):
         ask = json.loads(line)
@@ -73,6 +92,10 @@ async def main() -> None:
             say(status=got["status"])
         elif ask["do"] == "switch":
             say(on=(await far.switch(ask["on"]))["on"])
+        elif ask["do"] == "reel":
+            far.desk.reel = reel  # type: ignore[union-attr]
+        elif ask["do"] == "wired":
+            say(wired=bool(far.wire and far.wire.open), let=let)
         elif ask["do"] == "acts":
             say(acts=acts[:])
             acts.clear()

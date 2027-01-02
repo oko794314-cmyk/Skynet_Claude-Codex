@@ -124,6 +124,57 @@ def look(max_w: int = MAX_W, window_only: bool = False):
     return img, scale, mon["left"], mon["top"], area is not None, hidden
 
 
+class Reel:
+    """The main screen picture after picture, for video: next() gives a frame of PyAV, or None when nothing has changed.
+    Windows with keys, passwords and money are blacked out like in look(). One thread only."""
+
+    def __init__(self, width: int = 1280) -> None:
+        self.width, self.sct, self.last = width, None, None
+
+    def _grab(self):
+        import mss
+
+        if self.sct is None:
+            self.sct = mss.mss()
+        mon = self.sct.monitors[1]
+        raw = self.sct.grab(mon)
+        return raw.raw, raw.width, raw.height, mon["left"], mon["top"]
+
+    @staticmethod
+    def _secret():
+        """Where the secret windows are, and whether that is known."""
+        if not IS_WIN:
+            return [], True
+        try:
+            from .windows import sensitive_rects
+
+            return [r for _, r in sensitive_rects()], True
+        except Exception:  # noqa: BLE001
+            return [], False
+
+    def next(self):
+        import av
+        import numpy as np
+
+        before, sure = self._secret()  # asked twice: a window that is being dragged is covered where it was and where it is
+        try:
+            raw, w, h, left, top = self._grab()
+        except Exception:
+            self.sct = self.last = None  # the screen was locked or has changed its size: begin anew next time
+            raise
+        now = np.frombuffer(bytearray(raw), np.uint8).reshape(h, w, 4)
+        after, still = self._secret()
+        for x1, y1, x2, y2 in before + after:
+            now[max(0, y1 - top - 2):max(0, y2 - top + 2), max(0, x1 - left - 2):max(0, x2 - left + 2)] = 0
+        if not (sure and still):
+            now[:] = 0  # fails closed
+        if self.last is not None and np.array_equal(now, self.last):
+            return None
+        self.last = now
+        width = min(self.width, w) // 2 * 2
+        return av.VideoFrame.from_ndarray(now, format="bgra").reformat(width, round(h * width / w) // 2 * 2, "yuv420p", interpolation="AREA")
+
+
 def mask_secrets(img, left: int, top: int) -> list[str]:
     """Blacks out every visible window with keys, passwords or money in the picture, before it goes anywhere.
     Fails closed: if the windows cannot be listed on Windows, the whole picture is blacked out."""

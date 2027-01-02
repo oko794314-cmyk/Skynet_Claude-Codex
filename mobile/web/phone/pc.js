@@ -10,6 +10,7 @@ import { itsMe } from './defense.js';
 import { watchPc } from './account.js';
 import { notice, busy } from './notice.js';
 import { pref, setPref } from '../core/prefs.js';
+import { wire } from './wire.js';
 import { ARROW, TOOLS, cur, fingers, keys, lockIt, mouse, reach, sound } from './hand.js';
 
 const PICS = 12, SAYS = 40, IDEAS = [['Підготуй ПК до роботи', 'zap'], ['Що зараз відкрито?', 'search'], ['Увімкни музику', 'music']];
@@ -96,7 +97,7 @@ export async function give(text) {
 }
 
 /* ---------- the live picture: the computer sends its screen again and again while this tab is open ---------- */
-const eye = { ctl: null, pc: '', pic: null, began: 0, note: '' };
+const eye = { ctl: null, pc: '', pic: null, began: 0, note: '', wire: null, stream: null };
 const seeing = () => mounted && !document.hidden && session.signed && pc()?.online && pc()?.allowed && pref('pcLive');
 async function gaze() {
   if (eye.ctl || !seeing()) return;
@@ -104,11 +105,22 @@ async function gaze() {
   const look = (fresh) => v1('far/tell', { pc: id, do: 'live', fresh }).catch((e) => { eye.note = e.message; emit('eye'); });
   look(true);
   const again = setInterval(() => (seeing() && far?.pc === id ? look(false) : blink()), 20000);
-  ctl.signal.addEventListener('abort', () => clearInterval(again), { once: true });
+  ctl.signal.addEventListener('abort', () => { clearInterval(again); clearTimeout(next); eye.wire?.close(); }, { once: true });
+  let next = 0, tries = 0;
+  (function straight() { // video without the cloud; where the networks do not allow it, the pictures go on and it is tried again later
+    if (ctl.signal.aborted) return;
+    let good = 0;
+    const w = (eye.wire = wire({
+      send: (sdp, n) => v1('far/tell', { pc: id, do: 'wire', sdp, id: n }),
+      video: (s) => { eye.stream = s; good = Date.now(); emit('eye'); },
+      hear: (m) => { if (m.note) toast(m.note); if ('dark' in m) { eye.note = m.dark ? 'Екран заблокований або вимкнений' : ''; emit('eye'); } },
+      end: () => { if (eye.wire !== w) return; eye.wire = eye.stream = null; eye.note = ''; if (ctl.signal.aborted) return; emit('eye'); look(true); tries = good && Date.now() - good > 30000 ? 0 : tries + 1; next = setTimeout(straight, Math.min(5000 * 2 ** tries, 300000)); },
+    }));
+  }());
   emit('eye');
   for (let rest = 1000; !ctl.signal.aborted; rest = Math.min(rest * 2, 15000)) {
     const from = Date.now();
-    try { await watchPc(id, ctl.signal, (p) => { if (p.note && p.id !== eye.said) { eye.said = p.id; toast(p.note); } eye.pic = p.jpeg ? { ...p, pc: id, got: Date.now() } : null; eye.note = p.dark ? 'Екран заблокований або вимкнений' : ''; emit('eye'); }); } catch { /* the line broke, once more below */ }
+    try { await watchPc(id, ctl.signal, (p) => { if (p.wire) eye.wire?.take(p.wire); if (p.note && p.id !== eye.said) { eye.said = p.id; toast(p.note); } eye.pic = p.jpeg ? { ...p, pc: id, got: Date.now() } : null; eye.note = p.dark ? 'Екран заблокований або вимкнений' : ''; emit('eye'); }); } catch { /* the line broke, once more below */ }
     if (Date.now() - from > 30000) rest = 1000;
     if (!ctl.signal.aborted) await new Promise((r) => setTimeout(r, rest));
   }
@@ -122,8 +134,18 @@ async function hold() {
 const touch = async (acts) => {
   if (!grip.ok || Date.now() - grip.at > 300000) { grip.ok = false; emit('grip'); throw new Error('Минуло п’ять хвилин. Відкрий мишку ще раз'); }
   if (!pc()?.online) throw new Error('ПК не на зв’язку');
-  grip.at = Date.now(); await v1('far/tell', { pc: far.pc, do: 'hand', acts });
+  grip.at = Date.now();
+  if (eye.wire?.open && eye.pc === far.pc) { const m = await eye.wire.tell(acts); if (m.note) toast(m.note); return m; }
+  return v1('far/tell', { pc: far.pc, do: 'hand', acts });
 };
+/** The same hand by the straight line, without a queue. */
+const quick = { get open() { return !!eye.wire?.open && eye.pc === far?.pc; }, tell: (acts) => touch(acts), move(acts) { if (grip.ok && Date.now() - grip.at < 300000) { grip.at = Date.now(); eye.wire.move(acts); } } };
+/** In a frame stand a picture and a video: the video is shown from its first frame. */
+function moving(root) {
+  const v = $('.lens video', root), i = $('.lens img', root), s = eye.pc === far?.pc ? eye.stream : null;
+  if (v.srcObject !== s) { v.srcObject = s; v.hidden = true; if (s) { v.onloadeddata = () => emit('eye'); v.play().catch(() => {}); } }
+  const on_ = !!s && v.readyState >= 2; v.hidden = !on_; i.classList.toggle('under', on_); return on_;
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden && grip.ok) { grip.ok = false; emit('grip'); } });
 
 function blink() { if (!eye.ctl) return; eye.ctl.abort(); eye.ctl = null; if (session.signed) v1('far/tell', { pc: eye.pc, do: 'live', on: false }).catch(() => {}); emit('eye'); }
@@ -131,6 +153,7 @@ document.addEventListener('visibilitychange', () => (document.hidden ? blink() :
 
 /* ---------- how one answer looks ---------- */
 const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const VIDEO = '<video muted autoplay playsinline hidden aria-label="Екран комп’ютера зараз"></video>', NONE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const jpeg = (p) => `data:image/jpeg;base64,${p.jpeg}`;
 const clock = (at) => new Date(at * 1000).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' });
 const mark = (s, busy) => (s.ok ? ['ok', 'check'] : s.ok === false ? ['bad', 'x'] : busy ? ['run', 'loader'] : ['off', 'square']);
@@ -148,18 +171,18 @@ function answer(s, last) {
 }
 /** The whole screen: opens large, a double tap brings it closer. The live one has a mouse too: a finger on the screen is the pointer. */
 function zoom(id, main) { // without an id: the live picture, which goes on moving
-  const p = id ? far.pics[id] : eye.pic; if (!p) return;
+  const p = id ? far.pics[id] : eye.pic; if (!p && (id || !eye.stream)) return;
   const d = document.createElement('dialog'), side = innerHeight > innerWidth; d.className = `pc-big${side ? ' side' : ''}${id ? '' : ' railed'}`;
-  d.innerHTML = `<div><b class="lens"><img alt="Екран комп’ютера" src="${jpeg(p)}">${id ? '' : ARROW}</b></div>${id ? `<button type="button" class="round" data-b="x" aria-label="Закрити">${icon('x', 22)}</button>`
+  d.innerHTML = `<div><b class="lens"><img alt="Екран комп’ютера" src="${p ? jpeg(p) : NONE}">${id ? '' : VIDEO + ARROW}</b></div>${id ? `<button type="button" class="round" data-b="x" aria-label="Закрити">${icon('x', 22)}</button>`
     : `<nav><button type="button" data-b="x" aria-label="Закрити">${icon('x', 24)}</button><i class="pad">${icon('mouse-pointer-click', 30, 1.5)}<b>Тачпад</b></i><button type="button" data-b="mouse" aria-label="Мишка" aria-pressed="false">${icon('mouse', 26)}</button><button type="button" data-b="keys" aria-label="Клавіатура">${icon('keyboard', 26)}</button></nav>`}`;
   document.body.append(d); d.showModal();
   const box = $('div', d), img = $('img', d), pad = $('.pad', d); let near = false, tap = 0;
-  const spot = (e) => { const r = img.getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v)); return side ? { x: k((e.clientY - r.top) / r.height), y: k((r.right - e.clientX) / r.width) } : { x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height) }; };
-  const offs = id ? [] : [on('eye', () => { if (eye.pic) img.src = jpeg(eye.pic); }), on('hand', () => point(d)), on('grip', () => grab(false))];
+  const spot = (e) => { const r = $('.lens :is(video:not([hidden]),img:not(.under))', d).getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v)); return side ? { x: k((e.clientY - r.top) / r.height), y: k((r.right - e.clientX) / r.width) } : { x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height) }; };
+  const offs = id ? [] : [on('eye', () => { if (!moving(d) && eye.pic) img.src = jpeg(eye.pic); }), on('hand', () => point(d)), on('grip', () => grab(false))];
   async function grab(yes) {
     if (yes && !await hold()) return;
     d.classList.toggle('steer', yes); $('[data-b=mouse]', d).setAttribute('aria-pressed', yes);
-    if (yes) { near = false; d.classList.remove('near'); reach(touch); fingers(box, { spot }); fingers(pad, { side: () => side, size: () => 420 }); point(d); }
+    if (yes) { near = false; d.classList.remove('near'); reach(touch, quick); fingers(box, { spot }); fingers(pad, { side: () => side, size: () => 420 }); point(d); }
     else for (const el of [box, pad]) el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
   }
   d.onclick = async (e) => {
@@ -169,6 +192,7 @@ function zoom(id, main) { // without an id: the live picture, which goes on movi
     else if (b === 'keys') { d.close(); main?.('keys'); }
   };
   d.onclose = () => { offs.forEach((x) => x()); d.remove(); };
+  if (!id) moving(d);
   box.onclick = (e) => {
     if (d.classList.contains('steer')) return;
     if (e.timeStamp - tap > 320) { tap = e.timeStamp; return; }
@@ -193,7 +217,7 @@ const how = () => sheet('Увімкни на комп’ютері', (b) => {
 export const pcTab = { mount(main) {
   mounted += 1; pulsed = 0;
   main.innerHTML = `<div class="pcs"><header><h1>Мій ПК</h1><button type="button" class="pc-who" data-f="which" hidden></button><button type="button" class="round" data-f="screen" aria-label="Показати екран наживо" hidden>${icon('monitor', 21)}</button></header>
-    <section class="pc-live" hidden><button type="button" class="pc-pic" data-f="big" aria-label="Екран на весь телефон"><b class="lens"><img alt="Екран комп’ютера зараз" hidden>${ARROW}</b><span></span><small><i></i>наживо</small>${icon('maximize-2', 20)}</button><button type="button" class="round" data-f="live"></button></section>
+    <section class="pc-live" hidden><button type="button" class="pc-pic" data-f="big" aria-label="Екран на весь телефон"><b class="lens"><img alt="Екран комп’ютера зараз" hidden>${VIDEO}${ARROW}</b><span></span><small><i></i>наживо</small>${icon('maximize-2', 20)}</button><button type="button" class="round" data-f="live"></button></section>
     <div class="pc-tools" role="group" aria-label="Керувати самостійно" hidden>${TOOLS.map(([k, i, t]) => `<button type="button" data-f="tool" data-k="${k}" aria-pressed="false">${icon(i, 21)}<span>${t}</span></button>`).join('')}</div>
     <section class="pc-hand" hidden></section>
     <div class="feed" aria-live="polite"></div>
@@ -206,10 +230,10 @@ export const pcTab = { mount(main) {
     if (k === tool) k = '';
     if (k && !await hold()) return;
     if (!alive) return;
-    if (k === 'lock') { reach(touch); return lockIt(pc()?.name || 'ПК'); }
+    if (k === 'lock') { reach(touch, quick); return lockIt(pc()?.name || 'ПК'); }
     tool = k; main.firstChild.classList.toggle('by-hand', !!k); hand.hidden = !k; scene.classList.toggle('near', k === 'mouse');
     for (const b of tools.children) b.setAttribute('aria-pressed', b.dataset.k === k);
-    if (k) { reach(touch); hand.onclick = hand.onpointerdown = null; ({ mouse, keys, sound })[k](hand, { size: () => scene.clientWidth * 1.3 }); point(scene); }
+    if (k) { reach(touch, quick); hand.onclick = hand.onpointerdown = null; ({ mouse, keys, sound })[k](hand, { size: () => scene.clientWidth * 1.3 }); point(scene); }
   }
   /** The live picture above the talk. */
   function see() {
@@ -218,7 +242,7 @@ export const pcTab = { mount(main) {
     tools.hidden = !show || !ready; if (tool && tools.hidden) take('');
     scene.hidden = !show; if (!show) return;
     img.hidden = !p; if (p && img.dataset.id !== p.id) { img.dataset.id = p.id; img.src = jpeg(p); }
-    const fresh = !!p && p.got > eye.began && !eye.note; scene.classList.toggle('on', fresh);
+    const video = moving(scene), fresh = (video || (!!p && p.got > eye.began)) && !eye.note; $('small', scene).lastChild.data = video ? 'напряму' : 'наживо'; scene.classList.toggle('on', fresh);
     $('span', scene).textContent = fresh ? '' : eye.note || (late ? 'Екран не приходить. Онови Скайнет на ПК' : 'Під’єднуюсь до екрана');
     const b = $('[data-f=live]', scene); if (!b.firstChild) { b.innerHTML = icon('eye-off', 18); b.setAttribute('aria-label', 'Сховати екран'); }
   }

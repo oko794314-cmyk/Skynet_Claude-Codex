@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from . import firstrun, usage
 from . import __version__, updates
 from .accounts.client import CALLBACK as GOOGLE_CALLBACK, AccountClient, account_router
-from .accounts.far import Desk, by_hand, screen_glance, screen_jpeg
+from .accounts.far import Desk, by_hand, let_go, screen_glance, screen_jpeg, screen_reel
 from .accounts.store import AccountError
 from .free import Free
 from .accounts.local_data import LocalData, local_router
@@ -339,7 +339,7 @@ def create_app(cfg: Config | None = None, llm: ChatModel | None = None, token: s
         run = await state["desk"]["start"](model, [*manner, *past, {"role": "user", "content": text}])
         return state["runs"][run["id"]]
 
-    accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg, screen_glance, by_hand)
+    accounts.far.desk = Desk(from_phone, state["desk"]["cancel"], state["desk"]["answer"], screen_jpeg, screen_glance, by_hand, screen_reel, let_go)
     app.include_router(local_router(LocalData(lambda: app.state.agent, scenarios.service)))
     if cfg.data_dir:
         firstrun.take(ChatStore(Path(cfg.data_dir) / "chats.db"), firstrun.chosen_file())

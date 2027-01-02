@@ -31,6 +31,7 @@ async function openPhone(browser, address, phone = {}) {
   const wakes = () => (phone.wake ||= { able: true, on: false, plug: false, phrase: 'Скайнет, прокидайся', own: false, recorded: false, here: false, state: '', over: false, size: 102261698 });
   const ops = {
     hardware: ({ text, at }) => ({ id: createHash('sha256').update(pub).digest('hex').slice(0, 32), kind: 'phone', at, pub: pub.toString('base64'), sig: createSign('SHA256').update(text + at).sign(chip.privateKey, 'base64') }),
+    'net.ip': () => Object.values(require('os').networkInterfaces()).flat().filter((x) => x.family === 'IPv4' && !x.internal).map((x) => x.address),
     device: () => ({ name: phone.name || 'Pixel 7', version: phone.version || '1.0' }),
     'secret.get': () => phone.secret, 'secret.set': ({ value }) => { phone.secret = value; },
     async http({ url, method, headers, body }) { const mine = phone.net?.(url); if (mine) return { status: 200, date: '', body: mine }; const r = await fetch(url, { method, headers, body, redirect: 'manual' }); return { status: r.status, date: r.headers.get('date'), body: await r.text() }; },

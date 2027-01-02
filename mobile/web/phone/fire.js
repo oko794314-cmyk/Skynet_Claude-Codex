@@ -698,7 +698,7 @@ export function connect(url, cfg, box, save) {
     });
   }
   async function tellPc({ pc, ...what }) {
-    const at = `far/${pcId(pc)}/ask`, id = hex(random(8)), text = await keys().seal({ ...what, id, at: now() }, at, true);
+    const at = `far/${pcId(pc)}/ask`, id = what.id || hex(random(8)), text = await keys().seal({ ...what, id, at: now() }, at, true);
     for (let n = 0; n < 10; n++) {
       try { await db('PUT', `a/${st.acc}/${at}/${n}`, st, text); return { id }; } catch (e) { if (!(e instanceof Denied)) throw e; } // this place is taken
     }
