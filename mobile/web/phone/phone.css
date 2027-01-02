@@ -137,7 +137,7 @@ dialog.df-ask .body{display:grid;gap:16px;text-align:center}
 .pc-hello .mascot{width:132px;height:auto;animation:buddy 5s ease-in-out infinite}
 .pc-off{display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:16px;font-size:14px;color:var(--soft);background:hsl(calc(var(--h) - 4) calc(16.1% * var(--sat)) 12.2% / 0.8);border:1px solid var(--line)}.pc-off .ic{flex:none;color:var(--l)}
 dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:hsl(calc(var(--h) - 13) calc(22.2% * var(--sat)) 3.53%)}
-.pc-big div{width:100%;height:100%;overflow:auto;display:grid;place-items:center;overscroll-behavior:contain}.pc-big img{width:100%;height:auto;display:block}.pc-big.near div{place-items:start}.pc-big.near img{width:auto;height:100dvh;max-width:none}
+.pc-big div{width:100%;height:100%;overflow:auto;display:grid;place-items:center;overscroll-behavior:contain}.pc-big :is(img,video){width:100%;height:auto;display:block}.pc-big.near div{place-items:start}.pc-big.near :is(img,video){width:auto;height:100dvh;max-width:none}
 .pc-big .round{position:absolute;right:12px;top:calc(var(--safe-top) + 8px);width:44px;height:44px;background:hsl(calc(var(--h) - 4) calc(16.1% * var(--sat)) 12.2% / 0.902)}
 .or{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:14px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 @media(max-width:380px){.phone #bar button{font-size:10px}}
@@ -146,14 +146,14 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .phone .devices>.btn{margin:6px 0 12px}.phone .more summary small{display:none}
 
 /* the live screen of the computer above the talk */
-.pc-live{position:relative;flex:none;margin-top:10px}.pc-live[hidden]{display:none}.pc-live .pc-pic{min-height:min(52vw,320px);display:grid;place-items:center}.pc-live .pc-pic img{min-height:0}.pc-live .pc-pic img[hidden]{display:none}.pc-live .pc-pic>*{grid-area:1/1}
+.pc-live{position:relative;flex:none;margin-top:10px}.pc-live[hidden]{display:none}.pc-live .pc-pic{min-height:min(52vw,320px);display:grid;place-items:center}.pc-live .pc-pic :is(img,video){min-height:0}.pc-live .pc-pic img[hidden]{display:none}.pc-live .pc-pic>*{grid-area:1/1}
 .pc-live .pc-pic span{padding:0 20px;font-size:14px;color:var(--soft)}.pc-live .pc-pic span:empty{display:none}.pc-live img:not([hidden])+span{align-self:end;margin-bottom:12px;padding:5px 12px;border-radius:13px;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.878)}
-.pc-live .pc-pic{border-radius:0;border-width:1px 0}.pc-live{margin-left:-16px;margin-right:-16px}.pc-live .pc-pic small{left:12px;right:auto;top:10px;bottom:auto;padding:6px 13px;border-radius:16px;font-size:13px;font-weight:700;background:#e5654c;opacity:0;transition:opacity .3s}.pc-live .pc-pic small i{background:#fff}.pc-live.on .pc-pic small{opacity:1}.pc-live .pc-pic>.ic{place-self:end;margin:0 10px 10px 0;padding:9px;width:38px;height:38px;border-radius:19px;color:#fff;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.8)}.pc-live:not(.on) .pc-pic img{opacity:.5}.pc-live .pc-pic img{transition:opacity .3s}
+.pc-live .pc-pic{border-radius:0;border-width:1px 0}.pc-live{margin-left:-16px;margin-right:-16px}.pc-live .pc-pic small{left:12px;right:auto;top:10px;bottom:auto;padding:6px 13px;border-radius:16px;font-size:13px;font-weight:700;background:#e5654c;opacity:0;transition:opacity .3s}.pc-live .pc-pic small i{background:#fff}.pc-live.on .pc-pic small{opacity:1}.pc-live .pc-pic>.ic{place-self:end;margin:0 10px 10px 0;padding:9px;width:38px;height:38px;border-radius:19px;color:#fff;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.8)}.pc-live:not(.on) .pc-pic img{opacity:.5}.pc-live .pc-pic :is(img,video){transition:opacity .3s}
 .pc-live>.round{position:absolute;right:4px;top:4px;width:44px;height:44px;color:#fff}.pc-live>.round .ic{position:relative}.pc-live>.round::before{content:"";position:absolute;inset:5px;border-radius:50%;background:hsl(calc(var(--h) - 8) calc(20% * var(--sat)) 5.88% / 0.8)}
 .phone.ph-keys .pc-live{width:46%;margin-left:auto;margin-right:auto}.phone.ph-keys .pc-live .pc-pic{min-height:0}
 .pcs:has(.pc-live:not([hidden])) .pc-hello .mascot{width:92px}.pcs:has(.pc-live:not([hidden])) .pc-hello h2{font-size:19px}
 /* a tall phone turns the wide screen on its side */
-.pc-big.side>div{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;translate:-50% -50%;rotate:90deg}.pc-big.side img{width:auto;height:auto;max-width:100%;max-height:100%}.pc-big.side.near img{width:200%;max-width:none;height:auto;max-height:none}.pc-big.side .round{top:auto;bottom:calc(var(--safe-low) + 12px);rotate:90deg}
+.pc-big.side>div{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;translate:-50% -50%;rotate:90deg}.pc-big.side :is(img,video){width:auto;height:auto;max-width:100%;max-height:100%}.pc-big.side.near :is(img,video){width:200%;max-width:none;height:auto;max-height:none}.pc-big.side .round{top:auto;bottom:calc(var(--safe-low) + 12px);rotate:90deg}
 
 /* a message nobody misses: a card of one colour, the colour is its meaning, and the mascot looks over its edge */
 .hey{--c:#a9cf9a;--d:#16240f;position:fixed;z-index:90;left:12px;right:12px;top:calc(var(--safe-top) + 4px);max-width:520px;margin:0 auto;touch-action:none;animation:hey-in .75s var(--jelly);transition:translate .25s var(--ease),opacity .25s}
@@ -186,14 +186,15 @@ dialog.pc-big{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .loud{display:grid;grid-template-columns:1fr 62px 1fr;gap:10px}.loud button{min-height:62px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px}
 .phone.ph-keys .pc-tools{display:none}.phone.ph-keys .pc-hand .pair button{min-height:46px}
 /* the large picture with a rail: the pointer goes where the finger touches */
-.pc-big.railed>div{padding:0}.pc-big .lens img{width:100%}.pc-big.steer>div{touch-action:none;overflow:hidden}
+.pc-big.railed>div{padding:0}.pc-big .lens :is(img,video){width:100%}.pc-big.steer>div{touch-action:none;overflow:hidden}
 .pc-big nav{position:absolute;display:flex;gap:12px;align-items:stretch;padding:12px;background:linear-gradient(180deg,hsl(calc(var(--h) - 3) calc(16.2% * var(--sat)) 14.5%),hsl(calc(var(--h) - 6) calc(18.2% * var(--sat)) 8.6%));border:1px solid var(--line)}
 .pc-big nav button{flex:none;width:58px;height:58px;border-radius:20px;display:grid;place-items:center;border:1px solid var(--line);background:hsl(calc(var(--h) - 4) calc(14.3% * var(--sat)) 6.9%);color:var(--ink)}
 .pc-big nav .pad{flex:1;display:grid;place-content:center;justify-items:center;gap:4px;font-style:normal;font-size:13px;border-radius:20px;border:1px solid var(--line);background:hsl(calc(var(--h) - 4) calc(14.3% * var(--sat)) 6.9%);color:var(--soft);opacity:.35}.pc-big nav .pad>*{pointer-events:none}.pc-big.steer nav .pad{opacity:1}
 .pc-big.railed:not(.side)>div{width:calc(100vw - 152px)}.pc-big.railed:not(.side) nav{right:0;top:0;bottom:0;width:152px;flex-wrap:wrap;align-content:space-between}.pc-big.railed:not(.side) nav .pad{flex:1 0 100%;min-height:40vh}
 .pc-big.side.railed>div{height:100vw;width:calc(100dvh - 150px - var(--safe-low) - var(--safe-top));top:calc(var(--safe-top) + (100dvh - 150px - var(--safe-low) - var(--safe-top))/2)}
 .pc-big.side.railed nav{left:0;right:0;bottom:0;height:calc(150px + var(--safe-low));padding-bottom:calc(12px + var(--safe-low));border-width:1px 0 0;border-radius:26px 26px 0 0}.pc-big.side.railed nav button{height:auto;width:62px}.pc-big.side.railed nav .ic{rotate:90deg}.pc-big.side.railed nav .pad{grid-auto-flow:column;direction:rtl;align-items:center;gap:10px}.pc-big.side.railed nav .pad b{writing-mode:vertical-rl;direction:ltr}
-.pc-big.side .lens{width:auto;height:auto;max-height:100%}.pc-big.side.railed img{max-width:calc(100dvh - 150px - var(--safe-low) - var(--safe-top));max-height:100vw}.pc-big.side:not(.railed) .lens img{max-width:100dvh;max-height:100vw}
+.pc-big.side .lens{width:auto;height:auto;max-height:100%}.pc-big.side.railed :is(img,video){max-width:calc(100dvh - 150px - var(--safe-low) - var(--safe-top));max-height:100vw}.pc-big.side:not(.railed) .lens :is(img,video){max-width:100dvh;max-height:100vw}
 
 .ph-home .wx.al-sign+.wx{margin-left:6px}
 .meet-bar .now{display:block;padding:0;animation:none}
+.lens video{width:100%;height:auto;display:block}.lens video[hidden],.lens img.under{display:none!important}.pc-live:not(.on) .pc-pic video{opacity:.5}

@@ -14,7 +14,11 @@ from typing import Any
 IS_WIN = sys.platform == "win32"
 KEYS = {"play": 0xB3, "next": 0xB0, "prev": 0xB1, "mute": 0xAD, "louder": 0xAF, "quieter": 0xAE}
 COMBOS = {"enter", "esc", "tab", "shift+tab", "backspace", "delete", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "win", "alt+tab",
-          "alt+f4", "win+d", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+w", "f5", "f11"}
+          "alt+f4", "win+d", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+w", "f5", "f11",
+          "ctrl+y", "ctrl+tab", "ctrl+shift+tab", "ctrl+shift+t", "ctrl+shift+esc", "alt+left", "alt+right", "win+e", "win+tab", "win+up", "win+down", "win+left", "win+right",
+          "ctrl+enter", "shift+enter", "ctrl+home", "ctrl+end", "f2", "f4"}
+POWER = {"sleep": "ПК засинає", "restart": "ПК перезапускається. Незбережене він спершу спитає", "off": "ПК вимикається. Незбережене він спершу спитає"}
+held: tuple[int, int] | None = None  # where the left button went down and is still held
 OWN = "Вікна самого Скайнета натискаються лише за комп’ютером"
 
 
@@ -27,14 +31,17 @@ class Windows:
         from . import screen, windows
 
         screen.dpi_aware()
+        self.known, self.at = (0, 0, 0, 0), 0.0
         self.u, self.s, self.w = ctypes.windll.user32, screen, windows  # type: ignore[attr-defined]
 
     def size(self) -> tuple[int, int, int, int]:
         import mss
 
-        with mss.mss() as sct:
-            m = sct.monitors[1]
-        return m["left"], m["top"], m["width"], m["height"]
+        if time.monotonic() - self.at > 2:  # a moving finger asks many times a second
+            with mss.mss() as sct:
+                m = sct.monitors[1]
+            self.known, self.at = (m["left"], m["top"], m["width"], m["height"]), time.monotonic()
+        return self.known
 
     def own(self, at: tuple[int, int] | None = None) -> bool:
         """Is it Skynet's window: under this point, or the one that hears the keys."""
@@ -82,6 +89,22 @@ class Windows:
             if old is not None:
                 self.w._clip_set(old)
 
+    def copied(self) -> str:
+        return self.w._clip_get() or ""
+
+    def power(self, name: str) -> None:
+        """A moment later, so that the phone still hears the answer. Nothing is forced: a program with unsaved work may ask."""
+        import ctypes
+        import subprocess
+        import threading
+
+        def go() -> None:
+            if name == "sleep":
+                ctypes.windll.powrprof.SetSuspendState(0, 0, 0)  # type: ignore[attr-defined]
+            else:
+                subprocess.run(["shutdown", "/r" if name == "restart" else "/s", "/t", "0"], creationflags=0x08000000, check=False)
+        threading.Timer(1.5, go).start()
+
     def lock(self) -> None:
         if not self.u.LockWorkStation():
             raise OSError("lock")
@@ -97,9 +120,35 @@ def _num(v: Any, low: float = 0, high: float = 1) -> float:
     return v
 
 
+def let_go(hand: Any = None) -> None:
+    """The line broke while a finger was dragging: the button does not stay pressed."""
+    global held
+    hand = hand or _real
+    if held is not None and hand is not None:
+        held = None
+        try:
+            hand.button("left", False)
+        except Exception:  # noqa: BLE001 - a locked screen has let it go by itself
+            pass
+
+
+def copied(hand: Any = None) -> dict[str, str]:
+    """The text that was copied on the computer, for the clipboard of the phone."""
+    global _real
+    try:
+        if hand is None:
+            if not IS_WIN:
+                raise OSError
+            hand = _real = _real or Windows()
+        text = hand.copied()
+    except Exception:  # noqa: BLE001
+        return {"note": "Буфер обміну зараз зайнятий. Спробуй ще раз"}
+    return {"clip": text[:12_000]} if text else {"note": "На ПК ще нічого не скопійовано"}
+
+
 def act(acts: Any, hand: Any = None) -> str:
     """Does what the finger did, in order. Answers with words for the person if something was not done."""
-    global _real
+    global _real, held
     if hand is None:
         if not IS_WIN:
             return "Мишка й клавіатура здалеку працюють лише на Windows"
@@ -116,10 +165,19 @@ def act(acts: Any, hand: Any = None) -> str:
         left, top, width, height = hand.size()
         for a in acts:
             kind = a.get("k")
-            if kind in ("move", "click", "drag", "scroll"):
+            if kind in ("move", "click", "drag", "scroll", "down", "up"):
                 at = place(a["x"], a["y"])
                 if kind == "drag":
                     to = place(a["x2"], a["y2"])
+                if kind == "up":
+                    if held is None:
+                        continue
+                    own = hand.own(at)
+                    hand.move(*(held if own else at))  # nothing is dropped onto Skynet's windows
+                    let_go(hand)
+                    if own:
+                        return OWN
+                    continue
                 if kind != "move" and (hand.own(at) or (kind == "drag" and hand.own(to))):
                     return OWN
                 hand.move(*at)
@@ -130,6 +188,9 @@ def act(acts: Any, hand: Any = None) -> str:
                         hand.button(name, True)
                         hand.button(name, False)
                         time.sleep(.05)
+                elif kind == "down" and held is None:
+                    held = at
+                    hand.button("left", True)
                 elif kind == "drag":
                     hand.button("left", True)
                     try:
@@ -151,6 +212,9 @@ def act(acts: Any, hand: Any = None) -> str:
                     return "Такої клавіші немає"
             elif kind == "media" and a.get("t") in KEYS:
                 hand.media(a["t"])
+            elif kind == "power" and a.get("t") in POWER:
+                hand.power(a["t"])
+                return POWER[a["t"]]
             elif kind == "lock":
                 hand.lock()
                 return "ПК заблоковано. Відкрити його можна лише за ним самим"

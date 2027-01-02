@@ -9,10 +9,13 @@ export const ARROW = '<svg class="pc-cur" viewBox="0 0 24 24" aria-hidden="true"
 const buzz = () => native('buzz', { short: true }).catch(() => {});
 
 /** Acts go one parcel after another, in order; moves on the way are joined into the last one. */
-let line = [], going = false, tell = null;
-export const reach = (fn) => { tell = fn; if (!fn) line = []; };
+let line = [], going = false, tell = null, straight = null;
+/** `quick` is the straight line, {open, move, tell}: what goes there waits for nothing. */
+export const reach = (fn, quick = null) => { tell = fn; straight = quick; if (!fn) line = []; };
+const quick = () => !!straight?.open;
 export async function act(a) {
   if (!tell) return;
+  if (quick()) { try { await straight.tell([a]); } catch (e) { toast(e.message); } return; }
   if (a.k === 'move' && line.at(-1)?.k === 'move') line.pop();
   if (a.k === 'scroll' && line.at(-1)?.k === 'scroll') a = { ...a, d: clamp(a.d + line.pop().d, -20, 20) };
   line.push(a);
@@ -33,13 +36,13 @@ export function click(b = 'left', n = 1) { cur.press = Date.now(); moved(); buzz
  * two taps click twice, a held finger drags, and if it never moved, that is the right button. Two fingers scroll.
  */
 export function fingers(el, { spot = null, side = () => false, size = () => 340 } = {}) {
-  const on = new Map(); let start = null, mode = '', held = 0, rest = 0, tap = 0, from = null, rolled = 0;
+  const on = new Map(); let start = null, mode = '', held = 0, rest = 0, tap = 0, from = null, rolled = 0, pulls = false, sent = 0;
   const way = (dx, dy) => (side() ? [dy, -dx] : [dx, dy]);
   const quiet = () => { clearTimeout(held); clearTimeout(rest); };
   el.onpointerdown = (e) => {
     if (e.target.closest('[data-h]')) return;
     e.preventDefault(); el.setPointerCapture(e.pointerId); on.set(e.pointerId, [e.clientX, e.clientY]);
-    if (on.size === 2) { quiet(); mode = mode === 'drag' ? mode : 'scroll'; rolled = 0; return; }
+    if (on.size === 2) { quiet(); el.classList.remove('held'); mode = mode === 'drag' ? mode : 'scroll'; rolled = 0; return; }
     if (on.size > 2) return;
     start = [e.clientX, e.clientY]; mode = 'touch';
     if (spot && !tap) { Object.assign(cur, spot(e)); moved(); }
@@ -49,23 +52,26 @@ export function fingers(el, { spot = null, side = () => false, size = () => 340 
     const was = on.get(e.pointerId); if (!was) return;
     const [dx, dy] = way(e.clientX - was[0], e.clientY - was[1]); on.set(e.pointerId, [e.clientX, e.clientY]);
     if (mode === 'scroll') { // half the way of each of the two fingers
-      rolled += dy / 2; const d = Math.trunc(rolled / 22); if (d) { rolled -= d * 22; act({ k: 'scroll', ...at(), d }); } return;
+      rolled += dy / 2; const step = quick() ? 6 : 22, d = Math.trunc(rolled / step); if (d) { rolled -= d * step; act({ k: 'scroll', ...at(), d: +(d * step / 22).toFixed(2) }); } return;
     }
     if (mode === 'touch') { if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7) return; clearTimeout(held); mode = 'move'; }
-    if (mode === 'held') { if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7) return; mode = 'drag'; }
+    if (mode === 'held') { if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7) return; mode = 'drag'; if (quick()) { pulls = true; act({ k: 'down', ...from }); } }
     if (mode !== 'move' && mode !== 'drag') return;
     if (spot) Object.assign(cur, spot(e));
     else { const fast = 1 + Math.min(1.4, Math.hypot(dx, dy) / 14), w = size(); cur.x = clamp(cur.x + dx * fast / w, 0, 1); cur.y = clamp(cur.y + dy * fast / w * 16 / 9, 0, 1); }
     moved(); clearTimeout(rest);
+    if (quick()) { if (e.timeStamp - sent > 15) { sent = e.timeStamp; straight.move([{ k: 'move', ...at() }]); } }
     if (mode === 'move') rest = setTimeout(() => act({ k: 'move', ...at() }), 140);
   };
   const up = (e) => {
     if (!on.delete(e.pointerId) || on.size) return;
     const did = mode; mode = ''; quiet(); el.classList.remove('held');
+    if (did === 'drag' && pulls) { pulls = false; cur.press = Date.now(); moved(); act({ k: 'up', ...at() }); return; } // the window was following the finger
     if (e.type === 'pointercancel') return;
     if (did === 'drag') { const to = at(); cur.press = Date.now(); moved(); act({ k: 'drag', ...from, x2: to.x, y2: to.y }); }
     else if (did === 'held') click('right');
     else if (did === 'move') act({ k: 'move', ...at() });
+    else if (did === 'touch' && quick()) { click(); clearTimeout(tap); tap = setTimeout(() => { tap = 0; }, 300); } // two quick ones Windows itself joins into a double
     else if (did === 'touch') {
       if (tap) { clearTimeout(tap); tap = 0; click('left', 2); } else tap = setTimeout(() => { tap = 0; click(); }, 230);
     }
@@ -75,9 +81,11 @@ export function fingers(el, { spot = null, side = () => false, size = () => 340 
 }
 
 /* ---------- the panels under the picture ---------- */
-export const TOOLS = [['mouse', 'mouse', 'Миша'], ['keys', 'keyboard', 'Клавіші'], ['sound', 'volume-2', 'Звук'], ['lock', 'lock', 'Замок']];
+export const TOOLS = [['mouse', 'mouse', 'Миша'], ['keys', 'keyboard', 'Клавіші'], ['sound', 'volume-2', 'Звук'], ['lock', 'power', 'Живлення']];
 const KEYS = [['esc', 'Esc'], ['tab', 'Tab'], ['win', 'Win'], ['alt+tab', 'Вікна', 'app-window'], ['ctrl+z', 'Назад', 'undo-2'],
-  ['ctrl+c', 'Копія', 'copy'], ['ctrl+v', 'Вставити', 'clipboard'], ['left', '', 'arrow-left', 'Вліво'], ['up', '', 'arrow-up', 'Вгору'], ['down', '', 'arrow-down', 'Вниз'], ['right', '', 'arrow-right', 'Вправо']];
+  ['ctrl+c', 'Копія', 'copy'], ['ctrl+v', 'Вставити', 'clipboard'], ['left', '', 'arrow-left', 'Вліво'], ['up', '', 'arrow-up', 'Вгору'], ['down', '', 'arrow-down', 'Вниз'], ['right', '', 'arrow-right', 'Вправо'],
+  ['copied', 'Текст із ПК', 'smartphone'], ['ctrl+a', 'Виділити все'], ['ctrl+x', 'Вирізати'], ['ctrl+s', 'Зберегти'], ['ctrl+f', 'Знайти'], ['delete', 'Delete'], ['f5', 'Оновити'], ['alt+left', 'Сторінка назад'],
+  ['ctrl+t', 'Нова вкладка'], ['ctrl+w', 'Закрити вкладку'], ['win+d', 'Робочий стіл'], ['win+e', 'Теки'], ['win+up', 'На весь екран'], ['win+down', 'Згорнути'], ['alt+f4', 'Закрити вікно'], ['ctrl+shift+esc', 'Диспетчер завдань']];
 const SOUND = [['prev', 'skip-back', 'Попередня'], ['play', 'play', 'Грати або пауза'], ['next', 'skip-forward', 'Наступна']];
 
 export function mouse(box, { size }) {
@@ -98,7 +106,7 @@ export function keys(box) {
   box.onclick = (e) => {
     const k = e.target.closest('[data-h]')?.dataset.h; if (!k) return;
     if (k === 'hide') { const on = input.type === 'text'; input.type = on ? 'password' : 'text'; e.target.closest('button').classList.toggle('rec', on); return; }
-    buzz(); act({ k: 'key', t: k });
+    buzz(); if (k === 'copied') copied(); else act({ k: 'key', t: k });
   };
 }
 export function sound(box) {
@@ -107,7 +115,23 @@ export function sound(box) {
     <div class="loud"><button type="button" data-h="quieter" aria-label="Тихіше">${icon('volume-1', 26)}<span>Тихіше</span></button><button type="button" data-h="mute" aria-label="Без звуку">${icon('volume-x', 24)}</button><button type="button" data-h="louder" aria-label="Гучніше">${icon('volume-2', 26)}<span>Гучніше</span></button></div>`;
   box.onclick = (e) => { const k = e.target.closest('[data-h]')?.dataset.h; if (k) { buzz(); act({ k: 'media', t: k }); } };
 }
-export const lockIt = (name) => sheet('Заблокувати ПК?', (b, close) => {
-  b.innerHTML = `<p>«${esc(name)}» попросить пароль Windows. Відкрити його знову можна лише за ним самим, і до того Скайнет на ньому мало що зможе.</p><div class="chips-row">${btn('Заблокувати', 'lock', 'data-x="yes"', true)}${btn('Ні', 'x', 'data-x="no"')}</div>`;
-  b.onclick = (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return; close(); if (x === 'yes') act({ k: 'lock' }); };
+/** What was copied on the computer comes into the clipboard of the phone; only by the straight line, never through the cloud. */
+async function copied() {
+  if (!quick()) return toast('Для цього потрібне пряме з’єднання з ПК. Зачекай кілька секунд');
+  try { const m = await straight.tell([{ k: 'copied' }]); if (m.clip) { await native('copy', { text: m.clip }); toast('Текст із ПК скопійовано на телефон'); } } catch (e) { toast(e.message); }
+}
+const POWER = [['lock', 'lock', 'Заблокувати', 'ПК попросить пароль Windows. Відкрити його можна лише за ним самим'], ['sleep', 'moon', 'Приспати', 'Телефон не зможе його розбудити, лише ти за ним самим'],
+  ['restart', 'rotate-ccw', 'Перезапустити', 'Керувати знову зможеш, коли хтось увійде у Windows'], ['off', 'power', 'Вимкнути', 'Увімкнути з телефона не вийде']];
+export const lockIt = (name) => sheet('Живлення', (b, close) => {
+  let k = '';
+  const draw = () => {
+    const p = POWER.find((x) => x[0] === k);
+    b.innerHTML = p ? `<p><b>${p[2]} «${esc(name)}»?</b></p><p>${p[3]}.</p><div class="chips-row">${btn(p[2], p[1], 'data-x="yes"', true)}${btn('Ні', 'x', 'data-x="no"')}</div>`
+      : POWER.map(([id, i, t, hint]) => `<button type="button" class="row pick" data-x="${id}">${icon(i, 20)}<span>${t}<small>${hint}</small></span></button>`).join('');
+  };
+  draw();
+  b.onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
+    if (x === 'no') close(); else if (x !== 'yes') { k = x; draw(); } else { close(); act(k === 'lock' ? { k } : { k: 'power', t: k }); }
+  };
 });

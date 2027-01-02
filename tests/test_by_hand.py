@@ -56,3 +56,32 @@ def test_skynet_itself_is_not_pressed_from_afar() -> None:
 def test_nonsense_does_nothing(bad: Any) -> None:
     h = Hand()
     assert act(bad, h) and not [d for d in h.did if d[0] != "move"]
+
+
+def test_a_button_held_from_afar_is_always_released() -> None:
+    from skynet.tools import by_hand
+
+    h = Hand(own_from=800)
+    assert act([{"k": "down", "x": .1, "y": .1}, {"k": "move", "x": .5, "y": .5}, {"k": "up", "x": .5, "y": .5}], h) == ""
+    assert h.did == [("move", 200, 50), ("button", "left", True), ("move", 600, 250), ("move", 600, 250), ("button", "left", False)]
+    h.did.clear()
+    assert act([{"k": "down", "x": .1, "y": .1}, {"k": "up", "x": .9, "y": .5}], h) == OWN  # not dropped onto Skynet: back to where it was
+    assert h.did[-2:] == [("move", 200, 50), ("button", "left", False)]
+    act([{"k": "down", "x": .1, "y": .1}], h)
+    h.did.clear()
+    by_hand.let_go(h)
+    by_hand.let_go(h)
+    assert h.did == [("button", "left", False)] and act([{"k": "up", "x": 0, "y": 0}], h) == "" and len(h.did) == 1
+    assert act([{"k": "down", "x": .9, "y": .1}], h) == OWN and by_hand.held is None
+
+
+def test_power_and_copied_text() -> None:
+    from skynet.tools.by_hand import copied
+
+    h = Hand()
+    assert "вимикається" in act([{"k": "power", "t": "off"}], h) and h.did == [("power", "off")]
+    assert act([{"k": "power", "t": "format"}], h) and len(h.did) == 1
+    h.copied = lambda: "а" * 20_000  # type: ignore[attr-defined]
+    assert len(copied(h)["clip"]) == 12_000
+    h.copied = lambda: ""  # type: ignore[attr-defined]
+    assert "note" in copied(h)

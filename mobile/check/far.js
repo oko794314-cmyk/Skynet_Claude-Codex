@@ -49,7 +49,7 @@ ok('text and Enter in order',await acts(a=>a.t==='enter')&&mine.findIndex(a=>a.t
 await page.click('.pc-tools [data-k=sound]');await wait(500);await shot('m-sound');await page.click('.pc-hand [data-h=louder]');ok('louder',await acts(a=>a.t==='louder'));
 await page.click('.pc-live [data-f=big]');await page.click('.pc-big [data-b=mouse]');await wait(400);const r=await (await page.$('.pc-big img')).boundingBox();
 await page.mouse.click(r.x+r.width*.25,r.y+r.height*.8);ok('a finger on the large screen clicks that place',await acts(a=>a.k==='click'&&Math.abs(a.x-.8)<.01&&Math.abs(a.y-.75)<.01),JSON.stringify(mine));await shot('m-big');await page.click('.pc-big [data-b=x]');
-await page.click('.pc-tools [data-k=sound]');await page.click('.pc-tools [data-k=lock]');await wait(400);await shot('m-lock');await page.click('dialog[open] [data-x=yes]');ok('the lock',await acts(a=>a.k==='lock'));ok('the answer of the PC is seen',await until(()=>text('#toasts').then(t=>/заблоковано/.test(t))));
+await page.click('.pc-tools [data-k=sound]');await page.click('.pc-tools [data-k=lock]');await wait(400);await shot('m-lock');await page.click('dialog[open] [data-x=lock]');await wait(200);await shot('m-lock-sure');await page.click('dialog[open] [data-x=yes]');ok('the lock',await acts(a=>a.k==='lock'));ok('the answer of the PC is seen',await until(()=>text('#toasts').then(t=>/заблоковано/.test(t))));
 ok('the talk is back',await page.isVisible('.pcs .feed'));
 await page.fill('.pcs input','Підготуй ПК до роботи й напиши Олегу, що буду о 18:30');await page.click('.pcs .go');await page.click('.pc-live [data-f=big]');const one=await page.getAttribute('.pc-big img','src');
 ok('the large picture goes on moving',await until(async()=>(await page.getAttribute('.pc-big img','src'))!==one));await wait(300);await shot('9-big');await page.click('.pc-big [data-b=x]');
@@ -61,7 +61,19 @@ tell({do:'say'});ok('the yes reached the agent',JSON.stringify((await heard('ans
 await page.click('.pc-pic >> nth=-1');await wait(400);await shot('d-zoom');await phone.event('back');await wait(200);ok('back closes the picture',!await page.$('dialog.pc-big'));
 await page.fill('.pcs input','Відкрий усе ще раз');await page.click('.pcs .go');await until(()=>page.$('.pcs .steps li.run'));await tab('home');
 ok('told on another tab',await until(()=>page.$('.hey').then(async n=>!!n&&/ПК/.test(await n.textContent())),20000));await shot('e-notice');
-await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
+tell({do:'reel'});await page.reload();await wait(1500);await tab('pc');ok('the talk is kept',await until(()=>page.$$('.pcs .me-msg').then(x=>x.length>=2)));
+// the straight line: video and the hand without the cloud
+const t0=Date.now();ok('the video runs',await until(()=>page.$('.pc-live video:not([hidden])'),25000));console.log('   video after',Date.now()-t0,'ms');
+const frames=()=>page.evaluate(()=>document.querySelector('.pc-live video').getVideoPlaybackQuality().totalVideoFrames),f0=await frames();await wait(3000);const fps=((await frames())-f0)/3;ok('…smoothly',fps>10,`${fps} a second`);console.log('   pictures a second:',fps.toFixed(1));await shot('w-live');
+await page.click('.pc-tools [data-k=mouse]');await wait(500);const p2=await (await page.$('.pc-hand .pad')).boundingBox(),X2=p2.x+p2.width/2,Y2=p2.y+p2.height/2;mine.length=0;tell({do:'acts'});await heard('acts');
+await page.mouse.move(X2,Y2);await page.mouse.down();await page.mouse.move(X2+50,Y2-20,{steps:12});await page.mouse.up();ok('the pointer runs along',await acts(a=>a.k==='move')&&k('move').length>1,JSON.stringify(mine));
+await page.mouse.click(X2,Y2);ok('a click at once',await acts(a=>a.k==='click'));
+await page.mouse.down();await wait(520);await page.mouse.move(X2+40,Y2+30,{steps:8});await page.mouse.up();ok('the window follows the finger',await acts(a=>a.k==='up')&&mine.findIndex(a=>a.k==='down')<mine.findIndex(a=>a.k==='up'),JSON.stringify(mine));
+ok('the hand is quick',await page.evaluate(async()=>{const t=performance.now(),{act}=await import('/phone/hand.js');for(let i=0;i<20;i++)await act({k:'key',t:'down'});const ms=(performance.now()-t)/20;console.log('ms',ms);window.handMs=ms;return ms<60}));console.log('   one act and its answer:',(await page.evaluate(()=>window.handMs)).toFixed(1),'ms');
+await page.click('.pc-tools [data-k=keys]');await wait(400);await shot('w-keys');await page.click('.pc-hand [data-h=copied]');ok('the text from the PC is in the phone',await until(async()=>phone.copied==='Адреса з ПК'),phone.copied);
+await page.click('.pc-live [data-f=big]');ok('the large view has the video',await until(()=>page.$('.pc-big video:not([hidden])')));await page.click('.pc-big [data-b=mouse]');await wait(400);await shot('w-big');const r2=await (await page.$('.pc-big video')).boundingBox();mine.length=0;
+await page.mouse.click(r2.x+r2.width*.25,r2.y+r2.height*.8);ok('a finger clicks that place on the video',await acts(a=>a.k==='click'&&Math.abs(a.x-.8)<.01&&Math.abs(a.y-.75)<.01),JSON.stringify(mine));await page.click('.pc-big [data-b=x]');
+await tab('home');ok('the line closes when nobody looks',await until(async()=>{tell({do:'wired'});return (await heard('wired'))?.wired===false}));await tab('pc');ok('and comes back',await until(()=>page.$('.pc-live video:not([hidden])'),25000));
 tell({do:'switch',on:false});await heard('on');ok('switched off is seen',await until(()=>text('.pcs').then(t=>/ще не дозволив/.test(t)),25000));
 // update
 const sum='a'.repeat(64),look=()=>page.evaluate(async()=>(await import('/phone/update.js')).check());
@@ -101,7 +113,7 @@ await tab('settings');await page.click('.stile[data-page=data]');await wait(1200
 { // while an update downloads only the number changes
   let next, go; phone.slow = async (part) => { next = part; await new Promise((y) => { go = y; }); };
   const was = phone.release;
-  phone.release = JSON.stringify({ version: '1.0.11', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
+  phone.release = JSON.stringify({ version: '1.0.12', apk: { urls: ['https://oko794314-cmyk.github.io/skynet-releases/a.8'], size: 9e6, sha256: 'c'.repeat(64) } });
   await tab('home'); await look();
   const up = () => text('header .up');
   ok('the circle shows how much is here', await until(() => up().then((t) => /50%/.test(t))));

@@ -23,6 +23,7 @@ import httpx
 from .e2e import Keys, b64
 from .fire import NOW, Denied, Fire, table, tariff
 from .store import AccountError
+from .wire import Wire, able
 
 log = logging.getLogger("skynet.far")
 FRESH = 15 * 60  # an order older than this is not obeyed: the person has long forgotten it
@@ -41,10 +42,12 @@ class Desk:
 
     def __init__(self, start: Callable[[str, list[dict[str, str]]], Awaitable[Any]], cancel: Callable[[str], Awaitable[Any]],
                  answer: Callable[[str, str, bool], Awaitable[Any]], shot: Callable[[], bytes], glance: Callable[[], bytes] | None = None,
-                 hand: Callable[[Any], str] | None = None) -> None:
+                 hand: Callable[[Any], Any] | None = None, reel: Callable[[], Callable[[], Any]] | None = None,
+                 let_go: Callable[[], None] | None = None) -> None:
         self.start, self.cancel, self.answer, self.shot = start, cancel, answer, shot
         self.glance = glance or shot  # a lighter picture for looking live
         self.hand = hand or (lambda acts: "Цей комп'ютер не вміє слухати мишку з телефона")
+        self.reel, self.let_go = reel, let_go or (lambda: None)  # the screen as video
 
 
 def screen_jpeg(width: int = 1280, qualities: tuple[int, ...] = (58, 40, 25)) -> bytes:
@@ -64,10 +67,22 @@ def screen_glance() -> bytes:
     return screen_jpeg(1100, (38, 25))
 
 
-def by_hand(acts: Any) -> str:
+def screen_reel() -> Callable[[], Any]:
+    from skynet.tools.screen import Reel
+
+    return Reel().next
+
+
+def by_hand(acts: Any) -> Any:
     from skynet.tools import by_hand
 
-    return by_hand.act(acts)
+    return by_hand.copied() if acts == [{"k": "copied"}] else by_hand.act(acts)
+
+
+def let_go() -> None:
+    from skynet.tools import by_hand
+
+    by_hand.let_go()
 
 
 def stay_awake(yes: bool) -> None:
@@ -88,6 +103,10 @@ class Far:
         self.watch_until, self.watch_last = 0.0, b""
         self.touched, self.note = asyncio.Event(), ""  # the person's hand moved something; what to tell them about it
         self.quick_until = 0.0
+        self.wire: Wire | None = None  # the straight line, when the networks let it through
+        self.reply: dict[str, str] | None = None  # this computer's half of it, until the phone has come
+        self.replied = False
+        self.wiring: asyncio.Task[None] | None = None
         self.chores: set[asyncio.Task[Any]] = set()
         self.run: Any = None
         self.now: dict[str, Any] | None = None  # the answer being written
@@ -133,13 +152,14 @@ class Far:
             self.job = asyncio.get_running_loop().create_task(self._live())
 
     async def stop(self) -> None:
-        tasks = [t for t in (self.work, self.job, self.watch) if t and not t.done()]
+        tasks = [t for t in (self.work, self.job, self.watch, self.wiring) if t and not t.done()]
         if self.run is not None:
             await self._cancel()
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self.job = self.work = self.watch = self.run = self.now = self.fire = None
+        await self._unwire()
+        self.job = self.work = self.watch = self.wiring = self.run = self.now = self.fire = None
         stay_awake(False)
 
     # --- the line -------------------------------------------------------
@@ -248,6 +268,30 @@ class Far:
         self.touched.set()
         self._look()
 
+    async def _wire(self, ask: str, sdp: str) -> None:
+        """Answers the phone that wants a straight line. Its half waits inside the next picture."""
+        await self._unwire()
+        if not await asyncio.to_thread(able):
+            return
+        wire = self.wire = Wire(self.desk.reel(), self.desk.hand, self.desk.let_go)  # type: ignore[union-attr,misc]
+        try:
+            answer = await wire.answer(sdp)
+        except Exception:  # noqa: BLE001 - the pictures go on
+            log.info("no straight line", exc_info=True)
+            await self._unwire()
+            return
+        if self.wire is not wire:
+            await wire.close()
+            return
+        self.reply, self.replied = {"to": ask, "sdp": answer}, False
+        self._look()
+        self.touched.set()
+
+    async def _unwire(self) -> None:
+        wire, self.wire, self.reply = self.wire, None, None
+        if wire is not None:
+            await wire.close()
+
     def _look(self) -> None:
         self.watch_until = max(self.watch_until, time.monotonic() + LIVE)
         if self.watch is None or self.watch.done():
@@ -264,11 +308,17 @@ class Far:
             if ask.get("on") is False:
                 self.watch_until = 0.0
                 self.touched.set()
+                await self._unwire()
             else:
                 self._look()
+        elif do == "wire":
+            if isinstance(ask.get("sdp"), str) and self.desk and self.desk.reel and (self.wiring is None or self.wiring.done()):
+                self.wiring = asyncio.create_task(self._wire(str(ask["id"]), ask["sdp"]))
         elif do == "hand":
             acts = ask.get("acts")
             note = await asyncio.to_thread(self.desk.hand, acts)  # type: ignore[union-attr]
+            if isinstance(note, dict):
+                note = note.get("note", "")  # a copied text goes only by the straight line
             if note or any(a.get("k") != "move" for a in acts):
                 self.tell(note)
         elif do == "answer":
@@ -409,28 +459,40 @@ class Far:
             began = time.monotonic()
             self.touched.clear()
             note, self.note = self.note, ""
+            if self.wire is not None and self.wire.open:  # the video goes straight, the base rests
+                self.reply, self.watch_last = None, b""
+                if note:
+                    self.wire.say({"note": note})
+                await self._rest(FRAME)
+                continue
+            reply, news = self.reply, self.reply is not None and not self.replied
             try:
                 try:
                     raw = await asyncio.to_thread(self.desk.glance)  # type: ignore[union-attr]
                 except Exception:  # noqa: BLE001 - a locked screen: it may be opened again while the person looks
                     log.info("no live picture", exc_info=True)
                     raw = b"dark"
-                if raw != self.watch_last or note:
+                if raw != self.watch_last or note or news:
                     pic = {"id": secrets.token_hex(6), "task": (self.now or {}).get("id", ""), "live": True, "at": round(fire.now()),
-                           **({"dark": True} if raw == b"dark" else {"jpeg": b64(raw)}), **({"note": note} if note else {})}
+                           **({"dark": True} if raw == b"dark" else {"jpeg": b64(raw)}), **({"note": note} if note else {}), **({"wire": reply} if reply else {})}
                     text = await asyncio.to_thread(fire.keys.seal, pic, self._at(fire, "pic"), True)
                     if len(text) <= MAX_PIC:
                         await fire.mine("PUT", self._at(fire, "pic"), text)
                     self.watch_last = raw
+                    self.replied = self.replied or news and self.reply is reply
                 fails = 0
             except (AccountError, Denied):
                 fails += 1
             await asyncio.sleep(max(.05, QUICK - (time.monotonic() - began)))
             if time.monotonic() > self.quick_until or fails:
-                try:
-                    await asyncio.wait_for(self.touched.wait(), max(.05, FRAME - (time.monotonic() - began)) * (1 + fails))
-                except asyncio.TimeoutError:
-                    pass
+                await self._rest(max(.05, FRAME - (time.monotonic() - began)) * (1 + fails))
+        await self._unwire()  # the phone no longer says over the account that it looks
+
+    async def _rest(self, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(self.touched.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
 
     async def _say(self, slot: int, say: dict[str, Any]) -> None:
         if self.fire is None:

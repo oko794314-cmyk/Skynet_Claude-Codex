@@ -83,6 +83,10 @@ class Bridge(private val home: MainActivity, private val web: WebView) : WebView
     private fun run(m: JSONObject, call: Call) {
         when (val what = m.getString("do")) {
             "device" -> { call.ok(JSONObject().put("name", name()).put("id", Settings.Secure.getString(home.contentResolver, Settings.Secure.ANDROID_ID) ?: "").put("version", home.packageManager.getPackageInfo(home.packageName, 0).versionName)); early?.let { early = null; web.postDelayed({ page?.postMessage(it.toString()) }, 1500) } }
+            "net.ip" -> call.later { // where the computer in the same Wi-Fi can reach this phone
+                JSONArray(java.net.NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.isVirtual }
+                    .flatMap { it.inetAddresses.asSequence() }.filter { it is java.net.Inet4Address && it.isSiteLocalAddress }.map { it.hostAddress }.take(4).toList())
+            }
             "secret.get" -> call.later(order) { vault.read() }
             "secret.set" -> call.later(order) { vault.write(m.getString("value")); null }
             "hardware" -> call.later { Hardware.prove(m.getString("text"), m.getLong("at")) }
