@@ -54,6 +54,15 @@ OFTEN = ("згорни всі вікна", "згорни все", "розгор�
          "відкрий телеграм", "відкрий діскорд", "відкрий браузер", "відкрий калькулятор")
 
 
+def whole(text: str) -> bool:
+    """A plain command that is complete as it stands. «Гучність сорок» may go on («…п'ять»), and so may «згорни все»."""
+    from skynet.protocols import quick
+
+    said = plain(text)
+    steps = quick(said) if said else None
+    return bool(steps) and len(steps) == 1 and (steps[0][0] in ("save_screenshot", "media_key") or steps[0][0] == "music" and steps[0][1].get("action") != "play")
+
+
 def plain(text: str) -> str:
     """The command when this is a plain one that needs no thinking, '' otherwise. A badly heard one comes back mended."""
     from skynet.protocols import quick

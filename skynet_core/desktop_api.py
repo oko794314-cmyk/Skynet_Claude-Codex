@@ -431,8 +431,8 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
             run.engine = "full"
             overrides.update(given, persona=persona[:2000])
             dialog = [m for m in body.messages if m.role in ("user", "assistant")]
-            run.task = asyncio.create_task(execute_beside(engine, run, user, plain) if plain and lock.locked() and engine.may_beside(plain) else
-                                           execute_full(engine, run, dialog, user, overrides))
+            at_once = plain and engine.may_beside(plain) and not engine.choosing(user.content)
+            run.task = asyncio.create_task(execute_plain(engine, run, dialog, user, overrides, plain) if at_once else execute_full(engine, run, dialog, user, overrides))
         else:
             run.task = asyncio.create_task(execute(run, user.content, persona))
         return run.out()
@@ -448,25 +448,39 @@ def desktop_router(get_agent: Callable[[], Any], lock: asyncio.Lock, run_state: 
         try:
             from skynet import protocols
 
-            return protocols.instant(m.content)
+            return protocols.instant(m.content, alone=not lock.locked())
         except Exception:  # noqa: BLE001 - then it is an ordinary request
             return None
 
-    async def execute_beside(engine: Any, run: Run, task: MessageIn, steps: list[Any]) -> None:
-        """«згорни всі вікна» while a long task still runs: done now, not after it."""
+    async def execute_plain(engine: Any, run: Run, dialog: list[MessageIn], task: MessageIn, overrides: dict[str, Any], steps: list[Any]) -> None:
+        """«скріншот», «тихіше», «згорни всі вікна»: done now, without a model, and not after a long task that still runs."""
         try:
-            await engine.beside(run, steps)
+            pictures_here()
+            if lock.locked():
+                await engine.beside(run, steps, task.content)
+                return
+            async with lock:
+                done = await engine.beside(run, steps, task.content, dialog, model=run.model != NO_MODEL)
+            if not done:
+                await execute_full(engine, run, dialog, task, overrides)
         except asyncio.CancelledError:
             if run.status == "running":
                 run.status = "cancelled"
                 run.emit("run.status", {"status": run.status})
+        except Exception as e:  # noqa: BLE001 - said, not swallowed: the chat would wait for ever
+            run.emit("error", {"message": f"{type(e).__name__}: {str(e)[:500]}"})
+            run.status = "failed"
+            run.emit("run.status", {"status": run.status})
+
+    def pictures_here() -> None:
+        from skynet import pictures
+
+        pictures.FOLDER = get_agent().cfg.workspace / "uploads"
 
     async def execute_full(engine: Any, run: Run, dialog: list[MessageIn], task: MessageIn, overrides: dict[str, Any]) -> None:
         try:
             async with lock:  # one task at a time: the agent owns the PC
-                from skynet import pictures
-
-                pictures.FOLDER = get_agent().cfg.workspace / "uploads"
+                pictures_here()
                 engine.follow_chat(dialog)
                 run_state["run"] = run
                 try:

@@ -200,6 +200,16 @@ def now_playing() -> dict[str, Any] | None:
     return other if other and other.get("playing") and other.get("title") != (own or {}).get("title") else own or other
 
 
+def silence_known() -> bool:
+    """Nothing plays, and that was seen just now: there is nothing to wait for."""
+    return _reader.now is None and bool(_reader.at) and time.monotonic() - _reader.at < 2
+
+
+def look_now() -> None:
+    """A media key was pressed: the reader looks at once instead of at its next turn."""
+    _reader.hurry()
+
+
 def _is_own(now: dict[str, Any] | None) -> bool:
     return bool(now) and now.get("app") == "skynet"  # type: ignore[union-attr]
 

@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 # steps that repeat exactly
-REPEAT = {"open_app", "close_app", "open_url", "window", "press_keys", "set_volume", "media_key", "music", "play_youtube", "play_film",
+REPEAT = {"open_app", "close_app", "open_url", "window", "press_keys", "set_volume", "volume_by", "brightness_by", "media_key", "music", "play_youtube", "play_film",
           "video_fullscreen", "exit_fullscreen", "set_brightness", "open_settings", "lock_pc", "power", "open_path", "make_folder",
           "copy_path", "move_path", "zip_files", "unzip_file", "app_mode", "app_settings", "set_reminder", "notify", "wait",
           "message_send", "save_screenshot", "clipboard", "listen"}

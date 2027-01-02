@@ -32,7 +32,9 @@ async def _now() -> dict[str, Any] | None:
     if NOW is None:
         return None
     got = await asyncio.to_thread(NOW)
-    if got is None:  # the reader starts with the first question
+    from skynet_core.desktop_media import silence_known
+
+    if got is None and not silence_known():  # the reader starts with the first question
         for _ in range(12):
             await asyncio.sleep(0.1)
             got = await asyncio.to_thread(NOW)
@@ -45,9 +47,12 @@ async def _key(action: str, ok: Callable[[dict[str, Any]], bool]) -> dict[str, A
     """A media key, and what plays after it (None when it did not help)."""
     from .pc import media_key
 
+    from skynet_core.desktop_media import look_now
+
     media_key(action)
-    for _ in range(20):
-        await asyncio.sleep(0.16)
+    look_now()
+    for _ in range(64):
+        await asyncio.sleep(0.05)
         got = await _now()
         if got and ok(got):
             return got

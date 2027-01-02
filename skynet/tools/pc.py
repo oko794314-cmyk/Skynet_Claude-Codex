@@ -29,7 +29,10 @@ ALIASES = {
     "блокнот": "notepad", "калькулятор": "calculator", "провідник": "explorer",
     "вс код": "visual studio code", "вскод": "visual studio code", "vs code": "visual studio code", "vscode": "visual studio code",
     "обс": "obs studio", "зум": "zoom", "вайбер": "viber", "ютуб": "youtube",
-    "налаштування": "settings", "диспетчер задач": "task manager",
+    "налаштування": "settings", "диспетчер задач": "task manager", "диспетчер завдань": "task manager",
+    "телегу": "telegram", "телеграмм": "telegram", "телеграму": "telegram", "дискорт": "discord", "пейнт": "paint",
+    "майнкрафт": "minecraft", "майн": "minecraft", "роблокс": "roblox", "фортнайт": "fortnite", "валорант": "valorant", "дота": "dota 2", "доту": "dota 2",
+    "кс": "counter-strike 2", "кс го": "counter-strike 2", "кс 2": "counter-strike 2", "контру": "counter-strike 2",
 }
 BUILTIN = {"notepad": "notepad.exe", "calculator": "calc.exe", "explorer": "explorer.exe",
            "task manager": "taskmgr.exe", "settings": "ms-settings:", "paint": "mspaint.exe"}
@@ -164,7 +167,7 @@ def find_app(name: str, index: dict[str, str] | None = None) -> tuple[str, str] 
         if v in idx:
             return v, idx[v]
     # starts-with / contains, preferring the shortest name ("telegram" over "telegram desktop uninstall")
-    for v in variants:
+    for v in variants if len(raw) > 3 or raw == want else [want]:  # «кс» is inside «ексель»
         hits = [k for k in idx if k.startswith(v)] or [k for k in idx if v in k]
         if hits:
             k = min(hits, key=len)
@@ -174,6 +177,22 @@ def find_app(name: str, index: dict[str, str] | None = None) -> tuple[str, str] 
         if close:
             return close[0], idx[close[0]]
     return None
+
+
+_games: dict[str, str] = {}
+_games_time = 0.0
+
+
+def known(name: str) -> bool:
+    """Can «відкрий …» start this at once: a program, a part of Windows or an installed game."""
+    return bool(find_app(name) or spoken_to_app(name) in BUILTIN or _games and find_app(name, _games))
+
+
+def read_games() -> None:
+    global _games, _games_time
+    from . import games
+
+    _games, _games_time = {norm(g): target for g, target, _ in games.installed()}, time.time()
 
 
 def _launch(target: str) -> None:
@@ -192,15 +211,17 @@ def open_app(name: str) -> str:
     if hit and re.match(r"[a-zA-Z]:\\|/", hit[1]) and access().closed(hit[1]):
         hit = None  # the shortcut lies in a folder closed after the list of programs was made
     if hit:
+        if LAST_STEP.get() and (title := _already(name, hit[0])):
+            return f"відкрито: {hit[0]} (вікно «{title[:50]}» спереду, готове)"
         _launch(hit[1])
         return f"відкрито: {hit[0]}" + _ready(name, hit[0])
     builtin = BUILTIN.get(spoken_to_app(name))
     if builtin:
         _launch(builtin)
         return f"відкрито: {name}" + _ready(name, name)
-    from . import games
-
-    game = find_app(name, {norm(g): target for g, target, _ in games.installed()})
+    if time.time() - _games_time > 600 or not find_app(name, _games):
+        read_games()
+    game = find_app(name, _games)
     if game:
         _launch(game[1])
         return f"запускаю гру: {game[0]}"
@@ -222,6 +243,35 @@ def _bring_front(windows, w) -> str:
         remember_window()
         return f" (вікно «{w[1][:50]}» спереду, готове)"
     return f" (вікно «{w[1][:50]}» є, але НЕ спереду: зроби window action=focus, потім подивись)"
+
+
+# a second «відкрий» means one more window of these, not the one that is there
+MANY = ("chrome", "msedge", "firefox", "opera", "brave", "notepad", "explorer", "winword", "excel", "powerpnt", "code")
+
+
+def _already(name: str, label: str) -> str:
+    """Title of the program's own window when it runs already: bringing it forward takes milliseconds, a new start seconds."""
+    if not IS_WIN:
+        return ""
+    try:
+        from . import windows
+
+        keys = {k.replace(" ", "") for n in (name, label) for k in (spoken_to_app(n), spoken_to_app(n).translate(_TRANSLIT))}
+        keys = {k for k in keys if len(k) > 3}
+        for w in windows.windows():
+            proc = w[2].lower().removesuffix(".exe").replace(" ", "")  # the program, not a browser tab called the same
+            if proc.startswith(MANY) or not any(proc.startswith(k) for k in keys) or windows.is_sensitive(w[1]):
+                continue
+            windows.focus(w[0])
+            if windows.user32.GetForegroundWindow() == w[0]:
+                from .screen import remember_window
+
+                remember_window()
+                return w[1]
+            return ""
+    except Exception:  # noqa: BLE001 - then it is started the usual way
+        pass
+    return ""
 
 
 def _ready(name: str, label: str) -> str:
@@ -263,7 +313,7 @@ def close_app(name: str) -> str:
     wants = _proc_names(name)
     if not any(len(w) >= 3 for w in wants):
         raise ToolError("назва закоротка, напиши повну назву програми")
-    closed = set()
+    closed, told, held = set(), [], set()
     me = {os.getpid(), os.getppid()}
     for p in psutil.process_iter(["name"]):
         raw = (p.info.get("name") or "").lower()
@@ -275,9 +325,18 @@ def close_app(name: str) -> str:
             continue
         try:
             p.terminate()
+            told.append(p)
             closed.add(pname)
-        except Exception:
+        except psutil.NoSuchProcess:
             pass
+        except Exception:  # noqa: BLE001 - a program run as administrator
+            held.add(pname)
+    if told:
+        _, alive = psutil.wait_procs(told, timeout=2)
+        if alive:
+            raise ToolError(f"«{name}» ще не закрилась")
+    if held:
+        raise ToolError(f"«{', '.join(sorted(held))}» не дає себе закрити: мабуть, запущено від імені адміністратора")
     if not closed:
         return f"«{name}» не запущено"
     return "закрито: " + ", ".join(sorted(closed))
@@ -299,24 +358,41 @@ def _endpoint():
 @tool("set_volume", "Поставити гучність системи у відсотках (0–100).",
       {"percent": {"type": "integer", "description": "0–100"}}, ["percent"], level=FREE, timeout=5, category="media")
 def set_volume(percent: int) -> str:
+    return _volume(percent, 0)
+
+
+@tool("volume_by", "Гучність на стільки відсотків вище або нижче (-).", {"by": {"type": "integer"}}, ["by"], level=FREE, timeout=5, category="internal")
+def volume_by(by: int) -> str:
+    return _volume(None, by)
+
+
+def _volume(percent: int | None, by: int) -> str:
+    """Sets it and looks what Windows really has now."""
     if not IS_WIN:
         raise ToolError("гучність працює лише на Windows")
-    p = max(0, min(100, int(percent)))
     import comtypes  # type: ignore
 
     comtypes.CoInitialize()
+    vol = None
     try:
         vol = _endpoint()
-        vol.SetMute(0, None)
+        was = round(vol.GetMasterVolumeLevelScalar() * 100)
+        p = max(0, min(100, was + int(by) if percent is None else int(percent)))
+        if percent is not None or by > 0:
+            vol.SetMute(0, None)
         vol.SetMasterVolumeLevelScalar(p / 100, None)
+        now, silent = round(vol.GetMasterVolumeLevelScalar() * 100), bool(vol.GetMute())
     finally:
+        vol = None  # let go before COM is closed
         comtypes.CoUninitialize()
-    return f"гучність {p}%"
+    if abs(now - p) > 2:
+        raise ToolError(f"Windows лишив гучність {now}%")
+    return f"гучність {now}%" + (f" (була {was}%)" if was != now else " (так і було)") + (", але звук вимкнено" if silent else "")
 
 
-VK = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "mute": 0xAD,
+VK = {"play_pause": 0xB3, "play": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "mute": 0xAD,
       "volume_up": 0xAF, "volume_down": 0xAE, "unmute": 0xAD}
-PRESSED = {"play_pause": "пауза або далі: натиснув", "next": "наступний трек", "previous": "попередній трек", "stop": "зупинив",
+PRESSED = {"play_pause": "пауза або далі: натиснув", "play": "продовжив", "next": "наступний трек", "previous": "попередній трек", "stop": "зупинив",
            "mute": "звук вимкнув", "unmute": "звук увімкнув", "volume_up": "зробив голосніше", "volume_down": "зробив тихіше"}
 
 
@@ -325,8 +401,11 @@ PRESSED = {"play_pause": "пауза або далі: натиснув", "next":
 def media_key(action: str) -> str:
     from skynet_core.desktop_media import OWN, _is_own, now_playing
 
-    if action in ("play_pause", "next", "previous") and _is_own(now_playing()):  # SkyNet's own player takes no keys, it is told
-        OWN.press({"play_pause": "toggle", "previous": "prev"}.get(action, action))
+    now = now_playing() if action in ("play_pause", "play", "next", "previous") else None
+    if action == "play" and now and now.get("playing"):  # the key only flips: it would stop the music
+        return "вже грає"
+    if _is_own(now):  # SkyNet's own player takes no keys, it is told
+        OWN.press({"play_pause": "toggle", "play": "toggle", "previous": "prev"}.get(action, action))
         return PRESSED[action]
     if not IS_WIN:
         raise ToolError("медіа-клавіші працюють лише на Windows")
@@ -334,10 +413,16 @@ def media_key(action: str) -> str:
         import comtypes  # type: ignore
 
         comtypes.CoInitialize()
+        vol = None
         try:
-            _endpoint().SetMute(int(action == "mute"), None)
+            vol = _endpoint()
+            vol.SetMute(int(action == "mute"), None)
+            done = bool(vol.GetMute()) == (action == "mute")
         finally:
+            vol = None
             comtypes.CoUninitialize()
+        if not done:
+            raise ToolError("Windows не послухав: звук лишився, як був")
         return PRESSED[action]
     import ctypes
 
@@ -345,6 +430,37 @@ def media_key(action: str) -> str:
     ctypes.windll.user32.keybd_event(vk, 0, 0, 0)  # type: ignore[attr-defined]
     ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # type: ignore[attr-defined]
     return PRESSED[action]
+
+
+def warm() -> None:
+    """What the first plain command would wait for: the list of programs and games, and the parts of Windows it needs."""
+    from .. import protocols
+
+    def sound() -> None:
+        import comtypes  # type: ignore
+
+        comtypes.CoInitialize()
+        vol = None
+        try:
+            vol = _endpoint()
+            vol.GetMasterVolumeLevelScalar()
+        finally:
+            vol = None
+            comtypes.CoUninitialize()
+
+    def eyes() -> None:
+        import mss  # noqa: F401
+        from PIL import Image, ImageDraw, ImageFont, JpegImagePlugin  # noqa: F401
+
+    def phrases() -> None:
+        for t in ("зроби скріншот", "зроби трохи тихіше", "яскравість на сорок", "згорни мені всі вікна", "постав на паузу"):
+            protocols.quick(t)
+
+    for part in (app_index, read_games, eyes, phrases, *([sound] if IS_WIN else [])):
+        try:
+            part()
+        except Exception:  # noqa: BLE001 - then the command itself says what is wrong
+            pass
 
 
 @tool("open_url", "Відкрити сайт людині в браузері Скайнета (не в її особистому браузері). Щоб прочитати сторінку самому, краще fetch_page.",

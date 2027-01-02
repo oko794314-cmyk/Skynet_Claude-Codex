@@ -177,7 +177,7 @@ def test_protocol_matching():
 def test_quick_commands():
     assert protocols.quick("гучність 30") == [("set_volume", {"percent": 30})]
     assert protocols.quick("Скайнет, постав гучність на 45%") == [("set_volume", {"percent": 45})]
-    assert protocols.quick("пауза") == [("media_key", {"action": "play_pause"})]
+    assert protocols.quick("пауза") == [("music", {"action": "pause"})]  # the key flips: in silence it would start the music
     assert protocols.quick("увімкни фільм дюна") is None
 
 

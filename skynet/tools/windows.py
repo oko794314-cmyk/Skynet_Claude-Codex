@@ -11,7 +11,7 @@ import time
 from .base import ALWAYS, CLOSED_NOTE, FREE, SESSION, Closed, ToolError, access, check_stop, tool, section
 
 section(__name__, "apps")
-from .pc import _TRANSLIT, spoken_to_app
+from .pc import _TRANSLIT, LAST_STEP, spoken_to_app
 
 IS_WIN = sys.platform == "win32"
 
@@ -223,7 +223,9 @@ def focus(hwnd: int) -> None:
     _send([_key(0x87), _key(0x87, True)])
     user32.SetForegroundWindow(hwnd)
     user32.BringWindowToTop(hwnd)
-    time.sleep(0.25)
+    end = time.monotonic() + 0.25
+    while time.monotonic() < end and not (LAST_STEP.get() and user32.GetForegroundWindow() == hwnd):
+        time.sleep(0.01)  # before typing or a click the window gets its time; when nothing follows, being in front is enough
 
 
 @tool("list_windows", "Показати відкриті вікна.", {}, [], timeout=10)

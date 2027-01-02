@@ -369,7 +369,7 @@ class Agent:
                 out, ok = f"помилка: {e}", False
         shut = base.gate(name, clean) if t is not None and clean is not None else None
         self._wait_ms = 0
-        rule = self.rules.get(name)
+        rule = self.rules.get(base.SAME_RULE.get(name, name))
         if rule == "ask_user":
             level = base.ALWAYS
         elif rule == "allow" and level == base.SESSION:
